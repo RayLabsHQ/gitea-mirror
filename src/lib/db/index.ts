@@ -68,7 +68,7 @@ if (process.env.NODE_ENV !== "test") {
       const hasImportedAt = columns.some((c) => c.name === "imported_at");
 
       if (!hasImportedAt) {
-        console.log("🔧 Detected failed migration 0009 (imported_at column missing). Removing stale record so it can re-run...");
+        console.warn("🔧 Detected failed migration 0009 (imported_at column missing). Removing stale record so it can re-run...");
         sqlite.prepare("DELETE FROM __drizzle_migrations WHERE created_at >= ?").run(MIGRATION_0009_TIMESTAMP);
       }
     } catch (error) {

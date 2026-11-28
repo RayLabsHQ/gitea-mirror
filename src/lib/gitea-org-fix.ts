@@ -129,7 +129,7 @@ export async function getOrCreateGiteaOrgWithRetry({
         createError.message?.includes("already exists") ||
         createError.message?.includes("UQE_user_lower_name")
       ) {
-        console.log(`Organization creation failed due to duplicate. Will retry check.`);
+        console.warn(`Organization creation failed due to duplicate. Will retry check.`);
         
         // Wait before retry with exponential backoff
         if (attempt < maxRetries - 1) {

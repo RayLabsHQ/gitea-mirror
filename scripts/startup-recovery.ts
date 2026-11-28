@@ -65,12 +65,12 @@ async function runStartupRecovery() {
 
 // Handle process signals gracefully
 process.on('SIGINT', () => {
-  console.log('\n⚠️  Recovery interrupted by SIGINT');
+  console.warn('\n⚠️  Recovery interrupted by SIGINT');
   process.exit(130);
 });
 
 process.on('SIGTERM', () => {
-  console.log('\n⚠️  Recovery interrupted by SIGTERM');
+  console.warn('\n⚠️  Recovery interrupted by SIGTERM');
   process.exit(143);
 });
 

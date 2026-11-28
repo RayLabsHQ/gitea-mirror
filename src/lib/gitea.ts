@@ -2766,7 +2766,7 @@ export async function mirrorGitHubOrgToGitea({
             }
           },
           onRetry: (repo, error, attempt) => {
-            console.log(
+            console.warn(
               `Retrying repository ${repo.name} in organization ${organization.name} (attempt ${attempt}): ${error.message}`
             );
           },
@@ -3690,7 +3690,7 @@ export const mirrorGitRepoIssuesToGitea = async ({
               maxRetries: 2,
               retryDelay: 1000,
               onRetry: (_comment, error, attempt) => {
-                console.log(
+                console.warn(
                   `Retrying comment (attempt ${attempt}): ${error.message}`
                 );
               },
@@ -3715,7 +3715,7 @@ export const mirrorGitRepoIssuesToGitea = async ({
         }
       },
       onRetry: (issue, error, attempt) => {
-        console.log(
+        console.warn(
           `Retrying issue "${issue.title}" (attempt ${attempt}): ${error.message}`
         );
       },
@@ -5764,7 +5764,7 @@ export async function mirrorGitRepoPullRequestsToGitea({
         // issue; let it end the pass so the next run redoes this PR (#437).
         if (isRateLimitError(apiError)) throw apiError;
         // If the detailed fetch fails, fall back to basic PR info
-        console.log(`[Pull Requests] Falling back to basic info for PR #${pr.number} due to error: ${apiError}`);
+        console.warn(`[Pull Requests] Falling back to basic info for PR #${pr.number} due to error: ${apiError}`);
         const basicIssueData = {
           title: `[PR #${pr.number}] ${pr.title}`,
           body: `**Original Pull Request:** ${pr.html_url}\n\n**State:** ${pr.state}\n**Merged:** ${pr.merged_at ? 'Yes' : 'No'}\n\n---\n\n${pr.body || 'No description provided'}`,
@@ -6468,7 +6468,7 @@ export async function archiveGiteaRepo(
         console.log(`[Archive] Disabled automatic syncs for ${owner}/${archivedName}; manual sync only`);
       } catch (intervalError) {
         // Non-critical - repo is still preserved even if we can't change interval
-        console.debug(`[Archive] Could not disable mirror interval (non-critical):`, intervalError);
+        console.warn(`[Archive] Could not disable mirror interval (non-critical):`, intervalError);
       }
 
       return { archivedName };

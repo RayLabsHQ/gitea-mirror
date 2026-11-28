@@ -174,7 +174,7 @@ export async function resetStuckMirrorStatuses(options: {
         skipNotification: true,
       });
 
-      console.log(
+      console.warn(
         `[StuckStatusRecovery] Reset repository ${repo.fullName ?? repo.name} from "${repo.status}" to "failed" (stuck since ${
           repo.updatedAt ? new Date(repo.updatedAt).toISOString() : "unknown"
         })`
@@ -224,7 +224,7 @@ export async function resetStuckMirrorStatuses(options: {
         skipNotification: true,
       });
 
-      console.log(
+      console.warn(
         `[StuckStatusRecovery] Reset organization ${org.name} from "${org.status}" to "failed" (stuck since ${
           org.updatedAt ? new Date(org.updatedAt).toISOString() : "unknown"
         })`

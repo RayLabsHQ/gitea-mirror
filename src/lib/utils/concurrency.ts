@@ -383,7 +383,7 @@ export async function processWithResilience<T, R>(
   try {
     // Check if shutdown is in progress before starting
     if (isShuttingDown()) {
-      console.log(`⚠️  Shutdown in progress, aborting job ${jobId}`);
+      console.warn(`⚠️  Shutdown in progress, aborting job ${jobId}`);
       throw new Error('Job aborted due to application shutdown');
     }
 

@@ -421,7 +421,7 @@ export async function getOrCreateGiteaOrgEnhanced({
             errorResponse.includes("constraint");
 
           if (isDuplicateError && attempt < maxRetries - 1) {
-            console.log(`[Org Creation] Organization creation failed due to duplicate. Will retry check.`);
+            console.warn(`[Org Creation] Organization creation failed due to duplicate. Will retry check.`);
             
             // Wait before retry with exponential backoff
             const delay = process.env.NODE_ENV === 'test' ? 0 : retryDelay * Math.pow(2, attempt);

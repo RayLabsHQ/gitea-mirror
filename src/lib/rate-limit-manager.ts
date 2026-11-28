@@ -277,7 +277,7 @@ export class RateLimitManager {
           message: `GitHub API rate limit exceeded. Will automatically resume in ${minutesUntilReset} minutes.`,
         },
       });
-      console.log(`[RateLimit] 100% rate limit exceeded for user ${userId}. Resets at ${resetTime.toLocaleTimeString()}`);
+      console.warn(`[RateLimit] 100% rate limit exceeded for user ${userId}. Resets at ${resetTime.toLocaleTimeString()}`);
     }
     
     // Reset notification threshold when rate limit resets
@@ -361,7 +361,7 @@ export class RateLimitManager {
         
         // Check if it's a rate limit error
         if (error.status === 403 && error.message?.includes("rate limit")) {
-          console.log(`[RateLimit] Rate limit hit on attempt ${attempt + 1}/${maxRetries}`);
+          console.warn(`[RateLimit] Rate limit hit on attempt ${attempt + 1}/${maxRetries}`);
           
           // Parse rate limit headers from error response if available
           if (error.response?.headers) {
@@ -373,7 +373,7 @@ export class RateLimitManager {
         } else if (error.status === 429) {
           // Too Many Requests - use exponential backoff
           const backoffTime = Math.min(1000 * Math.pow(2, attempt), 30000); // Max 30s
-          console.log(`[RateLimit] Too many requests, backing off ${backoffTime}ms`);
+          console.warn(`[RateLimit] Too many requests, backing off ${backoffTime}ms`);
           await new Promise(resolve => setTimeout(resolve, backoffTime));
         } else {
           // Not a rate limit error, throw immediately
@@ -396,7 +396,7 @@ export async function withRateLimitCheck<T>(
 ): Promise<T> {
   // Check if we should pause
   if (await RateLimitManager.shouldPause(userId)) {
-    console.log(`[RateLimit] Pausing ${operationName} due to rate limit`);
+    console.warn(`[RateLimit] Pausing ${operationName} due to rate limit`);
     await RateLimitManager.waitForReset(userId);
   }
   

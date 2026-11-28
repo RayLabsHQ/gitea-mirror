@@ -356,7 +356,7 @@ export async function runOrganizationSync({
             );
           },
           onRetry: (row, error, attempt) => {
-            console.log(
+            console.warn(
               `${LOG_PREFIX} Retrying mirror for repository ${row.name} (attempt ${attempt}): ${error.message}`
             );
           },
@@ -393,7 +393,7 @@ export async function runOrganizationSync({
             );
           },
           onRetry: (row, error, attempt) => {
-            console.log(
+            console.warn(
               `${LOG_PREFIX} Retrying sync for repository ${row.name} (attempt ${attempt}): ${error.message}`
             );
           },

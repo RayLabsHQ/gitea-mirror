@@ -113,11 +113,11 @@ export async function canCreateOrganizations(config: Partial<Config>): Promise<b
       );
       
       // If we can list orgs, we likely can create them
-      console.log(`[Auth Validator] User can list organizations, likely can create them`);
+      console.debug(`[Auth Validator] User can list organizations, likely can create them`);
       return true;
     } catch (listError) {
       if (listError instanceof HttpError && listError.status === 403) {
-        console.log(`[Auth Validator] User cannot list/create organizations`);
+        console.warn(`[Auth Validator] User cannot list/create organizations`);
         return false;
       }
       // For other errors, assume we can try

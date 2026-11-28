@@ -143,7 +143,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
             sourceUsername: repoSource?.username,
           });
 
-          console.log(`Repository ${repo.name} will be mirrored to owner: ${owner}`);
+          console.debug(`Repository ${repo.name} will be mirrored to owner: ${owner}`);
 
           // For single-org strategy, or when mirroring to an org,
           // use the org mirroring function to ensure proper organization handling
@@ -176,7 +176,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
           checkpointInterval: 5, // Checkpoint every 5 repositories to reduce event frequency
           onProgress: (completed, total, result) => {
             const percentComplete = Math.round((completed / total) * 100);
-            console.log(
+            console.debug(
               `Mirroring progress: ${percentComplete}% (${completed}/${total})`
             );
 
@@ -185,7 +185,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
             }
           },
           onRetry: (repo, error, attempt) => {
-            console.log(
+            console.warn(
               `Retrying repository ${repo.name} (attempt ${attempt}): ${error.message}`
             );
           },

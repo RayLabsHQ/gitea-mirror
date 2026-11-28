@@ -88,7 +88,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
         // organizations are added through the add-organization route and
         // re-listed by the scheduler, which skips these sources the same way.
         if (decryptSourceToken(source.token) === "") {
-          console.log(`Skipping personal discovery for public-only source ${source.name} (${source.id})`);
+          console.debug(`Skipping personal discovery for public-only source ${source.name} (${source.id})`);
           skippedPublicSourceNames.push(source.name);
           continue;
         }

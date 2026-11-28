@@ -106,11 +106,11 @@ export const onRequest = defineMiddleware(async (context, next) => {
   // Initialize shutdown manager and signal handlers first
   if (!shutdownManagerInitialized) {
     try {
-      console.log('🔧 Initializing shutdown manager and signal handlers...');
+      console.debug('🔧 Initializing shutdown manager and signal handlers...');
       initializeShutdownManager();
       setupSignalHandlers();
       shutdownManagerInitialized = true;
-      console.log('✅ Shutdown manager and signal handlers initialized');
+      console.debug('✅ Shutdown manager and signal handlers initialized');
     } catch (error) {
       console.error('❌ Failed to initialize shutdown manager:', error);
       // Continue anyway - this shouldn't block the application
@@ -171,11 +171,11 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
       if (needsRecovery) {
         if (!recoveryInitialized) {
-          console.log('⚠️  Middleware found jobs interrupted by the previous run; resuming them');
+          console.warn('⚠️  Middleware found jobs interrupted by the previous run; resuming them');
         } else {
-          console.log('⚠️  Middleware detected jobs needing recovery mid-run (sync interrupted after startup)');
+          console.warn('⚠️  Middleware detected jobs needing recovery mid-run (sync interrupted after startup)');
         }
-        console.log('Attempting recovery from middleware...');
+        console.debug('Attempting recovery from middleware...');
 
         const recoveryPromise = initializeRecovery({
           skipIfRecentAttempt: true,
@@ -201,7 +201,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
           if (recoveryResult) {
             console.log('✅ Middleware recovery completed successfully');
           } else {
-            console.log('⚠️  Middleware recovery completed with some issues');
+            console.warn('⚠️  Middleware recovery completed with some issues');
           }
         } finally {
           clearTimeout(timeoutHandle);
@@ -215,11 +215,11 @@ export const onRequest = defineMiddleware(async (context, next) => {
       recoveryInitialized = true;
     } catch (error) {
       console.error('⚠️  Middleware recovery failed or timed out:', error);
-      console.log('Application will continue, but some jobs may remain interrupted');
+      console.warn('Application will continue, but some jobs may remain interrupted');
 
       // Log recovery status for debugging
       const status = getRecoveryStatus();
-      console.log('Recovery status:', status);
+      console.debug('Recovery status:', status);
 
       recoveryInitialized = true;
     } finally {
@@ -234,12 +234,12 @@ export const onRequest = defineMiddleware(async (context, next) => {
   // Start cleanup service only once after recovery is complete
   if (recoveryInitialized && !cleanupServiceStarted) {
     try {
-      console.log('Starting automatic database cleanup service...');
+      console.debug('Starting automatic database cleanup service...');
       startCleanupService();
 
       // Register cleanup service shutdown callback
       registerShutdownCallback(async () => {
-        console.log('🛑 Shutting down cleanup service...');
+        console.debug('🛑 Shutting down cleanup service...');
         stopCleanupService();
       });
 
@@ -253,7 +253,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   // Start scheduler service only once after recovery is complete
   if (recoveryInitialized && !schedulerServiceStarted) {
     try {
-      console.log('Starting automatic mirror scheduler service...');
+      console.debug('Starting automatic mirror scheduler service...');
       // Start the scheduler service (now async)
       startSchedulerService().catch(error => {
         console.error('Error in scheduler service startup:', error);
@@ -261,7 +261,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
       // Register scheduler service shutdown callback
       registerShutdownCallback(async () => {
-        console.log('🛑 Shutting down scheduler service...');
+        console.debug('🛑 Shutting down scheduler service...');
         stopSchedulerService();
       });
 
@@ -275,12 +275,12 @@ export const onRequest = defineMiddleware(async (context, next) => {
   // Start repository cleanup service only once after recovery is complete
   if (recoveryInitialized && !repositoryCleanupServiceStarted) {
     try {
-      console.log('Starting repository cleanup service...');
+      console.debug('Starting repository cleanup service...');
       startRepositoryCleanupService();
 
       // Register repository cleanup service shutdown callback
       registerShutdownCallback(async () => {
-        console.log('🛑 Shutting down repository cleanup service...');
+        console.debug('🛑 Shutting down repository cleanup service...');
         stopRepositoryCleanupService();
       });
 

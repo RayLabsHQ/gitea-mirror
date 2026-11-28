@@ -165,14 +165,14 @@ export const POST: APIRoute = async ({ request, locals }) => {
           checkpointInterval: 1, // Checkpoint after each organization
           onProgress: (completed, total, result) => {
             const percentComplete = Math.round((completed / total) * 100);
-            console.log(`Organization mirroring progress: ${percentComplete}% (${completed}/${total})`);
+            console.debug(`Organization mirroring progress: ${percentComplete}% (${completed}/${total})`);
 
             if (result) {
               console.log(`Successfully mirrored organization: ${result.name}`);
             }
           },
           onRetry: (org, error, attempt) => {
-            console.log(`Retrying organization ${org.name} (attempt ${attempt}): ${error.message}`);
+            console.warn(`Retrying organization ${org.name} (attempt ${attempt}): ${error.message}`);
           }
         }
       );
