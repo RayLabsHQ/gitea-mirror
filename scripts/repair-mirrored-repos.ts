@@ -7,6 +7,8 @@
  * Usage: bun scripts/repair-mirrored-repos.ts [--dry-run] [--repo-name=<name>]
  */
 
+// First, so the console is filtered by LOG_LEVEL (#603).
+import "../src/lib/log-level-install";
 import { db, repositories, configs } from "@/lib/db";
 import { eq, and, or } from "drizzle-orm";
 import { createMirrorJob } from "@/lib/helpers";
@@ -229,7 +231,7 @@ async function repairMirroredRepositories() {
           giteaErrorCount++;
           repoRequestErrored = true;
           if (!isStartupMode || giteaErrorSamples < 3) {
-            console.log(`   ⚠️  Gitea lookup issue for ${giteaUsername}/${repo.name}: ${userLookup.error}`);
+            console.warn(`   ⚠️  Gitea lookup issue for ${giteaUsername}/${repo.name}: ${userLookup.error}`);
             giteaErrorSamples++;
           }
         }
@@ -250,7 +252,7 @@ async function repairMirroredRepositories() {
             giteaErrorCount++;
             repoRequestErrored = true;
             if (!isStartupMode || giteaErrorSamples < 3) {
-              console.log(`   ⚠️  Gitea lookup issue for ${repo.organization}/${repo.name}: ${orgLookup.error}`);
+              console.warn(`   ⚠️  Gitea lookup issue for ${repo.organization}/${repo.name}: ${orgLookup.error}`);
               giteaErrorSamples++;
             }
           }
@@ -261,10 +263,10 @@ async function repairMirroredRepositories() {
             console.log(`   ⏭️  Repository not found in Gitea - skipping`);
           } else if (repoRequestTimedOut || repoRequestErrored) {
             if (startupSkipWarningCount < 3) {
-              console.log(`   ⚠️  Skipping ${repo.name}; Gitea was slow/unreachable during lookup`);
+              console.warn(`   ⚠️  Skipping ${repo.name}; Gitea was slow/unreachable during lookup`);
               startupSkipWarningCount++;
               if (startupSkipWarningCount === 3) {
-                console.log(`   ℹ️  Additional slow/unreachable lookup warnings suppressed; progress logs will continue`);
+                console.warn(`   ℹ️  Additional slow/unreachable lookup warnings suppressed; progress logs will continue`);
               }
             }
           }
@@ -353,15 +355,15 @@ async function repairMirroredRepositories() {
         console.log(`Repaired ${repairedCount} repository status inconsistencies`);
       }
       if (errorCount > 0) {
-        console.log(`Warning: ${errorCount} repositories had errors during repair`);
+        console.warn(`Warning: ${errorCount} repositories had errors during repair`);
       }
       if (timeoutCount > 0) {
-        console.log(
+        console.warn(
           `Warning: ${timeoutCount} Gitea API requests timed out. Increase GITEA_REPAIR_REQUEST_TIMEOUT_MS if your Gitea instance is under heavy load.`
         );
       }
       if (giteaErrorCount > 0) {
-        console.log(`Warning: ${giteaErrorCount} Gitea API requests failed with non-timeout errors.`);
+        console.warn(`Warning: ${giteaErrorCount} Gitea API requests failed with non-timeout errors.`);
       }
     } else {
       console.log("📊 Repair Summary:");

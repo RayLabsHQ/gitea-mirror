@@ -67,7 +67,7 @@ export function repairDuplicateSsoColumns(sqlite: Database): PreservedSsoRow[] {
     // Genuine pre-0013 shape — let migration 0013 add the columns as-is.
     if (!hasSaml && !hasDomainVerified) return [];
 
-    console.log(
+    console.warn(
       "🔧 Detected stranded SSO columns (migration 0013 not recorded). Reconciling sso_providers so 0013 can run...",
     );
 
@@ -199,7 +199,7 @@ export function repairStrandedBetterAuth17Schema(sqlite: Database): number {
     // Genuine pre-0016 shape: let migration 0016 add everything as-is.
     if (strandedTables.length === 0 && strandedColumns.length === 0) return 0;
 
-    console.log(
+    console.warn(
       `🔧 Detected a partial better-auth 1.7 schema (migration 0016 not recorded): ${strandedTables.length} table(s), ${strandedColumns.length} column(s). Reconciling so 0016 can run...`,
     );
 

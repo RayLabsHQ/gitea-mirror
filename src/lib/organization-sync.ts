@@ -331,7 +331,7 @@ export async function runOrganizationSync({
         async (row) => {
           const repository = toRepository(row);
           const source = findSourceForRepository(repository, sources);
-          console.log(`${LOG_PREFIX} Starting mirror for repository: ${row.name}`);
+          console.debug(`${LOG_PREFIX} Starting mirror for repository: ${row.name}`);
           await mirrorOneRepository({
             config,
             repository,
@@ -356,7 +356,7 @@ export async function runOrganizationSync({
             );
           },
           onRetry: (row, error, attempt) => {
-            console.log(
+            console.warn(
               `${LOG_PREFIX} Retrying mirror for repository ${row.name} (attempt ${attempt}): ${error.message}`
             );
           },
@@ -373,7 +373,7 @@ export async function runOrganizationSync({
         toSync,
         async (row) => {
           const repository = toRepository(row);
-          console.log(`${LOG_PREFIX} Starting sync for repository: ${row.name}`);
+          console.debug(`${LOG_PREFIX} Starting sync for repository: ${row.name}`);
           const syncResult = await syncRepositoryOnDestination({ config, repository });
           return { row, skipped: wasSkippedAsInFlight(syncResult) };
         },
@@ -393,7 +393,7 @@ export async function runOrganizationSync({
             );
           },
           onRetry: (row, error, attempt) => {
-            console.log(
+            console.warn(
               `${LOG_PREFIX} Retrying sync for repository ${row.name} (attempt ${attempt}): ${error.message}`
             );
           },

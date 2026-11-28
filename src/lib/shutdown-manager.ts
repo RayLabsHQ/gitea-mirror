@@ -36,7 +36,7 @@ export function registerShutdownCallback(callback: () => Promise<void>): void {
  */
 export function registerActiveJob(jobId: string): void {
   activeJobs.add(jobId);
-  console.log(`Registered active job: ${jobId} (${activeJobs.size} total active jobs)`);
+  console.debug(`Registered active job: ${jobId} (${activeJobs.size} total active jobs)`);
 }
 
 /**
@@ -44,7 +44,7 @@ export function registerActiveJob(jobId: string): void {
  */
 export function unregisterActiveJob(jobId: string): void {
   activeJobs.delete(jobId);
-  console.log(`Unregistered job: ${jobId} (${activeJobs.size} remaining active jobs)`);
+  console.debug(`Unregistered job: ${jobId} (${activeJobs.size} remaining active jobs)`);
 }
 
 /**
@@ -71,7 +71,7 @@ export function getShutdownStatus() {
  */
 async function saveJobState(jobId: string): Promise<void> {
   try {
-    console.log(`Saving state for job ${jobId}...`);
+    console.debug(`Saving state for job ${jobId}...`);
 
     // Leave the job in progress: recovery only resumes jobs still marked as
     // running, and the next process treats a job last touched before it
@@ -85,7 +85,7 @@ async function saveJobState(jobId: string): Promise<void> {
       })
       .where(eq(mirrorJobs.id, jobId));
 
-    console.log(`✅ Saved state for job ${jobId}`);
+    console.debug(`✅ Saved state for job ${jobId}`);
   } catch (error) {
     console.error(`❌ Failed to save state for job ${jobId}:`, error);
     throw error;
@@ -97,11 +97,11 @@ async function saveJobState(jobId: string): Promise<void> {
  */
 async function saveAllActiveJobs(): Promise<void> {
   if (activeJobs.size === 0) {
-    console.log('No active jobs to save');
+    console.debug('No active jobs to save');
     return;
   }
 
-  console.log(`Saving state for ${activeJobs.size} active jobs...`);
+  console.debug(`Saving state for ${activeJobs.size} active jobs...`);
 
   const savePromises = Array.from(activeJobs).map(async (jobId) => {
     try {
@@ -118,7 +118,7 @@ async function saveAllActiveJobs(): Promise<void> {
   });
 
   await Promise.allSettled(savePromises);
-  console.log('✅ Completed saving all active jobs');
+  console.debug('✅ Completed saving all active jobs');
 }
 
 /**
@@ -126,16 +126,16 @@ async function saveAllActiveJobs(): Promise<void> {
  */
 async function executeShutdownCallbacks(): Promise<void> {
   if (shutdownCallbacks.length === 0) {
-    console.log('No shutdown callbacks to execute');
+    console.debug('No shutdown callbacks to execute');
     return;
   }
 
-  console.log(`Executing ${shutdownCallbacks.length} shutdown callbacks...`);
+  console.debug(`Executing ${shutdownCallbacks.length} shutdown callbacks...`);
 
   const callbackPromises = shutdownCallbacks.map(async (callback, index) => {
     try {
       await callback();
-      console.log(`✅ Shutdown callback ${index + 1} completed`);
+      console.debug(`✅ Shutdown callback ${index + 1} completed`);
     } catch (error) {
       console.error(`❌ Shutdown callback ${index + 1} failed:`, error);
       // Continue with other callbacks even if one fails
@@ -143,7 +143,7 @@ async function executeShutdownCallbacks(): Promise<void> {
   });
 
   await Promise.allSettled(callbackPromises);
-  console.log('✅ Completed all shutdown callbacks');
+  console.debug('✅ Completed all shutdown callbacks');
 }
 
 /**
@@ -156,7 +156,7 @@ export function shutdownExitCode(signal: string): number {
 
 export async function gracefulShutdown(signal: string = 'UNKNOWN'): Promise<void> {
   if (shutdownInProgress) {
-    console.log('⚠️  Shutdown already in progress, ignoring additional signal');
+    console.warn('⚠️  Shutdown already in progress, ignoring additional signal');
     return;
   }
 
@@ -164,7 +164,7 @@ export async function gracefulShutdown(signal: string = 'UNKNOWN'): Promise<void
   shutdownStartTime = new Date();
 
   console.log(`\n🛑 Graceful shutdown initiated by signal: ${signal}`);
-  console.log(`📊 Shutdown status: ${activeJobs.size} active jobs, ${shutdownCallbacks.length} callbacks`);
+  console.debug(`📊 Shutdown status: ${activeJobs.size} active jobs, ${shutdownCallbacks.length} callbacks`);
 
   // Set up shutdown timeout
   shutdownTimeout = setTimeout(() => {
@@ -174,15 +174,15 @@ export async function gracefulShutdown(signal: string = 'UNKNOWN'): Promise<void
 
   try {
     // Step 1: Save all active job states
-    console.log('\n📝 Step 1: Saving active job states...');
+    console.debug('\n📝 Step 1: Saving active job states...');
     await saveAllActiveJobs();
 
     // Step 2: Execute shutdown callbacks (stop services, close connections, etc.)
-    console.log('\n🔧 Step 2: Executing shutdown callbacks...');
+    console.debug('\n🔧 Step 2: Executing shutdown callbacks...');
     await executeShutdownCallbacks();
 
     // Step 3: Close database connections
-    console.log('\n💾 Step 3: Closing database connections...');
+    console.debug('\n💾 Step 3: Closing database connections...');
     // Note: Drizzle with bun:sqlite doesn't require explicit connection closing
     // but we'll add this for completeness and future database changes
 
@@ -218,7 +218,7 @@ export async function gracefulShutdown(signal: string = 'UNKNOWN'): Promise<void
  * This should be called early in the application lifecycle
  */
 export function initializeShutdownManager(): void {
-  console.log('🔧 Initializing shutdown manager...');
+  console.debug('🔧 Initializing shutdown manager...');
 
   // Reset state in case of re-initialization
   shutdownInProgress = false;
@@ -232,7 +232,7 @@ export function initializeShutdownManager(): void {
     shutdownTimeout = null;
   }
 
-  console.log('✅ Shutdown manager initialized');
+  console.debug('✅ Shutdown manager initialized');
 }
 
 /**

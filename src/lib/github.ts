@@ -219,11 +219,14 @@ export function createGitHubClient(
     auth: token, // Always use token for authentication (5000 req/hr vs 60 for unauthenticated)
     userAgent, // Identify our application and user
     baseUrl, // Configurable for E2E testing
+    // Octokit logs every request at info ("GET /user/repos - 200 in 536ms");
+    // that is detail (#603). Called through the console at call time so the
+    // LOG_LEVEL filter applies.
     log: {
       debug: () => {},
-      info: console.log,
-      warn: console.warn,
-      error: console.error,
+      info: (...args: unknown[]) => console.debug(...args),
+      warn: (...args: unknown[]) => console.warn(...args),
+      error: (...args: unknown[]) => console.error(...args),
     },
     request: {
       // Add default headers for better identification
@@ -348,11 +351,14 @@ export function createPublicGitHubClient(
   const octokit = new MyOctokit({
     userAgent: "gitea-mirror/3.5.4",
     baseUrl, // Configurable for E2E testing
+    // Octokit logs every request at info ("GET /user/repos - 200 in 536ms");
+    // that is detail (#603). Called through the console at call time so the
+    // LOG_LEVEL filter applies.
     log: {
       debug: () => {},
-      info: console.log,
-      warn: console.warn,
-      error: console.error,
+      info: (...args: unknown[]) => console.debug(...args),
+      warn: (...args: unknown[]) => console.warn(...args),
+      error: (...args: unknown[]) => console.error(...args),
     },
     request: {
       headers: {
@@ -927,13 +933,13 @@ export async function getGithubOrganizations({
     // Filter out excluded and user-ignored organizations
     const filteredOrgs = orgs.filter((org) => {
       if (excludedOrgs.includes(org.login.toLowerCase())) {
-        console.log(
+        console.debug(
           `Skipping organization ${org.login} - excluded via GITHUB_EXCLUDED_ORGS environment variable`,
         );
         return false;
       }
       if (skipOrgNames?.has(org.login.toLowerCase())) {
-        console.log(`Skipping organization ${org.login} - ignored by user`);
+        console.debug(`Skipping organization ${org.login} - ignored by user`);
         return false;
       }
       return true;

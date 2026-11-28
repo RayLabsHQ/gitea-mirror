@@ -1,0 +1,273 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import {
+  AUTO_DETAIL_MS,
+  autoLevel,
+  colorEnabled,
+  currentLogLevel,
+  filterConsole,
+  linePrefix,
+  parseLogLevel,
+  resetLogLevelForTests,
+  startAutoLogLevel,
+  writesAt,
+  type ConsoleMethod,
+} from "./log-level";
+
+describe("parseLogLevel (#603)", () => {
+  test("unset, empty and auto mean auto", () => {
+    expect(parseLogLevel(undefined)).toEqual({ mode: "auto" });
+    expect(parseLogLevel("  ")).toEqual({ mode: "auto" });
+    expect(parseLogLevel("Auto")).toEqual({ mode: "auto" });
+  });
+
+  test("the four levels, any case, and warning as warn", () => {
+    expect(parseLogLevel("debug").mode).toBe("debug");
+    expect(parseLogLevel("INFO").mode).toBe("info");
+    expect(parseLogLevel(" warn ").mode).toBe("warn");
+    expect(parseLogLevel("warning").mode).toBe("warn");
+    expect(parseLogLevel("error").mode).toBe("error");
+  });
+
+  test("an unknown value falls back to auto and is reported", () => {
+    expect(parseLogLevel("verbose")).toEqual({ mode: "auto", invalid: "verbose" });
+  });
+});
+
+describe("autoLevel", () => {
+  const setupAt = new Date("2026-11-28T10:00:00Z");
+
+  test("everything before there is an account", () => {
+    expect(autoLevel(null, new Date())).toBe("debug");
+  });
+
+  test("everything for the first day after setup, info after", () => {
+    expect(autoLevel(setupAt, new Date(setupAt.getTime() + AUTO_DETAIL_MS - 1))).toBe("debug");
+    expect(autoLevel(setupAt, new Date(setupAt.getTime() + AUTO_DETAIL_MS))).toBe("info");
+  });
+});
+
+describe("writesAt", () => {
+  const table: Array<[ConsoleMethod, Record<string, boolean>]> = [
+    ["debug", { debug: true, info: false, warn: false, error: false }],
+    ["log", { debug: true, info: true, warn: false, error: false }],
+    ["info", { debug: true, info: true, warn: false, error: false }],
+    ["warn", { debug: true, info: true, warn: true, error: false }],
+    ["error", { debug: true, info: true, warn: true, error: true }],
+  ];
+  for (const [method, byLevel] of table) {
+    test(`console.${method}`, () => {
+      for (const [level, expected] of Object.entries(byLevel)) {
+        expect(writesAt(method, level as any)).toBe(expected);
+      }
+    });
+  }
+});
+
+describe("filterConsole", () => {
+  function fakeConsole() {
+    const written: string[] = [];
+    const target = {
+      debug: (...args: unknown[]) => written.push(`debug ${args.join(" ")}`),
+      log: (...args: unknown[]) => written.push(`log ${args.join(" ")}`),
+      info: (...args: unknown[]) => written.push(`info ${args.join(" ")}`),
+      warn: (...args: unknown[]) => written.push(`warn ${args.join(" ")}`),
+      error: (...args: unknown[]) => written.push(`error ${args.join(" ")}`),
+    } as unknown as Pick<Console, ConsoleMethod>;
+    return { target, written };
+  }
+
+  test("drops what the level hides and reads the level on every call", () => {
+    const { target, written } = fakeConsole();
+    let level: "debug" | "info" | "warn" | "error" = "info";
+    filterConsole(target, () => level);
+
+    target.debug("a");
+    target.log("b", 1);
+    target.warn("c");
+    level = "error";
+    target.log("d");
+    target.warn("e");
+    target.error("f");
+    level = "debug";
+    target.debug("g");
+
+    expect(written).toEqual(["log b 1", "warn c", "error f", "debug g"]);
+  });
+});
+
+describe("linePrefix", () => {
+  const at = new Date("2026-11-28T17:58:36.123Z");
+
+  test("the time in UTC, then the level padded to the same width", () => {
+    expect(linePrefix("debug", at, false)).toBe("2026-11-28T17:58:36.123Z DEBUG");
+    expect(linePrefix("info", at, false)).toBe("2026-11-28T17:58:36.123Z INFO ");
+    expect(linePrefix("warn", at, false)).toBe("2026-11-28T17:58:36.123Z WARN ");
+    expect(linePrefix("error", at, false)).toBe("2026-11-28T17:58:36.123Z ERROR");
+  });
+
+  test("with color, only the level is colored", () => {
+    expect(linePrefix("error", at, true)).toBe("2026-11-28T17:58:36.123Z \x1b[31mERROR\x1b[0m");
+    expect(linePrefix("info", at, true)).toBe("2026-11-28T17:58:36.123Z \x1b[32mINFO \x1b[0m");
+  });
+});
+
+describe("colorEnabled", () => {
+  test("follows the terminal when nothing is set", () => {
+    expect(colorEnabled({}, true)).toBe(true);
+    expect(colorEnabled({}, false)).toBe(false);
+  });
+
+  test("FORCE_COLOR turns it on without a terminal, 0 or false turns it off", () => {
+    expect(colorEnabled({ FORCE_COLOR: "1" }, false)).toBe(true);
+    expect(colorEnabled({ FORCE_COLOR: "0" }, true)).toBe(false);
+    expect(colorEnabled({ FORCE_COLOR: "false" }, true)).toBe(false);
+    expect(colorEnabled({ FORCE_COLOR: "" }, false)).toBe(false);
+  });
+
+  test("NO_COLOR turns it off in a terminal, unless FORCE_COLOR is set", () => {
+    expect(colorEnabled({ NO_COLOR: "1" }, true)).toBe(false);
+    expect(colorEnabled({ NO_COLOR: "1", FORCE_COLOR: "1" }, true)).toBe(true);
+  });
+});
+
+describe("filterConsole with a prefix", () => {
+  function prefixed(level: "debug" | "info" | "warn" | "error" = "debug") {
+    const written: unknown[][] = [];
+    const target = {
+      debug: (...args: unknown[]) => written.push(args),
+      log: (...args: unknown[]) => written.push(args),
+      info: (...args: unknown[]) => written.push(args),
+      warn: (...args: unknown[]) => written.push(args),
+      error: (...args: unknown[]) => written.push(args),
+    } as unknown as Pick<Console, ConsoleMethod>;
+    filterConsole(target, () => level, (lineLevel) => `<${lineLevel}>`);
+    return { target, written };
+  }
+
+  test("goes in front of the message and keeps the other arguments", () => {
+    const { target, written } = prefixed();
+    const failure = new Error("boom");
+    target.log("[Scheduler] started");
+    target.error("Sync failed:", failure);
+    target.debug("detail");
+    target.warn("careful");
+
+    expect(written).toEqual([
+      ["<info> [Scheduler] started"],
+      ["<error> Sync failed:", failure],
+      ["<debug> detail"],
+      ["<warn> careful"],
+    ]);
+  });
+
+  test("a first argument that is not text keeps its place after the prefix", () => {
+    const { target, written } = prefixed();
+    const failure = new Error("boom");
+    target.error(failure);
+    expect(written).toEqual([["<error>", failure]]);
+  });
+
+  test("blank lines stay blank and leading ones stay above the prefix", () => {
+    const { target, written } = prefixed();
+    target.log();
+    target.log("");
+    target.log("\n\nSummary");
+    expect(written).toEqual([[], [""], ["\n\n<info> Summary"]]);
+  });
+
+  test("a line that already starts with a timestamp is left as it is", () => {
+    const { target, written } = prefixed();
+    const plain = "2026-11-28T17:58:36.123Z ERROR [Better Auth]: Invalid origin";
+    const colored = "\x1b[2m2026-11-28T17:58:36.123Z\x1b[0m \x1b[31mERROR\x1b[0m [Better Auth]: Invalid origin";
+    target.error(plain);
+    target.error(colored);
+    expect(written).toEqual([[plain], [colored]]);
+  });
+
+  test("nothing is written, or built, for a hidden level", () => {
+    let built = 0;
+    const written: unknown[][] = [];
+    const target = {
+      debug: (...args: unknown[]) => written.push(args),
+      log: (...args: unknown[]) => written.push(args),
+      info: (...args: unknown[]) => written.push(args),
+      warn: (...args: unknown[]) => written.push(args),
+      error: (...args: unknown[]) => written.push(args),
+    } as unknown as Pick<Console, ConsoleMethod>;
+    filterConsole(target, () => "error", () => {
+      built++;
+      return "<p>";
+    });
+    target.log("hidden");
+    target.debug("hidden");
+    expect(written).toEqual([]);
+    expect(built).toBe(0);
+  });
+});
+
+describe("startAutoLogLevel", () => {
+  afterEach(() => resetLogLevelForTests());
+
+  function timers() {
+    const scheduled: Array<{ run: () => void; ms: number }> = [];
+    return { scheduled, setTimer: (run: () => void, ms: number) => void scheduled.push({ run, ms }) };
+  }
+  const flush = () => new Promise((resolve) => queueMicrotask(() => resolve(undefined)));
+
+  test("an install older than a day moves to info right away", async () => {
+    const { scheduled, setTimer } = timers();
+    const now = new Date("2026-11-28T12:00:00Z");
+    startAutoLogLevel(async () => new Date("2026-10-01T00:00:00Z"), { now: () => now, setTimer });
+    await flush();
+
+    expect(currentLogLevel()).toBe("info");
+    expect(scheduled).toHaveLength(0);
+  });
+
+  test("a new install keeps everything until a day after setup, then moves to info", async () => {
+    const { scheduled, setTimer } = timers();
+    const setupAt = new Date("2026-11-28T10:00:00Z");
+    let now = new Date("2026-11-28T12:00:00Z");
+    startAutoLogLevel(async () => setupAt, { now: () => now, setTimer });
+    await flush();
+
+    expect(currentLogLevel()).toBe("debug");
+    expect(scheduled).toHaveLength(1);
+    expect(scheduled[0].ms).toBe(setupAt.getTime() + AUTO_DETAIL_MS - now.getTime());
+
+    now = new Date(setupAt.getTime() + AUTO_DETAIL_MS);
+    scheduled[0].run();
+    await flush();
+    expect(currentLogLevel()).toBe("info");
+  });
+
+  test("before there is an account it looks again later", async () => {
+    const { scheduled, setTimer } = timers();
+    let setupAt: Date | null = null;
+    const now = new Date("2026-11-28T12:00:00Z");
+    startAutoLogLevel(async () => setupAt, { now: () => now, setTimer });
+    await flush();
+
+    expect(currentLogLevel()).toBe("debug");
+    expect(scheduled).toHaveLength(1);
+
+    setupAt = new Date("2026-11-28T11:59:00Z");
+    scheduled[0].run();
+    await flush();
+    expect(currentLogLevel()).toBe("debug");
+    expect(scheduled).toHaveLength(2);
+  });
+
+  test("runs once per process", async () => {
+    let calls = 0;
+    const load = async () => {
+      calls++;
+      return null;
+    };
+    const { setTimer } = timers();
+    startAutoLogLevel(load, { setTimer });
+    startAutoLogLevel(load, { setTimer });
+    await flush();
+    expect(calls).toBe(1);
+  });
+});

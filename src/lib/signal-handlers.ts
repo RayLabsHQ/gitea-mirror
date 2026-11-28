@@ -16,15 +16,15 @@ let signalHandlersRegistered = false;
  */
 export function setupSignalHandlers(): void {
   if (signalHandlersRegistered) {
-    console.log('⚠️  Signal handlers already registered, skipping');
+    console.warn('⚠️  Signal handlers already registered, skipping');
     return;
   }
 
-  console.log('🔧 Setting up signal handlers for graceful shutdown...');
+  console.debug('🔧 Setting up signal handlers for graceful shutdown...');
 
   // Handle SIGTERM (Docker stop, Kubernetes termination)
   process.on('SIGTERM', () => {
-    console.log('\n📡 Received SIGTERM signal');
+    console.debug('\n📡 Received SIGTERM signal');
     if (!isShuttingDown()) {
       gracefulShutdown('SIGTERM').catch((error) => {
         console.error('Error during SIGTERM shutdown:', error);
@@ -35,7 +35,7 @@ export function setupSignalHandlers(): void {
 
   // Handle SIGINT (Ctrl+C)
   process.on('SIGINT', () => {
-    console.log('\n📡 Received SIGINT signal');
+    console.debug('\n📡 Received SIGINT signal');
     if (!isShuttingDown()) {
       gracefulShutdown('SIGINT').catch((error) => {
         console.error('Error during SIGINT shutdown:', error);
@@ -46,7 +46,7 @@ export function setupSignalHandlers(): void {
 
   // Handle SIGHUP (terminal hangup)
   process.on('SIGHUP', () => {
-    console.log('\n📡 Received SIGHUP signal');
+    console.debug('\n📡 Received SIGHUP signal');
     if (!isShuttingDown()) {
       gracefulShutdown('SIGHUP').catch((error) => {
         console.error('Error during SIGHUP shutdown:', error);
@@ -61,7 +61,7 @@ export function setupSignalHandlers(): void {
     console.error('Stack trace:', error.stack);
     
     if (!isShuttingDown()) {
-      console.log('Initiating emergency shutdown due to uncaught exception...');
+      console.error('Initiating emergency shutdown due to uncaught exception...');
       gracefulShutdown('UNCAUGHT_EXCEPTION').catch((shutdownError) => {
         console.error('Error during emergency shutdown:', shutdownError);
         process.exit(1);
@@ -79,7 +79,7 @@ export function setupSignalHandlers(): void {
     console.error('Reason:', reason);
     
     if (!isShuttingDown()) {
-      console.log('Initiating emergency shutdown due to unhandled rejection...');
+      console.error('Initiating emergency shutdown due to unhandled rejection...');
       gracefulShutdown('UNHANDLED_REJECTION').catch((shutdownError) => {
         console.error('Error during emergency shutdown:', shutdownError);
         process.exit(1);
@@ -101,7 +101,7 @@ export function setupSignalHandlers(): void {
   });
 
   signalHandlersRegistered = true;
-  console.log('✅ Signal handlers registered successfully');
+  console.debug('✅ Signal handlers registered successfully');
 }
 
 /**

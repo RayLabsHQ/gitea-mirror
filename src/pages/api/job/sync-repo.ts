@@ -121,14 +121,14 @@ export const POST: APIRoute = async ({ request, locals }) => {
           checkpointInterval: 1, // Checkpoint after each repository
           onProgress: (completed, total, result) => {
             const percentComplete = Math.round((completed / total) * 100);
-            console.log(`Syncing progress: ${percentComplete}% (${completed}/${total})`);
+            console.debug(`Syncing progress: ${percentComplete}% (${completed}/${total})`);
 
             if (result) {
               console.log(`Successfully synced repository: ${result.name}`);
             }
           },
           onRetry: (repo, error, attempt) => {
-            console.log(`Retrying sync for repository ${repo.name} (attempt ${attempt}): ${error.message}`);
+            console.warn(`Retrying sync for repository ${repo.name} (attempt ${attempt}): ${error.message}`);
           }
         }
       );

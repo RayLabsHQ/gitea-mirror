@@ -424,14 +424,20 @@ function makeGitRepo(name: string, overrides: Record<string, any> = {}): any {
 
 describe.skipIf(!isChild)("Scheduler public-only sources (WP4)", () => {
   let originalConsoleLog: typeof console.log;
+  let originalConsoleDebug: typeof console.debug;
   let originalConsoleError: typeof console.error;
   let consoleLines: string[];
 
   beforeEach(() => {
     originalConsoleLog = console.log;
+    originalConsoleDebug = console.debug;
     originalConsoleError = console.error;
     consoleLines = [];
     console.log = mock((...args: unknown[]) => {
+      consoleLines.push(args.map((arg) => (typeof arg === "string" ? arg : String(arg))).join(" "));
+    }) as any;
+    // Discovery details are logged at debug (#603).
+    console.debug = mock((...args: unknown[]) => {
       consoleLines.push(args.map((arg) => (typeof arg === "string" ? arg : String(arg))).join(" "));
     }) as any;
     console.error = mock((...args: unknown[]) => {

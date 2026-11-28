@@ -209,14 +209,14 @@ export const POST: APIRoute = async ({ request, locals }) => {
           retryDelay: 2000,
           onProgress: (completed, total, result) => {
             const percentComplete = Math.round((completed / total) * 100);
-            console.log(`Retry progress: ${percentComplete}% (${completed}/${total})`);
+            console.debug(`Retry progress: ${percentComplete}% (${completed}/${total})`);
 
             if (result) {
               console.log(`Successfully processed repository: ${result.name}`);
             }
           },
           onRetry: (repo, error, attempt) => {
-            console.log(`Retrying repository ${repo.name} (attempt ${attempt}): ${error.message}`);
+            console.warn(`Retrying repository ${repo.name} (attempt ${attempt}): ${error.message}`);
           }
         }
       );

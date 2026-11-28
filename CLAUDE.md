@@ -99,6 +99,7 @@ Server-Sent Events at `/api/sse`, fed from the `events` table (`src/lib/events.t
 - Import with the `@/` alias (`@/lib/db`).
 - API routes check the session or API key (`requireAuthenticatedUserId` from `@/lib/auth-guards`), validate input with Zod, and return JSON.
 - New settings: the Zod schema in `src/lib/db/schema.ts`, the types in `src/types/config.ts`, the UI in `src/components/config/`, the mapping in `src/lib/utils/config-mapper.ts`, and an environment variable in `env-config-loader.ts` if it needs one. Document a new variable on the site's environment variables page, or `check-env-docs.ts` fails.
+- Logging goes through the console, and `src/lib/log-level.ts` filters it by `LOG_LEVEL` and adds the time and level. Use `console.debug` for per request and per item detail, `console.log` for what happened (a sync where nothing changed should add about a line per repository), `console.warn` and `console.error` for problems. Don't add your own timestamps or level words.
 - Use `parseInterval()` from `src/lib/utils/duration-parser.ts` for intervals ("30m", "8h", cron or milliseconds).
 - Respect rate limits: GitHub allows 5000 requests an hour with a token. Use `src/lib/utils/concurrency.ts` for batches.
 

@@ -8,6 +8,8 @@
  *   bun scripts/startup-env-config.ts
  */
 
+// First, so the console is filtered by LOG_LEVEL (#603).
+import "../src/lib/log-level-install";
 import { initializeConfigFromEnv } from "../src/lib/env-config-loader";
 
 async function runEnvConfigInitialization() {
@@ -39,12 +41,12 @@ async function runEnvConfigInitialization() {
 
 // Handle process signals gracefully
 process.on('SIGINT', () => {
-  console.log('\n⚠️  Configuration loading interrupted by SIGINT');
+  console.warn('\n⚠️  Configuration loading interrupted by SIGINT');
   process.exit(130);
 });
 
 process.on('SIGTERM', () => {
-  console.log('\n⚠️  Configuration loading interrupted by SIGTERM');
+  console.warn('\n⚠️  Configuration loading interrupted by SIGTERM');
   process.exit(143);
 });
 

@@ -376,7 +376,7 @@ export class GitLabSourceProvider implements SourceProvider {
       const name = group.full_path || group.path || group.name || "";
       if (!name) continue;
       if (skipOrgNames?.has(name.toLowerCase())) {
-        console.log(`Skipping group ${name} - ignored by user`);
+        console.debug(`Skipping group ${name} - ignored by user`);
         continue;
       }
 

@@ -18,6 +18,8 @@
  * working, but no longer change anything.
  */
 
+// First, so the console is filtered by LOG_LEVEL (#603).
+import "../src/lib/log-level-install";
 import { hasJobsNeedingRecovery } from "../src/lib/recovery";
 import { findInterruptedJobs } from "../src/lib/helpers";
 import { resetStuckMirrorStatuses } from "../src/lib/stuck-status-recovery";
@@ -63,12 +65,12 @@ async function runStartupRecovery() {
 
 // Handle process signals gracefully
 process.on('SIGINT', () => {
-  console.log('\n⚠️  Recovery interrupted by SIGINT');
+  console.warn('\n⚠️  Recovery interrupted by SIGINT');
   process.exit(130);
 });
 
 process.on('SIGTERM', () => {
-  console.log('\n⚠️  Recovery interrupted by SIGTERM');
+  console.warn('\n⚠️  Recovery interrupted by SIGTERM');
   process.exit(143);
 });
 

@@ -330,7 +330,7 @@ export async function resumeInterruptedJob(job: any) {
 
     // Skip if job doesn't have the necessary data to resume
     if (!job.itemIds || !job.completedItemIds) {
-      console.log(`Cannot resume job ${job.id}: missing item data`);
+      console.warn(`Cannot resume job ${job.id}: missing item data`);
 
       // Mark the job as failed
       await updateMirrorJobProgress({

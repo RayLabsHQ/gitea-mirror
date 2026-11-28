@@ -248,7 +248,8 @@ export async function mirrorSecurityAdvisoriesToGitea({
     else result.updated++;
   }
 
-  console.log(
+  // Shown at info only when an issue was created, updated or closed (#603).
+  (result.created + result.updated + result.closed > 0 ? console.log : console.debug)(
     `[Advisories] ${repository.fullName}: ${advisories.length} published, ${result.created} created, ${result.updated} updated, ${result.closed} closed as withdrawn`
   );
   return result;

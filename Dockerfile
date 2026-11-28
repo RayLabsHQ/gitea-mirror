@@ -75,6 +75,8 @@ COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/package.json ./package.json
 COPY --from=builder /app/docker-entrypoint.sh ./docker-entrypoint.sh
 COPY --from=builder /app/scripts/runtime-server.ts ./scripts/runtime-server.ts
+# The log filter that runtime-server.ts loads before the app (LOG_LEVEL).
+COPY --from=builder /app/src/lib/log-level.ts /app/src/lib/log-level-install.ts ./src/lib/
 COPY --from=builder /app/drizzle ./drizzle
 
 # Database commands must use the bundled script: sources are not shipped.

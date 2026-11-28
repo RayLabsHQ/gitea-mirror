@@ -380,7 +380,7 @@ export class GiteaSourceProvider implements SourceProvider {
       const name = org.username || org.name || "";
       if (!name) continue;
       if (skipOrgNames?.has(name.toLowerCase())) {
-        console.log(`Skipping organization ${name} - ignored by user`);
+        console.debug(`Skipping organization ${name} - ignored by user`);
         continue;
       }
 

@@ -136,7 +136,7 @@ export async function runDatabaseCleanupNow(
  */
 export async function runAutomaticCleanup(): Promise<CleanupResult[]> {
   try {
-    console.log('Starting automatic cleanup service...');
+    console.debug('Starting automatic cleanup service...');
 
     // Get all users with cleanup enabled
     const userConfigs = await db
@@ -167,7 +167,7 @@ export async function runAutomaticCleanup(): Promise<CleanupResult[]> {
           // Update the cleanup config with new run times
           await updateCleanupConfig(config.id, config.userId, cleanupConfig);
         } else {
-          console.log(`Skipping cleanup for user ${config.userId}, next run: ${nextRun.toISOString()}`);
+          console.debug(`Skipping cleanup for user ${config.userId}, next run: ${nextRun.toISOString()}`);
         }
       } catch (error) {
         console.error(`Error processing cleanup for user ${config.userId}:`, error);
@@ -180,7 +180,10 @@ export async function runAutomaticCleanup(): Promise<CleanupResult[]> {
       }
     }
 
-    console.log(`Automatic cleanup completed. Processed ${results.length} users.`);
+    // The hourly check logs at info only when a cleanup actually ran (#603).
+    (results.length > 0 ? console.log : console.debug)(
+      `Automatic cleanup completed. Processed ${results.length} users.`
+    );
     return results;
   } catch (error) {
     console.error('Error in automatic cleanup service:', error);
@@ -199,7 +202,7 @@ let cleanupServiceRunning = false;
  */
 export function startCleanupService() {
   if (cleanupServiceRunning) {
-    console.log('⚠️  Cleanup service already running, skipping start');
+    console.warn('⚠️  Cleanup service already running, skipping start');
     return;
   }
 

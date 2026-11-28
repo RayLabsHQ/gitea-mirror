@@ -97,7 +97,7 @@ export async function initializeRecovery(options: {
 
   // Prevent concurrent recovery attempts
   if (recoveryInProgress) {
-    console.log('Recovery already in progress, skipping...');
+    console.debug('Recovery already in progress, skipping...');
     return false;
   }
 
@@ -105,7 +105,7 @@ export async function initializeRecovery(options: {
   if (skipIfRecentAttempt && lastRecoveryAttempt) {
     const timeSinceLastAttempt = Date.now() - lastRecoveryAttempt.getTime();
     if (timeSinceLastAttempt < 5 * 60 * 1000) {
-      console.log('Recent recovery attempt detected, skipping...');
+      console.debug('Recent recovery attempt detected, skipping...');
       return false;
     }
   }
@@ -113,13 +113,13 @@ export async function initializeRecovery(options: {
   recoveryInProgress = true;
   lastRecoveryAttempt = new Date();
 
-  console.log('Initializing recovery system...');
+  console.debug('Initializing recovery system...');
 
   let attempt = 0;
   while (attempt < maxRetries) {
     try {
       attempt++;
-      console.log(`Recovery attempt ${attempt}/${maxRetries}`);
+      console.debug(`Recovery attempt ${attempt}/${maxRetries}`);
 
       // Validate database connection first
       const dbConnected = await validateDatabaseConnection();
@@ -142,7 +142,7 @@ export async function initializeRecovery(options: {
       const interruptedJobs = await findInterruptedJobs({ logFound: true });
 
       if (interruptedJobs.length === 0) {
-        console.log('No interrupted jobs found.');
+        console.debug('No interrupted jobs found.');
         recoveryInProgress = false;
         return true;
       }
@@ -158,7 +158,7 @@ export async function initializeRecovery(options: {
           const resumeData = await resumeInterruptedJob(job);
 
           if (!resumeData) {
-            console.log(`Job ${job.id} could not be resumed.`);
+            console.warn(`Job ${job.id} could not be resumed.`);
             failureCount++;
             continue;
           }
@@ -177,7 +177,7 @@ export async function initializeRecovery(options: {
               await recoverRetryJob(updatedJob, remainingItemIds);
               break;
             default:
-              console.log(`Unknown job type: ${updatedJob.jobType}`);
+              console.warn(`Unknown job type: ${updatedJob.jobType}`);
               failureCount++;
               continue;
           }
@@ -204,7 +204,9 @@ export async function initializeRecovery(options: {
         }
       }
 
-      console.log(`Recovery process completed. Success: ${successCount}, Failures: ${failureCount}`);
+      (failureCount > 0 ? console.warn : console.log)(
+        `Recovery process completed. Success: ${successCount}, Failures: ${failureCount}`
+      );
       recoveryInProgress = false;
       return true;
 
@@ -212,7 +214,7 @@ export async function initializeRecovery(options: {
       console.error(`Recovery attempt ${attempt} failed:`, error);
 
       if (attempt < maxRetries) {
-        console.log(`Retrying in ${retryDelay}ms...`);
+        console.warn(`Retrying in ${retryDelay}ms...`);
         await new Promise(resolve => setTimeout(resolve, retryDelay));
       } else {
         console.error('All recovery attempts failed');

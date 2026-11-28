@@ -229,7 +229,7 @@ async function importRepositoriesFromSources(
       // listings would 401 on every call. Its organizations are picked up
       // by rediscoverOrganizationRepositories instead.
       if (decryptSourceToken(source.token) === "") {
-        console.log(`[Scheduler] Source ${source.name} for user ${userId} is a public-only source: skipping personal discovery`);
+        console.debug(`[Scheduler] Source ${source.name} for user ${userId} is a public-only source: skipping personal discovery`);
         continue;
       }
 
@@ -253,7 +253,7 @@ async function importRepositoriesFromSources(
       );
       const newRepos = reposToInsert;
       if (alreadyTracked.length > 0) {
-        console.log(`[Scheduler] ${alreadyTracked.length} repositories listed by source ${source.name} are already tracked for user ${userId} on the same host; not adding them again`);
+        console.debug(`[Scheduler] ${alreadyTracked.length} repositories listed by source ${source.name} are already tracked for user ${userId} on the same host; not adding them again`);
       }
 
       if (newRepos.length > 0) {
@@ -327,11 +327,11 @@ async function importRepositoriesFromSources(
           });
         }
       } else {
-        console.log(`[Scheduler] No new repositories found for user ${userId} on source ${source.name}`);
+        console.debug(`[Scheduler] No new repositories found for user ${userId} on source ${source.name}`);
       }
       const skippedDisabledCount = allGithubRepos.length - mirrorableGithubRepos.length;
       if (skippedDisabledCount > 0) {
-        console.log(`[Scheduler] Skipped ${skippedDisabledCount} disabled repositories for user ${userId} on source ${source.name}`);
+        console.debug(`[Scheduler] Skipped ${skippedDisabledCount} disabled repositories for user ${userId} on source ${source.name}`);
       }
     } catch (sourceError) {
       console.error(`[Scheduler] Failed to import repositories from source ${source.name} for user ${userId} during ${phase}:`, sourceError);
@@ -516,7 +516,7 @@ async function runScheduledSync(config: any): Promise<void> {
     const currentTime = new Date();
     const scheduleConfig = config.scheduleConfig || {};
     const { source, timezone } = resolveScheduleSettings(config);
-    console.log(`[Scheduler] Using schedule source for user ${userId}: ${String(source)} (timezone=${timezone})`);
+    console.debug(`[Scheduler] Using schedule source for user ${userId}: ${String(source)} (timezone=${timezone})`);
     await persistScheduleRunState(config, currentTime);
 
     // A rate limit left open by an earlier run (or by the boot auto-start)
@@ -530,7 +530,7 @@ async function runScheduledSync(config: any): Promise<void> {
 
     // Auto-discovery: Check for new repositories on every enabled source
     if (scheduleConfig.autoImport !== false) {
-      console.log(`[Scheduler] Checking for new source repositories for user ${userId}...`);
+      console.debug(`[Scheduler] Checking for new source repositories for user ${userId}...`);
       try {
         await importRepositoriesFromSources(config, userId, 'scheduled sync');
       } catch (error) {
@@ -550,7 +550,7 @@ async function runScheduledSync(config: any): Promise<void> {
     // background check and Run now, so protected repositories, the wait before
     // acting (#549) and the cleanup notifications apply here too.
     if (config.cleanupConfig?.deleteIfNotInGitHub) {
-      console.log(`[Scheduler] Checking for orphaned repositories to cleanup for user ${userId}...`);
+      console.debug(`[Scheduler] Checking for orphaned repositories to cleanup for user ${userId}...`);
       try {
         const { runRepositoryCleanupForConfig } = await import('@/lib/repository-cleanup-service');
         const result = await runRepositoryCleanupForConfig(config);
@@ -559,7 +559,7 @@ async function runScheduledSync(config: any): Promise<void> {
             `[Scheduler] Repository cleanup: the source is gone for ${result.orphanedCount} repositories, ${result.handled.length} handled, ${result.waiting.length} waiting, ${result.errors.length} failed`
           );
         } else {
-          console.log(`[Scheduler] No orphaned repositories found for cleanup`);
+          console.debug(`[Scheduler] No orphaned repositories found for cleanup`);
         }
       } catch (error) {
         console.error(`[Scheduler] Failed to cleanup orphaned repositories for user ${userId}:`, error);
@@ -573,7 +573,7 @@ async function runScheduledSync(config: any): Promise<void> {
     const autoMirrorStarred = !!config.githubConfig?.autoMirrorStarred;
     if (autoMirrorOwned || autoMirrorStarred) {
       try {
-        console.log(`[Scheduler] Auto-mirror enabled (owned=${autoMirrorOwned}, starred=${autoMirrorStarred}) - checking for repositories to mirror for user ${userId}...`);
+        console.debug(`[Scheduler] Auto-mirror enabled (owned=${autoMirrorOwned}, starred=${autoMirrorStarred}) - checking for repositories to mirror for user ${userId}...`);
         let reposNeedingMirror = await db
           .select()
           .from(repositories)
@@ -607,7 +607,7 @@ async function runScheduledSync(config: any): Promise<void> {
         });
         const skippedCount = beforeCount - reposNeedingMirror.length;
         if (skippedCount > 0) {
-          console.log(`[Scheduler] Skipped ${skippedCount} repositories from auto-mirror (autoMirror=${autoMirrorOwned}, autoMirrorStarred=${autoMirrorStarred})`);
+          console.debug(`[Scheduler] Skipped ${skippedCount} repositories from auto-mirror (autoMirror=${autoMirrorOwned}, autoMirrorStarred=${autoMirrorStarred})`);
         }
 
         // Organization fork policies apply to already-imported rows too, so a
@@ -619,7 +619,7 @@ async function runScheduledSync(config: any): Promise<void> {
           repo => !repo.isForked || !repo.organization || !forkSkipFor(repo.organization)
         );
         if (reposNeedingMirror.length !== forkSkippedCount) {
-          console.log(`[Scheduler] Skipped ${forkSkippedCount - reposNeedingMirror.length} forked repositories from auto-mirror (organization skip forks)`);
+          console.debug(`[Scheduler] Skipped ${forkSkippedCount - reposNeedingMirror.length} forked repositories from auto-mirror (organization skip forks)`);
         }
 
         // Two rows for one upstream repository (imported under two sources
@@ -703,7 +703,7 @@ async function runScheduledSync(config: any): Promise<void> {
             }
           }
         } else {
-          console.log(`[Scheduler] No repositories need initial mirroring`);
+          console.debug(`[Scheduler] No repositories need initial mirroring`);
         }
       } catch (mirrorError) {
         console.error(`[Scheduler] Error during auto-mirror phase for user ${userId}:`, mirrorError);
@@ -770,7 +770,7 @@ async function runScheduledSync(config: any): Promise<void> {
     reposToSync = dropDuplicateRowsForPass(reposToSync, 'sync');
 
     if (reposToSync.length === 0) {
-      console.log(`[Scheduler] No repositories to sync for user ${userId}`);
+      console.debug(`[Scheduler] No repositories to sync for user ${userId}`);
       const pausedAfterMirror = rateLimit.current();
       if (pausedAfterMirror) {
         await persistRateLimitedNextRun(config, currentTime, pausedAfterMirror);
@@ -1131,7 +1131,7 @@ async function performInitialAutoStart(): Promise<void> {
  */
 export async function schedulerLoop(): Promise<void> {
   if (isSchedulerRunning) {
-    console.log('[Scheduler] Scheduler is already running, skipping this cycle');
+    console.debug('[Scheduler] Scheduler is already running, skipping this cycle');
     return;
   }
   
@@ -1181,20 +1181,20 @@ export async function schedulerLoop(): Promise<void> {
       if (enabledConfigs.length > 0) {
         console.log(`[Scheduler] ${enabledConfigs.length} config(s) have scheduling enabled but lack the destination token`);
       } else {
-        console.log(`[Scheduler] No configurations with scheduling enabled (found ${activeConfigs.length} active configs)`);
+        console.debug(`[Scheduler] No configurations with scheduling enabled (found ${activeConfigs.length} active configs)`);
         
         // Show details about why configs are not enabled
         activeConfigs.forEach(config => {
           const scheduleEnabled = config.scheduleConfig?.enabled;
           const mirrorInterval = config.giteaConfig?.mirrorInterval;
-          console.log(`[Scheduler] User ${config.userId}: scheduleEnabled=${scheduleEnabled}, mirrorInterval=${mirrorInterval}`);
+          console.debug(`[Scheduler] User ${config.userId}: scheduleEnabled=${scheduleEnabled}, mirrorInterval=${mirrorInterval}`);
         });
       }
       
       return;
     }
     
-    console.log(`[Scheduler] Processing ${validConfigs.length} valid configurations (out of ${enabledConfigs.length} with scheduling enabled)`);
+    console.debug(`[Scheduler] Processing ${validConfigs.length} valid configurations (out of ${enabledConfigs.length} with scheduling enabled)`);
     
     // Check each configuration to see if it's time to run
     const currentTime = new Date();
@@ -1223,7 +1223,7 @@ export async function schedulerLoop(): Promise<void> {
       
       // Check if it's time to run based on nextRun
       if (scheduleConfig.nextRun && new Date(scheduleConfig.nextRun) > currentTime) {
-        console.log(`[Scheduler] Skipping user ${config.userId} - next run at ${scheduleConfig.nextRun}`);
+        console.debug(`[Scheduler] Skipping user ${config.userId} - next run at ${scheduleConfig.nextRun}`);
         continue;
       }
       
