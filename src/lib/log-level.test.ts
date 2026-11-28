@@ -2,8 +2,10 @@ import { afterEach, describe, expect, test } from "bun:test";
 import {
   AUTO_DETAIL_MS,
   autoLevel,
+  colorEnabled,
   currentLogLevel,
   filterConsole,
+  linePrefix,
   parseLogLevel,
   resetLogLevelForTests,
   startAutoLogLevel,
@@ -90,6 +92,116 @@ describe("filterConsole", () => {
     target.debug("g");
 
     expect(written).toEqual(["log b 1", "warn c", "error f", "debug g"]);
+  });
+});
+
+describe("linePrefix", () => {
+  const at = new Date("2026-11-28T17:58:36.123Z");
+
+  test("the time in UTC, then the level padded to the same width", () => {
+    expect(linePrefix("debug", at, false)).toBe("2026-11-28T17:58:36.123Z DEBUG");
+    expect(linePrefix("info", at, false)).toBe("2026-11-28T17:58:36.123Z INFO ");
+    expect(linePrefix("warn", at, false)).toBe("2026-11-28T17:58:36.123Z WARN ");
+    expect(linePrefix("error", at, false)).toBe("2026-11-28T17:58:36.123Z ERROR");
+  });
+
+  test("with color, only the level is colored", () => {
+    expect(linePrefix("error", at, true)).toBe("2026-11-28T17:58:36.123Z \x1b[31mERROR\x1b[0m");
+    expect(linePrefix("info", at, true)).toBe("2026-11-28T17:58:36.123Z \x1b[32mINFO \x1b[0m");
+  });
+});
+
+describe("colorEnabled", () => {
+  test("follows the terminal when nothing is set", () => {
+    expect(colorEnabled({}, true)).toBe(true);
+    expect(colorEnabled({}, false)).toBe(false);
+  });
+
+  test("FORCE_COLOR turns it on without a terminal, 0 or false turns it off", () => {
+    expect(colorEnabled({ FORCE_COLOR: "1" }, false)).toBe(true);
+    expect(colorEnabled({ FORCE_COLOR: "0" }, true)).toBe(false);
+    expect(colorEnabled({ FORCE_COLOR: "false" }, true)).toBe(false);
+    expect(colorEnabled({ FORCE_COLOR: "" }, false)).toBe(false);
+  });
+
+  test("NO_COLOR turns it off in a terminal, unless FORCE_COLOR is set", () => {
+    expect(colorEnabled({ NO_COLOR: "1" }, true)).toBe(false);
+    expect(colorEnabled({ NO_COLOR: "1", FORCE_COLOR: "1" }, true)).toBe(true);
+  });
+});
+
+describe("filterConsole with a prefix", () => {
+  function prefixed(level: "debug" | "info" | "warn" | "error" = "debug") {
+    const written: unknown[][] = [];
+    const target = {
+      debug: (...args: unknown[]) => written.push(args),
+      log: (...args: unknown[]) => written.push(args),
+      info: (...args: unknown[]) => written.push(args),
+      warn: (...args: unknown[]) => written.push(args),
+      error: (...args: unknown[]) => written.push(args),
+    } as unknown as Pick<Console, ConsoleMethod>;
+    filterConsole(target, () => level, (lineLevel) => `<${lineLevel}>`);
+    return { target, written };
+  }
+
+  test("goes in front of the message and keeps the other arguments", () => {
+    const { target, written } = prefixed();
+    const failure = new Error("boom");
+    target.log("[Scheduler] started");
+    target.error("Sync failed:", failure);
+    target.debug("detail");
+    target.warn("careful");
+
+    expect(written).toEqual([
+      ["<info> [Scheduler] started"],
+      ["<error> Sync failed:", failure],
+      ["<debug> detail"],
+      ["<warn> careful"],
+    ]);
+  });
+
+  test("a first argument that is not text keeps its place after the prefix", () => {
+    const { target, written } = prefixed();
+    const failure = new Error("boom");
+    target.error(failure);
+    expect(written).toEqual([["<error>", failure]]);
+  });
+
+  test("blank lines stay blank and leading ones stay above the prefix", () => {
+    const { target, written } = prefixed();
+    target.log();
+    target.log("");
+    target.log("\n\nSummary");
+    expect(written).toEqual([[], [""], ["\n\n<info> Summary"]]);
+  });
+
+  test("a line that already starts with a timestamp is left as it is", () => {
+    const { target, written } = prefixed();
+    const plain = "2026-11-28T17:58:36.123Z ERROR [Better Auth]: Invalid origin";
+    const colored = "\x1b[2m2026-11-28T17:58:36.123Z\x1b[0m \x1b[31mERROR\x1b[0m [Better Auth]: Invalid origin";
+    target.error(plain);
+    target.error(colored);
+    expect(written).toEqual([[plain], [colored]]);
+  });
+
+  test("nothing is written, or built, for a hidden level", () => {
+    let built = 0;
+    const written: unknown[][] = [];
+    const target = {
+      debug: (...args: unknown[]) => written.push(args),
+      log: (...args: unknown[]) => written.push(args),
+      info: (...args: unknown[]) => written.push(args),
+      warn: (...args: unknown[]) => written.push(args),
+      error: (...args: unknown[]) => written.push(args),
+    } as unknown as Pick<Console, ConsoleMethod>;
+    filterConsole(target, () => "error", () => {
+      built++;
+      return "<p>";
+    });
+    target.log("hidden");
+    target.debug("hidden");
+    expect(written).toEqual([]);
+    expect(built).toBe(0);
   });
 });
 

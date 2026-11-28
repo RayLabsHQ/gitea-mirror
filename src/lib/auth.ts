@@ -9,6 +9,7 @@ import { API_KEY_HEADER, API_KEY_LENGTH, API_KEY_PREFIX, API_KEY_START_LENGTH } 
 import * as schema from "./db/schema";
 import { eq } from "drizzle-orm";
 import { withBase } from "./base-path";
+import { colorEnabled } from "./log-level";
 import { headerAuthPlugin } from "./auth-header-plugin";
 import { apiKeyGuardPlugin } from "./auth-api-key-guard";
 import { signupGuardPlugin } from "./auth-signup-guard";
@@ -195,6 +196,8 @@ export const auth = betterAuth({
   // the full sign-in / callback trace when troubleshooting SSO.
   logger: {
     level: resolveAuthLogLevel(),
+    // Color under the same rule as the rest of the log (#603).
+    disableColors: !colorEnabled(process.env, Boolean(process.stdout?.isTTY)),
   },
 
   // Base URL configuration - use the primary URL (Better Auth only supports single baseURL)

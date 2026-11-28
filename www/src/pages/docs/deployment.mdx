@@ -124,7 +124,14 @@ They assume the container runs as a regular user, as it does by default. If you 
 
 ### Logs
 
-The server's log is what `docker logs gitea-mirror` shows. `LOG_LEVEL` sets how much goes into it:
+The server's log is what `docker logs gitea-mirror` shows. Each line starts with the time in UTC and its level:
+
+```text
+2026-11-28T17:58:36.123Z INFO  [Scheduler] Starting scheduler service
+2026-11-28T18:02:11.042Z WARN  [Scheduler] Source is rate limited until 2026-11-28T18:40:00.000Z for user ...
+```
+
+So `docker logs gitea-mirror 2>&1 | grep -E ' (WARN|ERROR) '` lists the problems. `LOG_LEVEL` sets how much goes into the log:
 
 | Level | Shows |
 | --- | --- |
@@ -133,7 +140,9 @@ The server's log is what `docker logs gitea-mirror` shows. `LOG_LEVEL` sets how 
 | `warn` | Warnings and errors only. |
 | `error` | Errors only. |
 
-Left unset, it is `auto`: everything for the first day after the first account is created, so setup problems are easy to follow, then `info`. The log says when it switches. Set `LOG_LEVEL` to pick a level yourself; it is read when the container starts, so restart it after a change. Startup steps that run before the server, such as recovery, show everything unless `LOG_LEVEL` is set.
+Left unset, it is `auto`: everything for the first day after the first account is created, so setup problems are easy to follow, then `info`. The log says when it switches. Set `LOG_LEVEL` to pick a level yourself; it is read when the container starts, so restart it after a change. Startup steps that run before the server, such as recovery, show everything unless `LOG_LEVEL` is set. The container's own first lines, about certificates and secrets, are plain text and always shown.
+
+The level is colored when the log goes to a terminal. A container has none unless you give it one, so its log is plain. Set `FORCE_COLOR=1` if your log viewer shows colors, or `NO_COLOR=1` to turn them off in a terminal.
 
 Docker keeps a container's log forever unless told otherwise. The compose files in the repository cap it at three files of 10 MB, the oldest dropped first. To add that to your own compose file:
 

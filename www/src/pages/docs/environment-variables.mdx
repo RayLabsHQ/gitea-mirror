@@ -37,6 +37,8 @@ To keep your tokens on the Configuration page and still set a few things through
 | `MCP_INTERNAL_URL` | `http://HOST:PORT` plus `BASE_URL` | Address the [MCP endpoint](/docs/mcp/) tools use to call the app's own API. Only needed when the app is not reachable from itself at `HOST` and `PORT`, for example when it terminates TLS itself. |
 | `DATABASE_URL` | `sqlite://data/gitea-mirror.db` | SQLite database location. The container image sets `file:data/gitea-mirror.db`. |
 | `LOG_LEVEL` | `auto` | How much the server writes to its log: `debug`, `info`, `warn` or `error`. `auto` shows everything for the first day after the first account is created, then `info`. Read when the app starts and never stored, so environment seeding does not apply. Better Auth's own messages pass through it too, so `BETTER_AUTH_LOG_LEVEL=debug` needs `info` or `debug` here. See [Logs](/docs/deployment/#logs). |
+| `FORCE_COLOR` | none | `1` colors the level in each log line even when the log does not go to a terminal, for a log viewer that shows colors. `0` turns color off. |
+| `NO_COLOR` | none | Any value turns color off in the log. `FORCE_COLOR` wins when both are set. |
 
 > **Note:** `DATABASE_URL` accepts the `sqlite://` scheme, the legacy `file:` scheme, or a plain path. Relative paths resolve against the process working directory and the parent directory is created if it is missing. Point it at a mounted volume to relocate the database. gitea-mirror only supports SQLite, so any other scheme, such as `postgresql://`, is ignored with a warning and the default location is used.
 

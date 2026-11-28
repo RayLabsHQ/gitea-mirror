@@ -9,6 +9,10 @@
  * The level filters the console itself: `console.debug` is detail,
  * `console.log` and `console.info` say what happened, then `console.warn` and
  * `console.error`. The rest of the code keeps calling the console as before.
+ * Every line that is written starts with the time (UTC) and its level:
+ *
+ *   2026-11-28T17:58:36.123Z INFO  [Scheduler] Starting scheduler service
+ *
  * LOG_LEVEL is read from the environment when the process starts and never
  * stored, so environment seeding does not apply to it.
  */
@@ -35,6 +39,39 @@ export const AUTO_DETAIL_MS = 24 * 60 * 60 * 1000;
 /** How often auto mode looks again while there is no account yet. */
 const NO_ACCOUNT_RECHECK_MS = 10 * 60 * 1000;
 
+/** The level as it shows in a line, padded so messages line up. */
+const LEVEL_LABEL: Record<LogLevel, string> = { debug: "DEBUG", info: "INFO ", warn: "WARN ", error: "ERROR" };
+
+/** Terminal colors for the label: dim, green, yellow, red. */
+const LEVEL_COLOR: Record<LogLevel, string> = {
+  debug: "\x1b[2m",
+  info: "\x1b[32m",
+  warn: "\x1b[33m",
+  error: "\x1b[31m",
+};
+const COLOR_RESET = "\x1b[0m";
+
+/** A line that already starts with a timestamp, as Better Auth's do. */
+const ALREADY_STAMPED = /^(?:\x1b\[\d+m)*\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d/;
+
+/**
+ * Whether the level label is colored. FORCE_COLOR and NO_COLOR are the usual
+ * switches; without them, only when the log goes to a terminal, since a file
+ * or a viewer that does not know colors would show the raw codes.
+ */
+export function colorEnabled(env: Record<string, string | undefined>, isTerminal: boolean): boolean {
+  const force = env.FORCE_COLOR;
+  if (force) return force !== "0" && force.toLowerCase() !== "false";
+  if (env.NO_COLOR) return false;
+  return isTerminal;
+}
+
+/** What goes in front of a line: when it was written and how serious it is. */
+export function linePrefix(level: LogLevel, at: Date, color: boolean): string {
+  const label = LEVEL_LABEL[level];
+  return `${at.toISOString()} ${color ? `${LEVEL_COLOR[level]}${label}${COLOR_RESET}` : label}`;
+}
+
 /** Read LOG_LEVEL. Unset or `auto` means auto; anything unknown is returned as `invalid`. */
 export function parseLogLevel(raw: string | undefined): { mode: LogMode; invalid?: string } {
   const value = raw?.trim().toLowerCase();
@@ -57,13 +94,28 @@ export function writesAt(method: ConsoleMethod, level: LogLevel): boolean {
 
 /**
  * Wrap a console's methods so each one only writes when `currentLevel()`
- * allows it. The level is read on every call, so it can change later.
+ * allows it. The level is read on every call, so it can change later. With
+ * `prefix`, every line written starts with it.
  */
-export function filterConsole(target: Pick<Console, ConsoleMethod>, currentLevel: () => LogLevel): void {
+export function filterConsole(
+  target: Pick<Console, ConsoleMethod>,
+  currentLevel: () => LogLevel,
+  prefix?: (level: LogLevel) => string
+): void {
   for (const method of Object.keys(METHOD_LEVEL) as ConsoleMethod[]) {
     const original = target[method].bind(target);
+    const level = METHOD_LEVEL[method];
     target[method] = (...args: unknown[]) => {
-      if (writesAt(method, currentLevel())) original(...args);
+      if (!writesAt(method, currentLevel())) return;
+      if (!prefix || args.length === 0) return original(...args);
+
+      const [first, ...rest] = args;
+      if (typeof first !== "string") return original(prefix(level), ...args);
+
+      // Blank lines a message starts with stay above its prefix.
+      const text = first.replace(/^\n+/, "");
+      if (text === "" || ALREADY_STAMPED.test(text)) return original(...args);
+      original(`${first.slice(0, first.length - text.length)}${prefix(level)} ${text}`, ...rest);
     };
   }
 }
@@ -103,7 +155,12 @@ export function installLogLevel(rawLevel: string | undefined = process.env.LOG_L
   const { mode, invalid } = parseLogLevel(rawLevel);
   current.mode = mode;
   current.level = mode === "auto" ? "debug" : mode;
-  filterConsole(console, () => state().level);
+  const color = colorEnabled(process.env, Boolean(process.stdout?.isTTY));
+  filterConsole(
+    console,
+    () => state().level,
+    (level) => linePrefix(level, new Date(), color)
+  );
 
   if (invalid !== undefined) {
     console.warn(`[Logs] Unknown LOG_LEVEL "${invalid}", using auto. Use debug, info, warn or error.`);

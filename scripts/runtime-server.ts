@@ -40,6 +40,11 @@ const basePath = normalizeBasePath(process.env.BASE_URL);
 const host = process.env.HOST || "0.0.0.0";
 const port = Number.parseInt(process.env.PORT || "4321", 10);
 
+// Filter and stamp the log before the app loads, so its startup lines follow
+// LOG_LEVEL too (#603). Where the file is missing, the middleware does it on
+// the first request.
+await import("../src/lib/log-level-install").catch(() => {});
+
 process.env.ASTRO_NODE_AUTOSTART = "disabled";
 const { handler } = await import("../dist/server/entry.mjs");
 
