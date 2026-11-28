@@ -933,13 +933,13 @@ export async function getGithubOrganizations({
     // Filter out excluded and user-ignored organizations
     const filteredOrgs = orgs.filter((org) => {
       if (excludedOrgs.includes(org.login.toLowerCase())) {
-        console.log(
+        console.debug(
           `Skipping organization ${org.login} - excluded via GITHUB_EXCLUDED_ORGS environment variable`,
         );
         return false;
       }
       if (skipOrgNames?.has(org.login.toLowerCase())) {
-        console.log(`Skipping organization ${org.login} - ignored by user`);
+        console.debug(`Skipping organization ${org.login} - ignored by user`);
         return false;
       }
       return true;
