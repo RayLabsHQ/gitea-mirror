@@ -334,7 +334,7 @@ export async function getOrCreateGiteaOrgEnhanced({
   const decryptedConfig = decryptConfigTokens(config as Config);
   
   // First, validate the user's authentication by getting their information
-  console.log(`[Org Creation] Validating user authentication before organization operations`);
+  console.debug(`[Org Creation] Validating user authentication before organization operations`);
   try {
     const userResponse = await httpGet(
       `${config.giteaConfig.url}/api/v1/user`,
@@ -342,7 +342,7 @@ export async function getOrCreateGiteaOrgEnhanced({
         Authorization: `token ${decryptedConfig.giteaConfig.token}`,
       }
     );
-    console.log(`[Org Creation] Authenticated as user: ${userResponse.data.username || userResponse.data.login} (ID: ${userResponse.data.id})`);
+    console.debug(`[Org Creation] Authenticated as user: ${userResponse.data.username || userResponse.data.login} (ID: ${userResponse.data.id})`);
   } catch (authError) {
     if (authError instanceof HttpError && authError.status === 401) {
       console.error(`[Org Creation] Authentication failed: Invalid or expired token`);
@@ -354,7 +354,7 @@ export async function getOrCreateGiteaOrgEnhanced({
   
   for (let attempt = 0; attempt < maxRetries; attempt++) {
     try {
-      console.log(`[Org Creation] Attempting to get or create organization: ${orgName} (attempt ${attempt + 1}/${maxRetries})`);
+      console.debug(`[Org Creation] Attempting to get or create organization: ${orgName} (attempt ${attempt + 1}/${maxRetries})`);
 
       // Check if org exists
       try {
@@ -365,7 +365,7 @@ export async function getOrCreateGiteaOrgEnhanced({
           }
         );
 
-        console.log(`[Org Creation] Organization ${orgName} already exists with ID: ${orgResponse.data.id}`);
+        console.debug(`[Org Creation] Organization ${orgName} already exists with ID: ${orgResponse.data.id}`);
         return orgResponse.data.id;
       } catch (error) {
         if (!(error instanceof HttpError) || error.status !== 404) {
@@ -537,7 +537,7 @@ export async function syncGiteaRepoEnhanced({
         (deps ?? (await import("./gitea"))).getGiteaRepoOwnerAsync({ config, repository }),
     });
 
-    console.log(`[Sync] Starting sync for repository ${repository.name}`);
+    console.debug(`[Sync] Starting sync for repository ${repository.name}`);
 
     // Mark repo as "syncing" in DB, but only while no other run owns the row.
     // This used to be an unconditional write: a sync would start on a
@@ -804,7 +804,7 @@ export async function syncGiteaRepoEnhanced({
             forcePushAffected = detectionResult.affectedBranches;
 
             if (detectionResult.skipped) {
-              console.log(
+              console.debug(
                 `[Sync] Force-push detection skipped for ${repository.name}: ${detectionResult.skipReason}`,
               );
             } else if (forcePushDetected) {
@@ -849,7 +849,7 @@ export async function syncGiteaRepoEnhanced({
               }
             }
           } else {
-            console.log(
+            console.debug(
               `[Sync] Skipping force-push detection for ${repository.name}: no GitHub token`,
             );
           }
@@ -973,14 +973,14 @@ export async function syncGiteaRepoEnhanced({
     // once without re-enabling any automatic syncing.
     if (config.giteaConfig?.mirrorInterval && !isArchivedRepo && !repoUsesGitHubApp) {
       try {
-        console.log(`[Sync] Updating mirror interval for ${repoOwner}/${repoName} to ${config.giteaConfig.mirrorInterval}`);
+        console.debug(`[Sync] Updating mirror interval for ${repoOwner}/${repoName} to ${config.giteaConfig.mirrorInterval}`);
         const updateUrl = `${config.giteaConfig.url}/api/v1/repos/${repoOwner}/${repoName}`;
         await httpPatch(updateUrl, {
           mirror_interval: config.giteaConfig.mirrorInterval,
         }, {
           Authorization: `token ${decryptedConfig.giteaConfig.token}`,
         });
-        console.log(`[Sync] Successfully updated mirror interval for ${repoOwner}/${repoName}`);
+        console.debug(`[Sync] Successfully updated mirror interval for ${repoOwner}/${repoName}`);
       } catch (updateError) {
         console.warn(`[Sync] Failed to update mirror interval for ${repoOwner}/${repoName}:`, updateError);
         // Continue with sync even if interval update fails
@@ -1203,7 +1203,7 @@ export async function syncGiteaRepoEnhanced({
           if (mirrored) {
             metadataState.components.releases = true;
             metadataUpdated = true;
-            console.log(
+            console.debug(
               `[Sync] Mirrored releases for ${repository.name} after sync`
             );
           }
@@ -1241,7 +1241,7 @@ export async function syncGiteaRepoEnhanced({
             });
             metadataState.components.milestones = true;
             metadataUpdated = true;
-            console.log(
+            console.debug(
               `[Sync] Mirrored milestones for ${repository.name} after sync`
             );
           } catch (milestoneError) {
@@ -1288,7 +1288,7 @@ export async function syncGiteaRepoEnhanced({
             metadataState.components.issues = true;
             metadataState.components.labels = true;
             metadataUpdated = true;
-            console.log(
+            console.debug(
               `[Sync] Mirrored issues for ${repository.name} after sync`
             );
           } catch (issueError) {
@@ -1331,7 +1331,7 @@ export async function syncGiteaRepoEnhanced({
             if (pullRequestsCursor) metadataState.syncCursors.pullRequests = pullRequestsCursor;
             metadataState.components.pullRequests = true;
             metadataUpdated = true;
-            console.log(
+            console.debug(
               `[Sync] Mirrored pull requests for ${repository.name} after sync`
             );
           } catch (prError) {
@@ -1398,7 +1398,7 @@ export async function syncGiteaRepoEnhanced({
             });
             metadataState.components.labels = true;
             metadataUpdated = true;
-            console.log(
+            console.debug(
               `[Sync] Mirrored labels for ${repository.name} after sync`
             );
           } catch (labelError) {
@@ -1455,7 +1455,7 @@ export async function syncGiteaRepoEnhanced({
         status: "synced",
       });
 
-      console.log(`[Sync] Mirror sync requested for repository ${repository.name}`);
+      console.debug(`[Sync] Mirror sync requested for repository ${repository.name}`);
       return response.data;
     } catch (syncError) {
       if (syncError instanceof HttpError && syncError.status === 400) {

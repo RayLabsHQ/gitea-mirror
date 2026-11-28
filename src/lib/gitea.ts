@@ -282,9 +282,9 @@ export const getGiteaRepoOwnerAsync = async ({
   // Logged here rather than in the resolver, which the repositories list
   // runs for every row on every load.
   if (!starredPlacement && repository.destinationOrg) {
-    console.log(`Using repository override: ${repository.fullName} -> ${repository.destinationOrg}`);
+    console.debug(`Using repository override: ${repository.fullName} -> ${repository.destinationOrg}`);
   } else if (organizationDestination) {
-    console.log(`Using organization override: ${repository.organization} -> ${organizationDestination}`);
+    console.debug(`Using organization override: ${repository.organization} -> ${organizationDestination}`);
   }
 
   return owner;
@@ -584,7 +584,7 @@ export const checkRepoLocation = async ({
       });
 
       if (mirroredPresent) {
-        console.log(
+        console.debug(
           `Repository found at recorded mirrored location: ${repository.mirroredLocation}`
         );
         return { present: true, actualOwner: mirroredOwner };
@@ -777,11 +777,11 @@ export const syncRepositoryMetadataToGitea = async ({
   }
 
   if (!upstream && !description) {
-    console.log(
+    console.debug(
       `[Metadata] No description available for ${repository.fullName} (GitHub not consulted); leaving ${target} unchanged`
     );
   } else if (current && (current.description ?? "").trim() === description) {
-    console.log(
+    console.debug(
       `[Metadata] Description for ${repository.fullName} already matches ${target}; skipping`
     );
   } else {
@@ -804,7 +804,7 @@ export const syncRepositoryMetadataToGitea = async ({
   }
 
   if (!octokit) {
-    console.log(
+    console.debug(
       `[Metadata] Skipping topic sync for ${repository.fullName}: no GitHub token`
     );
     return;
@@ -823,7 +823,7 @@ export const syncRepositoryMetadataToGitea = async ({
   );
 
   if (current?.topics && sameTopicSet(current.topics, topics)) {
-    console.log(
+    console.debug(
       `[Metadata] Topics for ${repository.fullName} already match ${target}; skipping`
     );
     return;
@@ -1338,7 +1338,7 @@ export const mirrorGithubRepoToGitea = async ({
     // Which source path runs is decided inside mirrorRepositoryReleases (#440).
     const shouldMirrorReleases = mirrorOptions.mirrorReleases;
 
-    console.log(
+    console.debug(
       `[Metadata] Release mirroring check: mirrorReleases=${mirrorOptions.mirrorReleases}, isStarred=${repository.isStarred}, starredCodeOnly=${config.githubConfig?.starredCodeOnly}, shouldMirrorReleases=${shouldMirrorReleases}`
     );
 
@@ -1363,7 +1363,7 @@ export const mirrorGithubRepoToGitea = async ({
         if (mirrored) {
           metadataState.components.releases = true;
           metadataUpdated = true;
-          console.log(
+          console.debug(
             `[Metadata] Successfully mirrored releases for ${repository.name}`
           );
         }
@@ -1386,7 +1386,7 @@ export const mirrorGithubRepoToGitea = async ({
     let milestoneIds: GiteaMilestoneIds | undefined;
     const shouldMirrorMilestones = mirrorOptions.mirrorMilestones && octokit !== null;
 
-    console.log(
+    console.debug(
       `[Metadata] Milestone mirroring check: mirrorMilestones=${mirrorOptions.mirrorMilestones}, isStarred=${repository.isStarred}, starredCodeOnly=${config.githubConfig?.starredCodeOnly}, shouldMirrorMilestones=${shouldMirrorMilestones}`
     );
 
@@ -1401,7 +1401,7 @@ export const mirrorGithubRepoToGitea = async ({
         });
         metadataState.components.milestones = true;
         metadataUpdated = true;
-        console.log(
+        console.debug(
           `[Metadata] Successfully mirrored milestones for ${repository.name}`
         );
       } catch (error) {
@@ -1424,7 +1424,7 @@ export const mirrorGithubRepoToGitea = async ({
     // labels are deduped by name, milestones by title.
     const shouldMirrorIssuesThisRun = mirrorOptions.mirrorIssues && octokit !== null;
 
-    console.log(
+    console.debug(
       `[Metadata] Issue mirroring check: mirrorIssues=${mirrorOptions.mirrorIssues}, isStarred=${repository.isStarred}, starredCodeOnly=${config.githubConfig?.starredCodeOnly}, shouldMirrorIssues=${shouldMirrorIssuesThisRun}`
     );
 
@@ -1451,7 +1451,7 @@ export const mirrorGithubRepoToGitea = async ({
         metadataState.components.issues = true;
         metadataState.components.labels = true;
         metadataUpdated = true;
-        console.log(
+        console.debug(
           `[Metadata] Successfully mirrored issues for ${repository.name}`
         );
       } catch (error) {
@@ -1470,7 +1470,7 @@ export const mirrorGithubRepoToGitea = async ({
 
     const shouldMirrorPullRequests = mirrorOptions.mirrorPullRequests && octokit !== null;
 
-    console.log(
+    console.debug(
       `[Metadata] Pull request mirroring check: mirrorPullRequests=${mirrorOptions.mirrorPullRequests}, isStarred=${repository.isStarred}, starredCodeOnly=${config.githubConfig?.starredCodeOnly}, shouldMirrorPullRequests=${shouldMirrorPullRequests}`
     );
 
@@ -1493,7 +1493,7 @@ export const mirrorGithubRepoToGitea = async ({
         if (pullRequestsCursor) metadataState.syncCursors.pullRequests = pullRequestsCursor;
         metadataState.components.pullRequests = true;
         metadataUpdated = true;
-        console.log(
+        console.debug(
           `[Metadata] Successfully mirrored pull requests for ${repository.name}`
         );
       } catch (error) {
@@ -1540,7 +1540,7 @@ export const mirrorGithubRepoToGitea = async ({
     const shouldMirrorLabels =
       mirrorOptions.mirrorLabels && !shouldMirrorIssuesThisRun && octokit !== null;
 
-    console.log(
+    console.debug(
       `[Metadata] Label mirroring check: mirrorLabels=${mirrorOptions.mirrorLabels}, issuesRunning=${shouldMirrorIssuesThisRun}, isStarred=${repository.isStarred}, starredCodeOnly=${config.githubConfig?.starredCodeOnly}, shouldMirrorLabels=${shouldMirrorLabels}`
     );
 
@@ -1555,7 +1555,7 @@ export const mirrorGithubRepoToGitea = async ({
         });
         metadataState.components.labels = true;
         metadataUpdated = true;
-        console.log(
+        console.debug(
           `[Metadata] Successfully mirrored labels for ${repository.name}`
         );
       } catch (error) {
@@ -2183,7 +2183,7 @@ export async function mirrorGitHubRepoToGiteaOrg({
     // Which source path runs is decided inside mirrorRepositoryReleases (#440).
     const shouldMirrorReleases = mirrorOptions.mirrorReleases;
 
-    console.log(
+    console.debug(
       `[Metadata] Release mirroring check: mirrorReleases=${mirrorOptions.mirrorReleases}, isStarred=${repository.isStarred}, starredCodeOnly=${config.githubConfig?.starredCodeOnly}, shouldMirrorReleases=${shouldMirrorReleases}`
     );
 
@@ -2208,7 +2208,7 @@ export async function mirrorGitHubRepoToGiteaOrg({
         if (mirrored) {
           metadataState.components.releases = true;
           metadataUpdated = true;
-          console.log(
+          console.debug(
             `[Metadata] Successfully mirrored releases for ${repository.name}`
           );
         }
@@ -2231,7 +2231,7 @@ export async function mirrorGitHubRepoToGiteaOrg({
     let milestoneIds: GiteaMilestoneIds | undefined;
     const shouldMirrorMilestones = mirrorOptions.mirrorMilestones && octokit !== null;
 
-    console.log(
+    console.debug(
       `[Metadata] Milestone mirroring check: mirrorMilestones=${mirrorOptions.mirrorMilestones}, isStarred=${repository.isStarred}, starredCodeOnly=${config.githubConfig?.starredCodeOnly}, shouldMirrorMilestones=${shouldMirrorMilestones}`
     );
 
@@ -2246,7 +2246,7 @@ export async function mirrorGitHubRepoToGiteaOrg({
         });
         metadataState.components.milestones = true;
         metadataUpdated = true;
-        console.log(
+        console.debug(
           `[Metadata] Successfully mirrored milestones for ${repository.name} to org ${orgName}/${targetRepoName}`
         );
       } catch (error) {
@@ -2267,7 +2267,7 @@ export async function mirrorGitHubRepoToGiteaOrg({
     // above. The underlying mirror* functions are idempotent.
     const shouldMirrorIssuesThisRun = mirrorOptions.mirrorIssues && octokit !== null;
 
-    console.log(
+    console.debug(
       `[Metadata] Issue mirroring check: mirrorIssues=${mirrorOptions.mirrorIssues}, isStarred=${repository.isStarred}, starredCodeOnly=${config.githubConfig?.starredCodeOnly}, shouldMirrorIssues=${shouldMirrorIssuesThisRun}`
     );
 
@@ -2294,7 +2294,7 @@ export async function mirrorGitHubRepoToGiteaOrg({
         metadataState.components.issues = true;
         metadataState.components.labels = true;
         metadataUpdated = true;
-        console.log(
+        console.debug(
           `[Metadata] Successfully mirrored issues for ${repository.name} to org ${orgName}/${targetRepoName}`
         );
       } catch (error) {
@@ -2313,7 +2313,7 @@ export async function mirrorGitHubRepoToGiteaOrg({
 
     const shouldMirrorPullRequests = mirrorOptions.mirrorPullRequests && octokit !== null;
 
-    console.log(
+    console.debug(
       `[Metadata] Pull request mirroring check: mirrorPullRequests=${mirrorOptions.mirrorPullRequests}, isStarred=${repository.isStarred}, starredCodeOnly=${config.githubConfig?.starredCodeOnly}, shouldMirrorPullRequests=${shouldMirrorPullRequests}`
     );
 
@@ -2336,7 +2336,7 @@ export async function mirrorGitHubRepoToGiteaOrg({
         if (pullRequestsCursor) metadataState.syncCursors.pullRequests = pullRequestsCursor;
         metadataState.components.pullRequests = true;
         metadataUpdated = true;
-        console.log(
+        console.debug(
           `[Metadata] Successfully mirrored pull requests for ${repository.name} to org ${orgName}/${targetRepoName}`
         );
       } catch (error) {
@@ -2383,7 +2383,7 @@ export async function mirrorGitHubRepoToGiteaOrg({
     const shouldMirrorLabels =
       mirrorOptions.mirrorLabels && !shouldMirrorIssuesThisRun && octokit !== null;
 
-    console.log(
+    console.debug(
       `[Metadata] Label mirroring check: mirrorLabels=${mirrorOptions.mirrorLabels}, issuesRunning=${shouldMirrorIssuesThisRun}, isStarred=${repository.isStarred}, starredCodeOnly=${config.githubConfig?.starredCodeOnly}, shouldMirrorLabels=${shouldMirrorLabels}`
     );
 
@@ -2398,7 +2398,7 @@ export async function mirrorGitHubRepoToGiteaOrg({
         });
         metadataState.components.labels = true;
         metadataUpdated = true;
-        console.log(
+        console.debug(
           `[Metadata] Successfully mirrored labels for ${repository.name} to org ${orgName}/${targetRepoName}`
         );
       } catch (error) {
@@ -2703,7 +2703,7 @@ export async function mirrorGitHubOrgToGitea({
           };
 
           // Log the start of mirroring
-          console.log(
+          console.debug(
             `Starting mirror for repository: ${repo.name} from GitHub org ${organization.name}`
           );
 
@@ -3080,13 +3080,13 @@ export const mirrorGitRepoIssuesToGitea = async ({
   const repoName = giteaRepoName || repository.name;
   
   // Log configuration details for debugging
-  console.log(`[Issues] Starting issue mirroring for repository ${repository.name} as ${repoName}`);
-  console.log(`[Issues] Gitea URL: ${config.giteaConfig!.url}`);
-  console.log(`[Issues] Gitea Owner: ${giteaOwner}`);
-  console.log(`[Issues] Gitea Default Owner: ${config.giteaConfig!.defaultOwner}`);
+  console.debug(`[Issues] Starting issue mirroring for repository ${repository.name} as ${repoName}`);
+  console.debug(`[Issues] Gitea URL: ${config.giteaConfig!.url}`);
+  console.debug(`[Issues] Gitea Owner: ${giteaOwner}`);
+  console.debug(`[Issues] Gitea Default Owner: ${config.giteaConfig!.defaultOwner}`);
   
   // Verify the repository exists in Gitea before attempting to mirror metadata
-  console.log(`[Issues] Verifying repository ${repoName} exists at ${giteaOwner}`);
+  console.debug(`[Issues] Verifying repository ${repoName} exists at ${giteaOwner}`);
   const repoExists = await isRepoPresentInGitea({
     config,
     owner: giteaOwner,
@@ -3173,26 +3173,26 @@ export const mirrorGitRepoIssuesToGitea = async ({
 
   let filteredIssues: Awaited<ReturnType<typeof listGitHubIssues>>;
   if (plan.mode === "incremental") {
-    console.log(
+    console.debug(
       `[Issues] Incremental pass for ${repository.fullName}: listing issues updated since ${plan.since}`
     );
     filteredIssues = await listGitHubIssues(plan.since);
-    console.log(
+    console.debug(
       `[Issues] Incremental listing returned ${filteredIssues.length} changed issue(s) for ${repository.fullName}`
     );
   } else {
-    console.log(
+    console.debug(
       `[Issues] Full pass for ${repository.fullName} (${plan.reason})`
     );
     filteredIssues = await listGitHubIssues();
   }
 
-  console.log(
+  console.debug(
     `Mirroring ${filteredIssues.length} issues from ${repository.fullName}`
   );
 
   if (filteredIssues.length === 0 && plan.mode === "full") {
-    console.log(`No issues to mirror for ${repository.fullName}`);
+    console.debug(`No issues to mirror for ${repository.fullName}`);
     return finishPass();
   }
 
@@ -3267,13 +3267,13 @@ export const mirrorGitRepoIssuesToGitea = async ({
     plan = { mode: "full", reason: "destination has no mirrored issues" };
     resume = undefined;
     filteredIssues = await listGitHubIssues();
-    console.log(
+    console.debug(
       `Mirroring ${filteredIssues.length} issues from ${repository.fullName}`
     );
   }
 
   if (filteredIssues.length === 0) {
-    console.log(`No issues to mirror for ${repository.fullName}`);
+    console.debug(`No issues to mirror for ${repository.fullName}`);
     return finishPass();
   }
 
@@ -3400,7 +3400,7 @@ export const mirrorGitRepoIssuesToGitea = async ({
         if (titleFallbackCandidates.length === 1) {
           existingIssue = titleFallbackCandidates[0];
           giteaIssueByGitHubNumber.set(issue.number, existingIssue);
-          console.log(
+          console.debug(
             `[Issues] Matched legacy issue by title for #${issue.number}; converting to marker-based title`
           );
         } else if (titleFallbackCandidates.length > 1) {
@@ -3410,7 +3410,7 @@ export const mirrorGitRepoIssuesToGitea = async ({
           if (filtered.length === 1) {
             existingIssue = filtered[0];
             giteaIssueByGitHubNumber.set(issue.number, existingIssue);
-            console.log(
+            console.debug(
               `[Issues] Matched legacy issue by body prefix for #${issue.number}; converting to marker-based title`
             );
           }
@@ -3515,7 +3515,7 @@ export const mirrorGitRepoIssuesToGitea = async ({
           giteaIssueByGitHubNumber.set(issue.number, recheckHit);
           existingIssue = recheckHit;
           targetIssueNumber = recheckHit.number;
-          console.log(
+          console.debug(
             `[Issues] Recovered orphan from prior failed attempt for #${issue.number}; switching to PATCH`
           );
           const milestoneChange = giteaMilestoneEdit(recheckHit, milestoneIds, issue.milestone);
@@ -3709,7 +3709,7 @@ export const mirrorGitRepoIssuesToGitea = async ({
       onProgress: (completed, total, result) => {
         const percentComplete = Math.round((completed / total) * 100);
         if (result) {
-          console.log(
+          console.debug(
             `Mirrored issue "${result.title}" (${completed}/${total}, ${percentComplete}%)`
           );
         }
@@ -3733,7 +3733,10 @@ export const mirrorGitRepoIssuesToGitea = async ({
     throw error;
   }
 
-  console.log(
+  // Shown at info only when the pass did something; a pass where every issue
+  // was unchanged is detail (#603).
+  const issuesTouched = filteredIssues.length - unchangedIssueCount - filteredOutIssueCount > 0;
+  (issuesTouched ? console.log : console.debug)(
     `Completed mirroring ${filteredIssues.length} issues for ${repository.fullName}` +
       (unchangedIssueCount > 0
         ? ` (${unchangedIssueCount} unchanged since the last pass, no GitHub calls)`
@@ -4168,7 +4171,7 @@ export async function reconcileReleaseAssets({
 
       // Download from the source host (see downloadSourceAsset: private GitHub
       // repositories go through the REST asset URL).
-      console.log(
+      console.debug(
         `[Releases] Downloading asset: ${asset.name} (${
           asset.size > 0 ? `${asset.size} bytes` : "size not given by the source"
         }) for ${tagName}`
@@ -4624,7 +4627,7 @@ async function mirrorSourceReleasesToGiteaLocked({
   const sourceRepo = fullNameOwner && fullNameRepo ? fullNameRepo : repository.name;
 
   // Verify the repository exists in Gitea before attempting to mirror releases
-  console.log(`[Releases] Verifying repository ${repoName} exists at ${repoOwner}`);
+  console.debug(`[Releases] Verifying repository ${repoName} exists at ${repoOwner}`);
   const repoExists = await isRepoPresentInGitea({
     config,
     owner: repoOwner,
@@ -4774,7 +4777,7 @@ async function mirrorSourceReleasesToGiteaLocked({
     filterDescriptions.push(`skipping tags matching ${usableExcludeTags.join(", ")}`);
   }
 
-  console.log(
+  console.debug(
     `[Releases] Found ${limitedReleases.length} releases (limited to latest ${releaseLimit}; ${
       filterDescriptions.length > 0
         ? `${filterDescriptions.join(", ")}; ${filteredOutCount} filtered out`
@@ -4783,7 +4786,7 @@ async function mirrorSourceReleasesToGiteaLocked({
   );
 
   if (limitedReleases.length === 0) {
-    console.log(`[Releases] No releases to mirror for ${repository.fullName}`);
+    console.debug(`[Releases] No releases to mirror for ${repository.fullName}`);
     // With a filter active the destination may still hold releases the filter
     // excludes, and the retention pass below is what removes them, so only the
     // unfiltered case keeps its historical early exit.
@@ -4800,14 +4803,14 @@ async function mirrorSourceReleasesToGiteaLocked({
   // Process releases in the source API's order (newest first by default)
   const releasesToProcess = limitedReleases.slice();
 
-  console.log(`[Releases] Processing ${releasesToProcess.length} releases for ${repository.fullName}`);
+  console.debug(`[Releases] Processing ${releasesToProcess.length} releases for ${repository.fullName}`);
   releasesToProcess.forEach((rel, idx) => {
     const publishedDate = new Date(rel.published_at || rel.created_at);
     const createdDate = new Date(rel.created_at);
     const dateInfo = rel.published_at !== rel.created_at
       ? `published ${publishedDate.toISOString()} (tag created ${createdDate.toISOString()})`
       : `published ${publishedDate.toISOString()}`;
-    console.log(`[Releases] ${idx + 1}. ${rel.tag_name} - ${dateInfo}`);
+    console.debug(`[Releases] ${idx + 1}. ${rel.tag_name} - ${dateInfo}`);
   });
 
   // The index doubles as the release's rank, newest first, which is what the
@@ -4859,13 +4862,13 @@ async function mirrorSourceReleasesToGiteaLocked({
           );
 
           if (originalReleaseNote) {
-            console.log(`[Releases] Updated changelog for ${release.tag_name} (${originalReleaseNote.length} characters + ${source.label} date header)`);
+            console.debug(`[Releases] Updated changelog for ${release.tag_name} (${originalReleaseNote.length} characters + ${source.label} date header)`);
           } else {
-            console.log(`[Releases] Updated release ${release.tag_name} with ${source.label} date header`);
+            console.debug(`[Releases] Updated release ${release.tag_name} with ${source.label} date header`);
           }
           mirroredCount++;
         } else {
-          console.log(`[Releases] Release ${release.tag_name} already up-to-date, skipping`);
+          console.debug(`[Releases] Release ${release.tag_name} already up-to-date, skipping`);
           skippedCount++;
         }
 
@@ -4895,7 +4898,7 @@ async function mirrorSourceReleasesToGiteaLocked({
           totalAssetsUploaded += assetResult.uploaded;
           totalAssetsFailed += assetResult.failed;
         } else if (release.assets && release.assets.length > 0) {
-          console.log(
+          console.debug(
             `[Releases] Skipping ${release.assets.length} asset(s) for ${release.tag_name}: ${assetSkipReason(releaseIndex)}${
               pruneOldReleaseAssets
                 ? " (their existing attachments are pruned by the retention pass)"
@@ -4932,9 +4935,9 @@ async function mirrorSourceReleasesToGiteaLocked({
 
       // Create new release with changelog/body content (includes the date header)
       if (originalReleaseNote) {
-        console.log(`[Releases] Including changelog for ${release.tag_name} (${originalReleaseNote.length} characters + ${source.label} date header)`);
+        console.debug(`[Releases] Including changelog for ${release.tag_name} (${originalReleaseNote.length} characters + ${source.label} date header)`);
       } else {
-        console.log(`[Releases] Creating release ${release.tag_name} with ${source.label} date header (no changelog)`);
+        console.debug(`[Releases] Creating release ${release.tag_name} with ${source.label} date header (no changelog)`);
       }
 
       const createReleaseResponse = await httpPost(
@@ -4949,7 +4952,7 @@ async function mirrorSourceReleasesToGiteaLocked({
       // and the release sits inside the asset limit (#311).
       if (release.assets && release.assets.length > 0) {
         if (assetPositions.has(releaseIndex)) {
-          console.log(`[Releases] Mirroring ${release.assets.length} assets for release ${release.tag_name}`);
+          console.debug(`[Releases] Mirroring ${release.assets.length} assets for release ${release.tag_name}`);
           const assetResult = await reconcileReleaseAssets({
             config,
             decryptedConfig,
@@ -4963,7 +4966,7 @@ async function mirrorSourceReleasesToGiteaLocked({
           totalAssetsUploaded += assetResult.uploaded;
           totalAssetsFailed += assetResult.failed;
         } else {
-          console.log(
+          console.debug(
             `[Releases] Skipping ${release.assets.length} asset(s) for ${release.tag_name}: ${assetSkipReason(releaseIndex)}`
           );
           releasesPastAssetLimit++;
@@ -4979,7 +4982,10 @@ async function mirrorSourceReleasesToGiteaLocked({
     }
   }
 
-  console.log(
+  // Shown at info only when something changed or needs a look (#603).
+  const releasesTouched =
+    mirroredCount > 0 || totalAssetsUploaded > 0 || totalAssetsFailed > 0 || skippedMissingTagCount > 0;
+  (releasesTouched ? console.log : console.debug)(
     `✅ Mirrored/Updated ${mirroredCount} releases to Gitea (${skippedCount} already up-to-date, ${skippedMissingTagCount} skipped: tag not synced yet); assets uploaded: ${totalAssetsUploaded}, failed: ${totalAssetsFailed}, releases past the asset limit: ${releasesPastAssetLimit}`
   );
 
@@ -5281,13 +5287,13 @@ export async function mirrorGitRepoPullRequestsToGitea({
   const repoName = giteaRepoName || repository.name;
   
   // Log configuration details for debugging
-  console.log(`[Pull Requests] Starting PR mirroring for repository ${repository.name} as ${repoName}`);
-  console.log(`[Pull Requests] Gitea URL: ${config.giteaConfig!.url}`);
-  console.log(`[Pull Requests] Gitea Owner: ${giteaOwner}`);
-  console.log(`[Pull Requests] Gitea Default Owner: ${config.giteaConfig!.defaultOwner}`);
+  console.debug(`[Pull Requests] Starting PR mirroring for repository ${repository.name} as ${repoName}`);
+  console.debug(`[Pull Requests] Gitea URL: ${config.giteaConfig!.url}`);
+  console.debug(`[Pull Requests] Gitea Owner: ${giteaOwner}`);
+  console.debug(`[Pull Requests] Gitea Default Owner: ${config.giteaConfig!.defaultOwner}`);
   
   // Verify the repository exists in Gitea before attempting to mirror metadata
-  console.log(`[Pull Requests] Verifying repository ${repoName} exists at ${giteaOwner}`);
+  console.debug(`[Pull Requests] Verifying repository ${repoName} exists at ${giteaOwner}`);
   const repoExists = await isRepoPresentInGitea({
     config,
     owner: giteaOwner,
@@ -5387,27 +5393,27 @@ export async function mirrorGitRepoPullRequestsToGitea({
   let pullRequests: ListedPullRequest[];
   let listedFromIssues = false;
   if (plan.mode === "incremental") {
-    console.log(
+    console.debug(
       `[Pull Requests] Incremental pass for ${repository.fullName}: listing pull requests updated since ${plan.since}`
     );
     pullRequests = await listChangedPullRequests(plan.since);
     listedFromIssues = true;
-    console.log(
+    console.debug(
       `[Pull Requests] Incremental listing returned ${pullRequests.length} changed pull request(s) for ${repository.fullName}`
     );
   } else {
-    console.log(
+    console.debug(
       `[Pull Requests] Full pass for ${repository.fullName} (${plan.reason})`
     );
     pullRequests = await listAllPullRequests();
   }
 
-  console.log(
+  console.debug(
     `Mirroring ${pullRequests.length} pull requests from ${repository.fullName}`
   );
 
   if (pullRequests.length === 0 && plan.mode === "full") {
-    console.log(`No pull requests to mirror for ${repository.fullName}`);
+    console.debug(`No pull requests to mirror for ${repository.fullName}`);
     return finishPass();
   }
 
@@ -5495,13 +5501,13 @@ export async function mirrorGitRepoPullRequestsToGitea({
     resume = undefined;
     pullRequests = await listAllPullRequests();
     listedFromIssues = false;
-    console.log(
+    console.debug(
       `Mirroring ${pullRequests.length} pull requests from ${repository.fullName}`
     );
   }
 
   if (pullRequests.length === 0) {
-    console.log(`No pull requests to mirror for ${repository.fullName}`);
+    console.debug(`No pull requests to mirror for ${repository.fullName}`);
     return finishPass();
   }
 
@@ -5679,7 +5685,7 @@ export async function mirrorGitRepoPullRequestsToGitea({
             if (hit) {
               existingPrIssue = hit;
               existingPrIssuesByNumber.set(pr.number, hit);
-              console.log(
+              console.debug(
                 `[Pull Requests] Recovered orphan from prior failed attempt for PR #${pr.number}; switching to PATCH`
               );
             }
@@ -5703,7 +5709,7 @@ export async function mirrorGitRepoPullRequestsToGitea({
           );
           rememberGiteaMilestone(existingPrIssue, milestoneChange);
         } else {
-          console.log(`[Pull Requests] Creating enriched issue for PR #${pr.number}: ${pr.title}`);
+          console.debug(`[Pull Requests] Creating enriched issue for PR #${pr.number}: ${pr.title}`);
           const createdPrIssue = await httpPost(
             `${config.giteaConfig!.url}/api/v1/repos/${giteaOwner}/${repoName}/issues`,
             issueData,
@@ -5752,7 +5758,7 @@ export async function mirrorGitRepoPullRequestsToGitea({
 
         successCount++;
         completedNumbers.add(pr.number);
-        console.log(`[Pull Requests] ✅ Successfully created issue for PR #${pr.number}`);
+        console.debug(`[Pull Requests] ✅ Successfully created issue for PR #${pr.number}`);
       } catch (apiError) {
         // A rate limit refusal is not a reason to write a stripped down
         // issue; let it end the pass so the next run redoes this PR (#437).
@@ -5788,7 +5794,7 @@ export async function mirrorGitRepoPullRequestsToGitea({
               if (hit) {
                 existingPrIssue = hit;
                 existingPrIssuesByNumber.set(pr.number, hit);
-                console.log(
+                console.debug(
                   `[Pull Requests] Recovered orphan from prior failed attempt for PR #${pr.number} (basic fallback); switching to PATCH`
                 );
               }
@@ -5859,7 +5865,7 @@ export async function mirrorGitRepoPullRequestsToGitea({
 
           successCount++;
           completedNumbers.add(pr.number);
-          console.log(`[Pull Requests] ✅ Created basic issue for PR #${pr.number}`);
+          console.debug(`[Pull Requests] ✅ Created basic issue for PR #${pr.number}`);
         } catch (error) {
           failedCount++;
           console.error(
@@ -5886,7 +5892,8 @@ export async function mirrorGitRepoPullRequestsToGitea({
     throw error;
   }
 
-  console.log(
+  // Shown at info only when a pull request was synced or failed (#603).
+  (successCount > 0 || failedCount > 0 ? console.log : console.debug)(
     `✅ Mirrored ${successCount}/${pullRequests.length} pull requests to Gitea as enriched issues (${failedCount} failed` +
       (unchangedCount > 0 ? `, ${unchangedCount} unchanged since the last pass` : "") +
       `)`
@@ -5934,7 +5941,7 @@ export async function mirrorGitRepoLabelsToGitea({
   const repoName = giteaRepoName || repository.name;
   
   // Verify the repository exists in Gitea before attempting to mirror metadata
-  console.log(`[Labels] Verifying repository ${repoName} exists at ${giteaOwner}`);
+  console.debug(`[Labels] Verifying repository ${repoName} exists at ${giteaOwner}`);
   const repoExists = await isRepoPresentInGitea({
     config,
     owner: giteaOwner,
@@ -5959,10 +5966,10 @@ export async function mirrorGitRepoLabelsToGitea({
     (res) => res.data
   );
 
-  console.log(`Mirroring ${labels.length} labels from ${repository.fullName}`);
+  console.debug(`Mirroring ${labels.length} labels from ${repository.fullName}`);
 
   if (labels.length === 0) {
-    console.log(`No labels to mirror for ${repository.fullName}`);
+    console.debug(`No labels to mirror for ${repository.fullName}`);
     return;
   }
 
@@ -6037,7 +6044,7 @@ export async function mirrorGitRepoLabelsToGitea({
     }
   }
 
-  console.log(`✅ Mirrored ${mirroredCount} new labels to Gitea`);
+  (mirroredCount > 0 ? console.log : console.debug)(`✅ Mirrored ${mirroredCount} new labels to Gitea`);
 }
 
 /**
@@ -6115,7 +6122,7 @@ export async function mirrorGitRepoMilestonesToGitea({
   const repoName = giteaRepoName || repository.name;
   
   // Verify the repository exists in Gitea before attempting to mirror metadata
-  console.log(`[Milestones] Verifying repository ${repoName} exists at ${giteaOwner}`);
+  console.debug(`[Milestones] Verifying repository ${repoName} exists at ${giteaOwner}`);
   const repoExists = await isRepoPresentInGitea({
     config,
     owner: giteaOwner,
@@ -6141,10 +6148,10 @@ export async function mirrorGitRepoMilestonesToGitea({
     (res) => res.data
   );
 
-  console.log(`Mirroring ${milestones.length} milestones from ${repository.fullName}`);
+  console.debug(`Mirroring ${milestones.length} milestones from ${repository.fullName}`);
 
   if (milestones.length === 0) {
-    console.log(`No milestones to mirror for ${repository.fullName}`);
+    console.debug(`No milestones to mirror for ${repository.fullName}`);
     return new Map();
   }
 
@@ -6260,7 +6267,9 @@ export async function mirrorGitRepoMilestonesToGitea({
     }
   }
 
-  console.log(`✅ Mirrored ${mirroredCount} new milestones to Gitea, updated ${updatedCount}`);
+  (mirroredCount > 0 || updatedCount > 0 ? console.log : console.debug)(
+    `✅ Mirrored ${mirroredCount} new milestones to Gitea, updated ${updatedCount}`
+  );
   // Only the milestones that mirror a GitHub one: a milestone made in
   // Gitea alone is never assigned or cleared by the issues passes.
   const githubTitles = new Set(milestones.map((m) => m.title));

@@ -1,3 +1,5 @@
+// First, so the console is filtered by LOG_LEVEL before anything else logs (#603).
+import './lib/log-level-install';
 import { defineMiddleware } from 'astro:middleware';
 import { initializeRecovery, hasJobsNeedingRecovery, getRecoveryStatus } from './lib/recovery';
 import { startCleanupService, stopCleanupService } from './lib/cleanup-service';
@@ -10,6 +12,8 @@ import { isHeaderAuthEnabled } from './lib/auth-header';
 import { mintSessionFromHeaders } from './lib/auth-header-bridge';
 import { initializeConfigFromEnv } from './lib/env-config-loader';
 import { db, users } from './lib/db';
+import { asc } from 'drizzle-orm';
+import { startAutoLogLevel } from './lib/log-level';
 import { getBasePath } from './lib/base-path';
 import { apiNotFoundResponse, isApiNotFoundPage } from './lib/api-not-found';
 import { refuseReadOnlyApiKey } from './lib/api-key-access';
@@ -39,8 +43,22 @@ let shutdownManagerInitialized = false;
 let envConfigInitialized = false;
 let envConfigCheckCount = 0; // Track attempts to avoid excessive checking
 
+/** When the first account was created, for the auto log level (#603). */
+async function firstAccountCreatedAt(): Promise<Date | null> {
+  const [first] = await db
+    .select({ createdAt: users.createdAt })
+    .from(users)
+    .orderBy(asc(users.createdAt))
+    .limit(1);
+  return first?.createdAt ?? null;
+}
+
 export const onRequest = defineMiddleware(async (context, next) => {
   const basePath = getBasePath();
+
+  // Auto log level: full detail for the first day after setup, then info.
+  // Runs once per process and does nothing when LOG_LEVEL is set.
+  startAutoLogLevel(firstAccountCreatedAt);
 
   // Set-Cookie headers we mint during the header-auth bridge below.
   // Forwarded onto the outbound response after `next()` so the browser

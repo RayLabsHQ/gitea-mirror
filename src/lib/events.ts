@@ -19,7 +19,7 @@ export async function publishEvent({
 }): Promise<string> {
   try {
     const eventId = uuidv4();
-    console.log(`Publishing event to channel ${channel} for user ${userId}`);
+    console.debug(`Publishing event to channel ${channel} for user ${userId}`);
 
     // Check for duplicate events if deduplication key is provided
     if (deduplicationKey) {
@@ -46,7 +46,7 @@ export async function publishEvent({
       });
 
       if (isDuplicate) {
-        console.log(`Skipping duplicate event with key: ${deduplicationKey}`);
+        console.debug(`Skipping duplicate event with key: ${deduplicationKey}`);
         return eventId; // Return a valid ID but don't create the event
       }
     }
@@ -65,7 +65,7 @@ export async function publishEvent({
       createdAt: new Date(),
     });
 
-    console.log(`Event published successfully with ID ${eventId}`);
+    console.debug(`Event published successfully with ID ${eventId}`);
     return eventId;
   } catch (error) {
     console.error("Error publishing event:", error);

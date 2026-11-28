@@ -348,7 +348,7 @@ export async function processWithResilience<T, R>(
       inProgress: true,
     });
 
-    console.log(`Created new job ${jobId} with ${items.length} items`);
+    console.debug(`Created new job ${jobId} with ${items.length} items`);
   }
 
   // Register the job with the shutdown manager

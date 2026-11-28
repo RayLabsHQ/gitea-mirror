@@ -167,7 +167,7 @@ export async function runAutomaticCleanup(): Promise<CleanupResult[]> {
           // Update the cleanup config with new run times
           await updateCleanupConfig(config.id, config.userId, cleanupConfig);
         } else {
-          console.log(`Skipping cleanup for user ${config.userId}, next run: ${nextRun.toISOString()}`);
+          console.debug(`Skipping cleanup for user ${config.userId}, next run: ${nextRun.toISOString()}`);
         }
       } catch (error) {
         console.error(`Error processing cleanup for user ${config.userId}:`, error);

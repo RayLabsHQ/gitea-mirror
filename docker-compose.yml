@@ -19,6 +19,12 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
+    # Docker keeps container logs forever by default; cap them at about 30 MB
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     ports:
       - "4321:4321"
     volumes:
@@ -36,6 +42,9 @@ services:
       - HOST=0.0.0.0
       - PORT=4321
       - BASE_URL=${BASE_URL:-/}
+      # How much the log shows: debug, info, warn or error. Empty means auto:
+      # everything for the first day after setup, then info.
+      - LOG_LEVEL=${LOG_LEVEL:-}
       - BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET:-your-secret-key-change-this-in-production}
       - BETTER_AUTH_URL=${BETTER_AUTH_URL:-http://localhost:4321}
       # REVERSE PROXY: If you access Gitea Mirror through a reverse proxy (e.g. Nginx, Caddy, Traefik),

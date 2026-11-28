@@ -15,6 +15,12 @@ services:
       - ALL
     security_opt:
       - no-new-privileges:true
+    # Docker keeps container logs forever by default; cap them at about 30 MB
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
     volumes:
       - ./data:/app/data
     environment:

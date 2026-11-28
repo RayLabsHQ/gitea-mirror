@@ -7,6 +7,8 @@
  * Usage: bun scripts/repair-mirrored-repos.ts [--dry-run] [--repo-name=<name>]
  */
 
+// First, so the console is filtered by LOG_LEVEL (#603).
+import "../src/lib/log-level-install";
 import { db, repositories, configs } from "@/lib/db";
 import { eq, and, or } from "drizzle-orm";
 import { createMirrorJob } from "@/lib/helpers";

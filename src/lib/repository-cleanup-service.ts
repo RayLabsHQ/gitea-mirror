@@ -220,11 +220,11 @@ async function scanForOrphanedRepositories(config: any): Promise<OrphanScan> {
     // cleanup leaves them alone (the documented "switched source" behavior).
     const sourceOwnedRepos = dbRepos.filter(repo => {
       if (!repo.sourceId) {
-        console.log(`[Repository Cleanup] Skipping ${repo.fullName} - not tied to any source`);
+        console.debug(`[Repository Cleanup] Skipping ${repo.fullName} - not tied to any source`);
         return false;
       }
       if (!knownSourceIds.has(repo.sourceId)) {
-        console.log(`[Repository Cleanup] Skipping ${repo.fullName} - its source no longer exists`);
+        console.debug(`[Repository Cleanup] Skipping ${repo.fullName} - its source no longer exists`);
         return false;
       }
       return true;
@@ -342,7 +342,7 @@ async function scanForOrphanedRepositories(config: any): Promise<OrphanScan> {
       const candidateOrphans = sourceOwnedRepos.filter(repo => {
         // Skip repositories we've already archived/preserved
         if (repo.status === 'archived' || repo.isArchived) {
-          console.log(`[Repository Cleanup] Skipping ${repo.fullName} - already archived`);
+          console.debug(`[Repository Cleanup] Skipping ${repo.fullName} - already archived`);
           return false;
         }
 
@@ -356,7 +356,7 @@ async function scanForOrphanedRepositories(config: any): Promise<OrphanScan> {
         // source host cannot vouch for a repository imported from another
         // provider/instance before it was switched).
         if (!isRepositoryFromConfiguredSource(repo, sourceConnection)) {
-          console.log(
+          console.debug(
             `[Repository Cleanup] Skipping ${repo.fullName} - imported from ${describeSource(getRepositorySource(repo))}, not from source ${source.name}`
           );
           return false;
@@ -364,7 +364,7 @@ async function scanForOrphanedRepositories(config: any): Promise<OrphanScan> {
 
         // Stars belong to an account; a public only source has none to ask.
         if (repo.isStarred && publicOnly) {
-          console.log(`[Repository Cleanup] Skipping starred repo ${repo.fullName} - source ${source.name} has no account to check stars with`);
+          console.debug(`[Repository Cleanup] Skipping starred repo ${repo.fullName} - source ${source.name} has no account to check stars with`);
           return false;
         }
 
@@ -377,7 +377,7 @@ async function scanForOrphanedRepositories(config: any): Promise<OrphanScan> {
         markSeen(repo);
 
         if (!isMirrorableGitHubRepo(githubRepo)) {
-          console.log(`[Repository Cleanup] Preserving ${repo.fullName} - repository is disabled on the source`);
+          console.debug(`[Repository Cleanup] Preserving ${repo.fullName} - repository is disabled on the source`);
           return false;
         }
 
@@ -1010,11 +1010,11 @@ async function repositoryCleanupLoop(): Promise<void> {
     });
     
     if (enabledConfigs.length === 0) {
-      console.log('[Repository Cleanup] No configurations with repository cleanup enabled');
+      console.debug('[Repository Cleanup] No configurations with repository cleanup enabled');
       return;
     }
     
-    console.log(`[Repository Cleanup] Processing ${enabledConfigs.length} configurations`);
+    console.debug(`[Repository Cleanup] Processing ${enabledConfigs.length} configurations`);
     
     // Process each configuration
     for (const config of enabledConfigs) {

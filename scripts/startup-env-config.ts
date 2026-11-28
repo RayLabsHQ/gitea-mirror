@@ -8,6 +8,8 @@
  *   bun scripts/startup-env-config.ts
  */
 
+// First, so the console is filtered by LOG_LEVEL (#603).
+import "../src/lib/log-level-install";
 import { initializeConfigFromEnv } from "../src/lib/env-config-loader";
 
 async function runEnvConfigInitialization() {

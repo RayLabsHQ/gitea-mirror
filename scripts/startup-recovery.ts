@@ -18,6 +18,8 @@
  * working, but no longer change anything.
  */
 
+// First, so the console is filtered by LOG_LEVEL (#603).
+import "../src/lib/log-level-install";
 import { hasJobsNeedingRecovery } from "../src/lib/recovery";
 import { findInterruptedJobs } from "../src/lib/helpers";
 import { resetStuckMirrorStatuses } from "../src/lib/stuck-status-recovery";
