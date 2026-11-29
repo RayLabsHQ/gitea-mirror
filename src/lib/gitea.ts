@@ -3157,9 +3157,9 @@ export const mirrorGitRepoIssuesToGitea = async ({
     );
     plan = { mode: "full", reason: "the issue state filter changed" };
   }
-  const finishPass = async () => {
+  const finishPass = async (foundItems?: boolean) => {
     if (resume) await onPassProgress?.(undefined);
-    const cursor = advanceMetadataSyncCursor(syncCursor, plan.mode, passStartedAt);
+    const cursor = advanceMetadataSyncCursor(syncCursor, plan.mode, passStartedAt, foundItems);
     return issueState === "all" ? cursor : { ...cursor, issueState };
   };
   const keepPassProgress = async () => {
@@ -3225,7 +3225,7 @@ export const mirrorGitRepoIssuesToGitea = async ({
 
   if (filteredIssues.length === 0 && plan.mode === "full") {
     console.debug(`No issues to mirror for ${repository.fullName}`);
-    return finishPass();
+    return finishPass(false);
   }
 
   const ghIssueMarkerRegex = /\[GH-ISSUE #(\d+)\]/i;
@@ -3291,8 +3291,13 @@ export const mirrorGitRepoIssuesToGitea = async ({
 
   // A watermark with no mirrored issue on the Gitea side means the
   // destination was recreated or emptied since the last pass. Only a
-  // full listing can repopulate it.
-  if (plan.mode === "incremental" && giteaIssueByGitHubNumber.size === 0) {
+  // full listing can repopulate it. Not when the last full pass found no
+  // issues to mirror: then there is nothing to lose (#621).
+  if (
+    plan.mode === "incremental" &&
+    giteaIssueByGitHubNumber.size === 0 &&
+    !syncCursor?.emptyAtLastFullPass
+  ) {
     console.log(
       `[Issues] No mirrored issues found in Gitea for ${repoName}; ignoring the watermark and running a full pass`
     );
@@ -3306,7 +3311,7 @@ export const mirrorGitRepoIssuesToGitea = async ({
 
   if (filteredIssues.length === 0) {
     console.debug(`No issues to mirror for ${repository.fullName}`);
-    return finishPass();
+    return finishPass(plan.mode === "full" ? false : undefined);
   }
 
   // Get existing labels from Gitea
@@ -3785,7 +3790,7 @@ export const mirrorGitRepoIssuesToGitea = async ({
     return undefined;
   }
 
-  return finishPass();
+  return finishPass(true);
 };
 
 /**
@@ -5373,9 +5378,9 @@ export async function mirrorGitRepoPullRequestsToGitea({
     );
   }
   const completedNumbers = new Set<number>();
-  const finishPass = async () => {
+  const finishPass = async (foundItems?: boolean) => {
     if (resume) await onPassProgress?.(undefined);
-    return advanceMetadataSyncCursor(syncCursor, plan.mode, passStartedAt);
+    return advanceMetadataSyncCursor(syncCursor, plan.mode, passStartedAt, foundItems);
   };
   const keepPassProgress = async () => {
     await onPassProgress?.(buildPassProgress(plan, passStartedAt, completedNumbers, resume));
@@ -5441,6 +5446,21 @@ export async function mirrorGitRepoPullRequestsToGitea({
       );
   };
 
+  // Null when the source has pull requests turned off (#621).
+  const listAllPullRequestsUnlessTurnedOff = async (): Promise<ListedPullRequest[] | null> => {
+    try {
+      return await listAllPullRequests();
+    } catch (error) {
+      if (await pullRequestsTurnedOff(octokit, owner, repo, error)) {
+        console.debug(
+          `[Pull Requests] Pull requests are turned off for ${repository.fullName}; nothing to mirror`
+        );
+        return null;
+      }
+      throw error;
+    }
+  };
+
   let pullRequests: ListedPullRequest[];
   let listedFromIssues = false;
   if (plan.mode === "incremental") {
@@ -5456,17 +5476,9 @@ export async function mirrorGitRepoPullRequestsToGitea({
     console.debug(
       `[Pull Requests] Full pass for ${repository.fullName} (${plan.reason})`
     );
-    try {
-      pullRequests = await listAllPullRequests();
-    } catch (error) {
-      if (await pullRequestsTurnedOff(octokit, owner, repo, error)) {
-        console.debug(
-          `[Pull Requests] Pull requests are turned off for ${repository.fullName}; nothing to mirror`
-        );
-        return finishPass();
-      }
-      throw error;
-    }
+    const listed = await listAllPullRequestsUnlessTurnedOff();
+    if (!listed) return finishPass(false);
+    pullRequests = listed;
   }
 
   console.debug(
@@ -5475,7 +5487,7 @@ export async function mirrorGitRepoPullRequestsToGitea({
 
   if (pullRequests.length === 0 && plan.mode === "full") {
     console.debug(`No pull requests to mirror for ${repository.fullName}`);
-    return finishPass();
+    return finishPass(false);
   }
 
   // Note: Gitea doesn't have a direct API to create pull requests from external sources
@@ -5554,13 +5566,19 @@ export async function mirrorGitRepoPullRequestsToGitea({
 
   // Same guard as the issues pass: a watermark with no mirrored pull
   // request in Gitea means the destination was recreated or emptied.
-  if (plan.mode === "incremental" && existingPrIssuesByNumber.size === 0) {
+  if (
+    plan.mode === "incremental" &&
+    existingPrIssuesByNumber.size === 0 &&
+    !syncCursor?.emptyAtLastFullPass
+  ) {
     console.log(
       `[Pull Requests] No mirrored pull requests found in Gitea for ${repoName}; ignoring the watermark and running a full pass`
     );
     plan = { mode: "full", reason: "destination has no mirrored pull requests" };
     resume = undefined;
-    pullRequests = await listAllPullRequests();
+    const listed = await listAllPullRequestsUnlessTurnedOff();
+    if (!listed) return finishPass(false);
+    pullRequests = listed;
     listedFromIssues = false;
     console.debug(
       `Mirroring ${pullRequests.length} pull requests from ${repository.fullName}`
@@ -5569,7 +5587,7 @@ export async function mirrorGitRepoPullRequestsToGitea({
 
   if (pullRequests.length === 0) {
     console.debug(`No pull requests to mirror for ${repository.fullName}`);
-    return finishPass();
+    return finishPass(plan.mode === "full" ? false : undefined);
   }
 
   const { processWithRetry } = await import("@/lib/utils/concurrency");
@@ -5970,7 +5988,7 @@ export async function mirrorGitRepoPullRequestsToGitea({
     return undefined;
   }
 
-  return finishPass();
+  return finishPass(true);
 }
 
 export async function mirrorGitRepoLabelsToGitea({

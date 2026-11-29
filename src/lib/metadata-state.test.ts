@@ -160,6 +160,33 @@ describe("advanceMetadataSyncCursor", () => {
     });
   });
 
+  test("a full pass that found nothing says so, until a pass finds something (#621)", () => {
+    const empty = advanceMetadataSyncCursor(undefined, "full", started, false);
+    expect(empty.emptyAtLastFullPass).toBe(true);
+
+    const later = new Date("2026-09-23T13:00:00.000Z");
+    expect(advanceMetadataSyncCursor(empty, "incremental", later).emptyAtLastFullPass).toBe(true);
+    expect(advanceMetadataSyncCursor(empty, "incremental", later, true).emptyAtLastFullPass).toBeUndefined();
+    expect(advanceMetadataSyncCursor(empty, "full", later, true).emptyAtLastFullPass).toBeUndefined();
+    expect(advanceMetadataSyncCursor(undefined, "full", started, true)).toEqual({
+      lastPassStartedAt: started.toISOString(),
+      lastFullPassStartedAt: started.toISOString(),
+    });
+  });
+
+  test("the stored state keeps it", () => {
+    const state = parseRepositoryMetadataState({
+      syncCursors: {
+        pullRequests: {
+          lastPassStartedAt: "2026-09-23T06:00:00.000Z",
+          lastFullPassStartedAt: "2026-09-20T06:00:00.000Z",
+          emptyAtLastFullPass: true,
+        },
+      },
+    });
+    expect(state.syncCursors.pullRequests?.emptyAtLastFullPass).toBe(true);
+  });
+
   test("an incremental pass keeps the last full pass time", () => {
     const previous = {
       lastPassStartedAt: "2026-09-23T06:00:00.000Z",
