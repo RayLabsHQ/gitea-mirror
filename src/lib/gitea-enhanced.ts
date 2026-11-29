@@ -795,7 +795,12 @@ export async function syncGiteaRepoEnhanced({
         config,
         onError: "stored",
       });
-      if (sourceIsPrivate) {
+      // The listing that gave the answer may have made the mirror private a
+      // moment ago, so its state is read again before it is changed.
+      const madePrivateMeanwhile =
+        sourceIsPrivate &&
+        (await getGiteaRepoInfo({ config, owner: repoOwner, repoName }).catch(() => null))?.private === true;
+      if (sourceIsPrivate && !madePrivateMeanwhile) {
         try {
           await httpPatch(
             `${config.giteaConfig.url}/api/v1/repos/${repoOwner}/${repoName}`,
@@ -809,7 +814,6 @@ export async function syncGiteaRepoEnhanced({
             }). Nothing was synced. Make it private on the destination, then sync again.`
           );
         }
-        repoInfo = { ...repoInfo, private: true };
         console.log(
           `[Sync] ${repository.fullName} is private on the source now: made its mirror ${repoOwner}/${repoName} private`
         );
@@ -819,6 +823,7 @@ export async function syncGiteaRepoEnhanced({
           location: `${repoOwner}/${repoName}`,
         });
       }
+      if (sourceIsPrivate) repoInfo = { ...repoInfo, private: true };
     }
 
     // Parse repository metadata state up-front. The force-push

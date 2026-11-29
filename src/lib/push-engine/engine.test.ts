@@ -425,6 +425,25 @@ describe("runPushMirror", () => {
       expect(await targetMain("stale-row")).toBeDefined();
     });
 
+    test("a target the listing made private a moment ago is not changed or reported twice", async () => {
+      const source = await createSourceRepo(root, "listed-first");
+      await runPushMirror(planFor(source, "listed-first"));
+
+      const outcome = await runPushMirror(
+        planFor(source, "listed-first", {
+          // The listing that answers makes the target private before the answer comes back.
+          sourceIsPrivate: async () => {
+            target.privateRepositories.add("acme/listed-first");
+            return true;
+          },
+        })
+      );
+
+      expect(target.madePrivateAt).toEqual([]);
+      expect(outcome.madePrivate).toBe(false);
+      expect(outcome.targetRepository.isPrivate).toBe(true);
+    });
+
     test("a private target is not asked about, and a public source keeps its public target", async () => {
       let asked = 0;
       const sourceIsPrivate = async () => {

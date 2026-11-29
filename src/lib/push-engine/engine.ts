@@ -100,19 +100,26 @@ async function execute(plan: PushMirrorPlan): Promise<PushMirrorOutcome> {
   let madePrivate = false;
   if (!targetRepository.isPrivate && plan.sourceIsPrivate && (await plan.sourceIsPrivate())) {
     const location = `${targetRepository.owner}/${targetRepository.name}`;
-    try {
-      if (!plan.target.makePrivate) throw new Error("this target cannot change visibility");
-      await plan.target.makePrivate(targetRepository.owner, targetRepository.name);
-    } catch (error) {
-      throw new Error(
-        `The source is private, but ${location} on ${plan.target.baseUrl} is public and could not be made private (${
-          error instanceof Error ? error.message : String(error)
-        }). Nothing was pushed. Make it private there, then sync again.`
-      );
+    // The listing that gave the answer may have made the target private a
+    // moment ago, so its state is read again before it is changed.
+    const current = await plan.target
+      .getRepository(targetRepository.owner, targetRepository.name)
+      .catch(() => null);
+    if (!current?.isPrivate) {
+      try {
+        if (!plan.target.makePrivate) throw new Error("this target cannot change visibility");
+        await plan.target.makePrivate(targetRepository.owner, targetRepository.name);
+      } catch (error) {
+        throw new Error(
+          `The source is private, but ${location} on ${plan.target.baseUrl} is public and could not be made private (${
+            error instanceof Error ? error.message : String(error)
+          }). Nothing was pushed. Make it private there, then sync again.`
+        );
+      }
+      madePrivate = true;
+      log(`the source is private now: made ${location} private before pushing`);
     }
     targetRepository = { ...targetRepository, isPrivate: true };
-    madePrivate = true;
-    log(`the source is private now: made ${location} private before pushing`);
   }
 
   const { pushed, batches } = targetRepository.created

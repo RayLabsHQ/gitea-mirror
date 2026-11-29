@@ -1379,6 +1379,36 @@ describe("Enhanced Gitea Operations", () => {
         expect(privacyPatches()).toHaveLength(1);
       });
 
+      test("a mirror the listing made private a moment ago is not changed or reported twice", async () => {
+        const mirrorUrl = "https://gitea.example.com/api/v1/repos/starred/mirror-repo";
+        const defaultGet = mockHttpGet.getMockImplementation()!;
+        let madePrivateByListing = false;
+        mockHttpGet.mockImplementation(async (url: string, headers?: any) => {
+          const response: any = await defaultGet(url, headers);
+          return url === mirrorUrl && madePrivateByListing
+            ? { ...response, data: { ...response.data, private: true } }
+            : response;
+        });
+        // The sync read the mirror as public; the listing that answers the
+        // check makes it private before the answer comes back.
+        const check = mock(async () => {
+          madePrivateByListing = true;
+          return true;
+        });
+
+        try {
+          const result = await syncGiteaRepoEnhanced({ config, repository: repo() }, deps({ checkSourcePrivacy: check }));
+          expect(result).toEqual({ success: true });
+        } finally {
+          mockHttpGet.mockImplementation(defaultGet);
+        }
+
+        expect(privacyPatches()).toHaveLength(0);
+        expect(pullRequests()).toHaveLength(1);
+        const activity = mockCreateMirrorJob.mock.calls.map(([job]: any[]) => job);
+        expect(activity.some((job) => job.message === "Made the mirror private: mirror-repo")).toBe(false);
+      });
+
       test("nothing is pulled when the mirror cannot be made private", async () => {
         const original = mockHttpPatch.getMockImplementation()!;
         mockHttpPatch.mockImplementation(async (url: string, body?: any, headers?: any) => {
