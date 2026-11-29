@@ -216,39 +216,19 @@ export const POST: APIRoute = async ({ request, locals }) => {
       headers: { "Content-Type": "application/json" },
     });
   } catch (error) {
-    // Enhanced error logging for better debugging
-    console.error("=== ERROR MIRRORING REPOSITORIES ===");
-    console.error("Error type:", error?.constructor?.name);
+    // One line; the stack is detail. The request headers are not logged:
+    // they carry the session cookie or API key.
     console.error(
-      "Error message:",
-      error instanceof Error ? error.message : String(error)
+      `[Mirror] Mirroring repositories failed: ${error instanceof Error ? error.message : String(error)}`
     );
-
-    if (error instanceof Error) {
-      console.error("Error stack:", error.stack);
-    }
-
-    // Log additional context
-    console.error("Request details:");
-    console.error("- URL:", request.url);
-    console.error("- Method:", request.method);
-    console.error("- Headers:", Object.fromEntries(request.headers.entries()));
-
-    // If it's a JSON parsing error, provide more context
     if (error instanceof SyntaxError && error.message.includes("JSON")) {
-      console.error("🚨 JSON PARSING ERROR DETECTED:");
       console.error(
-        "This suggests the response from Gitea API is not valid JSON"
+        "[Mirror] Gitea answered with something other than JSON, such as an HTML error page. Check that Gitea is up and the token is valid."
       );
-      console.error("Common causes:");
-      console.error("- Gitea server returned HTML error page instead of JSON");
-      console.error("- Network connection interrupted");
-      console.error("- Gitea server is down or misconfigured");
-      console.error("- Authentication token is invalid");
-      console.error("Check your Gitea server logs and configuration");
     }
-
-    console.error("=====================================");
+    if (error instanceof Error) {
+      console.debug(error.stack);
+    }
 
     return createSecureErrorResponse(error, "mirror-repo API", 500);
   }

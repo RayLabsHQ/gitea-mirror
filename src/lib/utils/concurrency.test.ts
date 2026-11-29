@@ -208,3 +208,53 @@ describe("processWithRetry checkpointing", () => {
     expect(calls).toEqual(["ok"]);
   });
 });
+
+describe("what a failed item writes to the log (#612)", () => {
+  function capture() {
+    const lines: { level: string; line: string }[] = [];
+    const saved = { debug: console.debug, log: console.log, warn: console.warn, error: console.error };
+    for (const level of ["debug", "log", "warn", "error"] as const) {
+      console[level] = (...args: unknown[]) => {
+        lines.push({ level, line: args.map(String).join(" ") });
+      };
+    }
+    return { lines, restore: () => Object.assign(console, saved) };
+  }
+
+  test("an item that keeps failing gets one error line, not two blocks", async () => {
+    const log = capture();
+    try {
+      await processWithRetry(
+        ["a", "b"],
+        async (item) => {
+          if (item === "b") throw new TypeError("bad answer");
+          return item;
+        },
+        { concurrencyLimit: 2, maxRetries: 1, retryDelay: 0, getItemId: (item) => `repo-${item}` },
+      ).catch(() => {});
+    } finally {
+      log.restore();
+    }
+    const errors = log.lines.filter((entry) => entry.level === "error").map((entry) => entry.line);
+    expect(errors).toEqual(["[Batch] repo-b failed after 2 attempt(s): TypeError: bad answer"]);
+  });
+
+  test("a rate limit is not a failed item", async () => {
+    const log = capture();
+    try {
+      await processWithRetry(
+        ["a"],
+        async () => {
+          throw Object.assign(new Error("API rate limit exceeded for user ID 1."), { status: 403 });
+        },
+        { concurrencyLimit: 1, maxRetries: 2, retryDelay: 0 },
+      ).catch(() => {});
+    } finally {
+      log.restore();
+    }
+    expect(log.lines.filter((entry) => entry.level === "error")).toEqual([]);
+    expect(log.lines.filter((entry) => entry.level === "warn").map((entry) => entry.line)).toEqual([
+      "[Batch] Rate limit hit on an item; not retrying and not starting the remaining items",
+    ]);
+  });
+});

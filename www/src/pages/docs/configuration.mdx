@@ -177,7 +177,7 @@ These are the ones that matter for nearly every deployment. The [environment var
 | Variable | Default | Description |
 | --- | --- | --- |
 | `NODE_ENV` | `development` | Runtime environment. The container image sets `production`. |
-| `HOST` | `0.0.0.0` | Interface to bind. |
+| `HOST` | `0.0.0.0` | Interface to bind. `::` (or `*`) listens on IPv6 and IPv4 both. |
 | `PORT` | `4321` | Port to listen on. |
 | `BASE_URL` | `/` | Path prefix when the app is served under a subpath, for example `/mirror`. |
 | `DATABASE_URL` | `sqlite://data/gitea-mirror.db` | SQLite database location. The container image sets `file:data/gitea-mirror.db`. |

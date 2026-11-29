@@ -7,7 +7,7 @@ import { getBasePath } from "@/lib/base-path";
  * reachable from the server itself.
  *
  * The node adapter listens on HOST and PORT (the Docker image sets
- * 0.0.0.0:4321). A wildcard host is reached through loopback.
+ * 0.0.0.0:4321). A wildcard host (0.0.0.0, ::, *) is reached through loopback.
  * MCP_INTERNAL_URL overrides all of it for setups that differ.
  */
 export function internalApiBaseUrl(env: Record<string, string | undefined> = process.env): string {
@@ -17,7 +17,9 @@ export function internalApiBaseUrl(env: Record<string, string | undefined> = pro
   const port = env.PORT?.trim() || "4321";
   const host = env.HOST?.trim() || "localhost";
   let hostname: string;
-  if (host === "0.0.0.0") hostname = "127.0.0.1";
+  // "*" listens on IPv6 and IPv4 both under Bun (#605). Bun's fetch happens to
+  // accept http://*:port too, but loopback does not depend on that.
+  if (host === "0.0.0.0" || host === "*") hostname = "127.0.0.1";
   else if (host === "::" || host === "[::]") hostname = "[::1]";
   else if (host.includes(":") && !host.startsWith("[")) hostname = `[${host}]`;
   else hostname = host;

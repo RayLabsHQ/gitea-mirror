@@ -488,6 +488,25 @@ const MIRROR_RECORD_MISSING =
   "That usually means its import never finished. Delete the repository in Gitea and retry.";
 
 /**
+ * One line for a sync whose source GitHub answers 404 for. Once repository
+ * cleanup has recorded the source as missing, the line is information; before
+ * that it is the first sign, so it is a warning.
+ */
+function logSourceNotFound(repository: Repository): void {
+  const missingSince = (repository as { sourceMissingSince?: Date | number | string | null })
+    .sourceMissingSince;
+  if (missingSince) {
+    console.log(
+      `[Sync] Skipped metadata for ${repository.fullName}: it has been missing on GitHub since ${new Date(missingSince).toISOString().slice(0, 10)}.`
+    );
+    return;
+  }
+  console.warn(
+    `[Sync] Skipped metadata for ${repository.fullName}: GitHub answers 404 for it, so it was deleted or the token can no longer see it.`
+  );
+}
+
+/**
  * Enhanced sync operation that handles non-mirror repositories
  */
 export async function syncGiteaRepoEnhanced({
@@ -1106,8 +1125,9 @@ export async function syncGiteaRepoEnhanced({
       // Gitea state fetched during target resolution, so unchanged values
       // cost no write. Without a GitHub token the stored description is used
       // and topics are left alone.
+      let sourceNotFound = false;
       try {
-        await dependencies.syncRepositoryMetadataToGitea({
+        const metadataResult = await dependencies.syncRepositoryMetadataToGitea({
           config,
           octokit: ensureOctokit(),
           repository,
@@ -1116,6 +1136,7 @@ export async function syncGiteaRepoEnhanced({
           giteaToken: decryptedConfig.giteaConfig.token,
           current: repoInfo,
         });
+        sourceNotFound = metadataResult?.sourceNotFound === true;
       } catch (metadataError) {
         console.warn(
           `[Sync] Failed to reconcile description/topics for ${repository.name}: ${
@@ -1130,13 +1151,19 @@ export async function syncGiteaRepoEnhanced({
       // The underlying mirror* functions are idempotent: issues/PRs are
       // matched via [GH-ISSUE #N] / [GH-PR #N] markers and PATCHed in
       // place, labels are deduped by name, milestones by title.
-      const shouldMirrorReleases = mirrorOptions.mirrorReleases;
-      const shouldMirrorIssuesThisRun = mirrorOptions.mirrorIssues;
-      const shouldMirrorPullRequests = mirrorOptions.mirrorPullRequests;
+      // GitHub answered 404 for the repository itself, so every listing
+      // below would fail the same way: say it once and skip them (#608).
+      if (sourceNotFound) {
+        logSourceNotFound(repository);
+      }
+      const withSource = !sourceNotFound;
+      const shouldMirrorReleases = mirrorOptions.mirrorReleases && withSource;
+      const shouldMirrorIssuesThisRun = mirrorOptions.mirrorIssues && withSource;
+      const shouldMirrorPullRequests = mirrorOptions.mirrorPullRequests && withSource;
       // Labels-only path; issues run already creates/reconciles labels.
       const shouldMirrorLabels =
-        mirrorOptions.mirrorLabels && !shouldMirrorIssuesThisRun;
-      const shouldMirrorMilestones = mirrorOptions.mirrorMilestones;
+        mirrorOptions.mirrorLabels && !mirrorOptions.mirrorIssues && withSource;
+      const shouldMirrorMilestones = mirrorOptions.mirrorMilestones && withSource;
 
       if (shouldMirrorReleases) {
         // GitHub reads releases through Octokit; Gitea and Forgejo sources
@@ -1348,7 +1375,7 @@ export async function syncGiteaRepoEnhanced({
       }
 
       // Published GitHub security advisories, as issues (#561).
-      if (mirrorOptions.mirrorSecurityAdvisories) {
+      if (mirrorOptions.mirrorSecurityAdvisories && withSource) {
         const octokit = ensureOctokit();
         if (!octokit) {
           console.warn(

@@ -14,6 +14,7 @@ import {
   installRateLimitGate,
   markRateLimited,
   rateLimitGateKey,
+  rateLimitedUntil,
 } from "@/lib/rate-limit-gate";
 // Conditionally import rate limit manager (not available in test environment)
 let RateLimitManager: any = null;
@@ -70,6 +71,49 @@ export function decideRateLimitRetry({
 }
 
 /**
+ * The path a request went to, for log lines. Octokit hands the throttling
+ * handlers the route template ("/repos/{owner}/{repo}/pulls/{pull_number}/files")
+ * with the values beside it, so print the filled-in path instead (#612).
+ */
+export function requestPathForLog(options: any, octokit?: any): string {
+  try {
+    const parse = octokit?.request?.endpoint?.parse;
+    if (typeof parse === "function") {
+      const { url } = parse(options);
+      const base = typeof options?.baseUrl === "string" ? options.baseUrl : "";
+      return base && url.startsWith(base) ? url.slice(base.length) : url;
+    }
+  } catch {
+    // Fall back to filling the template by hand.
+  }
+  return String(options?.url ?? "").replace(/\{(\w+)\}/g, (match, name) =>
+    options?.[name] != null ? encodeURIComponent(String(options[name])) : match,
+  );
+}
+
+/** The status in a line from Octokit's request log, "GET /repos/a/b - 304 with id X in 12ms". */
+const REQUEST_LOG_STATUS = /^[A-Z]+ \S+ - (\d{3}) with id /;
+
+/**
+ * Where Octokit's own log goes. Its request log writes every request at info
+ * and every failed one at error, and a failed request is not always a
+ * problem: a 304 is an unchanged answer to a conditional request, and a 404
+ * is what existence checks expect. What a failure means is logged by the
+ * code that made the request, or by the rate limit handlers below, so the
+ * request log is detail at every status (#606, #608, #612). Called through
+ * the console at call time so the LOG_LEVEL filter applies.
+ */
+export const octokitLog = {
+  debug: () => {},
+  info: (...args: unknown[]) => console.debug(...args),
+  warn: (...args: unknown[]) => console.warn(...args),
+  error: (...args: unknown[]) => {
+    const isRequestLine = typeof args[0] === "string" && REQUEST_LOG_STATUS.test(args[0]);
+    return isRequestLine ? console.debug(...args) : console.error(...args);
+  },
+};
+
+/**
  * Throttling and rate-limit handling shared by every Octokit this module
  * builds, authenticated or anonymous. `userId` is optional: without it the
  * handlers only log and schedule the retry — there is no per-user
@@ -87,19 +131,25 @@ export function githubThrottleOptions(userId?: string) {
       const maxRetries = isSearch ? 5 : 3; // Search endpoints get more retries
       const action = decideRateLimitRetry({ retryAfter, retryCount, maxRetries });
       const resetAt = new Date(Date.now() + retryAfter * 1000);
+      const path = requestPathForLog(options, octokit);
 
       if (action === "fail-fast") {
         // Record the reset for the whole source, not just this request: every
-        // other call on the same token would run into the same wall.
-        markRateLimited(rateLimitGateKey(userId), resetAt);
-        console.warn(
-          `[GitHub] Rate limit hit for ${options.method} ${options.url}. ` +
+        // other call on the same token would run into the same wall. Requests
+        // already in flight hit it too; the first one says so (#612).
+        const gateKey = rateLimitGateKey(userId);
+        const alreadyClosedUntil = rateLimitedUntil(gateKey);
+        const alreadyReported =
+          alreadyClosedUntil !== null && alreadyClosedUntil.getTime() >= resetAt.getTime() - 5000;
+        markRateLimited(gateKey, resetAt);
+        (alreadyReported ? console.debug : console.warn)(
+          `[GitHub] Rate limit hit for ${options.method} ${path}. ` +
             `The limit resets in ${retryAfter}s, over the ${RATE_LIMIT_FAST_FAIL_THRESHOLD_SECONDS}s a request may wait, ` +
             `so this request fails now and GitHub work pauses until ${resetAt.toISOString()}.`,
         );
       } else {
         console.warn(
-          `[GitHub] Rate limit hit for ${options.method} ${options.url}. Retry ${retryCount + 1}/${maxRetries}`,
+          `[GitHub] Rate limit hit for ${options.method} ${path}. Retry ${retryCount + 1}/${maxRetries}`,
         );
       }
 
@@ -140,7 +190,7 @@ export function githubThrottleOptions(userId?: string) {
 
       if (action === "give-up") {
         console.error(
-          `[GitHub] Max retries (${maxRetries}) reached for ${options.url}`,
+          `[GitHub] Max retries (${maxRetries}) reached for ${options.method} ${path}`,
         );
       }
 
@@ -152,8 +202,9 @@ export function githubThrottleOptions(userId?: string) {
       octokit: any,
       retryCount: number,
     ) => {
+      const path = requestPathForLog(options, octokit);
       console.warn(
-        `[GitHub] Secondary rate limit hit for ${options.method} ${options.url}`,
+        `[GitHub] Secondary rate limit hit for ${options.method} ${path}`,
       );
 
       // A secondary limit is GitHub asking the whole client to slow down,
@@ -219,15 +270,7 @@ export function createGitHubClient(
     auth: token, // Always use token for authentication (5000 req/hr vs 60 for unauthenticated)
     userAgent, // Identify our application and user
     baseUrl, // Configurable for E2E testing
-    // Octokit logs every request at info ("GET /user/repos - 200 in 536ms");
-    // that is detail (#603). Called through the console at call time so the
-    // LOG_LEVEL filter applies.
-    log: {
-      debug: () => {},
-      info: (...args: unknown[]) => console.debug(...args),
-      warn: (...args: unknown[]) => console.warn(...args),
-      error: (...args: unknown[]) => console.error(...args),
-    },
+    log: octokitLog,
     request: {
       // Add default headers for better identification
       headers: {
@@ -268,7 +311,8 @@ export function createGitHubClient(
           message.includes("rate limit") ||
           message.includes("API rate limit")
         ) {
-          console.error(
+          // The throttling handler already said it, with the request.
+          console.debug(
             `[GitHub] Rate limit error for user ${userId}: ${message}`,
           );
 
@@ -351,15 +395,7 @@ export function createPublicGitHubClient(
   const octokit = new MyOctokit({
     userAgent: "gitea-mirror/3.5.4",
     baseUrl, // Configurable for E2E testing
-    // Octokit logs every request at info ("GET /user/repos - 200 in 536ms");
-    // that is detail (#603). Called through the console at call time so the
-    // LOG_LEVEL filter applies.
-    log: {
-      debug: () => {},
-      info: (...args: unknown[]) => console.debug(...args),
-      warn: (...args: unknown[]) => console.warn(...args),
-      error: (...args: unknown[]) => console.error(...args),
-    },
+    log: octokitLog,
     request: {
       headers: {
         accept: "application/vnd.github.v3+json",

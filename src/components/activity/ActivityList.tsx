@@ -12,6 +12,7 @@ import {
   Building2,
   ChevronDown,
   GitFork,
+  Play,
   TriangleAlert,
 } from 'lucide-react';
 import { Card } from '../ui/card';
@@ -102,6 +103,32 @@ const FALLBACK_PRESENTATION = {
   spin: false,
 };
 
+const STARTED_LABEL: Record<string, string> = {
+  mirroring: 'Mirroring started',
+  syncing: 'Sync started',
+};
+
+/**
+ * How a row looks. Only a job that is still in progress spins: a per
+ * repository "started" event is never updated after it is written, and a job
+ * a restart cut short is not running anymore either (#610).
+ */
+export function presentationFor(activity: {
+  status: string;
+  inProgress?: boolean | null;
+}) {
+  const base = STATUS_PRESENTATION[activity.status] ?? FALLBACK_PRESENTATION;
+  if (base.spin && !activity.inProgress) {
+    return {
+      ...base,
+      Icon: Play,
+      label: STARTED_LABEL[activity.status] ?? base.label,
+      spin: false,
+    };
+  }
+  return base;
+}
+
 type MirrorJobWithKey = MirrorJob & { _rowKey: string };
 /**
  * One activity row. Follows the dashboard's Recent Activity shape (status
@@ -118,8 +145,7 @@ function RowBody({
   isExpanded: boolean;
   onToggle: () => void;
 }) {
-  const presentation =
-    STATUS_PRESENTATION[activity.status] ?? FALLBACK_PRESENTATION;
+  const presentation = presentationFor(activity);
   const { Icon, tone, wash, spin } = presentation;
   // Unknown statuses have no label of their own, so the message stands in.
   const label = presentation.label || activity.message;
