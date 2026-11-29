@@ -59,7 +59,7 @@ Opened from a repository, that dialog also lists the releases Gitea already hold
 
 ### Automation
 
-This tab controls scheduled mirroring, what a sync does when the source rewrote history, and cleanup. **Automatic Syncing** and **Database Maintenance** sit on the left, **Destructive Update Protection** on the right (see [Force-push protection](/docs/force-push-protection/)), and **Repository Cleanup** below them.
+This tab controls scheduled mirroring, what a sync does when the source rewrote history, and cleanup. **Automatic Syncing** and **Database Maintenance** sit side by side at the top, then **Destructive Update Protection** (see [Force-push protection](/docs/force-push-protection/)) and **Repository Cleanup** across the full width below them.
 
 Scheduled syncing runs on an interval or a cron schedule. When enabled it re-syncs existing mirrors, and optionally discovers newly created GitHub repositories and mirrors them without any manual action. Two switches on the schedule card govern that: **Auto-import new repositories** decides whether new repositories are discovered and added to the database, and **Auto-mirror new repositories** decides whether they are then actually mirrored to Gitea. With auto-import off, syncs only update the repositories you already have, and **Import repositories** on the Sources card brings in new ones when you want them.
 

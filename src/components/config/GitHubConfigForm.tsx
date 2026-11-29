@@ -85,6 +85,7 @@ const backupStrategies = [
     description: "Force-pushes sync straight through",
     icon: CircleOff,
     info: "No detection or backups. Rewritten upstream history overwrites your mirror.",
+    footer: "Nothing is checked or saved before a sync",
   },
   {
     value: "always" as const,
@@ -92,6 +93,7 @@ const backupStrategies = [
     description: "Snapshot before every sync",
     icon: DatabaseBackup,
     info: "Maximum safety at the cost of disk usage.",
+    footer: "Every sync saves a full snapshot of each repository, so storage grows quickly",
   },
   {
     value: "on-force-push" as const,
@@ -99,6 +101,7 @@ const backupStrategies = [
     description: "Snapshot only on rewrites",
     icon: Sparkles,
     info: "Backs up only when a force-push is detected.",
+    footer: "Ordinary syncs save nothing, so it costs almost no storage",
   },
   {
     value: "block-on-force-push" as const,
@@ -106,6 +109,7 @@ const backupStrategies = [
     description: "Hold sync until you approve",
     icon: Hand,
     info: "Force-pushed repos pause syncing until you approve the update.",
+    footer: "Approving a held sync saves a snapshot first",
   },
 ];
 
@@ -475,15 +479,24 @@ export function GitHubConfigForm({
         icon={ShieldAlert}
         title="Destructive Update Protection"
         footer={
+          // What the selected mode means for snapshots, including that
+          // approving a held sync takes one.
           <StatusFooterItem
-            icon={ShieldCheck}
-            label="Applies to Always Backup and Smart modes"
+            icon={backupStrategy === "disabled" ? ShieldAlert : ShieldCheck}
+            label={
+              (
+                backupStrategies.find((opt) => opt.value === backupStrategy) ??
+                backupStrategies.find((opt) => opt.value === "on-force-push")!
+              ).footer
+            }
           />
         }
       >
         <CardSection>
           <SectionTitle>How to handle force-pushes on GitHub</SectionTitle>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {/* Full width on the Automation tab: one row of four where it fits,
+              like the three choices on Repository Cleanup. */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {backupStrategies.map((opt) => (
               <OptionTile
                 key={opt.value}
@@ -507,7 +520,9 @@ export function GitHubConfigForm({
           <>
             <CardDivider />
             <CardSection>
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              {/* Two short number fields and the path, which gets the rest of
+                  the row instead of three equal thirds. */}
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-[10rem_10rem_minmax(0,1fr)]">
                 <div className="space-y-1.5">
                   <Label
                     htmlFor="backup-retention"

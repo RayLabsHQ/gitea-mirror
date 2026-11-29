@@ -327,9 +327,17 @@ export function StatusFooterItem({
   value?: ReactNode;
   valueClassName?: string;
 }) {
+  // A label with a value ("Next run 30 November...") stays on one line, so a
+  // narrow footer moves the whole item to the next line instead of breaking
+  // it into fragments. A label alone is a sentence and wraps normally.
   return (
-    <div className="flex items-center gap-2 text-xs text-muted-foreground/70">
-      <Icon className="h-3.5 w-3.5" />
+    <div
+      className={cn(
+        "flex items-center gap-2 text-xs text-muted-foreground/70",
+        value !== undefined && "whitespace-nowrap"
+      )}
+    >
+      <Icon className="h-3.5 w-3.5 shrink-0" />
       <span>{label}</span>
       {value !== undefined && (
         <span className={cn("font-medium text-muted-foreground", valueClassName)}>

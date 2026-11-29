@@ -924,7 +924,7 @@ export function ConfigTabs() {
                 cleanupConfig: { ...prev.cleanupConfig, lastRun, nextRun },
               }));
             }}
-            syncCompanion={<GitHubConfigForm {...githubFormProps} part="protection" />}
+            protectionCard={<GitHubConfigForm {...githubFormProps} part="protection" />}
           />
         </TabsContent>
 
