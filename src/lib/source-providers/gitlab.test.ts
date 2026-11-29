@@ -320,6 +320,8 @@ describe("GitLabSourceProvider", () => {
   });
 
   test("stops at 50,000 items", async () => {
+    // localhost resolves from the hosts file, so the 500 requests need no DNS.
+    const local = { ...connection, url: "https://localhost" };
     installFetch((url) => {
       const page = Number(new URL(url).searchParams.get("page"));
       return json(
@@ -327,7 +329,7 @@ describe("GitLabSourceProvider", () => {
         { headers: { "x-next-page": String(page + 1) } }
       );
     });
-    const repos = await new GitLabSourceProvider(connection).listStarredRepositories({});
+    const repos = await new GitLabSourceProvider(local).listStarredRepositories({});
     expect(calls).toHaveLength(500);
     expect(repos).toHaveLength(50_000);
   });
