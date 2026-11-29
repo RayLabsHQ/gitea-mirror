@@ -1,0 +1,160 @@
+---
+/*
+ * The app itself, one real screenshot per page, behind the same tab list the
+ * app uses. Only the screenshot on show is downloaded.
+ */
+const screens = [
+  {
+    id: 'dashboard',
+    label: 'Dashboard',
+    short: 'Dashboard',
+    alt: 'The dashboard: how many repositories are mirrored, when the last sync ran, the repositories with their status, and recent activity',
+  },
+  {
+    id: 'repositories',
+    label: 'Repositories',
+    short: 'Repos',
+    alt: 'The Repositories page: every repository with its owner, organization, last mirrored time and status, and a Sync button on each row',
+  },
+  {
+    id: 'organizations',
+    label: 'Organizations',
+    short: 'Orgs',
+    alt: 'The Organizations page: one card per organization with its role, source, repository counts and mirror status',
+  },
+  {
+    id: 'configuration',
+    label: 'Configuration',
+    short: 'Config',
+    alt: 'The Configuration page on its Connections tab: the sources that repositories are imported from and the Gitea connection',
+  },
+  {
+    id: 'activity',
+    label: 'Activity Log',
+    short: 'Activity',
+    alt: 'The Activity Log: one entry for each sync or mirror with its result and time',
+  },
+];
+const themes = ['light', 'dark'] as const;
+---
+
+<div class="mt-10 sm:mt-12" data-screens>
+  <div class="flex justify-center">
+    <div role="tablist" aria-label="Pages of the app" class="tabs overflow-x-auto">
+      {screens.map((s, i) => (
+        <button
+          type="button"
+          role="tab"
+          id={`screen-tab-${s.id}`}
+          aria-controls={`screen-${s.id}`}
+          aria-selected={i === 0 ? 'true' : 'false'}
+          tabindex={i === 0 ? 0 : -1}
+          class="tab max-sm:px-2.5 max-sm:text-[0.8125rem]"
+        >
+          <span class="sm:hidden">{s.short}</span>
+          <span class="hidden sm:inline">{s.label}</span>
+        </button>
+      ))}
+    </div>
+  </div>
+
+  <div class="screen-frame mx-auto mt-5 max-w-[24rem] sm:max-w-none">
+    {screens.map((s, i) => (
+      <div role="tabpanel" id={`screen-${s.id}`} aria-labelledby={`screen-tab-${s.id}`} tabindex="0" hidden={i !== 0}>
+        {themes.map((theme) => (
+          <picture>
+            <source
+              media="(max-width: 639px)"
+              srcset={`/assets/site/screens/${s.id}-phone-${theme}.webp`}
+              width="780"
+              height="1093"
+            />
+            <img
+              src={`/assets/site/screens/${s.id}-${theme}.webp`}
+              srcset={`/assets/site/screens/${s.id}-${theme}-1200.webp 1200w, /assets/site/screens/${s.id}-${theme}.webp 2000w`}
+              sizes="(min-width: 76rem) 72rem, 100vw"
+              width="2000"
+              height="1250"
+              alt={s.alt}
+              class={`h-auto w-full only-${theme}`}
+              loading="lazy"
+              decoding="async"
+            />
+          </picture>
+        ))}
+      </div>
+    ))}
+  </div>
+</div>
+
+<style>
+  .screen-frame {
+    overflow: hidden;
+    border: 1px solid var(--border);
+    border-radius: 0.875rem;
+    background: var(--background);
+    box-shadow: var(--shadow-shot);
+    aspect-ratio: 780 / 1093;
+  }
+
+  /* A phone shows the top of a longer screen, so let it trail off */
+  @media (max-width: 39.99rem) {
+    .screen-frame {
+      position: relative;
+    }
+
+    .screen-frame::after {
+      content: '';
+      position: absolute;
+      inset: auto 0 0;
+      height: 18%;
+      background: linear-gradient(to bottom, transparent, var(--background));
+      pointer-events: none;
+    }
+  }
+
+  @media (min-width: 40rem) {
+    .screen-frame {
+      aspect-ratio: 2000 / 1250;
+    }
+  }
+
+  /* the frame clips, so keep the panel's focus ring inside it */
+  [role='tabpanel']:focus-visible {
+    outline-offset: -2px;
+    border-radius: 0.8rem;
+  }
+
+  [role='tablist'] {
+    scrollbar-width: none;
+  }
+
+  [role='tablist']::-webkit-scrollbar {
+    display: none;
+  }
+</style>
+
+<script>
+  const root = document.querySelector<HTMLElement>('[data-screens]');
+  if (root) {
+    const tabs = [...root.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+    const select = (tab: HTMLButtonElement, focus = false) => {
+      for (const t of tabs) {
+        const on = t === tab;
+        t.setAttribute('aria-selected', String(on));
+        t.tabIndex = on ? 0 : -1;
+        const panel = document.getElementById(t.getAttribute('aria-controls')!);
+        if (panel) panel.hidden = !on;
+      }
+      if (focus) tab.focus({ preventScroll: true });
+    };
+    tabs.forEach((tab, i) => {
+      tab.addEventListener('click', () => select(tab));
+      tab.addEventListener('keydown', (e) => {
+        if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+        e.preventDefault();
+        select(tabs[(i + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length], true);
+      });
+    });
+  }
+</script>

@@ -1,197 +1,33 @@
 ---
-import { ArrowRight } from 'lucide-react';
 import { GithubIcon } from './icons/GithubIcon';
-import { brandIcons } from '../lib/brand-icons';
-import { MASCOT } from '../lib/mascot';
 import Mascot from './Mascot.astro';
-
-const chips = [
-  { label: 'GitHub', icon: brandIcons.github, cls: 'fill-band-foreground' },
-  { label: 'GitLab', icon: brandIcons.gitlab, cls: 'fill-[#FC6D26]' },
-  { label: 'Gitea', icon: brandIcons.gitea, cls: 'fill-[#7CB342]' },
-  { label: 'Forgejo', icon: brandIcons.forgejo, cls: 'fill-[#FB923C]' },
-  { label: 'Git URL', icon: brandIcons.git, cls: 'fill-[#F05032]' },
-];
-
-const ratio = MASCOT.h / MASCOT.w;
-
-// Wide diagram (viewBox 600 x 330): chips on the left converge on the mascot,
-// which hands off to the destination on the right.
-const wide = { w: 600, h: 330 };
-const chipY = chips.map((_, i) => 24 + i * 56);
-const midY = chipY[2] + 21;
-const wm = { x: 206, w: 200, h: 200 * ratio };
-const wmY = midY - wm.h / 2 + 6;
-const joinY = wmY + wm.h * 0.68;
-
-// Narrow diagram (viewBox 340 x 372): two rows of chips, mascot, destination.
-const narrow = { w: 340, h: 372 };
-const narrowChips = [
-  { x: 0, y: 0 },
-  { x: 119, y: 0 },
-  { x: 238, y: 0 },
-  { x: 59.5, y: 50 },
-  { x: 178.5, y: 50 },
-];
-const nm = { x: 95, y: 124, w: 150, h: 150 * ratio };
-
-const pct = (v: number, of: number) => `${((v / of) * 100).toFixed(3)}%`;
+import Screens from './Screens.astro';
 ---
 
-<div class="bg-band text-band-foreground">
-  <section class="site-container pt-12 pb-14 sm:pt-16 lg:pt-20 lg:pb-16">
-    <div class="grid items-center gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:gap-14">
-      <div class="min-w-0">
-        <h1 class="text-[clamp(2.25rem,11vw,2.75rem)] leading-[1.02] font-[680] tracking-[-0.04em] sm:text-[3.75rem] lg:text-[4.25rem]">
-          Your repos.<br />On your server.
-        </h1>
-        <p class="mt-6 max-w-[36rem] text-xl leading-snug font-medium text-balance text-band-foreground sm:text-[1.375rem]">
-          Back up GitHub and GitLab to your own Gitea or Forgejo.
-        </p>
-        <p class="mt-4 max-w-[36rem] text-[1.0625rem] leading-relaxed text-band-muted">
-          Gitea Mirror copies your repositories into a server you run and keeps them in sync on a schedule. From GitHub
-          it also brings issues, pull requests, releases, wikis and LFS.
-        </p>
-        <div class="mt-8 flex flex-wrap gap-3">
-          <a href="#install" class="btn bg-band-accent text-band-accent-foreground hover:bg-band-accent/90">
-            Install with Docker
-            <ArrowRight aria-hidden="true" />
-          </a>
-          <a
-            href="https://github.com/RayLabsHQ/gitea-mirror"
-            class="btn border-band-muted/40 text-band-foreground hover:bg-white/10"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <GithubIcon className="h-4 w-4" />
-            View on GitHub
-          </a>
-        </div>
-        <ul class="mt-8 flex flex-wrap gap-x-5 gap-y-2 text-sm text-band-muted">
-          <li>Free and open source, AGPL-3.0</li>
-          <li>Docker, Helm, Nix or Proxmox</li>
-        </ul>
-      </div>
-
-      <figure class="mx-auto w-full min-w-0 max-w-[34rem] lg:max-w-none">
-        <figcaption class="sr-only">
-          Repositories from GitHub, GitLab, Gitea, Forgejo and plain git hosts flow through Gitea Mirror into your own
-          Gitea or Forgejo server.
-        </figcaption>
-
-        <!-- Wide layout -->
-        <div class="relative hidden sm:block">
-          <svg viewBox={`0 0 ${wide.w} ${wide.h}`} class="block w-full" aria-hidden="true">
-            {chips.map((_, i) => (
-              <path
-                d={`M148 ${chipY[i] + 21} C186 ${chipY[i] + 21} 186 ${joinY} ${wm.x + 14} ${joinY}`}
-                class="fill-none stroke-band-accent/55"
-                stroke-width="2"
-              />
-            ))}
-            {chips.map((chip, i) => (
-              <g>
-                <rect x="1" y={chipY[i]} width="146" height="42" rx="10" class="fill-band-chip stroke-band-line" stroke-width="1.5" />
-                <svg x="15" y={chipY[i] + 11} width="20" height="20" viewBox="0 0 24 24">
-                  <path d={chip.icon} class={chip.cls} />
-                </svg>
-                <text x="45" y={chipY[i] + 26.5} class="fill-band-foreground text-[15px] font-medium">{chip.label}</text>
-              </g>
-            ))}
-            <text x={wm.x + wm.w / 2} y={wmY + wm.h + 24} text-anchor="middle" class="fill-band-muted text-[14px] font-semibold">
-              Gitea Mirror
-            </text>
-            <path
-              d={`M418 ${midY} L448 ${midY} M440 ${midY - 8} L448 ${midY} L440 ${midY + 8}`}
-              class="fill-none stroke-band-accent"
-              stroke-width="2.5"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-            <rect x="459" y={midY - 72} width="140" height="144" rx="14" class="fill-band-accent/10 stroke-band-accent" stroke-width="1.5" />
-            <svg x="476" y={midY - 54} width="22" height="22" viewBox="0 0 24 24"><path d={brandIcons.gitea} class="fill-[#7CB342]" /></svg>
-            <svg x="504" y={midY - 54} width="22" height="22" viewBox="0 0 24 24"><path d={brandIcons.forgejo} class="fill-[#FB923C]" /></svg>
-            <text x="476" y={midY + 10} class="fill-band-foreground text-[16px] font-semibold">Your Gitea</text>
-            <text x="476" y={midY + 31} class="fill-band-foreground text-[16px] font-semibold">or Forgejo</text>
-            <text x="476" y={midY + 56} class="fill-band-muted text-[12.5px]">on your hardware</text>
-          </svg>
-          <Mascot
-            track
-            class="absolute"
-            style={`left:${pct(wm.x, wide.w)};top:${pct(wmY, wide.h)};width:${pct(wm.w, wide.w)}`}
-          />
-        </div>
-
-        <!-- Narrow layout -->
-        <div class="relative sm:hidden">
-          <svg viewBox={`0 0 ${narrow.w} ${narrow.h}`} class="block w-full" aria-hidden="true">
-            {chips.map((chip, i) => (
-              <g>
-                <rect x={narrowChips[i].x + 1} y={narrowChips[i].y + 1} width="100" height="38" rx="9" class="fill-band-chip stroke-band-line" stroke-width="1.5" />
-                <svg x={narrowChips[i].x + 11} y={narrowChips[i].y + 12} width="16" height="16" viewBox="0 0 24 24">
-                  <path d={chip.icon} class={chip.cls} />
-                </svg>
-                <text x={narrowChips[i].x + 34} y={narrowChips[i].y + 25} class="fill-band-foreground text-[13.5px] font-medium">{chip.label}</text>
-              </g>
-            ))}
-            <path d="M170 98 L170 118 M163 111 L170 118 L177 111" class="fill-none stroke-band-accent" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
-            <text x="170" y={nm.y + nm.h + 20} text-anchor="middle" class="fill-band-muted text-[13.5px] font-semibold">Gitea Mirror</text>
-            <path d={`M170 ${nm.y + nm.h + 30} L170 ${nm.y + nm.h + 50} M163 ${nm.y + nm.h + 43} L170 ${nm.y + nm.h + 50} L177 ${nm.y + nm.h + 43}`} class="fill-none stroke-band-accent" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
-            <rect x="30" y={narrow.h - 62} width="280" height="60" rx="12" class="fill-band-accent/10 stroke-band-accent" stroke-width="1.5" />
-            <text x="170" y={narrow.h - 37} text-anchor="middle" class="fill-band-foreground text-[15px] font-semibold">Your Gitea or Forgejo</text>
-            <text x="170" y={narrow.h - 17} text-anchor="middle" class="fill-band-muted text-[12.5px]">on your hardware</text>
-          </svg>
-          <Mascot
-            class="absolute"
-            style={`left:${pct(nm.x, narrow.w)};top:${pct(nm.y, narrow.h)};width:${pct(nm.w, narrow.w)}`}
-          />
-        </div>
-      </figure>
+<section class="site-container pt-8 pb-20 sm:pt-10 sm:pb-24">
+  <div class="mx-auto flex max-w-[46rem] flex-col items-center text-center">
+    <Mascot track class="w-[6.75rem] sm:w-[10rem]" />
+    <h1 class="mt-5 text-[clamp(2.5rem,12vw,3.25rem)] leading-[1.02] font-bold tracking-[-0.045em] sm:text-[4rem] lg:text-[4.75rem]">
+      Your repos.<br />On your server.
+    </h1>
+    <p class="mt-5 text-xl leading-snug font-medium tracking-[-0.01em] text-balance sm:text-[1.375rem]">
+      Back up GitHub and GitLab to your own Gitea or Forgejo.
+    </p>
+    <p class="mt-3 max-w-[44rem] text-[1.0625rem] leading-relaxed text-balance text-muted-foreground">
+      Gitea Mirror copies your repositories to a server you run and keeps them in sync on a schedule. From GitHub it
+      also brings issues, pull requests, releases, wikis and LFS.
+    </p>
+    <div class="mt-8 flex flex-wrap justify-center gap-3">
+      <a href="#install" class="btn btn-primary">Install with Docker</a>
+      <a href="https://github.com/RayLabsHQ/gitea-mirror" class="btn btn-secondary" target="_blank" rel="noopener noreferrer">
+        <GithubIcon className="h-4 w-4" />
+        View on GitHub
+      </a>
     </div>
-  </section>
-</div>
-
-<section class="relative pb-6" aria-label="Dashboard screenshot">
-  <div class="absolute inset-x-0 top-0 h-[min(24vw,18rem)] bg-band sm:h-[calc(2.75rem+min(24vw,18rem))]" aria-hidden="true"></div>
-  <div class="site-container relative">
-    <div class="hidden grid-cols-2 gap-[2.5%] pb-3 text-sm text-band-muted sm:grid">
-      <p class="flex items-center gap-2"><span class="h-px w-5 bg-band-accent" aria-hidden="true"></span>Every repository and its status</p>
-      <p class="flex items-center gap-2"><span class="h-px w-5 bg-band-accent" aria-hidden="true"></span>What happened, and when</p>
-    </div>
-    <figure class="mx-auto max-w-[24rem] sm:max-w-none">
-      <picture>
-        <source media="(max-width: 639px)" srcset="/assets/site/dashboard-mobile-light.webp" width="780" height="1093" />
-        <img
-          src="/assets/site/dashboard-crop-light.webp"
-          srcset="/assets/site/dashboard-crop-light-1000.webp 1000w, /assets/site/dashboard-crop-light.webp 1984w"
-          sizes="(min-width: 76rem) 72rem, 100vw"
-          width="1984"
-          height="1130"
-          alt="The Gitea Mirror dashboard: a list of repositories with their sync status, and the recent activity next to it"
-          class="shot only-light"
-          decoding="async"
-          loading="lazy"
-        />
-      </picture>
-      <picture>
-        <source media="(max-width: 639px)" srcset="/assets/site/dashboard-mobile-dark.webp" width="780" height="1093" />
-        <img
-          src="/assets/site/dashboard-crop-dark.webp"
-          srcset="/assets/site/dashboard-crop-dark-1000.webp 1000w, /assets/site/dashboard-crop-dark.webp 1984w"
-          sizes="(min-width: 76rem) 72rem, 100vw"
-          width="1984"
-          height="1130"
-          alt="The Gitea Mirror dashboard: a list of repositories with their sync status, and the recent activity next to it"
-          class="shot only-dark"
-          decoding="async"
-          loading="lazy"
-        />
-      </picture>
-      <figcaption class="mt-3 text-sm text-muted-foreground">
-        From the dashboard.{' '}
-        <a href="/assets/site/dashboard-light.webp" class="text-link only-light-inline">See the whole screen</a>
-        <a href="/assets/site/dashboard-dark.webp" class="text-link only-dark-inline">See the whole screen</a>
-      </figcaption>
-    </figure>
+    <p class="mt-5 text-sm text-muted-foreground">
+      Free and open source under AGPL-3.0. Runs with Docker, Helm, Nix or Proxmox.
+    </p>
   </div>
+
+  <Screens />
 </section>

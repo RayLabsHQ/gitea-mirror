@@ -30,15 +30,15 @@ const faqs = [
 ---
 
 <section id="faq" class="border-t border-border">
-  <div class="site-container py-20 sm:py-24 lg:py-28">
-    <div class="grid gap-10 lg:grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)] lg:gap-16">
-      <div class="min-w-0">
+  <div class="site-container py-20 sm:py-24">
+    <div class="grid gap-x-12 gap-y-10 lg:grid-cols-12">
+      <div class="min-w-0 lg:col-span-5">
         <h2 class="section-title">Questions</h2>
         <p class="section-lede mt-4">
           The short answers. <a href="/docs/faq/" class="text-link">The FAQ</a> has the rest.
         </p>
       </div>
-      <div class="min-w-0 border-t border-border-strong">
+      <div class="min-w-0 border-t border-border lg:col-span-7">
         {faqs.map((item) => (
           <details class="faq group border-b border-border">
             <summary class="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 py-4 font-medium">

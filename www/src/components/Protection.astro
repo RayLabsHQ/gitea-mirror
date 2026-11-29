@@ -1,91 +1,73 @@
 ---
 import { Info } from 'lucide-react';
 
-const yours = ['a1f', 'b7c', 'c90', 'd42'];
-const theirs = ['a1f', 'b7c', 'e15', 'f3a'];
-const xs = [24, 124, 224, 324];
-
 const modes = [
-  { name: 'Smart', note: '(default)', body: 'Saves the current mirror as a git bundle, then syncs.' },
+  { name: 'Smart', note: 'Default', body: 'Saves the current mirror as a git bundle, then syncs.' },
   { name: 'Block & Approve', body: 'Holds the sync until you approve or dismiss it.' },
   { name: 'Always Backup', body: 'Takes a snapshot before every sync, rewrite or not. Uses the most disk.' },
 ];
 ---
 
-<section id="protection" class="bg-band text-band-foreground">
-  <div class="site-container py-20 sm:py-24 lg:py-28">
-    <div class="grid items-center gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-16">
-      <div class="min-w-0">
-        <h2 class="max-w-[18ch] text-[2.125rem] leading-[1.08] font-[660] tracking-[-0.03em] sm:text-[2.75rem] lg:text-[3rem]">
-          Catch rewritten history before it syncs
-        </h2>
-        <p class="mt-5 max-w-[36rem] text-[1.0625rem] leading-relaxed text-band-muted">
+<section id="protection" class="border-t border-border">
+  <div class="site-container py-20 sm:py-24">
+    <div class="grid gap-x-12 gap-y-10 lg:grid-cols-12">
+      <div class="min-w-0 lg:col-span-5">
+        <h2 class="section-title">Catch rewritten history before it syncs</h2>
+        <p class="section-lede mt-4">
           A force push on GitHub can drop commits. A plain mirror follows along and the old history is gone. Before each
           sync it runs, Gitea Mirror compares branch tips with GitHub. When a branch moved backwards, diverged or
-          disappeared, it does what you chose:
+          disappeared, it does what you chose.
         </p>
-        <dl class="mt-8 space-y-4">
-          {modes.map((mode, i) => (
-            <div class:list={['border-l-2 pl-4', i === 0 ? 'border-band-accent' : 'border-band-line']}>
-              <dt class="font-semibold">
+      </div>
+
+      <div class="min-w-0 lg:col-span-7">
+        <dl class="panel divide-y divide-border">
+          {modes.map((mode) => (
+            <div class="grid gap-x-6 gap-y-1 px-5 py-4 sm:grid-cols-[11rem_minmax(0,1fr)]">
+              <dt class="flex items-center gap-2 font-medium">
                 {mode.name}
-                {mode.note && <span class="font-normal text-band-muted"> {mode.note}</span>}
+                {mode.note && (
+                  <span class="rounded-full border border-border px-2 py-px text-xs font-medium text-muted-foreground">{mode.note}</span>
+                )}
               </dt>
-              <dd class="mt-0.5 text-[0.9375rem] text-band-muted">{mode.body}</dd>
+              <dd class="text-[0.9375rem] leading-relaxed text-muted-foreground">{mode.body}</dd>
             </div>
           ))}
         </dl>
-        <p class="mt-8 flex gap-3 rounded-xl border border-band-line bg-band-chip px-4 py-3.5 text-[0.9375rem] leading-relaxed text-band-muted">
-          <Info className="mt-1 h-4 w-4 shrink-0 text-band-warn" aria-hidden="true" />
+        <p class="mt-5 flex gap-3 text-[0.9375rem] leading-relaxed text-muted-foreground">
+          <Info className="mt-1 h-4 w-4 shrink-0 text-warn" aria-hidden="true" />
           <span>
             It covers GitHub sources and the syncs Gitea Mirror runs. If the check can't complete, because of a rate limit
             or a network error, the sync goes ahead. Gitea and Forgejo also pull each mirror on their own schedule, which
             Gitea Mirror can't pause, so a rewrite they pull first is not caught.{' '}
-            <a href="/docs/force-push-protection/" class="font-medium text-band-foreground underline decoration-band-accent/60 decoration-[1.5px] underline-offset-[3px] hover:decoration-band-accent">How detection works</a>
+            <a href="/docs/force-push-protection/" class="text-link">How detection works</a>
           </span>
         </p>
       </div>
-
-      <figure class="mx-auto w-full min-w-0 max-w-[30rem] lg:max-w-none">
-        <svg viewBox="0 0 360 214" class="w-full" role="img" aria-labelledby="graph-title">
-          <title id="graph-title">
-            Your mirror has commits a1f, b7c, c90 and d42. After a force push, GitHub has a1f, b7c, e15 and f3a: the last two
-            replace history your mirror still holds.
-          </title>
-          <text x="0" y="16" class="fill-band-muted text-[13px] font-medium">Your mirror</text>
-          <line x1={xs[0]} y1="48" x2={xs[3]} y2="48" class="stroke-band-accent" stroke-width="3" />
-          {yours.map((sha, i) => (
-            <g>
-              <circle cx={xs[i]} cy="48" r="10" class="fill-band stroke-band-accent" stroke-width="3" />
-              <text x={xs[i]} y="80" text-anchor="middle" class="fill-band-muted font-mono text-[12px]">{sha}</text>
-            </g>
-          ))}
-          <text x="0" y="128" class="fill-band-muted text-[13px] font-medium">GitHub after a force push</text>
-          <text x={xs[3]} y="128" text-anchor="middle" class="fill-band-warn text-[13px] font-semibold">rewritten</text>
-          <line x1={xs[0]} y1="160" x2={xs[1]} y2="160" class="stroke-band-accent" stroke-width="3" />
-          <line x1={xs[1]} y1="160" x2={xs[3]} y2="160" class="stroke-band-warn" stroke-width="3" />
-          {theirs.map((sha, i) => (
-            <g>
-              <circle cx={xs[i]} cy="160" r="10" class:list={['fill-band', i < 2 ? 'stroke-band-accent' : 'stroke-band-warn']} stroke-width="3" />
-              <text x={xs[i]} y="192" text-anchor="middle" class:list={['font-mono text-[12px]', i < 2 ? 'fill-band-muted' : 'fill-band-warn']}>{sha}</text>
-            </g>
-          ))}
-        </svg>
-        <div class="mt-10 sm:ml-auto sm:max-w-[23rem]">
-          <img
-            src="/assets/site/approve-card.webp"
-            width="760"
-            height="441"
-            alt="A repository card marked Pending-Approval, with Approve Sync and Dismiss buttons"
-            class="w-full rounded-2xl"
-            loading="lazy"
-            decoding="async"
-          />
-          <figcaption class="mt-3 text-sm text-band-muted">
-            With Block &amp; Approve, the repository waits on the Repositories page until you decide.
-          </figcaption>
-        </div>
-      </figure>
     </div>
+
+    <figure class="mt-14 hidden lg:block">
+      <div class="panel overflow-hidden">
+        <img
+          src="/assets/site/protection-light.webp"
+          width="2576"
+          height="388"
+          alt="The Destructive Update Protection card in the app, with four choices for force pushes on GitHub: Disabled, Always Backup, Smart and Block & Approve. Smart is selected."
+          class="h-auto w-full only-light"
+          loading="lazy"
+          decoding="async"
+        />
+        <img
+          src="/assets/site/protection-dark.webp"
+          width="2576"
+          height="388"
+          alt="The Destructive Update Protection card in the app, with four choices for force pushes on GitHub: Disabled, Always Backup, Smart and Block & Approve. Smart is selected."
+          class="h-auto w-full only-dark"
+          loading="lazy"
+          decoding="async"
+        />
+      </div>
+      <figcaption class="mt-3 text-sm text-muted-foreground">The setting in the app, under Configuration, Automation.</figcaption>
+    </figure>
   </div>
 </section>

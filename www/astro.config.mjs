@@ -13,5 +13,13 @@ export default defineConfig({
       plugins: [tailwindcss()]
 	},
 
+  // Code blocks follow the site theme: a light palette on the light page,
+  // the dark one under .dark (see the .astro-code rules in global.css).
+  markdown: {
+    shikiConfig: {
+      themes: { light: 'github-light', dark: 'github-dark' },
+    },
+  },
+
   integrations: [react(), mdx(), sitemap()]
 });

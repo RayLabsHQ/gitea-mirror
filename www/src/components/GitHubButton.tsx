@@ -27,7 +27,7 @@ export function GitHubButton() {
       href={REPO_URL}
       target="_blank"
       rel="noopener noreferrer"
-      className="inline-flex h-9 items-center gap-2 rounded-lg border border-border-strong px-3 text-sm font-medium text-foreground transition-colors hover:bg-accent"
+      className="inline-flex h-9 items-center gap-2 rounded-md border border-border px-3 text-sm font-medium text-foreground shadow-[var(--shadow-card)] transition-colors hover:bg-accent dark:border-input dark:bg-white/[0.045]"
       aria-label={stars === null ? 'Gitea Mirror on GitHub' : `Gitea Mirror on GitHub, ${stars} stars`}
     >
       <GithubIcon className="h-4 w-4" />

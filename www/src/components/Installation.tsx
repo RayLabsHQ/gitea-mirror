@@ -140,11 +140,13 @@ function CopyButton({ text }: { text: string }) {
     <button
       type="button"
       onClick={copy}
-      className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-[0.8125rem] font-medium text-code-foreground/80 transition-colors hover:bg-white/10 hover:text-code-foreground"
+      className="absolute top-1.5 right-1.5 inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground"
       aria-label={copied ? 'Copied' : 'Copy command'}
     >
-      {copied ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
-      <span aria-live="polite">{copied ? 'Copied' : 'Copy'}</span>
+      {copied ? <Check className="h-4 w-4" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}
+      <span className="sr-only" aria-live="polite">
+        {copied ? 'Copied' : ''}
+      </span>
     </button>
   );
 }
@@ -165,7 +167,7 @@ export function Installation() {
   return (
     <div>
       <div>
-        <div role="tablist" aria-label="Install method" className="grid grid-cols-2 gap-1 rounded-xl border border-border bg-card p-1 sm:inline-flex">
+        <div role="tablist" aria-label="Install method" className="tabs flex-wrap max-sm:grid max-sm:w-full max-sm:grid-cols-2">
           {methods.map((m, i) => (
             <button
               key={m.id}
@@ -176,13 +178,11 @@ export function Installation() {
               role="tab"
               id={`tab-${m.id}`}
               aria-selected={m.id === active}
-              aria-controls={`panel-${m.id}`}
+              aria-controls={m.id === active ? `panel-${m.id}` : undefined}
               tabIndex={m.id === active ? 0 : -1}
               onClick={() => setActive(m.id)}
               onKeyDown={(e) => onKeyDown(e, i)}
-              className={`h-9 whitespace-nowrap rounded-lg px-3.5 text-sm font-medium transition-colors ${
-                m.id === active ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-accent hover:text-foreground'
-              }`}
+              className="tab max-sm:h-10"
             >
               {m.label}
             </button>
@@ -190,32 +190,29 @@ export function Installation() {
         </div>
       </div>
 
-      <div role="tabpanel" id={`panel-${method.id}`} aria-labelledby={`tab-${method.id}`} className="mt-8">
+      <div role="tabpanel" id={`panel-${method.id}`} aria-labelledby={`tab-${method.id}`} tabIndex={0} className="mt-7">
         <ol className="space-y-6">
           {method.steps.map((step, i) => (
             <li key={step.title} className="grid grid-cols-[1.75rem_minmax(0,1fr)] gap-x-3">
-              <span className="mt-0.5 flex h-7 w-7 items-center justify-center rounded-full border border-border-strong text-[0.8125rem] font-semibold tabular-nums">
+              <span className="mt-0.5 flex h-7 w-7 items-center justify-center rounded-full border border-border text-[0.8125rem] font-medium tabular-nums text-muted-foreground">
                 {i + 1}
               </span>
               <div className="min-w-0">
                 <p className="pt-0.5 font-medium">{step.title}</p>
                 {step.text && <p className="mt-1 text-[0.9375rem] text-muted-foreground">{step.text}</p>}
                 {step.command && (
-                  <div className="mt-2.5 overflow-hidden rounded-xl bg-code text-code-foreground">
-                    <div className="flex items-center justify-between border-b border-white/10 py-1 pr-1.5 pl-4">
-                      <span className="font-mono text-xs text-code-foreground/60">shell</span>
-                      <CopyButton text={step.command} />
-                    </div>
-                    <pre className="whitespace-pre-wrap px-4 py-3.5 font-mono text-[0.8125rem] leading-relaxed [overflow-wrap:anywhere] sm:text-sm">
+                  <div className="relative mt-2.5 rounded-lg border border-border bg-code text-code-foreground">
+                    <pre className="whitespace-pre-wrap py-3 pr-12 pl-4 font-mono text-[0.8125rem] leading-relaxed [overflow-wrap:anywhere]">
                       <code>{step.command}</code>
                     </pre>
+                    <CopyButton text={step.command} />
                   </div>
                 )}
               </div>
             </li>
           ))}
         </ol>
-        <p className="install-note mt-8 border-t border-border pt-5 text-[0.9375rem] leading-relaxed text-muted-foreground">
+        <p className="install-note mt-7 border-t border-border pt-5 text-[0.9375rem] leading-relaxed text-muted-foreground">
           {method.note}
         </p>
       </div>

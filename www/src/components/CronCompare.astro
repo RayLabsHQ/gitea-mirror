@@ -38,31 +38,31 @@ const rows = [
 ];
 ---
 
-<section class="border-y border-border bg-surface">
+<section class="border-t border-border">
   <div class="site-container py-20 sm:py-24">
-    <div class="max-w-3xl">
-      <h2 class="section-title">
-        Why not a cron job with <code class="font-mono text-[0.86em] font-medium tracking-[-0.02em]">git clone --mirror</code>?
+    <div class="grid gap-x-12 gap-y-4 lg:grid-cols-12">
+      <h2 class="section-title min-w-0 lg:col-span-5">
+        Why not a cron job with <code class="font-mono text-[0.84em] font-medium tracking-[-0.03em]">git clone --mirror</code>?
       </h2>
-      <p class="section-lede mt-4">
+      <p class="section-lede min-w-0 lg:col-span-7 lg:pt-1">
         For a handful of repositories where only the code matters, a script is fine. This is what it leaves to you.
       </p>
     </div>
 
-    <div class="mt-12">
-      <div class="hidden grid-cols-[minmax(0,0.7fr)_minmax(0,1fr)_minmax(0,1.2fr)] gap-6 border-b border-border-strong pb-3 text-sm font-medium text-muted-foreground md:grid">
-        <span></span>
-        <span>Cron and <code class="font-mono">git clone --mirror</code></span>
-        <span class="text-foreground">Gitea Mirror</span>
+    <div class="panel mt-10 overflow-hidden">
+      <div class="hidden grid-cols-[minmax(0,0.7fr)_minmax(0,1fr)_minmax(0,1.2fr)] gap-6 border-b border-border px-5 py-3.5 text-sm font-medium md:grid">
+        <span><span class="sr-only">Topic</span></span>
+        <span class="text-muted-foreground">Cron and <code class="font-mono text-[0.92em]">git clone --mirror</code></span>
+        <span>Gitea Mirror</span>
       </div>
-      <dl>
+      <dl class="divide-y divide-border">
         {rows.map((row) => (
-          <div class="grid gap-1.5 border-b border-border py-5 md:grid-cols-[minmax(0,0.7fr)_minmax(0,1fr)_minmax(0,1.2fr)] md:gap-6 md:py-4">
-            <dt class="font-semibold text-foreground">{row.topic}</dt>
-            <dd class="text-[0.9375rem] text-muted-foreground">
+          <div class="grid gap-1.5 px-4 py-4 sm:px-5 md:grid-cols-[minmax(0,0.7fr)_minmax(0,1fr)_minmax(0,1.2fr)] md:gap-6">
+            <dt class="font-medium text-foreground">{row.topic}</dt>
+            <dd class="text-[0.9375rem] leading-relaxed text-muted-foreground">
               <span class="font-medium md:hidden">Script: </span>{row.script}
             </dd>
-            <dd class="text-[0.9375rem] text-foreground">
+            <dd class="text-[0.9375rem] leading-relaxed text-foreground">
               <span class="font-medium md:hidden">Gitea Mirror: </span>{row.app}
             </dd>
           </div>

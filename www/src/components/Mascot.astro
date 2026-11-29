@@ -74,7 +74,9 @@ const { track = false, class: className = '', style } = Astro.props;
         const cy = box.top + box.height * 0.4;
         // each side of the mascot spans the full range of poses
         const dx = e.clientX < cx ? (e.clientX - cx) / Math.max(cx, 1) : (e.clientX - cx) / Math.max(window.innerWidth - cx, 1);
-        const dy = e.clientY < cy ? (e.clientY - cy) / Math.max(cy, 1) : (e.clientY - cy) / Math.max(window.innerHeight - cy, 1);
+        // the lowest poses sink the eyes into the cup and barely turn sideways, and most of the page is below
+        // the mascot, so it takes more distance to reach them
+        const dy = e.clientY < cy ? (e.clientY - cy) / Math.max(cy, 1) : ((e.clientY - cy) / Math.max(window.innerHeight - cy, 1)) * 0.6;
         const clamp = (v: number) => Math.min(1, Math.max(-1, v));
         show(Math.round(((clamp(dx) + 1) / 2) * (cols - 1)), Math.round(((clamp(dy) + 1) / 2) * (rows - 1)));
       };

@@ -5,8 +5,10 @@
 @custom-variant dark (&:is(.dark *));
 
 /*
- * Palette: deep evergreen and pale mint, one teal accent, amber only for
- * rewritten-history warnings. Shared with the Product Hunt gallery.
+ * The palette is the app's own (src/styles/global.css in the parent
+ * directory): white, near-black and greys, with hairline borders. The only
+ * color on the site is the mascot and whatever the app screenshots carry.
+ * Amber marks warnings, as it does in the app.
  */
 @theme inline {
   --font-sans: "Geist Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -41,85 +43,65 @@
   --color-surface: var(--surface);
   --color-code: var(--code);
   --color-code-foreground: var(--code-foreground);
-  --color-band: var(--band);
-  --color-band-foreground: var(--band-foreground);
-  --color-band-muted: var(--band-muted);
-  --color-band-accent: var(--band-accent);
-  --color-band-accent-foreground: var(--band-accent-foreground);
-  --color-band-warn: var(--band-warn);
-  --color-band-line: var(--band-line);
-  --color-band-chip: var(--band-chip);
 }
 
 :root {
   --radius: 0.625rem;
-  --background: #fafcf8;
-  --foreground: #0a2e26;
-  --card: #ffffff;
-  --card-foreground: #0a2e26;
-  --popover: #ffffff;
-  --popover-foreground: #0a2e26;
-  --primary: #08251f;
-  --primary-foreground: #fafcf8;
-  --secondary: #e9f5ed;
-  --secondary-foreground: #0a2e26;
-  --surface: #e9f5ed;
-  --muted: #eef5f0;
-  --muted-foreground: #48685e;
-  --accent: #e3f0e8;
-  --accent-foreground: #0a2e26;
-  --destructive: #b42318;
-  --border: #d7e7dd;
-  --border-strong: #b9d6c7;
-  --input: #d7e7dd;
-  --ring: #0b7a65;
-  --brand: #0b7a65;
-  --warn: #b0640a;
-  --code: #08251f;
-  --code-foreground: #d4ece4;
-  --band: #08251f;
-  --band-foreground: #effaf6;
-  --band-muted: #9cc4b8;
-  --band-accent: #49dcc1;
-  --band-accent-foreground: #062019;
-  --band-warn: #ffbf69;
-  --band-line: #2c5a4e;
-  --band-chip: #0f3a31;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --surface: oklch(0.97 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.48 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.922 0 0);
+  --border-strong: oklch(0.87 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.4 0 0);
+  --brand: oklch(0.145 0 0);
+  --warn: #b45309;
+  --code: oklch(0.97 0 0);
+  --code-foreground: oklch(0.205 0 0);
+  --shadow-card: 0 1px 2px oklch(0 0 0 / 0.05);
+  --shadow-shot: 0 1px 2px oklch(0 0 0 / 0.04), 0 16px 40px -20px oklch(0 0 0 / 0.14);
 }
 
 .dark {
-  --background: #07211b;
-  --foreground: #effaf6;
-  --card: #0b2c25;
-  --card-foreground: #effaf6;
-  --popover: #0b2c25;
-  --popover-foreground: #effaf6;
-  --primary: #49dcc1;
-  --primary-foreground: #062019;
-  --secondary: #0e352d;
-  --secondary-foreground: #effaf6;
-  --surface: #0a2a23;
-  --muted: #0e352d;
-  --muted-foreground: #9cc4b8;
-  --accent: #123e35;
-  --accent-foreground: #effaf6;
-  --destructive: #f97066;
-  --border: #1c4a3f;
-  --border-strong: #2a5e51;
-  --input: #1c4a3f;
-  --ring: #49dcc1;
-  --brand: #49dcc1;
-  --warn: #ffbf69;
-  --code: #041612;
-  --code-foreground: #cfe9e1;
-  --band: #0b2c25;
-  --band-foreground: #effaf6;
-  --band-muted: #9cc4b8;
-  --band-accent: #49dcc1;
-  --band-accent-foreground: #062019;
-  --band-warn: #ffbf69;
-  --band-line: #2c5a4e;
-  --band-chip: #0f3a31;
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --surface: oklch(0.205 0 0);
+  --muted: oklch(0.235 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 11%);
+  --border-strong: oklch(1 0 0 / 19%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.8 0 0);
+  --brand: oklch(0.985 0 0);
+  --warn: #fbbf24;
+  --code: oklch(0.175 0 0);
+  --code-foreground: oklch(0.92 0 0);
+  --shadow-card: none;
+  --shadow-shot: none;
 }
 
 @layer base {
@@ -162,7 +144,7 @@
   }
 
   ::selection {
-    background: color-mix(in srgb, var(--brand) 28%, transparent);
+    background: color-mix(in oklab, var(--foreground) 16%, transparent);
   }
 
   :focus-visible {
@@ -172,6 +154,15 @@
 
   [id] {
     scroll-margin-top: 5rem;
+  }
+
+  /* Highlighted code carries both palettes; dark mode picks the second one */
+  .dark .astro-code,
+  .dark .astro-code span {
+    color: var(--shiki-dark) !important;
+    font-style: var(--shiki-dark-font-style) !important;
+    font-weight: var(--shiki-dark-font-weight) !important;
+    text-decoration: var(--shiki-dark-text-decoration) !important;
   }
 }
 
@@ -196,10 +187,10 @@
   }
 
   .section-title {
-    font-size: clamp(1.75rem, 1.6vw + 1.2rem, 2.5rem);
-    line-height: 1.1;
+    font-size: clamp(1.75rem, 1.1vw + 1.4rem, 2.25rem);
+    line-height: 1.12;
     font-weight: 650;
-    letter-spacing: -0.028em;
+    letter-spacing: -0.032em;
     color: var(--foreground);
   }
 
@@ -217,9 +208,9 @@
     gap: 0.5rem;
     min-height: 2.75rem;
     padding: 0 1.125rem;
-    border-radius: 0.625rem;
+    border-radius: 0.5rem;
     font-size: 0.9375rem;
-    font-weight: 550;
+    font-weight: 500;
     white-space: nowrap;
     border: 1px solid transparent;
     transition:
@@ -234,23 +225,27 @@
     flex-shrink: 0;
   }
 
+  /* The app's default and outline buttons */
   .btn-primary {
     background: var(--primary);
     color: var(--primary-foreground);
+    box-shadow: var(--shadow-card);
   }
 
   .btn-primary:hover {
-    background: color-mix(in srgb, var(--primary) 86%, var(--foreground));
-  }
-
-  .dark .btn-primary:hover {
-    background: color-mix(in srgb, var(--primary) 85%, white);
+    background: color-mix(in oklab, var(--primary) 88%, var(--background));
   }
 
   .btn-secondary {
-    background: var(--card);
+    background: var(--background);
     color: var(--foreground);
-    border-color: var(--border-strong);
+    border-color: var(--border);
+    box-shadow: var(--shadow-card);
+  }
+
+  .dark .btn-secondary {
+    background: oklch(1 0 0 / 4.5%);
+    border-color: var(--input);
   }
 
   .btn-secondary:hover {
@@ -264,8 +259,8 @@
   .text-link {
     color: var(--foreground);
     text-decoration: underline;
-    text-decoration-color: color-mix(in srgb, var(--brand) 55%, transparent);
-    text-decoration-thickness: 1.5px;
+    text-decoration-color: color-mix(in oklab, var(--foreground) 32%, transparent);
+    text-decoration-thickness: 1px;
     text-underline-offset: 3px;
     transition: text-decoration-color 150ms cubic-bezier(0.2, 0, 0, 1);
   }
@@ -279,15 +274,67 @@
     width: 100%;
     height: auto;
     border-radius: 0.75rem;
-    border: 1px solid var(--border-strong);
+    border: 1px solid var(--border);
     background: var(--card);
+    box-shadow: var(--shadow-card);
+  }
+
+  /* The app's card: hairline border, soft corner, barely-there shadow */
+  .panel {
+    border: 1px solid var(--border);
+    border-radius: 0.75rem;
+    background: var(--card);
+    box-shadow: var(--shadow-card);
+  }
+
+  /* The app's tab list, as on its Configuration page */
+  .tabs {
+    display: inline-flex;
+    max-width: 100%;
+    gap: 0.125rem;
+    padding: 0.25rem;
+    border-radius: 0.625rem;
+    background: var(--muted);
+  }
+
+  .tab {
+    height: 2rem;
+    padding: 0 0.75rem;
+    border-radius: 0.4375rem;
+    font-size: 0.875rem;
+    font-weight: 500;
+    white-space: nowrap;
+    color: var(--muted-foreground);
+    transition:
+      color 150ms cubic-bezier(0.2, 0, 0, 1),
+      background-color 150ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  .tab:hover {
+    color: var(--foreground);
+  }
+
+  /* inside the tab, so a scrolling tab list can't clip it */
+  .tab:focus-visible {
+    outline-offset: -2px;
+  }
+
+  .tab[aria-selected="true"] {
+    background: var(--background);
+    color: var(--foreground);
+    box-shadow: 0 1px 2px oklch(0 0 0 / 0.08);
+  }
+
+  .dark .tab[aria-selected="true"] {
+    background: oklch(1 0 0 / 12%);
+    box-shadow: none;
   }
 
   .install-note a {
     color: var(--foreground);
     text-decoration: underline;
-    text-decoration-color: color-mix(in srgb, var(--brand) 55%, transparent);
-    text-decoration-thickness: 1.5px;
+    text-decoration-color: color-mix(in oklab, var(--foreground) 32%, transparent);
+    text-decoration-thickness: 1px;
     text-underline-offset: 3px;
   }
 
