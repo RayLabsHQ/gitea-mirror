@@ -31,6 +31,7 @@ import { getNextScheduledRun, isCronExpression, normalizeTimezone } from '@/lib/
 import { resetStuckMirrorStatuses } from '@/lib/stuck-status-recovery';
 import { isRateLimitError, rateLimitGateKey, rateLimitedUntil } from '@/lib/rate-limit-gate';
 import type { SourceRecord } from '@/lib/sources';
+import { exceedsStarredSizeLimit, partitionStarredBySizeLimit, starredMaxSizeMbOf } from '@/lib/utils/starred-size-limit';
 
 let schedulerInterval: NodeJS.Timeout | null = null;
 let isSchedulerRunning = false;
@@ -233,6 +234,7 @@ async function importRepositoriesFromSources(
   // Per-organization fork pins, so orgs opted out of forks stay that way
   // during auto import. Loaded once; the pins apply to every source.
   const orgForkOverrides = await loadOrganizationForkPolicies({ userId });
+  const starredMaxSizeMb = starredMaxSizeMbOf(config.githubConfig);
 
   const existingRepos = await db
     .select({
@@ -267,7 +269,14 @@ async function importRepositoriesFromSources(
           ? sourceProvider.listStarredRepositories(config)
           : Promise.resolve([]),
       ]);
-      const allGithubRepos = mergeGitReposPreferStarred(basicAndForkedRepos, starredRepos);
+      // Starred repositories above the size limit are not imported (#637).
+      // Filtered before the merge, so a repo of your own that you starred is
+      // still imported as your own.
+      const { kept: starredWithinLimit, tooLarge } = partitionStarredBySizeLimit(starredRepos, starredMaxSizeMb);
+      if (tooLarge.length > 0) {
+        console.log(`[Scheduler] Skipped ${tooLarge.length} starred repositories above the ${starredMaxSizeMb} MB size limit on source ${source.name} for user ${userId}`);
+      }
+      const allGithubRepos = mergeGitReposPreferStarred(basicAndForkedRepos, starredWithinLimit);
       const mirrorableGithubRepos = allGithubRepos.filter(isMirrorableGitHubRepo);
 
       const candidates = mirrorableGithubRepos.map(repo =>
@@ -597,6 +606,7 @@ async function runScheduledSync(config: any): Promise<void> {
     // Either flag on its own is enough to enter this phase.
     const autoMirrorOwned = !!scheduleConfig.autoMirror;
     const autoMirrorStarred = !!config.githubConfig?.autoMirrorStarred;
+    const starredMaxSizeMb = starredMaxSizeMbOf(config.githubConfig);
     if (autoMirrorOwned || autoMirrorStarred) {
       try {
         console.debug(`[Scheduler] Auto-mirror enabled (owned=${autoMirrorOwned}, starred=${autoMirrorStarred}) - checking for repositories to mirror for user ${userId}...`);
@@ -629,7 +639,10 @@ async function runScheduledSync(config: any): Promise<void> {
             findSourceForRepository(repo, userSources)?.username.toLowerCase() ??
             configOwner;
           const isStarredFromOther = repo.isStarred && repo.owner.toLowerCase() !== sourceOwner;
-          return isStarredFromOther ? autoMirrorStarred : autoMirrorOwned;
+          // Rows imported before the size limit was set are held back too (#637).
+          return isStarredFromOther
+            ? autoMirrorStarred && !exceedsStarredSizeLimit(repo, starredMaxSizeMb)
+            : autoMirrorOwned;
         });
         const skippedCount = beforeCount - reposNeedingMirror.length;
         if (skippedCount > 0) {
@@ -1037,6 +1050,7 @@ async function performInitialAutoStart(): Promise<void> {
         // autoMirror covers owned repos; autoMirrorStarred covers starred repos from other owners.
         const autoMirrorOwned = !!config.scheduleConfig?.autoMirror;
         const autoMirrorStarred = !!config.githubConfig?.autoMirrorStarred;
+        const starredMaxSizeMb = starredMaxSizeMbOf(config.githubConfig);
         if (!autoMirrorOwned && !autoMirrorStarred) {
           console.log(`[Scheduler] Step 2: Skipping initial mirror - autoMirror and autoMirrorStarred are both disabled for user ${config.userId}`);
 
@@ -1076,7 +1090,10 @@ async function performInitialAutoStart(): Promise<void> {
             findSourceForRepository(repo, userSources)?.username.toLowerCase() ??
             configOwner;
           const isStarredFromOther = repo.isStarred && repo.owner.toLowerCase() !== sourceOwner;
-          return isStarredFromOther ? autoMirrorStarred : autoMirrorOwned;
+          // Rows imported before the size limit was set are held back too (#637).
+          return isStarredFromOther
+            ? autoMirrorStarred && !exceedsStarredSizeLimit(repo, starredMaxSizeMb)
+            : autoMirrorOwned;
         });
         const skippedCount = beforeCount - reposNeedingMirror.length;
         if (skippedCount > 0) {

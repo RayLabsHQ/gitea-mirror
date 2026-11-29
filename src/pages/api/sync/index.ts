@@ -15,6 +15,7 @@ import {
 import { loadOrganizationForkPolicies } from "@/lib/utils/mirror-overrides";
 import { requireAuthenticatedUserId } from "@/lib/auth-guards";
 import { isMirrorableGitHubRepo } from "@/lib/repo-eligibility";
+import { partitionStarredBySizeLimit, starredMaxSizeMbOf } from "@/lib/utils/starred-size-limit";
 
 export const POST: APIRoute = async ({ request, locals }) => {
   const authResult = await requireAuthenticatedUserId({ request, locals });
@@ -106,8 +107,19 @@ export const POST: APIRoute = async ({ request, locals }) => {
         ]);
         const { organizations: gitOrgs, failedOrgs } = orgResult;
 
+        // Starred repositories above the size limit are not imported (#637).
+        // Filtered before the merge, so a repo of your own that you starred
+        // is still imported as your own.
+        const starredMaxSizeMb = starredMaxSizeMbOf(config.githubConfig);
+        const { kept: starredWithinLimit, tooLarge } = partitionStarredBySizeLimit(starredRepos, starredMaxSizeMb);
+        if (tooLarge.length > 0) {
+          console.log(
+            `Skipped ${tooLarge.length} starred repositories above the ${starredMaxSizeMb} MB size limit on source ${source.name}: ${tooLarge.map((repo) => repo.fullName).join(", ")}`
+          );
+        }
+
         // Merge and de-duplicate by fullName, preferring starred variant when duplicated
-        const allGithubRepos = mergeGitReposPreferStarred(basicAndForkedRepos, starredRepos);
+        const allGithubRepos = mergeGitReposPreferStarred(basicAndForkedRepos, starredWithinLimit);
         const mirrorableGithubRepos = allGithubRepos.filter(isMirrorableGitHubRepo);
         totalSkippedDisabled += allGithubRepos.length - mirrorableGithubRepos.length;
 

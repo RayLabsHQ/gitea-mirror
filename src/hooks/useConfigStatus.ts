@@ -8,6 +8,7 @@ import {
   normalizeSourceUrl,
   type SourceProviderKind,
 } from '@/lib/source-providers/kinds';
+import { normalizeStarredMaxSizeMb } from '@/lib/utils/starred-size-limit';
 
 interface ConfigStatus {
   isGitHubConfigured: boolean;
@@ -16,6 +17,8 @@ interface ConfigStatus {
   isLoading: boolean;
   error: string | null;
   autoMirrorStarred: boolean;
+  /** Starred repositories above this many MB are left out of "Mirror All"; null means no limit. */
+  starredMaxSizeMb: number | null;
   githubOwner: string;
   sources: SourceApiRecord[];
   /** Any source row exists, including tokenless public-only sources. */
@@ -78,6 +81,7 @@ export function useConfigStatus(): ConfigStatus {
     isLoading: true,
     error: null,
     autoMirrorStarred: false,
+    starredMaxSizeMb: null,
     githubOwner: '',
     sources: [],
     hasAnySource: false,
@@ -97,6 +101,7 @@ export function useConfigStatus(): ConfigStatus {
         isLoading: false,
         error: 'No user found',
         autoMirrorStarred: false,
+        starredMaxSizeMb: null,
         githubOwner: '',
         sources: [],
         hasAnySource: false,
@@ -135,6 +140,7 @@ export function useConfigStatus(): ConfigStatus {
         isLoading: false,
         error: null,
         autoMirrorStarred: configResponse?.advancedOptions?.autoMirrorStarred ?? false,
+        starredMaxSizeMb: normalizeStarredMaxSizeMb(configResponse?.githubConfig?.starredMaxSizeMb),
         githubOwner: configResponse?.githubConfig?.username ?? '',
         sources,
         hasAnySource: sources.length > 0,
@@ -181,6 +187,7 @@ export function useConfigStatus(): ConfigStatus {
         isLoading: false,
         error: null,
         autoMirrorStarred: configResponse?.advancedOptions?.autoMirrorStarred ?? false,
+        starredMaxSizeMb: normalizeStarredMaxSizeMb(configResponse?.githubConfig?.starredMaxSizeMb),
         githubOwner: configResponse?.githubConfig?.username ?? '',
         sources,
         hasAnySource: sources.length > 0,
@@ -200,6 +207,7 @@ export function useConfigStatus(): ConfigStatus {
         isLoading: false,
         error: error instanceof Error ? error.message : 'Failed to check configuration',
         autoMirrorStarred: false,
+        starredMaxSizeMb: null,
         githubOwner: '',
         sources: [],
         hasAnySource: false,
