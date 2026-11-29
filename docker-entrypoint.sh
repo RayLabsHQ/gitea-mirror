@@ -5,16 +5,40 @@ set -e
 # Ensure data directory exists
 mkdir -p /app/data
 
+# Stop here when the data folder or its files belong to another user. Going on
+# would start the app with empty secrets or a read-only database.
+if [ ! -w /app/data ]; then
+  echo "ERROR: /app/data is not writable by uid $(id -u). Give the host folder to that user (chown -R $(id -u):$(id -g) <folder>) or run the container as the folder's owner." >&2
+  exit 1
+fi
+for f in /app/data/.better_auth_secret /app/data/.encryption_secret /app/data/.jwt_secret /app/data/gitea-mirror.db; do
+  if [ -e "$f" ] && { [ ! -r "$f" ] || [ ! -w "$f" ]; }; then
+    echo "ERROR: uid $(id -u) cannot read and write $f, which another user owns. Give the host folder to uid $(id -u) (chown -R $(id -u):$(id -g) <folder>) or run the container as the files' owner." >&2
+    exit 1
+  fi
+done
+
 # Handle custom CA certificates
 if [ -d "/app/certs" ] && [ "$(ls -A /app/certs/*.crt 2>/dev/null)" ]; then
   echo "Custom CA certificates found, configuring Node.js to use them..."
   
-  # Combine all CA certificates into a bundle for Node.js
-  CA_BUNDLE="/app/certs/ca-bundle.crt"
-  > "$CA_BUNDLE"
+  # Combine all CA certificates into a bundle for Node.js. It is built outside
+  # /app/certs, so that folder can be mounted read-only and the bundle is never
+  # read back in as one of the certificates.
+  CA_BUNDLE="${TMPDIR:-/tmp}/gitea-mirror-ca-bundle.crt"
+  if ! : > "$CA_BUNDLE" 2>/dev/null; then
+    CA_BUNDLE="/app/data/.ca-bundle.crt"
+    : > "$CA_BUNDLE"
+  fi
   
   for cert in /app/certs/*.crt; do
     if [ -f "$cert" ]; then
+      if [ "$(basename "$cert")" = "ca-bundle.crt" ]; then
+        # Versions before 3.61.1 wrote their bundle here; it may still hold a
+        # certificate that has since been removed.
+        echo "Skipping ca-bundle.crt, a bundle written by an older version"
+        continue
+      fi
       echo "Adding certificate: $(basename "$cert")"
       cat "$cert" >> "$CA_BUNDLE"
       echo "" >> "$CA_BUNDLE"  # Add newline between certificates
@@ -60,11 +84,13 @@ if [ "$BETTER_AUTH_SECRET" = "your-secret-key-change-this-in-production" ] || [ 
   # Check if we have a previously generated secret
   if [ -f "$BETTER_AUTH_SECRET_FILE" ]; then
     echo "Using previously generated BETTER_AUTH_SECRET"
-    export BETTER_AUTH_SECRET=$(cat "$BETTER_AUTH_SECRET_FILE")
+    BETTER_AUTH_SECRET=$(cat "$BETTER_AUTH_SECRET_FILE")
+    export BETTER_AUTH_SECRET
   # Check for old JWT_SECRET file for backward compatibility
   elif [ -f "$JWT_SECRET_FILE" ]; then
     echo "Migrating from old JWT_SECRET to BETTER_AUTH_SECRET"
-    export BETTER_AUTH_SECRET=$(cat "$JWT_SECRET_FILE")
+    BETTER_AUTH_SECRET=$(cat "$JWT_SECRET_FILE")
+    export BETTER_AUTH_SECRET
     # Save to new file
     echo "$BETTER_AUTH_SECRET" > "$BETTER_AUTH_SECRET_FILE"
     chmod 600 "$BETTER_AUTH_SECRET_FILE"
@@ -95,7 +121,8 @@ if [ -z "$ENCRYPTION_SECRET" ]; then
   # Check if we have a previously generated secret
   if [ -f "$ENCRYPTION_SECRET_FILE" ]; then
     echo "Using previously generated ENCRYPTION_SECRET"
-    export ENCRYPTION_SECRET=$(cat "$ENCRYPTION_SECRET_FILE")
+    ENCRYPTION_SECRET=$(cat "$ENCRYPTION_SECRET_FILE")
+    export ENCRYPTION_SECRET
   else
     echo "Generating a secure random ENCRYPTION_SECRET"
     # Generate a 48-character secret for encryption
