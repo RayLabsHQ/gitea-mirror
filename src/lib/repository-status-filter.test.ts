@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { repoStatusEnum } from "@/types/Repository";
+import { activityStatusEnum, repoStatusEnum } from "@/types/Repository";
 import {
+  ACTIVITY_STATUSES,
   REPOSITORY_STATUSES,
   countStatuses,
   isStatusFilterActive,
@@ -9,6 +10,7 @@ import {
   parseStatusFilter,
   statusFilterSummary,
   statusLabel,
+  toggleStatusFilter,
 } from "./repository-status-filter";
 
 test("the filter lists every repository status once", () => {
@@ -76,4 +78,46 @@ test("statusLabel", () => {
 test("countStatuses", () => {
   expect(countStatuses([{ status: "synced" }, { status: "failed" }, { status: "synced" }])).toEqual({ synced: 2, failed: 1 });
   expect(countStatuses([])).toEqual({});
+});
+
+describe("the Activity Log's list (#611)", () => {
+  test("lists every activity status once, warning included", () => {
+    expect([...ACTIVITY_STATUSES].sort()).toEqual([...activityStatusEnum.options].sort());
+  });
+
+  test("the helpers work on the list they are given", () => {
+    expect(parseStatusFilter("warning,failed,nope", ACTIVITY_STATUSES)).toEqual(["failed", "warning"]);
+    expect(formatStatusFilter(["warning", "synced"], ACTIVITY_STATUSES)).toBe("synced,warning");
+    expect(statusFilterSummary("warning", ACTIVITY_STATUSES)).toBe("Warning");
+    const allButSynced = ACTIVITY_STATUSES.filter((status) => status !== "synced").join(",");
+    expect(statusFilterSummary(allButSynced, ACTIVITY_STATUSES)).toBe("All but Synced");
+    expect(isStatusFilterActive(allButSynced, ACTIVITY_STATUSES)).toBe(true);
+    expect(isStatusFilterActive(ACTIVITY_STATUSES.join(","), ACTIVITY_STATUSES)).toBe(false);
+    // The repository list is still the default, and has no warning.
+    expect(parseStatusFilter("warning")).toEqual([]);
+  });
+});
+
+describe("toggleStatusFilter, for the Activity Log's chips", () => {
+  test("from no filter, a click shows just that status", () => {
+    expect(toggleStatusFilter("", "failed", ACTIVITY_STATUSES)).toBe("failed");
+  });
+
+  test("further clicks add and take away", () => {
+    expect(toggleStatusFilter("failed", "warning", ACTIVITY_STATUSES)).toBe("failed,warning");
+    expect(toggleStatusFilter("failed,warning", "failed", ACTIVITY_STATUSES)).toBe("warning");
+    expect(toggleStatusFilter("warning", "warning", ACTIVITY_STATUSES)).toBe("");
+  });
+
+  test("every status ticked hides nothing, so it counts as no filter", () => {
+    expect(toggleStatusFilter(ACTIVITY_STATUSES.join(","), "failed", ACTIVITY_STATUSES)).toBe("failed");
+  });
+
+  test("from all but one, a chip takes its status out too", () => {
+    const allButSynced = ACTIVITY_STATUSES.filter((status) => status !== "synced");
+    const next = toggleStatusFilter(allButSynced.join(","), "failed", ACTIVITY_STATUSES);
+    expect(parseStatusFilter(next, ACTIVITY_STATUSES)).toEqual(
+      allButSynced.filter((status) => status !== "failed"),
+    );
+  });
 });

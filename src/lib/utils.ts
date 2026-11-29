@@ -281,6 +281,8 @@ export const getStatusColor = (status: string): string => {
       return "bg-gray-600"; // Deleted
     case "pending-approval":
       return "bg-amber-500"; // Needs manual approval
+    case "warning":
+      return "bg-amber-500"; // Activities only: done, with something to check
     default:
       return "bg-gray-400"; // Unknown/neutral
   }

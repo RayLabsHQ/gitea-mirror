@@ -1,10 +1,12 @@
 /**
- * The Repositories page status filter holds several statuses (#580). It is
- * kept as one comma separated string in the filter and the `status` URL
- * parameter, so a link with a single status, as before, still works.
+ * The status filters on the Repositories page (#580) and the Activity Log
+ * (#611) hold several statuses. They are kept as one comma separated string
+ * in the filter and the `status` URL parameter, so a link with a single
+ * status, as before, still works. Every helper takes the list of statuses
+ * the page offers; the Repositories list is the default.
  */
 
-import type { RepoStatus } from "@/types/Repository";
+import type { ActivityStatus, RepoStatus } from "@/types/Repository";
 
 /** Every repository status, in the order the filter lists them: the usual life of a mirror first. */
 export const REPOSITORY_STATUSES: readonly RepoStatus[] = [
@@ -22,22 +24,42 @@ export const REPOSITORY_STATUSES: readonly RepoStatus[] = [
   "deleted",
 ];
 
-const KNOWN = new Set<string>(REPOSITORY_STATUSES);
+/** What the Activity Log filter offers: the repository statuses, plus "warning", which only activities have. */
+export const ACTIVITY_STATUSES: readonly ActivityStatus[] = [
+  "imported",
+  "mirroring",
+  "mirrored",
+  "syncing",
+  "synced",
+  "failed",
+  "warning",
+  "pending-approval",
+  "skipped",
+  "ignored",
+  "archived",
+  "deleting",
+  "deleted",
+];
 
 /** The statuses in a filter value, known ones only, once each, in the list's order. */
-export function parseStatusFilter(value: string | null | undefined): RepoStatus[] {
+export function parseStatusFilter<S extends string = RepoStatus>(
+  value: string | null | undefined,
+  statuses: readonly S[] = REPOSITORY_STATUSES as unknown as readonly S[]
+): S[] {
   const wanted = new Set(
     (value ?? "")
       .split(",")
       .map((part) => part.trim().toLowerCase())
-      .filter((part) => KNOWN.has(part))
   );
-  return REPOSITORY_STATUSES.filter((status) => wanted.has(status));
+  return statuses.filter((status) => wanted.has(status));
 }
 
 /** The filter value for a set of statuses; empty means no filter. */
-export function formatStatusFilter(statuses: Iterable<string>): string {
-  return parseStatusFilter([...statuses].join(",")).join(",");
+export function formatStatusFilter(
+  selected: Iterable<string>,
+  statuses: readonly string[] = REPOSITORY_STATUSES
+): string {
+  return parseStatusFilter([...selected].join(","), statuses).join(",");
 }
 
 export function statusLabel(status: string): string {
@@ -46,32 +68,56 @@ export function statusLabel(status: string): string {
 }
 
 /** What the filter's button says. None or every status selected shows everything. */
-export function statusFilterSummary(value: string | null | undefined): string {
-  const selected = parseStatusFilter(value);
-  const total = REPOSITORY_STATUSES.length;
+export function statusFilterSummary(
+  value: string | null | undefined,
+  statuses: readonly string[] = REPOSITORY_STATUSES
+): string {
+  const selected = parseStatusFilter(value, statuses);
+  const total = statuses.length;
   if (selected.length === 0 || selected.length === total) return "All statuses";
   if (selected.length === 1) return statusLabel(selected[0]);
   if (selected.length === total - 1) {
-    const missing = REPOSITORY_STATUSES.find((status) => !selected.includes(status))!;
+    const missing = statuses.find((status) => !selected.includes(status))!;
     return `All but ${statusLabel(missing)}`;
   }
   return `${selected.length} statuses`;
 }
 
 /** Whether the filter hides anything: picking every status is the same as picking none. */
-export function isStatusFilterActive(value: string | null | undefined): boolean {
-  const count = parseStatusFilter(value).length;
-  return count > 0 && count < REPOSITORY_STATUSES.length;
+export function isStatusFilterActive(
+  value: string | null | undefined,
+  statuses: readonly string[] = REPOSITORY_STATUSES
+): boolean {
+  const count = parseStatusFilter(value, statuses).length;
+  return count > 0 && count < statuses.length;
 }
 
-/** Whether a repository with this status passes the filter. */
+/** Whether a row with this status passes the filter. */
 export function matchesStatusFilter(status: string, selected: readonly string[]): boolean {
   return selected.length === 0 || selected.includes(status);
 }
 
-/** Repositories per status, for the counts in the filter's list. */
-export function countStatuses(repositories: readonly { status: string }[]): Record<string, number> {
+/**
+ * The filter value after clicking one status on or off outside the list,
+ * as the Activity Log's chips do. A filter that hides nothing starts empty,
+ * so the first click shows just that status.
+ */
+export function toggleStatusFilter(
+  value: string | null | undefined,
+  status: string,
+  statuses: readonly string[] = REPOSITORY_STATUSES
+): string {
+  const selected = new Set<string>(
+    isStatusFilterActive(value, statuses) ? parseStatusFilter(value, statuses) : []
+  );
+  if (selected.has(status)) selected.delete(status);
+  else selected.add(status);
+  return formatStatusFilter(selected, statuses);
+}
+
+/** Rows per status, for the counts in the filter's list. */
+export function countStatuses(rows: readonly { status: string }[]): Record<string, number> {
   const counts: Record<string, number> = {};
-  for (const { status } of repositories) counts[status] = (counts[status] ?? 0) + 1;
+  for (const { status } of rows) counts[status] = (counts[status] ?? 0) + 1;
   return counts;
 }
