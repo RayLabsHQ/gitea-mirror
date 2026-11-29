@@ -26,7 +26,8 @@ if [ -d "/app/certs" ] && [ "$(ls -A /app/certs/*.crt 2>/dev/null)" ]; then
   # /app/certs, so that folder can be mounted read-only and the bundle is never
   # read back in as one of the certificates.
   CA_BUNDLE="/tmp/gitea-mirror-ca-bundle.crt"
-  if ! : > "$CA_BUNDLE" 2>/dev/null; then
+  # In a subshell: a failed redirect on ":" would end the script in dash.
+  if ! (: > "$CA_BUNDLE") 2>/dev/null; then
     CA_BUNDLE="/app/data/.ca-bundle.crt"
     : > "$CA_BUNDLE"
   fi
