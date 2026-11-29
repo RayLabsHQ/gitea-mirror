@@ -31,7 +31,7 @@ import { getNextScheduledRun, isCronExpression, normalizeTimezone } from '@/lib/
 import { resetStuckMirrorStatuses } from '@/lib/stuck-status-recovery';
 import { isRateLimitError, rateLimitGateKey, rateLimitedUntil } from '@/lib/rate-limit-gate';
 import type { SourceRecord } from '@/lib/sources';
-import { refreshVisibilityFromSources, visibilityListener } from '@/lib/source-visibility';
+import { refreshVisibilityFromSources, reportListedRepositories, visibilityListener } from '@/lib/source-visibility';
 
 let schedulerInterval: NodeJS.Timeout | null = null;
 let isSchedulerRunning = false;
@@ -270,6 +270,8 @@ async function importRepositoriesFromSources(
           ? sourceProvider.listStarredRepositories(config)
           : Promise.resolve([]),
       ]);
+      // The starred listing names repositories the main one does not.
+      await reportListedRepositories(userId, config, starredRepos);
       const allGithubRepos = mergeGitReposPreferStarred(basicAndForkedRepos, starredRepos);
       const mirrorableGithubRepos = allGithubRepos.filter(isMirrorableGitHubRepo);
 

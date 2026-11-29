@@ -7,13 +7,16 @@
  *
  * Two things keep the stored value current without a request per
  * repository:
- * - a listing of a source reports every repository it returned
- *   (`visibilityListener`), and the rows it names are refreshed. The import
- *   listings do this for free, and the scheduler lists a source itself when
- *   no import did (`refreshVisibilityFromSources`);
- * - when a source has not been listed in full lately (scheduling off, a
- *   listing that failed), the one repository is asked for
- *   (`checkSourcePrivacy`).
+ * - a listing of a source reports the repositories it returned
+ *   (`visibilityListener`, `reportListedRepositories`), and the tracked rows
+ *   it names are refreshed and count as confirmed. The import listings do
+ *   this for free, and the scheduler lists a source itself when no import
+ *   did (`refreshVisibilityFromSources`);
+ * - a row that no listing named in the last hour is not trusted: the source
+ *   is asked about that one repository (`checkSourcePrivacy`). That covers
+ *   scheduling being off, a listing that failed, and repositories no listing
+ *   returns. When those single requests pile up for one source, it is
+ *   listed once instead.
  *
  * The destination side: a repository that a listing finds private gets its
  * mirror made private right away (`mirror-privacy.ts`), whether or not it is
@@ -82,11 +85,11 @@ function listedVisibility(listed: ListedVisibility): VisibilityChange["visibilit
   return "public";
 }
 
-/** The tracked rows whose stored visibility differs from what the source lists now. */
-export function findVisibilityChanges(
-  tracked: TrackedVisibility[],
+/** Each tracked row a listing names, with what the listing says about it. */
+export function matchTrackedToListing<Row extends TrackedVisibility>(
+  tracked: Row[],
   listed: ListedVisibility[]
-): VisibilityChange[] {
+): Array<{ row: Row; isPrivate: boolean; visibility: VisibilityChange["visibility"] }> {
   const listedByKey = new Map<string, ListedVisibility>();
   for (const repo of listed) {
     listedByKey.set(
@@ -99,22 +102,30 @@ export function findVisibilityChanges(
     );
   }
 
-  const changes: VisibilityChange[] = [];
+  const matches: Array<{ row: Row; isPrivate: boolean; visibility: VisibilityChange["visibility"] }> = [];
   for (const row of tracked) {
     const now = listedByKey.get(repositoryIdentityKey(row));
     if (!now) continue;
     const visibility = listedVisibility(now);
-    const isPrivate = visibility !== "public";
-    if (row.isPrivate !== isPrivate || row.visibility !== visibility) {
-      changes.push({ id: row.id, fullName: row.fullName, isPrivate, visibility });
-    }
+    matches.push({ row, isPrivate: visibility !== "public", visibility });
   }
-  return changes;
+  return matches;
+}
+
+/** The tracked rows whose stored visibility differs from what the source lists now. */
+export function findVisibilityChanges(
+  tracked: TrackedVisibility[],
+  listed: ListedVisibility[]
+): VisibilityChange[] {
+  return matchTrackedToListing(tracked, listed)
+    .filter(({ row, isPrivate, visibility }) => row.isPrivate !== isPrivate || row.visibility !== visibility)
+    .map(({ row, isPrivate, visibility }) => ({ id: row.id, fullName: row.fullName, isPrivate, visibility }));
 }
 
 /**
  * Bring the stored visibility of the user's tracked repositories in line
- * with a listing. Repositories the listing does not name are left alone.
+ * with a listing. Each row the listing names counts as confirmed for the
+ * next hour; repositories it does not name are left alone.
  *
  * `onTurnedPrivate` is called for each repository that was public and is
  * private now, and that has a mirror: the caller makes that mirror private.
@@ -144,16 +155,21 @@ export async function refreshTrackedVisibility(
     })
     .from(repositories)
     .where(eq(repositories.userId, userId));
-  const rowsById = new Map(tracked.map((row) => [row.id, row]));
+  const changes: VisibilityChange[] = [];
+  for (const { row, isPrivate, visibility } of matchTrackedToListing(tracked, listed)) {
+    if (row.isPrivate === isPrivate && row.visibility === visibility) {
+      noteVisibilityConfirmed(row.id);
+      continue;
+    }
 
-  const changes = findVisibilityChanges(tracked, listed);
-  for (const change of changes) {
+    const change: VisibilityChange = { id: row.id, fullName: row.fullName, isPrivate, visibility };
+    changes.push(change);
     await db
       .update(repositories)
       .set({ isPrivate: change.isPrivate, visibility: change.visibility, updatedAt: new Date() })
       .where(eq(repositories.id, change.id));
+    noteVisibilityConfirmed(row.id);
 
-    const row = rowsById.get(change.id)!;
     const turnedPrivate = change.isPrivate && !isPrivateSource(row);
     if (!turnedPrivate) {
       console.log(
@@ -179,6 +195,9 @@ export async function refreshTrackedVisibility(
   return changes;
 }
 
+const RECORD_ONCE_WITHIN_MS = 60 * 1000;
+const recordedAt = new Map<string, number>();
+
 /**
  * The Activity Log entry for a mirror that was made private. An
  * activity-only row, like the other warnings: kept out of the job
@@ -194,6 +213,12 @@ export async function recordMirrorMadePrivate({
   repository: { id?: string | null; name: string; fullName: string };
   location: string;
 }): Promise<void> {
+  // A listing and a sync that runs beside it can both get here for the same
+  // mirror. One entry is enough.
+  const key = repository.id ?? `${userId}:${repository.fullName}`;
+  const last = recordedAt.get(key);
+  if (last !== undefined && Date.now() - last < RECORD_ONCE_WITHIN_MS) return;
+  recordedAt.set(key, Date.now());
   try {
     await createMirrorJob({
       userId,
@@ -220,24 +245,45 @@ export function toListedVisibility(repo: GitRepo): ListedVisibility {
   };
 }
 
-/** How long a full listing of a source stands in for asking about one repository. */
-export const SOURCE_LISTING_TRUST_MS = 24 * 60 * 60 * 1000;
+/** How long a confirmation of one repository's visibility holds. */
+export const VISIBILITY_TRUST_MS = 60 * 60 * 1000;
 
-// When each source was last listed in full, by source id. In memory on
-// purpose: after a restart nothing is trusted until the next listing.
+// When each tracked repository's visibility was last confirmed with its
+// source: a listing named it, or the source was asked. By repository row id.
+// In memory on purpose: after a restart nothing is trusted until it has been
+// confirmed again.
+const confirmedAt = new Map<string, number>();
+
+export function noteVisibilityConfirmed(repositoryId: string, at: number = Date.now()): void {
+  confirmedAt.set(repositoryId, at);
+}
+
+export function visibilityConfirmedRecently(
+  repositoryId: string | null | undefined,
+  now: number = Date.now()
+): boolean {
+  if (!repositoryId) return false;
+  const at = confirmedAt.get(repositoryId);
+  return at !== undefined && now - at < VISIBILITY_TRUST_MS;
+}
+
+// When each source was last listed in full, or a listing of it was last
+// tried, by source id. It keeps a scheduled run from listing a source its
+// import already listed, and single requests from turning into a listing
+// more than once an hour. A full listing does not vouch for repositories it
+// did not name.
 const sourceListedAt = new Map<string, number>();
+
+/** Single requests a source gets before one listing of it is cheaper. */
+export const ASKS_BEFORE_LISTING = 10;
+// Single requests per source since its last listing.
+const asksSinceListing = new Map<string, number>();
+// Listings that are running, so that syncs running side by side share one.
+const listingsInFlight = new Map<string, Promise<void>>();
 
 export function noteSourceListed(sourceId: string, at: number = Date.now()): void {
   sourceListedAt.set(sourceId, at);
-}
-
-export function sourceListedRecently(
-  sourceId: string | null | undefined,
-  now: number = Date.now()
-): boolean {
-  if (!sourceId) return false;
-  const at = sourceListedAt.get(sourceId);
-  return at !== undefined && now - at < SOURCE_LISTING_TRUST_MS;
+  asksSinceListing.delete(sourceId);
 }
 
 export function sourceListedSince(sourceId: string, since: number): boolean {
@@ -245,16 +291,49 @@ export function sourceListedSince(sourceId: string, since: number): boolean {
   return at !== undefined && at >= since;
 }
 
-export function forgetSourceListings(): void {
+export function forgetVisibilityChecks(): void {
+  confirmedAt.clear();
   sourceListedAt.clear();
+  asksSinceListing.clear();
+  listingsInFlight.clear();
+  recordedAt.clear();
 }
 
 /**
- * What a listing of `source` reports to (`onListed`): the tracked rows it
- * names are refreshed, the mirrors of the ones that turned private are made
- * private on the destination `config` points at, and, when nothing was left
- * out of the listing, the source counts as listed. Never throws, so a
- * refresh that fails cannot fail the import it rides on.
+ * Any listing of a source (its repositories, the starred ones, an
+ * organization's) names repositories with their current visibility: the
+ * tracked rows among them are refreshed, and the mirrors of the ones that
+ * turned private are made private on the destination `config` points at.
+ * Never throws, so a refresh that fails cannot fail the import it rides on.
+ */
+export async function reportListedRepositories(
+  userId: string,
+  config: Partial<Config>,
+  repos: GitRepo[]
+): Promise<boolean> {
+  try {
+    await refreshTrackedVisibility(userId, repos.map(toListedVisibility), {
+      onTurnedPrivate: async (row) => {
+        // Loaded here: that module reaches the sync code, which imports this one.
+        const { lockMirrorOfPrivateSource } = await import("@/lib/mirror-privacy");
+        await lockMirrorOfPrivateSource({ config, repository: row });
+      },
+    });
+    return true;
+  } catch (error) {
+    console.warn(
+      `[Visibility] Could not refresh the stored visibility from a listing: ${
+        error instanceof Error ? error.message : String(error)
+      }`
+    );
+    return false;
+  }
+}
+
+/**
+ * What a listing of `source` reports to (`onListed`): `reportListedRepositories`,
+ * and when nothing was left out of the listing the source counts as listed
+ * in this run.
  */
 export function visibilityListener(
   userId: string,
@@ -262,22 +341,8 @@ export function visibilityListener(
   config: Partial<Config>
 ) {
   return async (repos: GitRepo[], info: { complete: boolean }): Promise<void> => {
-    try {
-      await refreshTrackedVisibility(userId, repos.map(toListedVisibility), {
-        onTurnedPrivate: async (row) => {
-          // Loaded here: that module reaches the sync code, which imports this one.
-          const { lockMirrorOfPrivateSource } = await import("@/lib/mirror-privacy");
-          await lockMirrorOfPrivateSource({ config, repository: row });
-        },
-      });
-      if (info.complete) noteSourceListed(source.id);
-    } catch (error) {
-      console.warn(
-        `[Visibility] Could not refresh the stored visibility from ${source.name}: ${
-          error instanceof Error ? error.message : String(error)
-        }`
-      );
-    }
+    const refreshed = await reportListedRepositories(userId, config, repos);
+    if (refreshed && info.complete) noteSourceListed(source.id);
   };
 }
 
@@ -291,14 +356,63 @@ async function readableSource(source: SourceRecord | null | undefined): Promise<
 }
 
 /**
+ * List one source in full, with the selection rules off (a repository that
+ * was imported and is excluded now still has a mirror), and the starred
+ * repositories when they are imported. Every tracked row the listings name
+ * is refreshed. A listing that fails is logged; a rate limit is not
+ * swallowed. Calls that overlap share one listing.
+ */
+async function listSourceForVisibility({
+  source,
+  userId,
+  config,
+}: {
+  source: SourceRecord;
+  userId: string;
+  config: Partial<Config>;
+}): Promise<void> {
+  const running = listingsInFlight.get(source.id);
+  if (running) return running;
+
+  const listing = (async () => {
+    try {
+      const { createSourceProviderFromSource } = await import("@/lib/source-providers");
+      const provider = createSourceProviderFromSource(source, { userId });
+      await provider.listRepositories(config, {
+        includeCollaboratorReposOverride: true,
+        includeAllOrgsOverride: true,
+        onListed: visibilityListener(userId, source, config),
+      });
+      if (config.githubConfig?.includeStarred) {
+        await reportListedRepositories(userId, config, await provider.listStarredRepositories(config));
+      }
+    } catch (error) {
+      if (isRateLimitError(error)) throw error;
+      console.warn(
+        `[Visibility] Could not list ${source.name} to see which repositories turned private: ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      );
+    } finally {
+      // Tried, whatever came of it: the repositories are asked for one by
+      // one until the next attempt.
+      noteSourceListed(source.id);
+      listingsInFlight.delete(source.id);
+    }
+  })();
+  listingsInFlight.set(source.id, listing);
+  return listing;
+}
+
+/**
  * List every enabled source that has not been listed in full since `since`
- * and refresh the stored visibility of the tracked repositories. A
- * repository the account can still read after it turned private is always
- * in that listing, so this costs a page per hundred repositories instead of
- * a request per mirror, and nothing when an import just listed the source.
+ * and refresh the stored visibility of the tracked repositories. That costs
+ * a page per hundred repositories instead of a request per mirror, and
+ * nothing when an import just listed the source.
  *
- * A source that cannot be listed is logged and skipped; its repositories are
- * then asked for one by one when they sync. A rate limit is not swallowed.
+ * A source that cannot be listed is logged and skipped. Its repositories,
+ * like any the listings do not name, are asked for one by one when they
+ * sync.
  */
 export async function refreshVisibilityFromSources({
   userId,
@@ -310,29 +424,12 @@ export async function refreshVisibilityFromSources({
   since?: number;
 }): Promise<void> {
   const { listSources } = await import("@/lib/sources");
-  const { createSourceProviderFromSource } = await import("@/lib/source-providers");
 
   const sources = (await listSources(userId)).filter((source) => source.enabled);
   for (const source of sources) {
     if (!(await readableSource(source))) continue;
     if (since !== undefined && sourceListedSince(source.id, since)) continue;
-    try {
-      const provider = createSourceProviderFromSource(source, { userId });
-      // The selection rules are off: a repository that was imported and is
-      // excluded now still has a mirror.
-      await provider.listRepositories(config, {
-        includeCollaboratorReposOverride: true,
-        includeAllOrgsOverride: true,
-        onListed: visibilityListener(userId, source, config),
-      });
-    } catch (error) {
-      if (isRateLimitError(error)) throw error;
-      console.warn(
-        `[Visibility] Could not list ${source.name} to see which repositories turned private: ${
-          error instanceof Error ? error.message : String(error)
-        }`
-      );
-    }
+    await listSourceForVisibility({ source, userId, config });
   }
 }
 
@@ -344,14 +441,28 @@ function upstreamPath(repository: { fullName: string; owner: string; name: strin
   return { owner: segments.slice(0, -1).join("/"), name: segments[segments.length - 1] };
 }
 
+async function storedAsPrivate(repositoryId: string | null | undefined): Promise<boolean> {
+  if (!repositoryId) return false;
+  const [stored] = await db
+    .select({ isPrivate: repositories.isPrivate, visibility: repositories.visibility })
+    .from(repositories)
+    .where(eq(repositories.id, repositoryId))
+    .limit(1);
+  return !!stored && isPrivateSource(stored);
+}
+
 /**
  * Whether a repository is private on its source right now.
  *
  * A row that already says private is believed without a request: nothing
- * here ever makes a mirror public. A row that says public is believed while
- * its source was listed in full lately; otherwise the source is asked about
- * this one repository. A repository that turned private is recorded on its
- * row.
+ * here ever makes a mirror public. A row that says public is believed for an
+ * hour after a listing named it or the source was asked; otherwise the
+ * source is asked about this one repository. A repository that turned
+ * private is recorded on its row.
+ *
+ * With a `config`, the source is listed once instead when more than
+ * `ASKS_BEFORE_LISTING` of these requests reach it within the hour: a sync
+ * of every repository then costs a page per hundred, not a request each.
  *
  * `onError` decides what an unreachable source means: "throw" refuses to go
  * on, "stored" keeps the stored answer. A rate limit always throws.
@@ -360,6 +471,7 @@ export async function checkSourcePrivacy({
   repository,
   source,
   userId,
+  config,
   onError,
 }: {
   repository: {
@@ -372,20 +484,27 @@ export async function checkSourcePrivacy({
   };
   source: SourceRecord | null | undefined;
   userId?: string;
+  /** The user's config; with it, many single requests become one listing. */
+  config?: Partial<Config>;
   onError: "throw" | "stored";
 }): Promise<boolean> {
   if (isPrivateSource(repository)) return true;
   // The caller may have loaded the row before a listing refreshed it.
-  if (repository.id) {
-    const [stored] = await db
-      .select({ isPrivate: repositories.isPrivate, visibility: repositories.visibility })
-      .from(repositories)
-      .where(eq(repositories.id, repository.id))
-      .limit(1);
-    if (stored && isPrivateSource(stored)) return true;
-  }
+  if (await storedAsPrivate(repository.id)) return true;
   if (!source || !(await readableSource(source))) return false;
-  if (sourceListedRecently(source.id)) return false;
+  if (visibilityConfirmedRecently(repository.id)) return false;
+
+  const asks = (asksSinceListing.get(source.id) ?? 0) + 1;
+  asksSinceListing.set(source.id, asks);
+  if (
+    config &&
+    userId &&
+    asks > ASKS_BEFORE_LISTING &&
+    !sourceListedSince(source.id, Date.now() - VISIBILITY_TRUST_MS)
+  ) {
+    await listSourceForVisibility({ source, userId, config });
+    if (visibilityConfirmedRecently(repository.id)) return storedAsPrivate(repository.id);
+  }
 
   try {
     const { createSourceProviderFromSource } = await import("@/lib/source-providers");
@@ -393,7 +512,10 @@ export async function checkSourcePrivacy({
     const path = upstreamPath(repository);
     const upstream = await provider.getRepository(path.owner, path.name);
     // Gone, or not visible to this token: there is nothing to pull.
-    if (!upstream || !isPrivateSource(upstream)) return false;
+    if (!upstream || !isPrivateSource(upstream)) {
+      if (repository.id) noteVisibilityConfirmed(repository.id);
+      return false;
+    }
 
     const visibility = listedVisibility(upstream);
     if (repository.id) {
@@ -401,6 +523,7 @@ export async function checkSourcePrivacy({
         .update(repositories)
         .set({ isPrivate: true, visibility, updatedAt: new Date() })
         .where(eq(repositories.id, repository.id));
+      noteVisibilityConfirmed(repository.id);
     }
     console.log(`[Visibility] ${repository.fullName} is ${visibility} on the source now`);
     return true;

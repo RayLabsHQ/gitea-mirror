@@ -84,6 +84,9 @@ afterAll(() => {
 const privacy = isolated
   ? await import("@/lib/mirror-privacy")
   : (undefined as unknown as typeof import("@/lib/mirror-privacy"));
+const { forgetVisibilityChecks } = isolated
+  ? await import("@/lib/source-visibility")
+  : { forgetVisibilityChecks: () => {} };
 
 const giteaConfig = () =>
   ({
@@ -160,6 +163,7 @@ describe.skipIf(!isolated)("making the mirror of a private repository private", 
     destination.requests.length = 0;
     destination.refuseChanges = false;
     activity.length = 0;
+    forgetVisibilityChecks();
   });
 
   describe("on Gitea and Forgejo", () => {
@@ -273,6 +277,19 @@ describe.skipIf(!isolated)("making the mirror of a private repository private", 
         message: "Made the mirror private: app",
         details: "me/app is private on the source now, so its mirror me/app was made private.",
       });
+    });
+
+    test("a listing and a sync that both get to the same mirror leave one entry", async () => {
+      const mirror = { name: "app", mirror: true, private: false };
+      destination.repositories.set(GITEA_REPO, mirror);
+
+      await privacy.lockMirrorOfPrivateSource({ config: giteaConfig(), repository: row() });
+      // The sync beside it read the mirror while it was still public.
+      mirror.private = false;
+      await privacy.lockMirrorOfPrivateSource({ config: giteaConfig(), repository: row() });
+
+      expect(changes()).toHaveLength(2);
+      expect(activity).toHaveLength(1);
     });
 
     test("a mirror that is private already leaves no entry", async () => {

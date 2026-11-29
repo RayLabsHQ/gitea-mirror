@@ -215,7 +215,7 @@ if (isChild) {
 const { mirrorGithubRepoToGitea, mirrorGitHubRepoToGiteaOrg } = isChild
   ? await import("./gitea")
   : ({} as any);
-const { forgetSourceListings, noteSourceListed } = isChild
+const { forgetVisibilityChecks, noteVisibilityConfirmed } = isChild
   ? await import("./source-visibility")
   : ({} as any);
 
@@ -292,7 +292,7 @@ beforeEach(() => {
   migratePayloads = [];
   sourceLookups = [];
   sourceAnswer = null;
-  if (isChild) forgetSourceListings();
+  if (isChild) forgetVisibilityChecks();
 });
 
 for (const path of paths) {
@@ -452,9 +452,9 @@ for (const path of paths) {
       expect(migratePayloads[0].private).toBe(false);
     });
 
-    test("a source that was listed a moment ago is not asked again", async () => {
+    test("a repository that a listing named a moment ago is not asked for again", async () => {
       sourceAnswer = { isPrivate: true, visibility: "private" };
-      noteSourceListed("source-1");
+      noteVisibilityConfirmed("repo-1");
 
       await path.run();
 

@@ -69,6 +69,11 @@ describe("discovery and housekeeping go through the source provider", () => {
     );
     // A run whose import did not list a source lists it before syncing.
     expect(source).toContain("refreshVisibilityFromSources({ userId, config, since: currentTime.getTime() })");
+    // Starred and organization listings name repositories the main one does
+    // not, and repositories the run does not sync have their mirrors checked.
+    expect(source).toContain("await reportListedRepositories(userId, config, starredRepos)");
+    expect(read("organization-discovery.ts")).toContain("await reportListedRepositories(userId, config, orgRepos)");
+    expect(source).toContain("lockUnsyncedMirrorsOfPrivateSources({ userId, config })");
     expect(source).not.toContain("getGithubRepositories(");
     // Auto import, auto mirror and boot auto start each load the user's sources.
     expect(count(source, "listSources(")).toBeGreaterThanOrEqual(3);

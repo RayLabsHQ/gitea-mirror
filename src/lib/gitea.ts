@@ -1304,6 +1304,7 @@ export const mirrorGithubRepoToGitea = async ({
       repository,
       source: repoSource,
       userId: config.userId,
+      config,
       onError: "throw",
     });
 
@@ -2161,6 +2162,7 @@ export async function mirrorGitHubRepoToGiteaOrg({
       repository,
       source: repoSource,
       userId: config.userId,
+      config,
       onError: "throw",
     });
 

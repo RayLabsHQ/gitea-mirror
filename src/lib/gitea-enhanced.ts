@@ -792,6 +792,7 @@ export async function syncGiteaRepoEnhanced({
         repository,
         source: repoSource,
         userId: config.userId,
+        config,
         onError: "stored",
       });
       if (sourceIsPrivate) {

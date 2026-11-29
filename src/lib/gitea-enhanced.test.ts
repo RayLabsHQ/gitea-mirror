@@ -3,7 +3,6 @@ import { createMockResponse, mockFetch } from "@/tests/mock-fetch";
 import { getRepositorySource } from "@/lib/source-providers/kinds";
 import { encodeGitHubAppCredentials } from "@/lib/github-app-credentials";
 import { clearDestinationVersionCache } from "@/lib/gitea-mirror-credentials";
-import { forgetSourceListings, noteSourceListed } from "@/lib/source-visibility";
 
 // Mock the helpers module before importing gitea-enhanced
 const mockCreateMirrorJob = mock(() => Promise.resolve("mock-job-id"));
@@ -519,15 +518,25 @@ mock.module("@/lib/repo-backup", () => ({
 import {
   getGiteaRepoInfo,
   getOrCreateGiteaOrgEnhanced,
-  syncGiteaRepoEnhanced,
+  syncGiteaRepoEnhanced as realSyncGiteaRepoEnhanced,
   transferGiteaRepo,
 } from "./gitea-enhanced";
+import { noteVisibilityConfirmed } from "./source-visibility";
 import type { Config, Repository } from "./db/schema";
 import { repoStatusEnum } from "@/types/Repository";
 import { waitForGiteaImport as realWaitForGiteaImport } from "./gitea-import-wait";
 
 // Get HttpError from the mocked module
 const { HttpError } = await import("@/lib/http-client");
+
+// As in a scheduled run, a listing named the repository a moment ago, so the
+// sync of a public mirror does not ask the source about it and these tests
+// stay off the network. The tests about a source that turned private pass
+// their own answer.
+const syncGiteaRepoEnhanced: typeof realSyncGiteaRepoEnhanced = (args, deps) => {
+  if (args.repository.id) noteVisibilityConfirmed(args.repository.id);
+  return realSyncGiteaRepoEnhanced(args, deps);
+};
 
 describe("Enhanced Gitea Operations", () => {
   let originalFetch: typeof global.fetch;
@@ -721,11 +730,6 @@ describe("Enhanced Gitea Operations", () => {
   });
 
   describe("syncGiteaRepoEnhanced", () => {
-    // The source was listed a moment ago, as it is in a scheduled run, so a
-    // sync of a public mirror trusts the stored visibility and asks nothing.
-    beforeEach(() => {
-      for (const id of ["source-1", "source-gitlab", "source-gitea"]) noteSourceListed(id);
-    });
 
     test("should fail gracefully when repository is not a mirror", async () => {
       const config: Partial<Config> = {
@@ -1426,8 +1430,6 @@ describe("Enhanced Gitea Operations", () => {
       });
 
       test("a row that still says public is checked against its own source", async () => {
-        // Nothing listed the source lately, so the stored value is not enough.
-        forgetSourceListings();
         const check = mock(async () => true);
         await syncGiteaRepoEnhanced({ config, repository: repo() }, deps({ checkSourcePrivacy: check }));
 
@@ -1437,6 +1439,8 @@ describe("Enhanced Gitea Operations", () => {
         expect(asked.source.id).toBe("source-1");
         // An unreachable source must not stop every sync.
         expect(asked.onError).toBe("stored");
+        // With the config, a sync of many repositories lists the source once.
+        expect(asked.config).toBe(config);
         expect(privacyPatches()).toHaveLength(1);
       });
     });

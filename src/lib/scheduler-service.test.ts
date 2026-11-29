@@ -387,9 +387,9 @@ const { schedulerLoop, startSchedulerService, stopSchedulerService } = isChild
   ? await import("@/lib/scheduler-service")
   : { schedulerLoop: undefined as any, startSchedulerService: undefined as any, stopSchedulerService: undefined as any };
 // Which sources were listed lately is kept in memory; each test starts clean.
-const { forgetSourceListings } = isChild
+const { forgetVisibilityChecks } = isChild
   ? await import("@/lib/source-visibility")
-  : { forgetSourceListings: () => {} };
+  : { forgetVisibilityChecks: () => {} };
 
 function makeSchedulerConfig(): any {
   return {
@@ -680,7 +680,7 @@ describe.skipIf(!isChild)("Scheduler public-only sources (WP4)", () => {
       });
 
     beforeEach(() => {
-      forgetSourceListings();
+      forgetVisibilityChecks();
       sourceRows = [personalSource];
       orgRows = [];
       repoRows = [trackedApp()];
@@ -721,6 +721,37 @@ describe.skipIf(!isChild)("Scheduler public-only sources (WP4)", () => {
       expect(lockedMirrors).toEqual(["me/app"]);
       expect(repoInsertAttempts).toBe(0);
       expect(repoRows.some((row) => row.normalizedFullName === "me/new-repo")).toBe(false);
+    });
+
+    test("a starred repository is noticed from the starred listing", async () => {
+      configRows = [{ ...makeSchedulerConfig(), githubConfig: { token: "encrypted-token", includeStarred: true } }];
+      repoRows = [
+        trackedApp({
+          id: "repo-starred",
+          name: "tool",
+          fullName: "someone/tool",
+          normalizedFullName: "someone/tool",
+          status: "synced",
+          mirroredLocation: "starred/tool",
+        }),
+      ];
+      // The main listing does not return it; the starred one does.
+      personalRepoListings = [];
+      starredRepoListings = [
+        makeGitRepo("tool", {
+          owner: "someone",
+          organization: null,
+          fullName: "someone/tool",
+          isStarred: true,
+          isPrivate: true,
+          visibility: "private",
+        }),
+      ];
+
+      await schedulerLoop();
+
+      expect(mockListStarredRepositories).toHaveBeenCalledTimes(1);
+      expect(lockedMirrors).toEqual(["starred/tool"]);
     });
 
     test("a repository that is still public is left alone", async () => {

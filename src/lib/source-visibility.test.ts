@@ -54,6 +54,8 @@ const host = {
   listingError: null as Error | null,
   everything: [] as Listed[],
   complete: true,
+  starred: [] as Listed[],
+  starredListings: 0,
 };
 
 /** Mirrors the listener asked the destination side to make private. */
@@ -89,6 +91,10 @@ if (isolated) {
         if (host.listingError) throw host.listingError;
         await options?.onListed?.(host.everything, { complete: host.complete });
         return [];
+      },
+      listStarredRepositories: async () => {
+        host.starredListings++;
+        return host.starred;
       },
       getRepository: async (owner: string, name: string) => {
         host.lookups.push(`${owner}/${name}`);
@@ -181,10 +187,12 @@ describe.skipIf(!isolated)("stored visibility follows the source", () => {
     host.listingError = null;
     host.everything = [];
     host.complete = true;
+    host.starred = [];
+    host.starredListings = 0;
     locked.length = 0;
     lockError = null;
     sourceRows.splice(0, sourceRows.length, source());
-    visibility.forgetSourceListings();
+    visibility.forgetVisibilityChecks();
   });
 
   describe("comparing a listing with the tracked rows", () => {
@@ -294,12 +302,14 @@ describe.skipIf(!isolated)("stored visibility follows the source", () => {
   });
 
   describe("what a listing reports", () => {
+    const listedInFull = () => visibility.sourceListedSince("src-gh", Date.now() - 60_000);
+
     test("a full listing refreshes the rows and counts as listing the source", async () => {
       const app = seedRepo("me/app");
       await visibility.visibilityListener("user-1", source(), config)([listed("me/app", "private")] as any, { complete: true });
 
       expect(stored(app)).toEqual({ isPrivate: true, visibility: "private" });
-      expect(visibility.sourceListedRecently("src-gh")).toBe(true);
+      expect(listedInFull()).toBe(true);
     });
 
     test("a listing that left repositories out refreshes the rows it has, and no more", async () => {
@@ -307,7 +317,26 @@ describe.skipIf(!isolated)("stored visibility follows the source", () => {
       await visibility.visibilityListener("user-1", source(), config)([listed("me/app", "private")] as any, { complete: false });
 
       expect(stored(app)).toEqual({ isPrivate: true, visibility: "private" });
-      expect(visibility.sourceListedRecently("src-gh")).toBe(false);
+      expect(listedInFull()).toBe(false);
+    });
+
+    test("only the repositories it names count as confirmed", async () => {
+      const app = seedRepo("me/app");
+      const other = seedRepo("someone/other");
+      await visibility.visibilityListener("user-1", source(), config)([listed("me/app", "public")] as any, { complete: true });
+
+      expect(visibility.visibilityConfirmedRecently(app)).toBe(true);
+      // A full listing says nothing about a repository it did not return.
+      expect(visibility.visibilityConfirmedRecently(other)).toBe(false);
+    });
+
+    test("a confirmation holds for an hour", () => {
+      const now = Date.now();
+      visibility.noteVisibilityConfirmed("repo-1", now - visibility.VISIBILITY_TRUST_MS + 1000);
+      expect(visibility.visibilityConfirmedRecently("repo-1", now)).toBe(true);
+      visibility.noteVisibilityConfirmed("repo-1", now - visibility.VISIBILITY_TRUST_MS - 1000);
+      expect(visibility.visibilityConfirmedRecently("repo-1", now)).toBe(false);
+      expect(visibility.visibilityConfirmedRecently(null, now)).toBe(false);
     });
 
     test("the mirror of a repository that turned private is made private on the configured destination", async () => {
@@ -324,15 +353,19 @@ describe.skipIf(!isolated)("stored visibility follows the source", () => {
       await visibility.visibilityListener("user-1", source(), config)([listed("me/app", "private")] as any, { complete: true });
 
       expect(locked).toHaveLength(1);
-      expect(visibility.sourceListedRecently("src-gh")).toBe(true);
+      expect(listedInFull()).toBe(true);
     });
 
-    test("a listing stops counting after a day", () => {
-      const now = Date.now();
-      visibility.noteSourceListed("src-gh", now - visibility.SOURCE_LISTING_TRUST_MS + 1000);
-      expect(visibility.sourceListedRecently("src-gh", now)).toBe(true);
-      visibility.noteSourceListed("src-gh", now - visibility.SOURCE_LISTING_TRUST_MS - 1000);
-      expect(visibility.sourceListedRecently("src-gh", now)).toBe(false);
+    test("a starred or an organization listing is reported the same way", async () => {
+      const starred = seedRepo("someone/starred", { mirroredLocation: "starred/starred" });
+
+      expect(await visibility.reportListedRepositories("user-1", config, [listed("someone/starred", "private")] as any)).toBe(true);
+
+      expect(stored(starred)).toEqual({ isPrivate: true, visibility: "private" });
+      expect(visibility.visibilityConfirmedRecently(starred)).toBe(true);
+      expect(locked.map((entry) => entry.location)).toEqual(["starred/starred"]);
+      // It is not a listing of the whole source.
+      expect(listedInFull()).toBe(false);
     });
   });
 
@@ -367,15 +400,38 @@ describe.skipIf(!isolated)("stored visibility follows the source", () => {
       expect(host.lookups).toEqual([]);
     });
 
-    test("a source that was listed lately is not asked again", async () => {
+    test("a repository a listing named in the last hour is not asked for", async () => {
       seedRepo("me/app");
-      host.repositories.set("me/app", listed("me/app", "private"));
-      visibility.noteSourceListed("src-gh");
+      await visibility.visibilityListener("user-1", source(), config)([listed("me/app", "public")] as any, { complete: true });
 
       expect(
         await visibility.checkSourcePrivacy({ repository: repository("me/app"), source: source() as any, onError: "stored" })
       ).toBe(false);
       expect(host.lookups).toEqual([]);
+    });
+
+    test("a repository the listing did not name is asked for, however full the listing was", async () => {
+      seedRepo("me/app");
+      seedRepo("someone/other");
+      host.repositories.set("someone/other", listed("someone/other", "internal"));
+      await visibility.visibilityListener("user-1", source(), config)([listed("me/app", "public")] as any, { complete: true });
+
+      expect(
+        await visibility.checkSourcePrivacy({ repository: repository("someone/other"), source: source() as any, onError: "stored" })
+      ).toBe(true);
+      expect(host.lookups).toEqual(["someone/other"]);
+    });
+
+    test("an answer holds for an hour, so the next sync does not ask again", async () => {
+      seedRepo("me/app");
+      host.repositories.set("me/app", listed("me/app", "public"));
+
+      for (let sync = 0; sync < 3; sync++) {
+        expect(
+          await visibility.checkSourcePrivacy({ repository: repository("me/app"), source: source() as any, onError: "stored" })
+        ).toBe(false);
+      }
+      expect(host.lookups).toEqual(["me/app"]);
     });
 
     test("otherwise the source is asked, and a private answer is stored", async () => {
@@ -451,6 +507,107 @@ describe.skipIf(!isolated)("stored visibility follows the source", () => {
     });
   });
 
+  describe("many single requests become one listing", () => {
+    const names = Array.from({ length: 15 }, (_, index) => `me/repo-${index + 1}`);
+    const ask = (fullName: string, extra: Record<string, unknown> = {}) =>
+      visibility.checkSourcePrivacy({
+        repository: {
+          id: `repo-${fullName}`,
+          fullName,
+          owner: fullName.split("/")[0],
+          name: fullName.split("/").pop()!,
+          isPrivate: false,
+          visibility: "public",
+        },
+        source: source() as any,
+        userId: "user-1",
+        config,
+        onError: "stored",
+        ...extra,
+      });
+
+    beforeEach(() => {
+      for (const name of names) {
+        seedRepo(name, { mirroredLocation: name });
+        host.repositories.set(name, listed(name, "public"));
+      }
+      // The last one turned private.
+      host.repositories.set(names[14], listed(names[14], "private"));
+      host.everything = names.map((name) => host.repositories.get(name)!);
+    });
+
+    test("past ten requests the source is listed once, and the listing answers the rest", async () => {
+      const answers: boolean[] = [];
+      for (const name of names) answers.push(await ask(name));
+
+      expect(host.lookups).toEqual(names.slice(0, visibility.ASKS_BEFORE_LISTING));
+      expect(host.listings).toHaveLength(1);
+      expect(host.listings[0].options.includeCollaboratorReposOverride).toBe(true);
+      expect(answers.slice(0, 14).every((answer) => answer === false)).toBe(true);
+      expect(answers[14]).toBe(true);
+      expect(stored(`repo-${names[14]}`)).toEqual({ isPrivate: true, visibility: "private" });
+      // The listing made that mirror private itself.
+      expect(locked.map((entry) => entry.location)).toEqual([names[14]]);
+    });
+
+    test("syncs that run side by side share the one listing", async () => {
+      const answers = await Promise.all(names.map((name) => ask(name)));
+
+      expect(host.listings).toHaveLength(1);
+      expect(host.lookups).toHaveLength(visibility.ASKS_BEFORE_LISTING);
+      expect(answers[14]).toBe(true);
+    });
+
+    test("a repository the listing does not name is still asked for, and the source is not listed again", async () => {
+      seedRepo("someone/other");
+      host.repositories.set("someone/other", listed("someone/other", "private"));
+      seedRepo("someone/else");
+      for (const name of names) await ask(name);
+      host.lookups.length = 0;
+
+      expect(await ask("someone/other")).toBe(true);
+      expect(await ask("someone/else")).toBe(false);
+
+      expect(host.lookups).toEqual(["someone/other", "someone/else"]);
+      expect(host.listings).toHaveLength(1);
+    });
+
+    test("a listing that fails falls back to single requests, and is not tried for every repository", async () => {
+      host.listingError = new Error("502 Bad Gateway");
+
+      const answers: boolean[] = [];
+      for (const name of names) answers.push(await ask(name));
+
+      expect(host.listings).toHaveLength(1);
+      expect(host.lookups).toEqual(names);
+      expect(answers[14]).toBe(true);
+    });
+
+    test("a rate limit during that listing is passed on", async () => {
+      for (const name of names.slice(0, visibility.ASKS_BEFORE_LISTING)) await ask(name);
+      host.listingError = rateLimitError();
+
+      await expect(ask(names[10])).rejects.toThrow("API rate limit exceeded");
+    });
+
+    test("without the user's config every repository is asked for", async () => {
+      for (const name of names) await ask(name, { config: undefined });
+
+      expect(host.listings).toHaveLength(0);
+      expect(host.lookups).toEqual(names);
+    });
+
+    test("a source that was listed in the last hour is not listed again for this", async () => {
+      // A listing that named none of these, such as a token that lost access.
+      await visibility.visibilityListener("user-1", source(), config)([] as any, { complete: true });
+
+      for (const name of names) await ask(name);
+
+      expect(host.listings).toHaveLength(0);
+      expect(host.lookups).toEqual(names);
+    });
+  });
+
   describe("listing the sources before a sync", () => {
     test("every repository the account can reach is listed, with the selection rules off", async () => {
       const app = seedRepo("me/app", { mirroredLocation: "me/app" });
@@ -462,7 +619,7 @@ describe.skipIf(!isolated)("stored visibility follows the source", () => {
       expect(host.listings[0].options.includeCollaboratorReposOverride).toBe(true);
       expect(host.listings[0].options.includeAllOrgsOverride).toBe(true);
       expect(stored(app)).toEqual({ isPrivate: true, visibility: "private" });
-      expect(visibility.sourceListedRecently("src-gh")).toBe(true);
+      expect(visibility.sourceListedSince("src-gh", Date.now() - 60_000)).toBe(true);
       // Its mirror is made private right away, not at some later sync.
       expect(locked.map((entry) => entry.location)).toEqual(["me/app"]);
     });
@@ -499,8 +656,11 @@ describe.skipIf(!isolated)("stored visibility follows the source", () => {
       host.listingError = new Error("502 Bad Gateway");
       host.repositories.set("me/app", listed("me/app", "private"));
 
-      await visibility.refreshVisibilityFromSources({ userId: "user-1", config: {} });
-      expect(visibility.sourceListedRecently("src-gh")).toBe(false);
+      const runStarted = Date.now();
+      await visibility.refreshVisibilityFromSources({ userId: "user-1", config: {}, since: runStarted });
+      // Tried once in this run, not again.
+      await visibility.refreshVisibilityFromSources({ userId: "user-1", config: {}, since: runStarted });
+      expect(host.listings).toHaveLength(1);
 
       expect(
         await visibility.checkSourcePrivacy({
@@ -510,6 +670,24 @@ describe.skipIf(!isolated)("stored visibility follows the source", () => {
         })
       ).toBe(true);
       expect(host.lookups).toEqual(["me/app"]);
+    });
+
+    test("starred repositories are listed too when they are imported", async () => {
+      const starred = seedRepo("someone/starred", { mirroredLocation: "starred/starred" });
+      host.starred = [listed("someone/starred", "private")];
+
+      await visibility.refreshVisibilityFromSources({ userId: "user-1", config: {} });
+      expect(host.starredListings).toBe(0);
+      expect(stored(starred)).toEqual({ isPrivate: false, visibility: "public" });
+
+      visibility.forgetVisibilityChecks();
+      await visibility.refreshVisibilityFromSources({
+        userId: "user-1",
+        config: { githubConfig: { includeStarred: true } } as any,
+      });
+      expect(host.starredListings).toBe(1);
+      expect(stored(starred)).toEqual({ isPrivate: true, visibility: "private" });
+      expect(locked.map((entry) => entry.location)).toEqual(["starred/starred"]);
     });
 
     test("a rate limit stops the listing", async () => {

@@ -161,6 +161,7 @@ export async function pushMirrorRepository({
           repository,
           source: findSourceForRepository(repository, sources),
           userId: config.userId,
+          config,
           onError: "stored",
         }),
       description: repository.description,
