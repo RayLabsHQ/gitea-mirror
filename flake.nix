@@ -28,15 +28,47 @@
         pkgs = nixpkgs.legacyPackages.${system};
         b2n = bun2nix.packages.${system}.default;
 
+        # The Bun the Docker image runs, so both builds use the same runtime.
+        # nixpkgs lags behind Bun's releases (the locked one has 1.3.1), so it
+        # is pinned here; bump it with the Dockerfile. The hashes come from the
+        # release's SHASUMS256.txt. src is set directly because older nixpkgs
+        # define bun with rec, where overriding passthru.sources alone changes
+        # nothing. The x64 builds are the baseline ones, which run on CPUs
+        # without AVX2.
+        bunVersion = "1.4.5";
+        bunSources = {
+          "aarch64-darwin" = pkgs.fetchurl {
+            url = "https://github.com/oven-sh/bun/releases/download/bun-v${bunVersion}/bun-darwin-aarch64.zip";
+            hash = "sha256-tda8LhPK8U5XyJZh6J79Bz/xYWW0G/5DiCYWQQYJzRA=";
+          };
+          "x86_64-darwin" = pkgs.fetchurl {
+            url = "https://github.com/oven-sh/bun/releases/download/bun-v${bunVersion}/bun-darwin-x64-baseline.zip";
+            hash = "sha256-+wEhc5p+gOdRG2v+TSEWQitIuhigE6yt7wxCU0jpWJE=";
+          };
+          "aarch64-linux" = pkgs.fetchurl {
+            url = "https://github.com/oven-sh/bun/releases/download/bun-v${bunVersion}/bun-linux-aarch64.zip";
+            hash = "sha256-GGVqO/DqVkH1eWrkITt1JVV5pwoP3tLzN5M3hVaM34Q=";
+          };
+          "x86_64-linux" = pkgs.fetchurl {
+            url = "https://github.com/oven-sh/bun/releases/download/bun-v${bunVersion}/bun-linux-x64-baseline.zip";
+            hash = "sha256-3LI6GKHC//EtV7zvaW27tC62f94p9DgW7LWVRZokxGM=";
+          };
+        };
+        bun = pkgs.bun.overrideAttrs (previousAttrs: {
+          version = bunVersion;
+          src = bunSources.${system};
+          passthru = previousAttrs.passthru // { sources = bunSources; };
+        });
+
         # Build the application
         gitea-mirror = pkgs.stdenv.mkDerivation {
           pname = "gitea-mirror";
-          version = "3.14.1";
+          version = (builtins.fromJSON (builtins.readFile ./package.json)).version;
 
           src = ./.;
 
           nativeBuildInputs = [
-            pkgs.bun
+            bun
             b2n.hook
           ];
 
@@ -191,7 +223,7 @@ fi
 echo "Checking for environment configuration..."
 if [ -f "scripts/startup-env-config.ts" ]; then
   echo "Loading configuration from environment variables..."
-  ${pkgs.bun}/bin/bun scripts/startup-env-config.ts && \
+  ${bun}/bin/bun scripts/startup-env-config.ts && \
     echo "✅ Environment configuration loaded successfully" || \
     echo "⚠️  Environment configuration loading completed with warnings"
 fi
@@ -199,7 +231,7 @@ fi
 # Run startup recovery
 echo "Running startup recovery..."
 if [ -f "scripts/startup-recovery.ts" ]; then
-  ${pkgs.bun}/bin/bun scripts/startup-recovery.ts --timeout=30000 && \
+  ${bun}/bin/bun scripts/startup-recovery.ts --timeout=30000 && \
     echo "✅ Startup recovery completed successfully" || \
     echo "⚠️  Startup recovery completed with warnings"
 fi
@@ -207,7 +239,7 @@ fi
 # Run repository status repair
 echo "Running repository status repair..."
 if [ -f "scripts/repair-mirrored-repos.ts" ]; then
-  ${pkgs.bun}/bin/bun scripts/repair-mirrored-repos.ts --startup && \
+  ${bun}/bin/bun scripts/repair-mirrored-repos.ts --startup && \
     echo "✅ Repository status repair completed successfully" || \
     echo "⚠️  Repository status repair completed with warnings"
 fi
@@ -227,7 +259,7 @@ trap 'shutdown_handler' TERM INT HUP
 # === START APPLICATION ===
 echo "Starting Gitea Mirror..."
 echo "Access the web interface at $BETTER_AUTH_URL"
-${pkgs.bun}/bin/bun dist/server/entry.mjs &
+${bun}/bin/bun dist/server/entry.mjs &
 APP_PID=$!
 
 wait "$APP_PID"
@@ -241,7 +273,7 @@ export DATA_DIR=''${DATA_DIR:-"$HOME/.local/share/gitea-mirror"}
 mkdir -p "$DATA_DIR"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 cd "$SCRIPT_DIR/../lib/gitea-mirror"
-exec ${pkgs.bun}/bin/bun scripts/manage-db.ts "$@"
+exec ${bun}/bin/bun scripts/manage-db.ts "$@"
 EOF
             chmod +x $out/bin/gitea-mirror-db
 

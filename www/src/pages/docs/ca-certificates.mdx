@@ -266,6 +266,16 @@ Look for `Verify return code: 0 (ok)` near the end of the output. Anything else 
 
 **Still getting errors after adding the CA.** The chain is probably incomplete. If your certificate was issued by an intermediate CA, you need both the intermediate and the root in the bundle, not just the root. Run the `openssl s_client` command above and read the certificate chain it prints to see which link is missing.
 
+**`unsupported certificate purpose` after upgrading to v3.61.1.** The connection test only says it could not connect to the server; the log has `Network error: unsupported certificate purpose`. From v3.61.1 the app runs on Bun 1.4, which refuses a CA certificate that does not say it is a CA. A CA made with no extensions at all, as the old `openssl x509 -req -signkey` recipe does, worked before and fails now. Check yours with `openssl x509 -in ca.crt -noout -ext basicConstraints`: if the output has no `CA:TRUE`, this is the cause. Your server certificates can stay as they are. Sign the CA again with its own key and the same name, and put the new file in place of the old one in `/app/certs` and wherever else you trust it:
+
+```bash
+openssl req -x509 -new -key ca.key \
+  -subj "$(openssl x509 -in ca.crt -noout -subject -nameopt compat | sed 's/^subject=//')" \
+  -days 3650 -addext "basicConstraints=critical,CA:TRUE" \
+  -addext "keyUsage=critical,keyCertSign,cRLSign" -out ca-new.crt
+openssl verify -CAfile ca-new.crt server.crt
+```
+
 **Hostname mismatch.** A valid certificate for the wrong name still fails. Check that the URL you configured matches a name in the certificate's Subject Alternative Name list: `openssl x509 -in cert.crt -noout -text | grep -A1 "Subject Alternative Name"`.
 
 **The certificate expired.** Check the validity window with `openssl x509 -in cert.crt -noout -dates`, get a fresh certificate from your CA, and restart Gitea Mirror. If this keeps happening, it is worth setting up expiry monitoring, or moving the instance to a publicly trusted certificate through Let's Encrypt so renewal is automatic and no client configuration is needed at all.
