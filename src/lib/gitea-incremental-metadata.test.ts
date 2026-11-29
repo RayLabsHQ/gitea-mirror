@@ -84,7 +84,12 @@ interface Recorded {
 
 /** Destination Gitea with a fixed set of issues already present. */
 function fakeGitea(
-  existingIssues: Array<{ number: number; title: string; milestone?: { id: number } | null }>
+  existingIssues: Array<{
+    number: number;
+    title: string;
+    body?: string;
+    milestone?: { id: number } | null;
+  }>
 ) {
   const requests: Recorded[] = [];
   let nextNumber = 1000;
@@ -110,7 +115,7 @@ function fakeGitea(
       const page = Number(new URL(url).searchParams.get("page") ?? "1");
       return json(
         page === 1
-          ? existingIssues.map((issue) => ({ ...issue, body: "", state: "open" }))
+          ? existingIssues.map((issue) => ({ body: "", ...issue, state: "open" }))
           : []
       );
     }
@@ -911,6 +916,92 @@ describe.skipIf(!isChild)("mirrorGitRepoPullRequestsToGitea incremental sync", (
 
     expect(cursor).toBeUndefined();
     expect(github.callsTo("pulls.get").map((c) => c.params.pull_number)).toEqual([5]);
+  });
+});
+
+describe.skipIf(!isChild)("pull requests whose details GitHub would not give (#628)", () => {
+  const FULL_BODY =
+    "## 📋 Pull Request Information\n\n**Original PR:** https://github.com/acme/demo/pull/5\n**Author:** [@bob](https://github.com/bob)\n";
+  const mergedPull = {
+    ...ghIssue(5),
+    title: "PR 5",
+    state: "closed",
+    html_url: "https://github.com/acme/demo/pull/5",
+    pull_request: { merged_at: "2026-09-01T00:00:00Z" },
+  };
+  const editsOf = (gitea: ReturnType<typeof fakeGitea>, issueNumber: number) =>
+    gitea.requests
+      .filter((r) => r.method === "PATCH" && r.url === `${DEST_API}/issues/${issueNumber}`)
+      .map((r) => JSON.parse(r.body!));
+  const sync = (github: ReturnType<typeof fakeOctokit>) =>
+    mirrorGitRepoPullRequestsToGitea({
+      config,
+      octokit: github.octokit,
+      repository,
+      giteaOwner: DEST_OWNER,
+      giteaRepoName: DEST_REPO,
+      syncCursor: recentCursor(),
+    });
+
+  it("keeps the full description of a pull request that is already mirrored", async () => {
+    const gitea = fakeGitea([{ number: 21, title: "[PR #5] PR 5", body: FULL_BODY }]);
+    const github = fakeOctokit({ issueListing: [mergedPull], failDetailFor: [5] });
+
+    const cursor = await sync(github);
+
+    // The title and state follow GitHub; the body is not sent, so Gitea keeps it.
+    const edits = editsOf(gitea, 21);
+    expect(edits).toEqual([{ title: "[PR #5] [MERGED] PR 5", state: "closed" }]);
+    expect(gitea.createdTitles()).toEqual([]);
+    // Not a failure: the pass finishes and the watermark moves on.
+    expect(cursor).toBeDefined();
+  });
+
+  it("still writes the basic version when there is no copy yet, with the status in the title", async () => {
+    const gitea = fakeGitea([{ number: 20, title: "[PR #1] PR 1", body: FULL_BODY }]);
+    const github = fakeOctokit({ issueListing: [mergedPull], failDetailFor: [5] });
+
+    await sync(github);
+
+    expect(gitea.createdTitles()).toEqual(["[PR #5] [MERGED] PR 5"]);
+    expect(gitea.createdBodies()[0]).toStartWith(
+      "**Original Pull Request:** https://github.com/acme/demo/pull/5"
+    );
+    expect(editsOf(gitea, 20)).toEqual([]);
+  });
+
+  it("updates a copy that only has the basic version", async () => {
+    const gitea = fakeGitea([
+      {
+        number: 21,
+        title: "[PR #5] PR 5",
+        body: "**Original Pull Request:** https://github.com/acme/demo/pull/5\n\n**State:** open\n**Merged:** No",
+      },
+    ]);
+    const github = fakeOctokit({ issueListing: [mergedPull], failDetailFor: [5] });
+
+    await sync(github);
+
+    const [edit] = editsOf(gitea, 21);
+    expect(edit.title).toBe("[PR #5] [MERGED] PR 5");
+    expect(edit.state).toBe("closed");
+    expect(edit.body).toContain("**Merged:** Yes");
+  });
+
+  it("writes the full version over a basic one once GitHub answers", async () => {
+    const gitea = fakeGitea([
+      {
+        number: 21,
+        title: "[PR #5] PR 5",
+        body: "**Original Pull Request:** https://github.com/acme/demo/pull/5",
+      },
+    ]);
+    const github = fakeOctokit({ issueListing: [mergedPull] });
+
+    await sync(github);
+
+    const [edit] = editsOf(gitea, 21);
+    expect(edit.body).toStartWith("## 📋 Pull Request Information");
   });
 });
 

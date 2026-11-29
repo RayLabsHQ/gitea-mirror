@@ -2920,18 +2920,33 @@ export function buildGiteaReleasePayload(
  */
 export function buildGiteaIssueEditPayload(opts: {
   title: string;
-  body: string;
+  /** Left out to keep the body the issue has. */
+  body?: string;
   closed: boolean;
   /** Gitea milestone id to set, 0 to clear it, undefined to leave it alone. */
   milestone?: number;
-}): { title: string; body: string; state: "open" | "closed"; milestone?: number } {
-  const payload: { title: string; body: string; state: "open" | "closed"; milestone?: number } = {
+}): { title: string; body?: string; state: "open" | "closed"; milestone?: number } {
+  const payload: { title: string; body?: string; state: "open" | "closed"; milestone?: number } = {
     title: opts.title,
-    body: opts.body,
     state: opts.closed ? "closed" : "open",
   };
+  if (opts.body !== undefined) payload.body = opts.body;
   if (opts.milestone !== undefined) payload.milestone = opts.milestone;
   return payload;
+}
+
+/** How the body of a basic pull request issue starts. The full one starts with a heading. */
+const BASIC_PULL_REQUEST_BODY_START = "**Original Pull Request:**";
+
+/**
+ * Whether a mirrored pull request issue holds the full version: author,
+ * branches, commits and changed files. The basic version is written when
+ * GitHub would not give the details, and an empty body counts as basic.
+ */
+export function hasFullPullRequestBody(body: unknown): boolean {
+  if (typeof body !== "string") return false;
+  const text = body.trimStart();
+  return text.length > 0 && !text.startsWith(BASIC_PULL_REQUEST_BODY_START);
 }
 
 /**
@@ -5838,11 +5853,13 @@ export async function mirrorGitRepoPullRequestsToGitea({
         // A rate limit refusal is not a reason to write a stripped down
         // issue; let it end the pass so the next run redoes this PR (#437).
         if (isRateLimitError(apiError)) throw apiError;
-        // If the detailed fetch fails, fall back to basic PR info
-        console.warn(`[Pull Requests] Falling back to basic info for PR #${pr.number} due to error: ${apiError}`);
+        // If the detailed fetch fails, fall back to basic PR info. The
+        // title carries the status like the full one does, so a later
+        // full sync does not rename the issue.
+        const basicStatusPrefix = pr.merged_at ? '[MERGED] ' : (pr.state === 'closed' ? '[CLOSED] ' : '');
         const basicIssueData = {
-          title: `[PR #${pr.number}] ${pr.title}`,
-          body: `**Original Pull Request:** ${pr.html_url}\n\n**State:** ${pr.state}\n**Merged:** ${pr.merged_at ? 'Yes' : 'No'}\n\n---\n\n${pr.body || 'No description provided'}`,
+          title: `[PR #${pr.number}] ${basicStatusPrefix}${pr.title}`,
+          body: `${BASIC_PULL_REQUEST_BODY_START} ${pr.html_url}\n\n**State:** ${pr.state}\n**Merged:** ${pr.merged_at ? 'Yes' : 'No'}\n\n---\n\n${pr.body || 'No description provided'}`,
           labels: pullRequestLabelId ? [pullRequestLabelId] : [],
           closed: pr.state === "closed" || pr.merged_at !== null,
           ...(wantedMilestoneId ? { milestone: wantedMilestoneId } : {}),
@@ -5877,13 +5894,23 @@ export async function mirrorGitRepoPullRequestsToGitea({
               // Best-effort; fall through to create.
             }
           }
+          // The copy in Gitea already has the full version, from a sync
+          // where GitHub answered. Keep that body and only bring the
+          // title, state and milestone up to date (#628).
+          const keepFullBody =
+            !!existingPrIssue && hasFullPullRequestBody(existingPrIssue.body);
+          console.warn(
+            keepFullBody
+              ? `[Pull Requests] Could not sync PR #${pr.number} in full (${apiError}); keeping the full description already in Gitea`
+              : `[Pull Requests] Falling back to basic info for PR #${pr.number} due to error: ${apiError}`
+          );
           if (existingPrIssue) {
             const milestoneChange = giteaMilestoneEdit(existingPrIssue, milestoneIds, listedPr.milestone);
             await httpPatch(
               `${config.giteaConfig!.url}/api/v1/repos/${giteaOwner}/${repoName}/issues/${existingPrIssue.number}`,
               buildGiteaIssueEditPayload({
                 title: basicIssueData.title,
-                body: basicIssueData.body,
+                ...(keepFullBody ? {} : { body: basicIssueData.body }),
                 closed: basicIssueData.closed,
                 milestone: milestoneChange,
               }),
@@ -5940,7 +5967,11 @@ export async function mirrorGitRepoPullRequestsToGitea({
 
           successCount++;
           completedNumbers.add(pr.number);
-          console.debug(`[Pull Requests] ✅ Created basic issue for PR #${pr.number}`);
+          console.debug(
+            keepFullBody
+              ? `[Pull Requests] ✅ Kept the full issue for PR #${pr.number}`
+              : `[Pull Requests] ✅ Created basic issue for PR #${pr.number}`
+          );
         } catch (error) {
           failedCount++;
           console.error(
