@@ -152,6 +152,14 @@ export class GitHubPushTarget implements PushTarget {
     }
   }
 
+  async makePrivate(owner: string, name: string): Promise<void> {
+    await targetFetch(`${this.apiRoot}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`, {
+      method: "PATCH",
+      headers: this.headers(),
+      body: { private: true },
+    });
+  }
+
   async setDefaultBranch(owner: string, name: string, branch: string): Promise<void> {
     await targetFetch(`${this.apiRoot}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`, {
       method: "PATCH",

@@ -511,6 +511,7 @@ export async function getGithubRepositories({
   includeCollaboratorReposOverride,
   includeAllOrgsOverride,
   orgForkOverrides,
+  onListed,
 }: {
   octokit: Octokit;
   config: Partial<Config>;
@@ -525,6 +526,9 @@ export async function getGithubRepositories({
   // Per-organization fork pins (normalized org name -> skip forks). A fork
   // owned by a pinned org follows the pin instead of the global skipForks.
   orgForkOverrides?: Map<string, boolean>;
+  // Receives every repository GitHub returned, before the filters below.
+  // `complete` is false when collaborator repositories were not asked for.
+  onListed?: (repos: GitRepo[], info: { complete: boolean }) => void | Promise<void>;
 }): Promise<GitRepo[]> {
   try {
     const includeCollab =
@@ -551,7 +555,7 @@ export async function getGithubRepositories({
       authenticatedUserLogin: config.githubConfig?.owner ?? "",
     });
 
-    return filteredRepos.map((repo) => ({
+    const toGitRepo = (repo: (typeof repos)[number]): GitRepo => ({
       name: repo.name,
       fullName: repo.full_name,
       url: repo.html_url,
@@ -589,7 +593,11 @@ export async function getGithubRepositories({
       importedAt: new Date(),
       createdAt: repo.created_at ? new Date(repo.created_at) : new Date(),
       updatedAt: repo.updated_at ? new Date(repo.updated_at) : new Date(),
-    }));
+    });
+
+    if (onListed) await onListed(repos.map(toGitRepo), { complete: includeCollab });
+
+    return filteredRepos.map(toGitRepo);
   } catch (error) {
     throw new Error(
       `Error fetching repositories: ${

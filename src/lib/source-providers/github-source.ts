@@ -156,6 +156,10 @@ export class GitHubSourceProvider implements SourceProvider {
         if (repos.length >= data.total_count || data.repositories.length === 0) break;
         page++;
       }
+      await options.onListed?.(
+        this.stamp(repos.map((repo) => mapGithubRestRepository(repo, this.connection))),
+        { complete: true }
+      );
       // Same account filters as the token listing. The installation account
       // (the source's username) is the one whose personal repos are skipped.
       const filtered = filterGithubRepositories(repos, config, {
@@ -171,6 +175,9 @@ export class GitHubSourceProvider implements SourceProvider {
       includeCollaboratorReposOverride: options.includeCollaboratorReposOverride,
       includeAllOrgsOverride: options.includeAllOrgsOverride,
       orgForkOverrides: options.orgForkOverrides,
+      onListed: options.onListed
+        ? (all, info) => options.onListed!(this.stamp(all), info)
+        : undefined,
     });
     return this.stamp(repos);
   }

@@ -152,7 +152,7 @@ Only used when `DESTINATION_PROVIDER` is `github` or `gitlab`.
 | `GITEA_ORG_VISIBILITY` | `public` | Visibility for organizations Gitea Mirror creates: `public`, `private`, `limited`, or `default`. |
 | `GITEA_MIRROR_INTERVAL` | `8h` | How often Gitea itself re-pulls each mirror. Setting this also enables the scheduler. Gitea reads it as a Go duration, so use hours and minutes (`30m`, `8h`, `24h`, `168h` for a week); days (`1d`) and plain numbers are refused. It cannot be lower than the destination's `[mirror] MIN_INTERVAL` (10 minutes by default). |
 | `GITEA_LFS` | `false` | Mirror Git LFS objects. Requires LFS enabled on the Gitea server. |
-| `GITEA_PRESERVE_VISIBILITY` | `false` | GitHub and GitLab destinations only: give each pushed repository the source repository's visibility. Gitea and Forgejo mirrors follow the source's visibility already. |
+| `GITEA_PRESERVE_VISIBILITY` | `false` | GitHub and GitLab destinations only: give each pushed repository the source repository's visibility. Gitea and Forgejo mirrors are created with the source's visibility. On every destination, a mirror is made private when its source turns private; see [Visibility](/docs/destinations/#visibility). |
 | `GITEA_ADD_TOPICS` | `true` | Copy repository topics to the mirror. |
 | `GITEA_TOPIC_PREFIX` | none | Prefix applied to copied topics. |
 

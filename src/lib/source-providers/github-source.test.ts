@@ -78,6 +78,60 @@ test("GitHub App listing applies the same account filters as the token listing",
   expect(organizations.map((org) => org.name).sort()).toEqual(["acme", "other-org"]);
 });
 
+test("a listing reports every repository before the selection rules, with its visibility", async () => {
+  const repositories = [
+    repo(1, "tool"),
+    { ...repo(2, "forked"), fork: true },
+    { ...repo(3, "went-private", "other-org"), private: true, visibility: "private" },
+  ];
+  const config = { githubConfig: { skipForks: true, includeOrganizations: ["acme"] } } as any;
+  const reports: Array<{ repos: any[]; complete: boolean }> = [];
+  const onListed = (repos: any[], info: { complete: boolean }) => void reports.push({ repos, complete: info.complete });
+  const summary = (report: { repos: any[] }) =>
+    report.repos.map((item) => [item.fullName, item.isPrivate, item.visibility, item.sourceProvider, item.sourceUrl]);
+  const everything = [
+    ["acme/tool", false, "public", "github", "https://github.com"],
+    ["acme/forked", false, "public", "github", "https://github.com"],
+    ["other-org/went-private", true, "private", "github", "https://github.com"],
+  ];
+
+  // A personal access token: the account's own listing.
+  const affiliations: string[] = [];
+  const tokenProvider = new GitHubSourceProvider(connection);
+  Object.defineProperty(tokenProvider, "octokit", {
+    value: {
+      repos: { listForAuthenticatedUser: () => {} },
+      paginate: async (_route: unknown, params: { affiliation: string }) => {
+        affiliations.push(params.affiliation);
+        return repositories;
+      },
+    },
+  });
+  expect((await tokenProvider.listRepositories(config, { onListed })).map((item) => item.fullName)).toEqual(["acme/tool"]);
+  expect(summary(reports[0])).toEqual(everything);
+  expect(reports[0].complete).toBe(true);
+
+  // With collaborator repositories off, GitHub is not asked for them, so the
+  // listing cannot stand in for a check of every tracked repository.
+  await tokenProvider.listRepositories(
+    { githubConfig: { ...config.githubConfig, includeCollaboratorRepos: false } } as any,
+    { onListed }
+  );
+  expect(affiliations).toEqual(["owner,collaborator,organization_member", "owner,organization_member"]);
+  expect(reports[1].complete).toBe(false);
+
+  // A GitHub App: the installation's repositories.
+  const appProvider = new GitHubSourceProvider({ ...connection, token: encodeGitHubAppCredentials({
+    appId: "123", installationId: "456", privateKey: "-----BEGIN PRIVATE KEY-----\ntest\n-----END PRIVATE KEY-----",
+  }) });
+  Object.defineProperty(appProvider, "octokit", {
+    value: { request: async () => ({ data: { total_count: repositories.length, repositories } }) },
+  });
+  expect((await appProvider.listRepositories(config, { onListed })).map((item) => item.fullName)).toEqual(["acme/tool"]);
+  expect(summary(reports[2])).toEqual(everything);
+  expect(reports[2].complete).toBe(true);
+});
+
 test("GitHub App Octokit authenticates requests with an installation token", async () => {
   const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048, privateKeyEncoding: { type: "pkcs8", format: "pem" }, publicKeyEncoding: { type: "spki", format: "pem" } });
   const provider = new GitHubSourceProvider({ ...connection, token: encodeGitHubAppCredentials({ appId: "789", installationId: "987", privateKey }) });

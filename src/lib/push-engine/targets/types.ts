@@ -56,6 +56,8 @@ export interface PushTarget {
   getRepository(owner: string, name: string): Promise<PushTargetRepository | null>;
   /** Create the repository when missing. Never touches an existing one. */
   ensureRepository(input: EnsureRepositoryInput): Promise<PushTargetRepository>;
+  /** Make a public repository private. Used when its source turned private. */
+  makePrivate?(owner: string, name: string): Promise<void>;
   archiveRepository(owner: string, name: string): Promise<void>;
   deleteRepository(owner: string, name: string): Promise<void>;
   /** Best effort: make the target open on the same branch as the source. */

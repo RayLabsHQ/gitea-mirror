@@ -35,6 +35,7 @@ import { eq } from "drizzle-orm";
 import { repoStatusEnum } from "@/types/Repository";
 import { claimRepositoryForInFlightWork } from "./utils/repo-status-claim";
 import { waitForGiteaImport } from "./gitea-import-wait";
+import { checkSourcePrivacy, recordMirrorMadePrivate } from "./source-visibility";
 import { resolveMirrorOptionsForRepository } from "./utils/mirror-overrides";
 import {
   createPreSyncBundleBackup,
@@ -73,6 +74,8 @@ type SyncDependencies = {
   mirrorGitRepoPullRequestsToGitea: typeof import("./gitea")["mirrorGitRepoPullRequestsToGitea"];
   mirrorGitRepoLabelsToGitea: typeof import("./gitea")["mirrorGitRepoLabelsToGitea"];
   mirrorGitRepoMilestonesToGitea: typeof import("./gitea")["mirrorGitRepoMilestonesToGitea"];
+  /** Optional: the real check is used when a double leaves it out. */
+  checkSourcePrivacy?: typeof checkSourcePrivacy;
   /** Optional for the same reason as mirrorGiteaSourceReleasesToGitea. */
   mirrorSecurityAdvisoriesToGitea?: typeof import("./security-advisories")["mirrorSecurityAdvisoriesToGitea"];
   /** Optional for the same reason as mirrorGiteaSourceReleasesToGitea; tests pass one that does not sleep. */
@@ -779,6 +782,43 @@ export async function syncGiteaRepoEnhanced({
       initial: repoInfo,
       readRepo: () => getGiteaRepoInfo({ config, owner: repoOwner, repoName }),
     });
+
+    // A repository that turned private on the source must not keep a public
+    // mirror (GHSA-xwcj-2r6m-pxrh). Only a public mirror needs the check, and
+    // it runs before anything is pulled, backed up or compared. Never the
+    // other way: a private mirror of a public source is left alone.
+    if (!repoInfo.private) {
+      const sourceIsPrivate = await (deps?.checkSourcePrivacy ?? checkSourcePrivacy)({
+        repository,
+        source: repoSource,
+        userId: config.userId,
+        onError: "stored",
+      });
+      if (sourceIsPrivate) {
+        try {
+          await httpPatch(
+            `${config.giteaConfig.url}/api/v1/repos/${repoOwner}/${repoName}`,
+            { private: true },
+            { Authorization: `token ${decryptedConfig.giteaConfig.token}` }
+          );
+        } catch (privacyError) {
+          throw new Error(
+            `${repository.fullName} is private on the source, but its mirror ${repoOwner}/${repoName} is public and could not be made private (${
+              privacyError instanceof Error ? privacyError.message : String(privacyError)
+            }). Nothing was synced. Make it private on the destination, then sync again.`
+          );
+        }
+        repoInfo = { ...repoInfo, private: true };
+        console.log(
+          `[Sync] ${repository.fullName} is private on the source now: made its mirror ${repoOwner}/${repoName} private`
+        );
+        await recordMirrorMadePrivate({
+          userId: config.userId,
+          repository,
+          location: `${repoOwner}/${repoName}`,
+        });
+      }
+    }
 
     // Parse repository metadata state up-front. The force-push
     // detection below needs the acknowledgedDeletions list to suppress

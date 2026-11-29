@@ -157,7 +157,14 @@ describe("GitLabSourceProvider", () => {
     });
 
     const provider = new GitLabSourceProvider(connection);
-    const repos = await provider.listRepositories({ githubConfig: { skipForks: true } as any });
+    const listed: Array<{ names: string[]; complete: boolean }> = [];
+    const repos = await provider.listRepositories(
+      { githubConfig: { skipForks: true } as any },
+      { onListed: (all, info) => void listed.push({ names: all.map((r) => r.fullName), complete: info.complete }) }
+    );
+    // Reported in full, the skipped fork included, so a tracked repository
+    // that turned private is noticed whatever the selection rules say now.
+    expect(listed).toEqual([{ names: ["me/widget", "acme/tools/tool", "me/forked"], complete: true }]);
 
     expect(calls[0].url).toBe(
       "https://gitlab.example.com/api/v4/projects?membership=true&order_by=id&sort=asc&per_page=100&page=1"

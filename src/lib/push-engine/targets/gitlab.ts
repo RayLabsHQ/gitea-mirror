@@ -195,6 +195,14 @@ export class GitLabPushTarget implements PushTarget {
     }
   }
 
+  async makePrivate(owner: string, name: string): Promise<void> {
+    await targetFetch(`${this.apiRoot}/projects/${this.projectPath(owner, name)}`, {
+      method: "PUT",
+      headers: this.headers(),
+      body: { visibility: "private" },
+    });
+  }
+
   async setDefaultBranch(owner: string, name: string, branch: string): Promise<void> {
     await targetFetch(`${this.apiRoot}/projects/${this.projectPath(owner, name)}`, {
       method: "PUT",

@@ -117,7 +117,13 @@ describe("GiteaSourceProvider", () => {
       return json({ message: "unexpected" }, { status: 500 });
     });
 
-    const repos = await new GiteaSourceProvider(connection).listRepositories({});
+    const listed: Array<{ names: string[]; complete: boolean }> = [];
+    const repos = await new GiteaSourceProvider(connection).listRepositories(
+      {},
+      { onListed: (all, info) => void listed.push({ names: all.map((r) => r.fullName), complete: info.complete }) }
+    );
+    // The whole listing is reported before the selection rules.
+    expect(listed).toEqual([{ names: ["me/mine", "acme/tool", "bob/shared", "bob/shared2"], complete: true }]);
 
     expect(calls[0].headers.Authorization).toBe("token cb-secret");
     expect(calls[1].url).toBe("https://codeberg.org/api/v1/user/repos?limit=50&page=1");
