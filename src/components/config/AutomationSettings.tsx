@@ -62,10 +62,21 @@ interface AutomationSettingsProps {
   protectionCard?: ReactNode;
 }
 
-// The last and next run pair in the schedule card footers: side by side,
-// and on a narrow card the second item moves under the first.
-const statusFooterRow =
-  "flex w-full flex-wrap items-center justify-between gap-x-4 gap-y-1.5";
+// The last and next run lines in the footers of the two schedule cards. They
+// go side by side only where the card is wide enough for the longest dates
+// (about 36rem, with 12 hour times and September), and stack otherwise. The
+// choice follows the card's width rather than the text, so the two cards,
+// which always have the same width, switch together and their footers line
+// up.
+function RunTimesFooter({ children }: { children: ReactNode }) {
+  return (
+    <div className="@container w-full">
+      <div className="flex flex-col gap-1.5 @min-[36rem]:flex-row @min-[36rem]:items-center @min-[36rem]:justify-between @min-[36rem]:gap-4">
+        {children}
+      </div>
+    </div>
+  );
+}
 
 const clockFrequencies = [
   { label: "Every hour", value: 1 },
@@ -246,7 +257,7 @@ export function AutomationSettings({
           }
           headerAction={savingSpinner(isAutoSavingSchedule)}
           footer={
-            <div className={statusFooterRow}>
+            <RunTimesFooter>
               <StatusFooterItem
                 icon={History}
                 label="Last sync"
@@ -274,7 +285,7 @@ export function AutomationSettings({
                   Enable syncing to schedule updates
                 </span>
               )}
-            </div>
+            </RunTimesFooter>
           }
         >
           {scheduleConfig.enabled && (
@@ -418,7 +429,7 @@ export function AutomationSettings({
           headerAction={savingSpinner(isAutoSavingCleanup)}
           className="md:h-full"
           footer={
-            <div className={statusFooterRow}>
+            <RunTimesFooter>
               <StatusFooterItem
                 icon={History}
                 label="Last run"
@@ -442,7 +453,7 @@ export function AutomationSettings({
                     : "Enable maintenance to remove old activity"}
                 </span>
               )}
-            </div>
+            </RunTimesFooter>
           }
         >
           {cleanupConfig.enabled && (
