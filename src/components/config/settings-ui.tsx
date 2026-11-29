@@ -327,12 +327,22 @@ export function StatusFooterItem({
   value?: ReactNode;
   valueClassName?: string;
 }) {
+  // With a value ("Next run" and a date), the label and the value each stay
+  // whole; where they do not fit side by side the value moves under the
+  // label instead of breaking into pieces. A label alone is a sentence and
+  // wraps normally.
+  const hasValue = value !== undefined;
   return (
-    <div className="flex items-center gap-2 text-xs text-muted-foreground/70">
-      <Icon className="h-3.5 w-3.5" />
-      <span>{label}</span>
-      {value !== undefined && (
-        <span className={cn("font-medium text-muted-foreground", valueClassName)}>
+    <div
+      className={cn(
+        "flex items-center gap-2 text-xs text-muted-foreground/70",
+        hasValue && "flex-wrap gap-y-0.5"
+      )}
+    >
+      <Icon className="h-3.5 w-3.5 shrink-0" />
+      <span className={cn(hasValue && "whitespace-nowrap")}>{label}</span>
+      {hasValue && (
+        <span className={cn("whitespace-nowrap font-medium text-muted-foreground", valueClassName)}>
           {value}
         </span>
       )}
