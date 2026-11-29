@@ -164,6 +164,7 @@ describe.skipIf(!isolated)("making the mirror of a private repository private", 
     destination.refuseChanges = false;
     activity.length = 0;
     forgetVisibilityChecks();
+    privacy.forgetFailedMirrorLocks();
   });
 
   describe("on Gitea and Forgejo", () => {
@@ -315,30 +316,57 @@ describe.skipIf(!isolated)("making the mirror of a private repository private", 
     test("ignored and waiting repositories that are private have their mirrors checked", async () => {
       seedRepo("me/ignored", { status: "ignored" });
       seedRepo("me/waiting", { status: "pending-approval", isPrivate: false, visibility: "internal" });
+      seedRepo("me/archived", { status: "archived" });
       // Not these: public, never mirrored, or synced by the run itself.
       seedRepo("me/public", { status: "ignored", isPrivate: false, visibility: "public" });
       seedRepo("me/unmirrored", { status: "ignored", mirroredLocation: "" });
       seedRepo("me/synced", { status: "synced" });
-      for (const name of ["ignored", "waiting", "public", "unmirrored", "synced"]) {
+      for (const name of ["ignored", "waiting", "archived", "public", "unmirrored", "synced"]) {
         destination.repositories.set(`https://gitea.test/api/v1/repos/me/${name}`, { name, mirror: true, private: false });
       }
 
-      await privacy.lockUnsyncedMirrorsOfPrivateSources({ userId: "user-1", config: giteaConfig() });
+      await privacy.recheckMirrorsOfPrivateSources({ userId: "user-1", config: giteaConfig() });
 
       expect(changes().map((request) => request.url).sort()).toEqual([
+        "https://gitea.test/api/v1/repos/me/archived",
         "https://gitea.test/api/v1/repos/me/ignored",
         "https://gitea.test/api/v1/repos/me/waiting",
       ]);
       expect(destination.requests.some((request) => /\/(public|unmirrored|synced)$/.test(request.url))).toBe(false);
       expect(activity.map((entry) => entry.message).sort()).toEqual([
+        "Made the mirror private: archived",
         "Made the mirror private: ignored",
         "Made the mirror private: waiting",
       ]);
 
       // The next run finds them private and changes nothing.
       destination.requests.length = 0;
-      await privacy.lockUnsyncedMirrorsOfPrivateSources({ userId: "user-1", config: giteaConfig() });
+      await privacy.recheckMirrorsOfPrivateSources({ userId: "user-1", config: giteaConfig() });
       expect(changes()).toEqual([]);
+    });
+
+    test("a mirror that could not be made private is tried again by the next run, whatever its status", async () => {
+      // A synced repository: the run may skip it as synced lately.
+      seedRepo("me/app", { status: "synced" });
+      const repository = row({ id: "repo-me/app" });
+      destination.repositories.set(GITEA_REPO, { name: "app", mirror: true, private: false });
+      destination.refuseChanges = true;
+      expect(await privacy.lockMirrorOfPrivateSource({ config: giteaConfig(), repository })).toBe("failed");
+
+      destination.refuseChanges = false;
+      destination.requests.length = 0;
+      await privacy.recheckMirrorsOfPrivateSources({ userId: "user-1", config: giteaConfig() });
+
+      expect(changes().map((request) => request.url)).toEqual([GITEA_REPO]);
+      expect(activity.map((entry) => entry.message)).toEqual([
+        "Could not make the mirror private: app",
+        "Made the mirror private: app",
+      ]);
+
+      // Done: later runs leave a synced repository to its sync again.
+      destination.requests.length = 0;
+      await privacy.recheckMirrorsOfPrivateSources({ userId: "user-1", config: giteaConfig() });
+      expect(destination.requests).toEqual([]);
     });
 
     test("one mirror that cannot be made private does not stop the rest", async () => {
@@ -349,7 +377,7 @@ describe.skipIf(!isolated)("making the mirror of a private repository private", 
       }
       destination.refuseChanges = true;
 
-      await privacy.lockUnsyncedMirrorsOfPrivateSources({ userId: "user-1", config: giteaConfig() });
+      await privacy.recheckMirrorsOfPrivateSources({ userId: "user-1", config: giteaConfig() });
 
       expect(changes()).toHaveLength(2);
       expect(activity.map((entry) => entry.status)).toEqual(["failed", "failed"]);

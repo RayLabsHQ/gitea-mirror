@@ -105,11 +105,11 @@ A mirror of a private or internal repository is private. A mirror of a public re
 
 A repository can turn private after it was mirrored. Each scheduled run notices this from the listings of the source that also find new repositories, and makes the mirror private right away. That includes ignored repositories and ones waiting for a force push approval, which are not synced. With auto import off, or collaborator repositories off, the run lists the source once more for this alone and imports nothing. **Import repositories** on the Configuration page checks the same way. The Activity Log gets a **Made the mirror private** entry.
 
-Every sync checks again before anything is pulled or pushed into a public mirror. A repository that no listing has named in the last hour is asked for at its source first, and so is a repository before its mirror is created. A new mirror is not created when the source cannot answer. When the destination refuses the change, the Activity Log says why, and a sync of that repository fails instead of filling the public mirror.
+Every sync checks again before anything is pulled or pushed into a public mirror. A repository that no listing has named in the last hour is asked for at its source first, and so is a repository before its mirror is created. A new mirror is not created when the source cannot answer. When the destination refuses the change, the Activity Log says why, a sync of that repository fails instead of filling the public mirror, and every scheduled run tries again.
 
 This only goes one way: a mirror is never made public. When a private repository turns public, its mirror stays private until you change it on the destination. A mirror of a private repository that you made public by hand becomes private again at its next sync.
 
-> **Note:** Gitea and Forgejo also pull on their own interval. Until the next scheduled run or sync, a public mirror can still receive commits from a repository that just turned private. When it cannot wait, sync the repository or make the mirror private on the destination.
+> **Note:** Gitea and Forgejo also pull on their own interval. Until the next scheduled run, a public mirror can still receive commits from a repository that just turned private. When it cannot wait, click **Import repositories** on the Configuration page or make the mirror private on the destination.
 
 ## Switching destinations
 

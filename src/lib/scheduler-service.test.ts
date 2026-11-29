@@ -365,7 +365,7 @@ if (isChild) {
       lockedMirrors.push(repository.mirroredLocation);
       return "made-private";
     }),
-    lockUnsyncedMirrorsOfPrivateSources: mock(async () => {
+    recheckMirrorsOfPrivateSources: mock(async () => {
       unsyncedMirrorChecks++;
     }),
   }));

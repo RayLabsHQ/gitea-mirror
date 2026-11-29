@@ -588,10 +588,11 @@ async function runScheduledSync(config: any): Promise<void> {
       console.error(`[Scheduler] Failed to check the sources for repositories that turned private for user ${userId}:`, error);
     }
     // Ignored repositories and ones waiting for an approval are not synced
-    // below, so their mirrors are checked here.
+    // below, so their mirrors are checked here, along with any mirror that
+    // could not be made private earlier.
     try {
-      const { lockUnsyncedMirrorsOfPrivateSources } = await import('@/lib/mirror-privacy');
-      await lockUnsyncedMirrorsOfPrivateSources({ userId, config });
+      const { recheckMirrorsOfPrivateSources } = await import('@/lib/mirror-privacy');
+      await recheckMirrorsOfPrivateSources({ userId, config });
     } catch (error) {
       console.error(`[Scheduler] Failed to check the mirrors of private repositories that are not synced for user ${userId}:`, error);
     }

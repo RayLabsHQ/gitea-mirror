@@ -73,7 +73,7 @@ describe("discovery and housekeeping go through the source provider", () => {
     // not, and repositories the run does not sync have their mirrors checked.
     expect(source).toContain("await reportListedRepositories(userId, config, starredRepos)");
     expect(read("organization-discovery.ts")).toContain("await reportListedRepositories(userId, config, orgRepos)");
-    expect(source).toContain("lockUnsyncedMirrorsOfPrivateSources({ userId, config })");
+    expect(source).toContain("recheckMirrorsOfPrivateSources({ userId, config })");
     expect(source).not.toContain("getGithubRepositories(");
     // Auto import, auto mirror and boot auto start each load the user's sources.
     expect(count(source, "listSources(")).toBeGreaterThanOrEqual(3);

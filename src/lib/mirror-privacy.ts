@@ -6,11 +6,13 @@
  * calls in here right away, so the mirror is closed in the same run whether
  * or not the repository is synced in it. Ignored repositories and ones that
  * wait for a force push approval are never synced, and their mirrors keep
- * pulling on the destination's own schedule.
+ * pulling on the destination's own schedule, so every scheduled run checks
+ * those again (`recheckMirrorsOfPrivateSources`), along with any mirror that
+ * could not be made private earlier.
  *
  * Only ever public to private.
  */
-import { and, eq, inArray, ne, or } from "drizzle-orm";
+import { and, eq, inArray, ne, notInArray, or } from "drizzle-orm";
 import { db, repositories } from "@/lib/db";
 import type { Config } from "@/types/config";
 import { createMirrorJob } from "@/lib/helpers";
@@ -79,30 +81,46 @@ export async function makeMirrorPrivate({
   return "made-private";
 }
 
+// Mirrors that could not be made private: repository id -> user id. Every
+// scheduled run tries them again whatever their status, since a run can skip
+// a repository it synced lately. In memory: after a restart the repository's
+// next sync finds the public mirror.
+const failedLocks = new Map<string, string>();
+
+export function forgetFailedMirrorLocks(): void {
+  failedLocks.clear();
+}
+
 /**
  * `makeMirrorPrivate` with the Activity Log entries: a warning when the
  * mirror was made private, a failure when it could not be. Never throws.
+ * `recheck` marks the check every run repeats, which stays quiet about a
+ * mirror on another destination.
  */
 export async function lockMirrorOfPrivateSource({
   config,
   repository,
+  recheck = false,
 }: {
   config: Partial<Config>;
   repository: MirroredRepositoryRow;
+  recheck?: boolean;
 }): Promise<MirrorPrivacyOutcome | "failed"> {
   const location = repository.mirroredLocation ?? "";
   try {
     const outcome = await makeMirrorPrivate({ config, repository });
+    failedLocks.delete(repository.id);
     if (outcome === "made-private") {
       console.log(`[Visibility] ${repository.fullName} is private on the source now: made its mirror ${location} private`);
       await recordMirrorMadePrivate({ userId: repository.userId, repository, location });
     } else if (outcome === "other-destination") {
-      console.warn(
-        `[Visibility] ${repository.fullName} is private on the source now, but its mirror ${location} is on another destination than the configured one and was not checked`
-      );
+      const note = `[Visibility] ${repository.fullName} is private on the source now, but its mirror ${location} is on another destination than the configured one and was not checked`;
+      if (recheck) console.debug(note);
+      else console.warn(note);
     }
     return outcome;
   } catch (error) {
+    failedLocks.set(repository.id, repository.userId);
     const reason = error instanceof Error ? error.message : String(error);
     console.error(
       `[Visibility] ${repository.fullName} is private on the source, but its mirror ${location} could not be made private: ${reason}`
@@ -121,22 +139,25 @@ export async function lockMirrorOfPrivateSource({
   }
 }
 
-/** Statuses a scheduled run never syncs, while the destination may still pull. */
-const UNSYNCED_STATUSES = ["ignored", "pending-approval", "skipped"];
+/** Statuses whose mirror a sync checks: the scheduled sync picks these up, or a job is running. */
+const SYNCED_STATUSES = ["mirrored", "synced", "failed", "pending", "mirroring", "syncing"];
 
 /**
  * A sync makes a public mirror of a private repository private before it
- * pulls. Repositories a scheduled run does not sync have no sync to do that,
- * so each run checks their mirrors here. That also retries a mirror that
- * could not be made private when the change was first noticed.
+ * pulls. Repositories a scheduled run does not sync (ignored, waiting for a
+ * force push approval, archived) have no sync to do that, while the
+ * destination may still pull, so each run checks their mirrors here. A
+ * mirror that could not be made private earlier is tried again too.
  */
-export async function lockUnsyncedMirrorsOfPrivateSources({
+export async function recheckMirrorsOfPrivateSources({
   userId,
   config,
 }: {
   userId: string;
   config: Partial<Config>;
 }): Promise<void> {
+  const failedBefore = [...failedLocks].filter(([, owner]) => owner === userId).map(([id]) => id);
+  const notSynced = notInArray(repositories.status, SYNCED_STATUSES);
   const rows = await db
     .select({
       id: repositories.id,
@@ -151,13 +172,17 @@ export async function lockUnsyncedMirrorsOfPrivateSources({
     .where(
       and(
         eq(repositories.userId, userId),
-        inArray(repositories.status, UNSYNCED_STATUSES),
+        failedBefore.length > 0 ? or(notSynced, inArray(repositories.id, failedBefore)) : notSynced,
         or(eq(repositories.isPrivate, true), inArray(repositories.visibility, ["private", "internal"])),
         ne(repositories.mirroredLocation, "")
       )
     );
 
+  // A repository that is gone, or has no mirror any more, has nothing to retry.
+  const found = new Set(rows.map((row) => row.id));
+  for (const id of failedBefore) if (!found.has(id)) failedLocks.delete(id);
+
   for (const row of rows) {
-    await lockMirrorOfPrivateSource({ config, repository: row });
+    await lockMirrorOfPrivateSource({ config, repository: row, recheck: true });
   }
 }
