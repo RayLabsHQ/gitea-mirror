@@ -89,7 +89,7 @@ The image is `ghcr.io/raylabshq/gitea-mirror`, built for amd64 and arm64. Before
 
 Built by the community on top of the [Gitea Mirror API](https://gitea-mirror.raylabs.io/docs/api/):
 
-- [GiteaMirrorBot](https://github.com/MajMcCloud/GiteaMirrorBot) by [MajMcCloud](https://github.com/MajMcCloud): a Telegram bot that spots GitHub links posted in a group and, when you confirm, adds the repository or organization to Gitea Mirror and starts the mirror. It can also post notifications back into the group. Runs as a single binary or a Docker image.
+- [GiteaMirrorBot](https://github.com/MajMcCloud/GiteaMirrorBot) by [MajMcCloud](https://github.com/MajMcCloud): a Telegram bot that spots GitHub links shared in private chats or groups and, when you confirm, adds the repository or organization to Gitea Mirror and starts the mirror. It also posts notifications, includes a first-start setup assistant, and supports Docker Compose, chat approvals, stealth mode, and a status page. See the [v0.4.0 release](https://github.com/MajMcCloud/GiteaMirrorBot/releases/tag/v0.4.0).
 
 ## Contributing
 
