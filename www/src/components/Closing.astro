@@ -1,9 +1,12 @@
 ---
 import { GithubIcon } from './icons/GithubIcon';
+import Mascot from './Mascot.astro';
 ---
 
-<section class="site-container pb-20 sm:pb-24">
-  <div class="flex flex-col gap-6 rounded-xl border border-border bg-muted px-5 py-7 sm:px-8 sm:py-9 md:flex-row md:items-center md:justify-between md:gap-10">
+<section class="site-container pt-2 pb-20 sm:pt-4 sm:pb-24">
+  <div class="relative flex flex-col gap-6 rounded-xl border border-border bg-muted px-5 py-7 sm:px-8 sm:py-9 md:flex-row md:items-center md:justify-between md:gap-10">
+    {/* the mascot sits on the edge of the card */}
+    <Mascot track class="pointer-events-auto absolute right-6 bottom-[calc(100%-3px)] w-16 sm:right-9 sm:w-[4.5rem]" />
     <div class="min-w-0">
       <h2 class="text-[1.5rem] leading-tight font-semibold tracking-[-0.025em]">Run it next to your Gitea</h2>
       <p class="mt-2 max-w-[36rem] text-[0.9375rem] leading-relaxed text-muted-foreground">

@@ -1,4 +1,6 @@
 ---
+import { ArrowRight } from 'lucide-react';
+
 const problems = [
   {
     title: 'In case you lose access to GitHub',
@@ -22,18 +24,19 @@ const problems = [
 ---
 
 <section class="border-t border-border">
-  <div class="site-container py-20 sm:py-24">
+  <div class="site-container py-16 sm:py-20">
     <div class="flex flex-wrap items-end justify-between gap-4">
       <h2 class="section-title">Why people run it</h2>
       <a href="/use-cases/" class="text-link text-[0.9375rem]">All guides</a>
     </div>
     <div class="mt-10 grid gap-4 md:grid-cols-3">
       {problems.map((p) => (
-        <a href={p.href} class="panel group flex min-w-0 flex-col p-5 transition-colors hover:border-border-strong sm:p-6">
+        <a href={p.href} class="panel flex min-w-0 flex-col p-5 transition-colors hover:border-border-strong hover:bg-muted/40 focus-visible:border-border-strong sm:p-6">
           <h3 class="text-[1.0625rem] font-medium tracking-[-0.01em]">{p.title}</h3>
           <p class="mt-2 text-[0.9375rem] leading-relaxed text-muted-foreground">{p.body}</p>
-          <span class="mt-auto self-start pt-5 text-sm font-medium underline decoration-foreground/30 decoration-1 underline-offset-[3px] transition-colors group-hover:decoration-foreground">
-            {p.link}
+          <span class="mt-auto flex items-center gap-1.5 self-start pt-5 text-sm font-medium">
+            <span class="underline decoration-foreground/30 decoration-1 underline-offset-[3px] transition-colors [a:hover_&]:decoration-foreground [a:focus-visible_&]:decoration-foreground">{p.link}</span>
+            <ArrowRight className="link-arrow-x h-4 w-4 shrink-0" aria-hidden="true" />
           </span>
         </a>
       ))}

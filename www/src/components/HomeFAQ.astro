@@ -30,7 +30,7 @@ const faqs = [
 ---
 
 <section id="faq" class="border-t border-border">
-  <div class="site-container py-20 sm:py-24">
+  <div class="site-container py-16 sm:py-20">
     <div class="grid gap-x-12 gap-y-10 lg:grid-cols-12">
       <div class="min-w-0 lg:col-span-5">
         <h2 class="section-title">Questions</h2>
@@ -42,8 +42,8 @@ const faqs = [
         {faqs.map((item) => (
           <details class="faq group border-b border-border">
             <summary class="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 py-4 font-medium">
-              <span>{item.q}</span>
-              <Plus className="h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-150 group-open:rotate-45" aria-hidden="true" />
+              <span class="link-label">{item.q}</span>
+              <Plus className="h-4 w-4 shrink-0 text-muted-foreground transition-[transform,color] duration-200 group-open:rotate-45 group-open:text-foreground" aria-hidden="true" />
             </summary>
             <p class="max-w-[60ch] pb-5 text-[0.9375rem] leading-relaxed text-muted-foreground">{item.a}</p>
           </details>
@@ -56,5 +56,31 @@ const faqs = [
 <style>
   .faq summary::-webkit-details-marker {
     display: none;
+  }
+
+  .faq summary:hover :global(.link-label) {
+    text-decoration-color: var(--foreground);
+  }
+
+  /* the answer slides open where the browser can animate to its natural height */
+  @supports (interpolate-size: allow-keywords) {
+    .faq {
+      interpolate-size: allow-keywords;
+    }
+
+    .faq::details-content {
+      block-size: 0;
+      overflow: clip;
+      opacity: 0;
+      transition:
+        block-size 220ms cubic-bezier(0.2, 0, 0, 1),
+        opacity 220ms cubic-bezier(0.2, 0, 0, 1),
+        content-visibility 220ms allow-discrete;
+    }
+
+    .faq[open]::details-content {
+      block-size: auto;
+      opacity: 1;
+    }
   }
 </style>

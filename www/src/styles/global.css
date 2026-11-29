@@ -6,9 +6,9 @@
 
 /*
  * The palette is the app's own (src/styles/global.css in the parent
- * directory): white, near-black and greys, with hairline borders. The only
- * color on the site is the mascot and whatever the app screenshots carry.
- * Amber marks warnings, as it does in the app.
+ * directory): white, near-black and greys, with hairline borders. Color is
+ * the mascot, whatever the app screenshots carry, and the app's own status
+ * colors used the way the app uses them: green for done, amber for caveats.
  */
 @theme inline {
   --font-sans: "Geist Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -40,6 +40,8 @@
   --color-ring: var(--ring);
   --color-brand: var(--brand);
   --color-warn: var(--warn);
+  --color-success: var(--success);
+  --color-live: var(--live);
   --color-surface: var(--surface);
   --color-code: var(--code);
   --color-code-foreground: var(--code-foreground);
@@ -69,6 +71,8 @@
   --ring: oklch(0.4 0 0);
   --brand: oklch(0.145 0 0);
   --warn: #b45309;
+  --success: #16a34a;
+  --live: #10b981;
   --code: oklch(0.97 0 0);
   --code-foreground: oklch(0.205 0 0);
   --shadow-card: 0 1px 2px oklch(0 0 0 / 0.05);
@@ -98,6 +102,8 @@
   --ring: oklch(0.8 0 0);
   --brand: oklch(0.985 0 0);
   --warn: #fbbf24;
+  --success: #4ade80;
+  --live: #34d399;
   --code: oklch(0.175 0 0);
   --code-foreground: oklch(0.92 0 0);
   --shadow-card: none;
@@ -156,6 +162,17 @@
     scroll-margin-top: 5rem;
   }
 
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-delay: 0s !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+
   /* Highlighted code carries both palettes; dark mode picks the second one */
   .dark .astro-code,
   .dark .astro-code span {
@@ -208,7 +225,7 @@
     gap: 0.5rem;
     min-height: 2.75rem;
     padding: 0 1.125rem;
-    border-radius: 0.5rem;
+    border-radius: var(--radius-md);
     font-size: 0.9375rem;
     font-weight: 500;
     white-space: nowrap;
@@ -269,11 +286,75 @@
     text-decoration-color: var(--brand);
   }
 
+  /* A whole card or row that is one link: the label underlines and an arrow
+     slides in, on hover and on keyboard focus alike */
+  .link-arrow {
+    opacity: 0;
+    transform: translate(-3px, 3px);
+    transition:
+      opacity 150ms cubic-bezier(0.2, 0, 0, 1),
+      transform 150ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  :is(a:hover, a:focus-visible) .link-arrow {
+    opacity: 1;
+    transform: none;
+  }
+
+  .link-arrow-x {
+    opacity: 0;
+    transform: translateX(-4px);
+    transition:
+      opacity 150ms cubic-bezier(0.2, 0, 0, 1),
+      transform 150ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  :is(a:hover, a:focus-visible) .link-arrow-x {
+    opacity: 1;
+    transform: none;
+  }
+
+  .link-label {
+    text-decoration: underline;
+    text-decoration-color: transparent;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+    transition: text-decoration-color 150ms cubic-bezier(0.2, 0, 0, 1);
+  }
+
+  :is(a:hover, a:focus-visible) .link-label {
+    text-decoration-color: var(--foreground);
+  }
+
+  /* The hero settles into place once, on load */
+  .rise {
+    animation: rise 520ms cubic-bezier(0.2, 0, 0, 1) both;
+    animation-delay: calc(var(--i, 0) * 55ms);
+  }
+
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
+  }
+
+  .rise-pop {
+    animation: rise-pop 620ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+  }
+
+  @keyframes rise-pop {
+    from {
+      opacity: 0;
+      transform: translateY(8px) scale(0.92);
+    }
+  }
+
   .shot {
     display: block;
     width: 100%;
     height: auto;
-    border-radius: 0.75rem;
+    border-radius: var(--radius-lg);
     border: 1px solid var(--border);
     background: var(--card);
     box-shadow: var(--shadow-card);
@@ -282,7 +363,7 @@
   /* The app's card: hairline border, soft corner, barely-there shadow */
   .panel {
     border: 1px solid var(--border);
-    border-radius: 0.75rem;
+    border-radius: var(--radius-lg);
     background: var(--card);
     box-shadow: var(--shadow-card);
   }
@@ -293,14 +374,14 @@
     max-width: 100%;
     gap: 0.125rem;
     padding: 0.25rem;
-    border-radius: 0.625rem;
+    border-radius: var(--radius-lg);
     background: var(--muted);
   }
 
   .tab {
     height: 2rem;
     padding: 0 0.75rem;
-    border-radius: 0.4375rem;
+    border-radius: var(--radius-md);
     font-size: 0.875rem;
     font-weight: 500;
     white-space: nowrap;
@@ -312,6 +393,13 @@
 
   .tab:hover {
     color: var(--foreground);
+  }
+
+  /* a finger needs more room than a cursor */
+  @media (pointer: coarse) {
+    .tab {
+      height: 2.5rem;
+    }
   }
 
   /* inside the tab, so a scrolling tab list can't clip it */

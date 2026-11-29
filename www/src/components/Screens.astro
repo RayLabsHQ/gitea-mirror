@@ -1,7 +1,9 @@
 ---
 /*
  * The app itself, one real screenshot per page, behind the same tab list the
- * app uses. Only the screenshot on show is downloaded.
+ * app uses. Only the screenshot on show is downloaded; the next one is
+ * fetched when its tab is hovered or focused, and fades in over the last.
+ * On phones each one is a full phone screen.
  */
 const screens = [
   {
@@ -38,7 +40,7 @@ const screens = [
 const themes = ['light', 'dark'] as const;
 ---
 
-<div class="mt-10 sm:mt-12" data-screens>
+<div class="rise mt-8 sm:mt-10" style="--i:6" data-screens>
   <div class="flex justify-center">
     <div role="tablist" aria-label="Pages of the app" class="tabs overflow-x-auto">
       {screens.map((s, i) => (
@@ -49,7 +51,7 @@ const themes = ['light', 'dark'] as const;
           aria-controls={`screen-${s.id}`}
           aria-selected={i === 0 ? 'true' : 'false'}
           tabindex={i === 0 ? 0 : -1}
-          class="tab max-sm:px-2.5 max-sm:text-[0.8125rem]"
+          class="tab max-sm:px-2.5 max-sm:text-[0.8125rem] max-[23.4rem]:px-2 max-[22rem]:px-1.5 max-[22rem]:text-xs"
         >
           <span class="sm:hidden">{s.short}</span>
           <span class="hidden sm:inline">{s.label}</span>
@@ -58,7 +60,7 @@ const themes = ['light', 'dark'] as const;
     </div>
   </div>
 
-  <div class="screen-frame mx-auto mt-5 max-w-[24rem] sm:max-w-none">
+  <div class="screen-frame mx-auto mt-5 max-w-[19.5rem] sm:max-w-none">
     {screens.map((s, i) => (
       <div role="tabpanel" id={`screen-${s.id}`} aria-labelledby={`screen-tab-${s.id}`} tabindex="0" hidden={i !== 0}>
         {themes.map((theme) => (
@@ -67,7 +69,7 @@ const themes = ['light', 'dark'] as const;
               media="(max-width: 639px)"
               srcset={`/assets/site/screens/${s.id}-phone-${theme}.webp`}
               width="780"
-              height="1093"
+              height="1688"
             />
             <img
               src={`/assets/site/screens/${s.id}-${theme}.webp`}
@@ -85,37 +87,50 @@ const themes = ['light', 'dark'] as const;
       </div>
     ))}
   </div>
+  {/* The first screen is the largest thing on the page: fetch it right away, in the theme on show only */}
+  <script is:inline>
+    (function () {
+      var theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light';
+      var img = document.querySelector('[data-screens] [role="tabpanel"] img.only-' + theme);
+      if (img) {
+        img.fetchPriority = 'high';
+        img.loading = 'eager';
+      }
+    })();
+  </script>
 </div>
 
 <style>
   .screen-frame {
+    display: grid;
     overflow: hidden;
     border: 1px solid var(--border);
     border-radius: 0.875rem;
     background: var(--background);
     box-shadow: var(--shadow-shot);
-    aspect-ratio: 780 / 1093;
-  }
-
-  /* A phone shows the top of a longer screen, so let it trail off */
-  @media (max-width: 39.99rem) {
-    .screen-frame {
-      position: relative;
-    }
-
-    .screen-frame::after {
-      content: '';
-      position: absolute;
-      inset: auto 0 0;
-      height: 18%;
-      background: linear-gradient(to bottom, transparent, var(--background));
-      pointer-events: none;
-    }
+    aspect-ratio: 780 / 1688;
   }
 
   @media (min-width: 40rem) {
     .screen-frame {
       aspect-ratio: 2000 / 1250;
+    }
+  }
+
+  /* panels share one cell, so the next screen can fade in over the last */
+  [role='tabpanel'] {
+    grid-area: 1 / 1;
+    min-width: 0;
+  }
+
+  [role='tabpanel'].is-entering {
+    z-index: 1;
+    animation: screen-in 180ms cubic-bezier(0.2, 0, 0, 1) both;
+  }
+
+  @keyframes screen-in {
+    from {
+      opacity: 0;
     }
   }
 
@@ -138,22 +153,74 @@ const themes = ['light', 'dark'] as const;
   const root = document.querySelector<HTMLElement>('[data-screens]');
   if (root) {
     const tabs = [...root.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
-    const select = (tab: HTMLButtonElement, focus = false) => {
+    const panelOf = (tab: HTMLButtonElement) => document.getElementById(tab.getAttribute('aria-controls')!)!;
+    const panels = tabs.map(panelOf);
+    let shown = panels[0];
+    let wanted = tabs[0];
+    let fade = 0;
+
+    // start the download of a tab's screenshot, in the theme on show
+    const prime = (tab: HTMLButtonElement) => {
+      const theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light';
+      const img = panelOf(tab).querySelector<HTMLImageElement>(`img.only-${theme}`);
+      if (img && img.loading === 'lazy') img.loading = 'eager';
+      return img;
+    };
+
+    const reveal = (to: HTMLElement) => {
+      if (to === shown) return;
+      const from = shown;
+      shown = to;
+      for (const panel of panels) {
+        panel.classList.remove('is-entering');
+        if (panel !== from && panel !== to) panel.hidden = true;
+      }
+      to.hidden = false;
+      to.classList.add('is-entering');
+      const mine = ++fade;
+      const done = () => {
+        if (mine !== fade) return;
+        from.hidden = true;
+        to.classList.remove('is-entering');
+      };
+      to.addEventListener('animationend', done, { once: true });
+      window.setTimeout(done, 400);
+    };
+
+    const select = async (tab: HTMLButtonElement, focus = false) => {
       for (const t of tabs) {
         const on = t === tab;
         t.setAttribute('aria-selected', String(on));
         t.tabIndex = on ? 0 : -1;
-        const panel = document.getElementById(t.getAttribute('aria-controls')!);
-        if (panel) panel.hidden = !on;
       }
       if (focus) tab.focus({ preventScroll: true });
+      wanted = tab;
+      // the last screen stays up until the new one has arrived
+      const img = prime(tab);
+      if (img && !img.complete) {
+        await Promise.race([img.decode().catch(() => {}), new Promise((resolve) => window.setTimeout(resolve, 1500))]);
+      }
+      if (wanted === tab) reveal(panelOf(tab));
     };
+
     tabs.forEach((tab, i) => {
       tab.addEventListener('click', () => select(tab));
+      tab.addEventListener('pointerenter', () => prime(tab));
+      tab.addEventListener('focus', () => prime(tab));
       tab.addEventListener('keydown', (e) => {
-        if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+        const to =
+          e.key === 'ArrowRight'
+            ? (i + 1) % tabs.length
+            : e.key === 'ArrowLeft'
+              ? (i - 1 + tabs.length) % tabs.length
+              : e.key === 'Home'
+                ? 0
+                : e.key === 'End'
+                  ? tabs.length - 1
+                  : -1;
+        if (to < 0) return;
         e.preventDefault();
-        select(tabs[(i + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length], true);
+        select(tabs[to], true);
       });
     });
   }

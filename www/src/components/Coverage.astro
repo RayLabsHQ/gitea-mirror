@@ -18,7 +18,7 @@ const rows: { label: string; detail?: string; values: [Cell, Cell, Cell, Cell] }
   { label: 'Releases and their files', values: [true, false, true, false] },
   { label: 'Issues, labels and milestones', values: [true, false, false, false] },
   { label: 'Pull requests', detail: 'copied as issues', values: [true, false, false, false] },
-  { label: 'Organizations and starred repositories', values: [true, true, true, false] },
+  { label: 'Organizations and starred repos', values: [true, true, true, false] },
   { label: 'New repositories found on each sync', values: [true, true, true, false] },
   { label: 'Force-push detection', values: [true, false, false, false] },
 ];
@@ -35,10 +35,9 @@ const rows: { label: string; detail?: string; values: [Cell, Cell, Cell, Cell] }
         </p>
         <div class="mt-8 space-y-5 text-[0.9375rem] leading-relaxed text-muted-foreground">
           <p>
-            <strong class="font-medium text-foreground">Pull requests arrive as issues.</strong> Gitea's API can open new
-            pull requests but can't import existing ones, so each becomes an issue titled <code class="font-mono text-[0.85em] text-foreground">[PR #n]</code>{' '}
-            and tagged <code class="font-mono text-[0.85em] text-foreground">pull-request</code>, listing its author,
-            branches, commits and changed files.
+            <strong class="font-medium text-foreground">Pull requests arrive as issues.</strong> Gitea's API can't import
+            existing pull requests, so each one becomes an issue that lists its author, branches, commits and changed
+            files.
           </p>
           <p>
             <strong class="font-medium text-foreground">Destinations.</strong> Gitea and Forgejo get pull mirrors with
@@ -58,14 +57,14 @@ const rows: { label: string; detail?: string; values: [Cell, Cell, Cell, Cell] }
             <caption class="sr-only">What each source can mirror</caption>
             <thead>
               <tr class="border-b border-border">
-                <th scope="col" class="py-3.5 pl-4 text-left align-middle text-sm font-medium text-muted-foreground sm:pl-5">
+                <th scope="col" class="py-3.5 pl-4 text-left align-middle text-sm font-medium text-muted-foreground max-[22rem]:pl-3 sm:pl-5">
                   Mirrored from
                 </th>
                 {columns.map((col) => (
-                  <th scope="col" class="w-[3.1rem] py-3.5 align-middle font-medium last:pr-1 sm:w-[5.75rem] sm:last:pr-2 lg:w-[4.75rem] xl:w-[6.25rem]">
+                  <th scope="col" class="w-[3.1rem] py-3.5 align-middle font-medium last:pr-2 max-sm:last:w-[3.75rem] sm:w-[5.75rem] lg:w-[4.75rem] xl:w-[6.25rem]">
                     <span class="flex flex-col items-center gap-1.5 text-center">
                       <BrandIcon name={col.icon} class="h-[1.15rem] w-[1.15rem] text-foreground" />
-                      <span class="text-[0.75rem] leading-tight font-medium text-foreground sm:text-[0.8125rem]">{col.name}</span>
+                      <span class="text-[0.75rem] leading-tight font-medium text-foreground max-[22rem]:text-[0.65625rem] sm:text-[0.8125rem]">{col.name}</span>
                     </span>
                   </th>
                 ))}
@@ -73,23 +72,23 @@ const rows: { label: string; detail?: string; values: [Cell, Cell, Cell, Cell] }
             </thead>
             <tbody>
               {rows.map((row) => (
-                <tr class="border-b border-border last:border-0">
-                  <th scope="row" class="py-3 pr-3 pl-4 text-left leading-snug font-normal sm:pl-5">
+                <tr class="border-b border-border transition-colors last:border-0 hover:bg-muted/60">
+                  <th scope="row" class="py-3 pr-3 pl-4 text-left leading-snug font-normal max-[22rem]:pr-1 max-[22rem]:pl-3 sm:pl-5">
                     {row.label}
                     {row.detail && <span class="block text-[0.8125rem] text-muted-foreground">{row.detail}</span>}
                   </th>
                   {row.values.map((yes) => (
-                    <td class="py-3 text-center last:pr-1 sm:last:pr-2">
+                    <td class="py-3 text-center last:pr-2">
                       {yes === 'untested' ? (
-                        <span class="text-[0.75rem] text-muted-foreground">untested</span>
+                        <span class="text-[0.75rem] font-medium text-warn max-[22rem]:text-[0.65625rem] sm:text-[0.8125rem]">untested</span>
                       ) : yes ? (
                         <>
-                          <Check className="mx-auto h-[1.1rem] w-[1.1rem] text-foreground" strokeWidth={2.25} aria-hidden="true" />
+                          <Check className="mx-auto h-[1.1rem] w-[1.1rem] text-success" strokeWidth={2.5} aria-hidden="true" />
                           <span class="sr-only">Yes</span>
                         </>
                       ) : (
                         <>
-                          <Minus className="mx-auto h-4 w-4 text-muted-foreground/40" aria-hidden="true" />
+                          <Minus className="mx-auto h-4 w-4 text-muted-foreground/70" aria-hidden="true" />
                           <span class="sr-only">No</span>
                         </>
                       )}

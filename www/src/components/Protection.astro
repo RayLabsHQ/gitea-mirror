@@ -1,6 +1,9 @@
 ---
 import { Info } from 'lucide-react';
 
+const alt =
+  'The Destructive Update Protection card in the app, with four choices for force pushes on GitHub: Disabled, Always Backup, Smart and Block & Approve. Smart is selected.';
+
 const modes = [
   { name: 'Smart', note: 'Default', body: 'Saves the current mirror as a git bundle, then syncs.' },
   { name: 'Block & Approve', body: 'Holds the sync until you approve or dismiss it.' },
@@ -9,7 +12,7 @@ const modes = [
 ---
 
 <section id="protection" class="border-t border-border">
-  <div class="site-container py-20 sm:py-24">
+  <div class="site-container py-16 sm:py-20">
     <div class="grid gap-x-12 gap-y-10 lg:grid-cols-12">
       <div class="min-w-0 lg:col-span-5">
         <h2 class="section-title">Catch rewritten history before it syncs</h2>
@@ -34,38 +37,34 @@ const modes = [
             </div>
           ))}
         </dl>
-        <p class="mt-5 flex gap-3 text-[0.9375rem] leading-relaxed text-muted-foreground">
-          <Info className="mt-1 h-4 w-4 shrink-0 text-warn" aria-hidden="true" />
-          <span>
-            It covers GitHub sources and the syncs Gitea Mirror runs. If the check can't complete, because of a rate limit
-            or a network error, the sync goes ahead. Gitea and Forgejo also pull each mirror on their own schedule, which
-            Gitea Mirror can't pause, so a rewrite they pull first is not caught.{' '}
-            <a href="/docs/force-push-protection/" class="text-link">How detection works</a>
-          </span>
-        </p>
+        <ul class="mt-5 space-y-2.5 text-[0.9375rem] leading-relaxed text-muted-foreground">
+          <li class="flex gap-3">
+            <Info className="mt-1 h-4 w-4 shrink-0 text-warn" aria-hidden="true" />
+            <span>
+              It covers GitHub sources and the syncs Gitea Mirror runs. Gitea and Forgejo also pull each mirror on their
+              own schedule, which Gitea Mirror can't pause, so a rewrite they pull first is not caught.
+            </span>
+          </li>
+          <li class="flex gap-3">
+            <Info className="mt-1 h-4 w-4 shrink-0 text-warn" aria-hidden="true" />
+            <span>
+              If the check can't complete, because of a rate limit or a network error, the sync goes ahead.{' '}
+              <a href="/docs/force-push-protection/" class="text-link">How detection works</a>
+            </span>
+          </li>
+        </ul>
       </div>
     </div>
 
-    <figure class="mt-14 hidden lg:block">
-      <div class="panel overflow-hidden">
-        <img
-          src="/assets/site/protection-light.webp"
-          width="2576"
-          height="388"
-          alt="The Destructive Update Protection card in the app, with four choices for force pushes on GitHub: Disabled, Always Backup, Smart and Block & Approve. Smart is selected."
-          class="h-auto w-full only-light"
-          loading="lazy"
-          decoding="async"
-        />
-        <img
-          src="/assets/site/protection-dark.webp"
-          width="2576"
-          height="388"
-          alt="The Destructive Update Protection card in the app, with four choices for force pushes on GitHub: Disabled, Always Backup, Smart and Block & Approve. Smart is selected."
-          class="h-auto w-full only-dark"
-          loading="lazy"
-          decoding="async"
-        />
+    <figure class="mt-10 lg:mt-14">
+      {/* the card as the app lays it out on a phone, then the wide one */}
+      <div class="panel max-w-[24rem] overflow-hidden lg:hidden">
+        <img src="/assets/site/protection-phone-light.webp" width="1062" height="1356" alt={alt} class="h-auto w-full only-light" loading="lazy" decoding="async" />
+        <img src="/assets/site/protection-phone-dark.webp" width="1062" height="1356" alt={alt} class="h-auto w-full only-dark" loading="lazy" decoding="async" />
+      </div>
+      <div class="panel hidden overflow-hidden lg:block">
+        <img src="/assets/site/protection-light.webp" width="2576" height="388" alt={alt} class="h-auto w-full only-light" loading="lazy" decoding="async" />
+        <img src="/assets/site/protection-dark.webp" width="2576" height="388" alt={alt} class="h-auto w-full only-dark" loading="lazy" decoding="async" />
       </div>
       <figcaption class="mt-3 text-sm text-muted-foreground">The setting in the app, under Configuration, Automation.</figcaption>
     </figure>

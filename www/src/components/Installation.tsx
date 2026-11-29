@@ -121,33 +121,71 @@ const methods: Method[] = [
   },
 ];
 
-function CopyButton({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false);
+function Command({ text }: { text: string }) {
+  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
   const timer = useRef<number | undefined>(undefined);
+  const code = useRef<HTMLElement>(null);
 
   const copy = async () => {
+    let next: 'copied' | 'failed' = 'copied';
     try {
       await navigator.clipboard.writeText(text);
-      setCopied(true);
-      window.clearTimeout(timer.current);
-      timer.current = window.setTimeout(() => setCopied(false), 1600);
     } catch {
-      // clipboard access can be refused; the command stays selectable
+      // clipboard access can be refused: select the command, so one key press copies it
+      next = 'failed';
+      const selection = window.getSelection();
+      if (selection && code.current) {
+        const range = document.createRange();
+        range.selectNodeContents(code.current);
+        selection.removeAllRanges();
+        selection.addRange(range);
+      }
     }
+    setState(next);
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setState('idle'), next === 'copied' ? 1600 : 6000);
   };
 
+  const failed = "Couldn't copy it for you. The command is selected, press Ctrl+C or \u2318C.";
+
   return (
-    <button
-      type="button"
-      onClick={copy}
-      className="absolute top-1.5 right-1.5 inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground"
-      aria-label={copied ? 'Copied' : 'Copy command'}
-    >
-      {copied ? <Check className="h-4 w-4" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}
+    <div className="mt-2.5">
+      <div className="relative rounded-lg border border-border bg-code text-code-foreground">
+        <pre className="whitespace-pre-wrap py-3 pr-12 pl-4 font-mono text-[0.8125rem] leading-relaxed [overflow-wrap:anywhere]">
+          <code ref={code}>{text}</code>
+        </pre>
+        <div className="absolute top-1.5 right-1.5 flex items-center gap-1">
+          <span
+            aria-hidden="true"
+            className={`rounded-md bg-code px-2 py-1 text-xs font-medium text-success transition-opacity duration-150 ${
+              state === 'copied' ? 'opacity-100' : 'opacity-0'
+            }`}
+          >
+            Copied
+          </span>
+          <button
+            type="button"
+            onClick={copy}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground [@media(pointer:coarse)]:h-10 [@media(pointer:coarse)]:w-10"
+            aria-label="Copy command"
+          >
+            {state === 'copied' ? (
+              <Check className="h-4 w-4 text-success" strokeWidth={2.5} aria-hidden="true" />
+            ) : (
+              <Copy className="h-4 w-4" aria-hidden="true" />
+            )}
+          </button>
+        </div>
+      </div>
+      {state === 'failed' && (
+        <p aria-hidden="true" className="mt-1.5 text-[0.8125rem] text-muted-foreground">
+          {failed}
+        </p>
+      )}
       <span className="sr-only" aria-live="polite">
-        {copied ? 'Copied' : ''}
+        {state === 'copied' ? 'Copied' : state === 'failed' ? failed : ''}
       </span>
-    </button>
+    </div>
   );
 }
 
@@ -200,14 +238,7 @@ export function Installation() {
               <div className="min-w-0">
                 <p className="pt-0.5 font-medium">{step.title}</p>
                 {step.text && <p className="mt-1 text-[0.9375rem] text-muted-foreground">{step.text}</p>}
-                {step.command && (
-                  <div className="relative mt-2.5 rounded-lg border border-border bg-code text-code-foreground">
-                    <pre className="whitespace-pre-wrap py-3 pr-12 pl-4 font-mono text-[0.8125rem] leading-relaxed [overflow-wrap:anywhere]">
-                      <code>{step.command}</code>
-                    </pre>
-                    <CopyButton text={step.command} />
-                  </div>
-                )}
+                {step.command && <Command key={step.command} text={step.command} />}
               </div>
             </li>
           ))}
