@@ -156,7 +156,7 @@ Only the mirrors Gitea Mirror manages are counted, at the size the destination r
 
 ## Activity Log
 
-Every mirror, sync and cleanup step lands in the Activity Log. Search it, or filter by status, by type (repository or organization) and by name. The chips at the top count how many repositories and organizations are currently in each state; click one to filter by it.
+Every mirror, sync and cleanup step lands in the Activity Log. Search it, or filter by status, by type (repository or organization) and by name. The status filter works like the one on the Repositories page: tick any number of statuses, or click **Select all** and untick one to see everything except it. The chips at the top count how many repositories and organizations are currently in each state; click one to add it to the status filter, and again to take it out.
 
 - **Export** saves the list as CSV or JSON. It uses the filters but not the search text.
 - **Stop pending mirrors** (the amber button) sets every `imported` and `failed` repository to `ignored`. Repositories that are mirroring right now are not affected.
