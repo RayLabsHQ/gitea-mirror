@@ -1,0 +1,126 @@
+---
+/*
+ * The mascot from the old 3D hero, as pre-rendered poses instead of a WebGL
+ * scene. The still is the default; on devices with a mouse, a sprite of
+ * 9 x 5 head poses loads after the page and the head turns toward the cursor.
+ * Nothing redraws while the cursor is still, touch devices and visitors who
+ * ask for reduced motion keep the still.
+ */
+interface Props {
+  track?: boolean;
+  class?: string;
+  style?: string;
+}
+
+import { MASCOT } from '../lib/mascot';
+
+const { track = false, class: className = '', style } = Astro.props;
+---
+
+<div
+  class:list={['mascot', /\babsolute\b/.test(className) ? '' : 'relative', className]}
+  style={style}
+  data-mascot={track ? '' : undefined}
+  data-cols={MASCOT.cols}
+  data-rows={MASCOT.rows}
+  data-rest={`${MASCOT.restCol},${MASCOT.restRow}`}
+  data-sprite="/assets/site/mascot-poses.webp"
+>
+  <img
+    src="/assets/site/mascot-still.webp"
+    width={MASCOT.w}
+    height={MASCOT.h}
+    alt=""
+    class="block h-auto w-full select-none"
+    draggable="false"
+    decoding="async"
+  />
+  {track && <div class="mascot-sprite absolute inset-0 hidden bg-no-repeat" aria-hidden="true"></div>}
+</div>
+
+{track && (
+  <script>
+    const el = document.querySelector<HTMLElement>('[data-mascot]');
+    const sprite = el?.querySelector<HTMLElement>('.mascot-sprite');
+    const canTrack =
+      window.matchMedia('(hover: hover) and (pointer: fine)').matches &&
+      !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (el && sprite && canTrack) {
+      const cols = Number(el.dataset.cols);
+      const rows = Number(el.dataset.rows);
+      const still = el.querySelector('img');
+      const [restCol, restRow] = (el.dataset.rest ?? '4,1').split(',').map(Number);
+      let col = restCol;
+      let row = restRow;
+      let pending: PointerEvent | null = null;
+      let visible = true;
+
+      let shown = false;
+      const show = (c: number, r: number) => {
+        if (shown && c === col && r === row) return;
+        shown = true;
+        col = c;
+        row = r;
+        sprite.style.backgroundPosition = `${(c / (cols - 1)) * 100}% ${(r / (rows - 1)) * 100}%`;
+      };
+
+      const update = () => {
+        const e = pending;
+        pending = null;
+        if (!e || !visible) return;
+        const box = el.getBoundingClientRect();
+        const cx = box.left + box.width / 2;
+        const cy = box.top + box.height * 0.4;
+        // each side of the mascot spans the full range of poses
+        const dx = e.clientX < cx ? (e.clientX - cx) / Math.max(cx, 1) : (e.clientX - cx) / Math.max(window.innerWidth - cx, 1);
+        const dy = e.clientY < cy ? (e.clientY - cy) / Math.max(cy, 1) : (e.clientY - cy) / Math.max(window.innerHeight - cy, 1);
+        const clamp = (v: number) => Math.min(1, Math.max(-1, v));
+        show(Math.round(((clamp(dx) + 1) / 2) * (cols - 1)), Math.round(((clamp(dy) + 1) / 2) * (rows - 1)));
+      };
+
+      const onMove = (e: PointerEvent) => {
+        if (!visible) return;
+        if (pending === null) requestAnimationFrame(update);
+        pending = e;
+      };
+
+      const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+      const follow = (on: boolean) => {
+        if (on) window.addEventListener('pointermove', onMove, { passive: true });
+        else {
+          window.removeEventListener('pointermove', onMove);
+          show(restCol, restRow);
+        }
+      };
+
+      const start = () => {
+        const img = new Image();
+        img.src = el.dataset.sprite!;
+        img
+          .decode()
+          .then(() => {
+            sprite.style.backgroundImage = `url(${img.src})`;
+            sprite.style.backgroundSize = `${cols * 100}% ${rows * 100}%`;
+            show(col, row);
+            sprite.classList.remove('hidden');
+            if (still) still.style.visibility = 'hidden';
+            follow(!reduced.matches);
+            reduced.addEventListener('change', () => follow(!reduced.matches));
+            document.documentElement.addEventListener('pointerleave', () => show(restCol, restRow));
+            new IntersectionObserver(([entry]) => {
+              visible = entry.isIntersecting;
+            }).observe(el);
+          })
+          .catch(() => {
+            // keep the still
+          });
+      };
+
+      const idle = () =>
+        'requestIdleCallback' in window ? window.requestIdleCallback(start, { timeout: 2000 }) : setTimeout(start, 300);
+      if (document.readyState === 'complete') idle();
+      else window.addEventListener('load', idle, { once: true });
+    }
+  </script>
+)}

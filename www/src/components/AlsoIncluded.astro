@@ -1,0 +1,79 @@
+---
+const all = [
+  {
+    title: 'Mirror strategies',
+    body: "Keep the source's owners, put everything in one organization, put everything under your own account, or mix the two.",
+    href: '/docs/configuration/#mirror-strategies',
+  },
+  {
+    title: 'Storage page',
+    body: 'How much space each repository and its releases take, measured during sync.',
+    href: '/docs/repositories-and-organizations/',
+  },
+  {
+    title: 'Cleanup',
+    body: 'Decide what happens to mirrors whose source was deleted: keep, archive or remove them.',
+    href: '/docs/cleanup-and-reconcile/',
+  },
+  {
+    title: 'Release files under control',
+    body: 'Keep the notes of every release but upload files only for the newest few, globally or per repository.',
+    href: '/use-cases/control-release-asset-storage/',
+  },
+  {
+    title: 'Push to GitHub or GitLab',
+    body: 'Keep a second copy on another host. Branches and tags only, in beta.',
+    href: '/docs/destinations/#github-and-gitlab',
+  },
+  {
+    title: 'REST API and API keys',
+    body: 'Script imports, mirrors and syncs with full access or read only keys.',
+    href: '/docs/api/',
+  },
+  {
+    title: 'MCP server',
+    body: 'Ask Claude, Cursor or another MCP client what failed, and start syncs or retries.',
+    href: '/docs/mcp/',
+  },
+  {
+    title: 'Sign-in options',
+    body: 'Email and password with two-factor, single sign-on through OIDC, or headers from your reverse proxy.',
+    href: '/docs/authentication/',
+  },
+  {
+    title: 'Settings export and import',
+    body: 'Download the settings as a JSON file and load them into a new instance.',
+    href: '/docs/configuration/#exporting-the-settings',
+  },
+];
+
+const byTitle = Object.fromEntries(all.map((item) => [item.title, item]));
+const groups = [
+  { title: 'Organize', items: ['Mirror strategies', 'Storage page', 'Cleanup', 'Release files under control'] },
+  { title: 'Connect', items: ['Push to GitHub or GitLab', 'REST API and API keys', 'MCP server'] },
+  { title: 'Run it', items: ['Sign-in options', 'Settings export and import'] },
+].map((group) => ({ ...group, items: group.items.map((title) => byTitle[title]) }));
+---
+
+<section class="site-container py-16 sm:py-20">
+  <h2 class="section-title">Also in the app</h2>
+  <div class="mt-8">
+    {groups.map((group) => (
+      <div class="grid gap-x-10 gap-y-4 border-t border-border py-6 md:grid-cols-[9rem_minmax(0,1fr)]">
+        <h3 class="text-sm font-semibold text-muted-foreground">{group.title}</h3>
+        <ul class="grid gap-x-10 gap-y-4 sm:grid-cols-2 xl:grid-cols-4">
+          {group.items.map((item) => (
+            <li>
+              <a href={item.href} class="group block">
+                <span class="font-semibold underline decoration-transparent decoration-[1.5px] underline-offset-[3px] transition-colors group-hover:decoration-brand">
+                  {item.title}
+                </span>
+                <span class="mt-1 block text-[0.9375rem] leading-relaxed text-muted-foreground">{item.body}</span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </div>
+    ))}
+  </div>
+</section>

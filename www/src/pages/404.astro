@@ -15,23 +15,28 @@ import Footer from '../components/Footer.astro';
     <meta name="robots" content="noindex" />
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
     <script is:inline>
-      const theme = localStorage.getItem('theme') ||
-        (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-      document.documentElement.classList.toggle('dark', theme === 'dark');
+      (function () {
+        var theme = null;
+        try {
+          theme = localStorage.getItem('theme');
+        } catch (e) {}
+        if (!theme) theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        document.documentElement.classList.toggle('dark', theme === 'dark');
+      })();
     </script>
   </head>
   <body class="min-h-screen bg-background text-foreground antialiased">
     <Header client:load />
-    <main class="mx-auto flex max-w-2xl flex-col items-start gap-6 px-4 pt-40 pb-32 sm:px-6">
-      <p class="text-sm font-semibold uppercase tracking-widest text-primary">404</p>
+    <main class="mx-auto flex max-w-2xl flex-col items-start gap-6 px-4 pt-24 pb-32 sm:px-6">
+      <p class="text-sm font-semibold uppercase tracking-widest text-brand">404</p>
       <h1 class="text-3xl font-bold tracking-tight sm:text-4xl">This page does not exist</h1>
       <p class="text-muted-foreground">
         The link may be old, or the page may have moved. The documentation starts here:
       </p>
       <div class="flex flex-wrap gap-3">
-        <a href="/docs/" class="rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:opacity-90">Documentation</a>
-        <a href="/docs/quickstart/" class="rounded-md border px-4 py-2 text-sm font-medium hover:bg-muted">Quickstart</a>
-        <a href="/" class="rounded-md border px-4 py-2 text-sm font-medium hover:bg-muted">Home</a>
+        <a href="/docs/" class="btn btn-primary">Documentation</a>
+        <a href="/docs/quickstart/" class="btn btn-secondary">Quickstart</a>
+        <a href="/" class="btn btn-secondary">Home</a>
       </div>
     </main>
     <Footer />

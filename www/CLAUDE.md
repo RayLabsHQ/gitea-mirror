@@ -21,13 +21,16 @@ Astro 7 (static output) with MDX, React 19, Tailwind CSS v4 through the Vite plu
 
 ## What lives where
 
-- `src/pages/index.astro`: the landing page, built from the components in `src/components/` (Hero, Features, Screenshots, UseCases, Installation, FAQ, CTA, Footer).
+- `src/pages/index.astro`: the landing page, built from the components in `src/components/` (Hero, Coverage, CronCompare, Protection, Automation, AlsoIncluded, InstallSection with the Installation tabs, Problems, HomeFAQ, Closing, Footer, and the launch-day LaunchBanner).
+- `src/styles/global.css`: the color tokens for light and dark, the Geist fonts and the shared classes (`site-container`, `section-title`, `btn`, `shot`). Use the tokens, not raw colors.
 - `src/pages/docs/*.mdx`: the user documentation. Every page uses `DocsLayout.astro`.
 - `src/lib/docs-nav.ts`: the docs sidebar and the previous/next links. A new docs page needs an entry here.
-- `src/pages/use-cases/*.mdx`: the use case guides, using `UseCaseLayout.astro`. Each needs a record in `src/lib/use-cases.ts`, which feeds the landing page cards and the use case index.
+- `src/pages/use-cases/*.mdx`: the use case guides, using `UseCaseLayout.astro`. Each needs a record in `src/lib/use-cases.ts` and a place in one of the groups in `src/pages/use-cases/index.mdx`.
 - `src/pages/comparison/`: comparison pages.
 - `src/pages/404.astro`: the not found page.
-- `public/assets/`: screenshots for the site. This is a separate copy from `.github/assets/` in the repository root, which the README uses.
+- `src/pages/docs/faq.mdx`: the full FAQ. The homepage keeps a short version in `HomeFAQ.astro`.
+- `public/assets/site/`: the screenshots and crops the homepage uses, in light and dark. `public/og-image.png` is the share image.
+- `public/assets/`: older screenshots for the site. This is a separate copy from `.github/assets/` in the repository root, which the README uses.
 
 ## Writing the docs
 

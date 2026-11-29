@@ -162,7 +162,7 @@ Only used when `DESTINATION_PROVIDER` is `github` or `gitlab`.
 | --- | --- | --- |
 | `MIRROR_METADATA` | `false` | The metadata switch on the Configuration page. Turning on any of the five options below turns it on too. Through the environment it does not switch those five off: set them to `false` instead. |
 | `MIRROR_ISSUES` | `false` | Mirror issues with their comments and labels. |
-| `MIRROR_PULL_REQUESTS` | `false` | Mirror pull requests. Gitea's API cannot create pull requests, so they are created as issues tagged with a `pull-request` label. |
+| `MIRROR_PULL_REQUESTS` | `false` | Mirror pull requests. Gitea's API can't import existing pull requests, so they are created as issues tagged with a `pull-request` label. |
 | `MIRROR_LABELS` | `false` | Mirror repository labels. |
 | `MIRROR_MILESTONES` | `false` | Mirror milestones. |
 | `MIRROR_SECURITY_ADVISORIES` | `false` | Mirror published GitHub security advisories as issues labeled `security-advisory`. Drafts are never mirrored. |

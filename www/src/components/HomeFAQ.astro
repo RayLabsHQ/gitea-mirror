@@ -1,0 +1,60 @@
+---
+import { Plus } from 'lucide-react';
+
+const faqs = [
+  {
+    q: 'Is it free?',
+    a: 'Yes. Gitea Mirror is open source under the AGPL-3.0 and has no paid tier. You run it, and the Gitea or Forgejo server it mirrors into, on your own hardware.',
+  },
+  {
+    q: 'Do I need a Gitea or Forgejo server already?',
+    a: 'Yes. Gitea Mirror creates and manages mirrors on a server you already run; it does not include one. Both can run on the same machine.',
+  },
+  {
+    q: 'Where does the code end up?',
+    a: 'In Gitea or Forgejo, as mirror repositories you can browse and clone like any other. Gitea Mirror itself keeps its settings, job history and any force-push snapshots, plus bare clones for GitHub or GitLab push targets.',
+  },
+  {
+    q: 'How often does it sync?',
+    a: 'On the schedule you set, from every hour to once a day, or any interval or cron expression through SCHEDULE_INTERVAL. Gitea and Forgejo also refresh each mirror on their own interval, 8 hours by default.',
+  },
+  {
+    q: 'Does it work with GitHub Enterprise or a self-hosted GitLab?',
+    a: 'Yes. Enter the server address as the instance URL of the source. GitHub Enterprise Cloud with data residency needs the GH_API_URL environment variable.',
+  },
+  {
+    q: 'Is it ready for business use?',
+    a: 'It is a community project with no support contract or SLA. It suits homelabs, independent developers and small teams who are comfortable running their own services.',
+  },
+];
+---
+
+<section id="faq" class="border-t border-border">
+  <div class="site-container py-20 sm:py-24 lg:py-28">
+    <div class="grid gap-10 lg:grid-cols-[minmax(0,0.75fr)_minmax(0,1.25fr)] lg:gap-16">
+      <div class="min-w-0">
+        <h2 class="section-title">Questions</h2>
+        <p class="section-lede mt-4">
+          The short answers. <a href="/docs/faq/" class="text-link">The FAQ</a> has the rest.
+        </p>
+      </div>
+      <div class="min-w-0 border-t border-border-strong">
+        {faqs.map((item) => (
+          <details class="faq group border-b border-border">
+            <summary class="flex min-h-14 cursor-pointer list-none items-center justify-between gap-4 py-4 font-medium">
+              <span>{item.q}</span>
+              <Plus className="h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-150 group-open:rotate-45" aria-hidden="true" />
+            </summary>
+            <p class="max-w-[60ch] pb-5 text-[0.9375rem] leading-relaxed text-muted-foreground">{item.a}</p>
+          </details>
+        ))}
+      </div>
+    </div>
+  </div>
+</section>
+
+<style>
+  .faq summary::-webkit-details-marker {
+    display: none;
+  }
+</style>

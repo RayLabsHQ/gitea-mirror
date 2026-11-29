@@ -1,0 +1,32 @@
+---
+import { ArrowRight } from 'lucide-react';
+import { GithubIcon } from './icons/GithubIcon';
+---
+
+<section class="bg-band text-band-foreground">
+  <div class="site-container flex flex-col gap-10 py-20 sm:py-24 md:flex-row md:items-center md:justify-between">
+    <div class="min-w-0 max-w-2xl">
+      <img src="/assets/site/mascot-still.webp" alt="" width="360" height="309" class="mb-6 h-auto w-[112px]" loading="lazy" decoding="async" />
+      <h2 class="section-title !text-band-foreground">Run it next to your Gitea</h2>
+      <p class="mt-4 text-[1.0625rem] leading-relaxed text-band-muted">
+        Start the container, add a token for your source and one for your destination, and pick what to mirror.
+      </p>
+      <p class="mt-6 text-sm text-band-muted">Open source since May 2025, 190+ releases, AGPL-3.0.</p>
+    </div>
+    <div class="flex flex-wrap gap-3 md:flex-col md:items-stretch">
+      <a href="/docs/quickstart/" class="btn bg-band-accent text-band-accent-foreground hover:bg-band-accent/90">
+        Read the quickstart
+        <ArrowRight aria-hidden="true" />
+      </a>
+      <a
+        href="https://github.com/RayLabsHQ/gitea-mirror"
+        class="btn border-band-muted/40 text-band-foreground hover:bg-white/10"
+        target="_blank"
+        rel="noopener noreferrer"
+      >
+        <GithubIcon className="h-4 w-4" />
+        View on GitHub
+      </a>
+    </div>
+  </div>
+</section>

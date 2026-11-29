@@ -1,0 +1,43 @@
+---
+import { ArrowRight } from 'lucide-react';
+
+const problems = [
+  {
+    title: 'In case you lose access to GitHub',
+    body: 'Accounts get locked, tokens leak, organizations get deleted. A copy on your own server keeps the code, issues and releases you would otherwise lose with them.',
+    href: '/use-cases/backup-github-repositories/',
+    link: 'GitHub backup guide',
+  },
+  {
+    title: 'To keep the projects you depend on',
+    body: 'Repositories you build on get archived, taken down or rewritten. Mirror the organizations and starred projects you rely on, and keep working if they vanish.',
+    href: '/use-cases/starred-repos-collection/',
+    link: 'Starred repositories guide',
+  },
+  {
+    title: 'To move to your own Gitea',
+    body: 'Mirror everything first, keep it in sync while you check it, and switch over when you are ready. Nothing changes on the source.',
+    href: '/use-cases/migrate-github-to-gitea/',
+    link: 'Migration guide',
+  },
+];
+---
+
+<section class="site-container py-20 sm:py-24 lg:py-28">
+  <div class="flex flex-wrap items-end justify-between gap-4">
+    <h2 class="section-title">Why people run it</h2>
+    <a href="/use-cases/" class="text-link text-[0.9375rem]">All guides</a>
+  </div>
+  <div class="mt-10 grid gap-10 md:grid-cols-3 md:gap-8">
+    {problems.map((p) => (
+      <article class="flex min-w-0 flex-col">
+        <h3 class="text-lg font-semibold tracking-[-0.01em]">{p.title}</h3>
+        <p class="mt-2 text-[0.9375rem] leading-relaxed text-muted-foreground">{p.body}</p>
+        <a href={p.href} class="mt-auto inline-flex items-center gap-1.5 self-start pt-4 text-[0.9375rem] font-medium text-brand hover:underline">
+          {p.link}
+          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+        </a>
+      </article>
+    ))}
+  </div>
+</section>

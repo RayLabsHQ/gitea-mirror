@@ -1,0 +1,106 @@
+---
+import { Check, Minus } from 'lucide-react';
+import BrandIcon from './BrandIcon.astro';
+
+// Source of truth: www/src/pages/docs/sources.mdx, "What each source can mirror"
+const columns = [
+  { name: 'GitHub', icon: 'github', cls: 'text-foreground' },
+  { name: 'GitLab', icon: 'gitlab', cls: 'text-[#FC6D26]' },
+  { name: 'Gitea, Forgejo', icon: 'forgejo', cls: 'text-[#FB923C]' },
+  { name: 'Git URL', icon: 'git', cls: 'text-[#F05032]' },
+] as const;
+
+type Cell = boolean | 'untested';
+const rows: { label: string; detail?: string; values: [Cell, Cell, Cell, Cell] }[] = [
+  { label: 'Code, branches and tags', values: [true, true, true, true] },
+  { label: 'Wiki', values: [true, true, true, false] },
+  { label: 'LFS objects', values: [true, true, true, 'untested'] },
+  { label: 'Releases and their files', values: [true, false, true, false] },
+  { label: 'Issues, labels and milestones', values: [true, false, false, false] },
+  { label: 'Pull requests', detail: 'copied as issues', values: [true, false, false, false] },
+  { label: 'Organizations and starred repositories', values: [true, true, true, false] },
+  { label: 'New repositories found on each sync', values: [true, true, true, false] },
+  { label: 'Force-push detection', values: [true, false, false, false] },
+];
+---
+
+<section id="coverage" class="site-container py-20 sm:py-24 lg:py-28">
+  <div class="grid gap-10 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:gap-16">
+    <div class="min-w-0">
+      <h2 class="section-title">What gets mirrored</h2>
+      <p class="section-lede mt-4">
+        The code always comes across. Everything else depends on what the source's API offers, so here it is per
+        source.
+      </p>
+      <div class="mt-8 space-y-5 text-[0.9375rem] leading-relaxed text-muted-foreground">
+        <p>
+          <strong class="font-semibold text-foreground">Pull requests arrive as issues.</strong> Gitea's API can open new
+          pull requests but can't import existing ones, so each becomes an issue titled <code class="font-mono text-[0.85em] text-foreground">[PR #n]</code>{' '}
+          and tagged <code class="font-mono text-[0.85em] text-foreground">pull-request</code>, listing its author, branches,
+          commits and changed files.
+        </p>
+        <p>
+          <strong class="font-semibold text-foreground">Destinations.</strong> Gitea and Forgejo get pull mirrors with
+          everything in the table. GitHub and GitLab, in beta, receive branches and tags only, overwritten on every
+          sync.
+        </p>
+        <p>
+          <a href="/docs/sources/#what-each-source-can-mirror" class="text-link">Details for each source</a>
+          <span aria-hidden="true"> · </span>
+          <a href="/docs/destinations/" class="text-link">Destinations</a>
+        </p>
+      </div>
+    </div>
+
+    <div class="min-w-0">
+      <table class="w-full border-collapse text-[0.9375rem]">
+        <caption class="sr-only">What each source can mirror</caption>
+        <thead>
+          <tr class="border-b border-border-strong">
+            <th scope="col" class="pb-3 text-left align-bottom font-normal text-muted-foreground">
+              <span class="sr-only">Feature</span>
+            </th>
+            {columns.map((col) => (
+              <th scope="col" class="w-[3.1rem] pb-3 align-bottom font-medium sm:w-[6.5rem]">
+                <span class="flex flex-col items-center gap-1.5 text-center">
+                  <BrandIcon name={col.icon} class={`h-5 w-5 ${col.cls}`} />
+                  <span class="text-[0.75rem] leading-tight text-muted-foreground sm:text-[0.8125rem]">{col.name}</span>
+                </span>
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr class="border-b border-border">
+              <th scope="row" class="py-3 pr-3 text-left font-normal leading-snug">
+                {row.label}
+                {row.detail && <span class="block text-[0.8125rem] text-muted-foreground">{row.detail}</span>}
+              </th>
+              {row.values.map((yes) => (
+                <td class="py-3 text-center">
+                  {yes === 'untested' ? (
+                    <span class="text-[0.75rem] text-muted-foreground">untested</span>
+                  ) : yes ? (
+                    <>
+                      <Check className="mx-auto h-[1.15rem] w-[1.15rem] text-brand" strokeWidth={2.5} aria-hidden="true" />
+                      <span class="sr-only">Yes</span>
+                    </>
+                  ) : (
+                    <>
+                      <Minus className="mx-auto h-4 w-4 text-muted-foreground/55" aria-hidden="true" />
+                      <span class="sr-only">No</span>
+                    </>
+                  )}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p class="mt-4 text-[0.8125rem] text-muted-foreground">
+        The Gitea, Forgejo column also covers Codeberg. Git URL means any host you can clone over http(s), in beta.
+      </p>
+    </div>
+  </div>
+</section>

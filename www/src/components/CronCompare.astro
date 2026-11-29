@@ -1,0 +1,73 @@
+---
+const rows = [
+  {
+    topic: 'Finding repositories',
+    script: 'You keep the list and add new repositories by hand.',
+    app: 'With auto-import on, new repositories in your accounts, organizations and stars are picked up on each sync.',
+  },
+  {
+    topic: 'Issues, pull requests, releases',
+    script: 'Stay on the source.',
+    app: 'Copied from GitHub. Releases also come from Gitea and Forgejo.',
+  },
+  {
+    topic: 'Wikis and LFS',
+    script: 'Separate clones and extra commands.',
+    app: 'Mirrored with the repository.',
+  },
+  {
+    topic: 'Rewritten history',
+    script: 'The next run overwrites your copy.',
+    app: 'Checked on GitHub sources before each sync it runs: snapshot first, or hold the sync for your approval.',
+  },
+  {
+    topic: 'Failures',
+    script: 'Silent unless you add alerting.',
+    app: 'Logged per repository, with alerts to ntfy, Apprise, Gotify or a webhook.',
+  },
+  {
+    topic: 'Browsing',
+    script: 'A bare repository on disk.',
+    app: "Gitea's web interface, search and clone URLs.",
+  },
+  {
+    topic: 'Credentials',
+    script: 'You decide where the tokens live.',
+    app: 'Encrypted at rest with AES-256-GCM.',
+  },
+];
+---
+
+<section class="border-y border-border bg-surface">
+  <div class="site-container py-20 sm:py-24">
+    <div class="max-w-3xl">
+      <h2 class="section-title">
+        Why not a cron job with <code class="font-mono text-[0.86em] font-medium tracking-[-0.02em]">git clone --mirror</code>?
+      </h2>
+      <p class="section-lede mt-4">
+        For a handful of repositories where only the code matters, a script is fine. This is what it leaves to you.
+      </p>
+    </div>
+
+    <div class="mt-12">
+      <div class="hidden grid-cols-[minmax(0,0.7fr)_minmax(0,1fr)_minmax(0,1.2fr)] gap-6 border-b border-border-strong pb-3 text-sm font-medium text-muted-foreground md:grid">
+        <span></span>
+        <span>Cron and <code class="font-mono">git clone --mirror</code></span>
+        <span class="text-foreground">Gitea Mirror</span>
+      </div>
+      <dl>
+        {rows.map((row) => (
+          <div class="grid gap-1.5 border-b border-border py-5 md:grid-cols-[minmax(0,0.7fr)_minmax(0,1fr)_minmax(0,1.2fr)] md:gap-6 md:py-4">
+            <dt class="font-semibold text-foreground">{row.topic}</dt>
+            <dd class="text-[0.9375rem] text-muted-foreground">
+              <span class="font-medium md:hidden">Script: </span>{row.script}
+            </dd>
+            <dd class="text-[0.9375rem] text-foreground">
+              <span class="font-medium md:hidden">Gitea Mirror: </span>{row.app}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  </div>
+</section>
