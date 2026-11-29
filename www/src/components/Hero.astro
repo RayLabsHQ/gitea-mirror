@@ -42,12 +42,15 @@ const pct = (v: number, of: number) => `${((v / of) * 100).toFixed(3)}%`;
   <section class="site-container pt-12 pb-14 sm:pt-16 lg:pt-20 lg:pb-16">
     <div class="grid items-center gap-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)] lg:gap-14">
       <div class="min-w-0">
-        <h1 class="max-w-[16ch] text-[2.5rem] leading-[1.04] font-[680] tracking-[-0.035em] sm:text-[3.25rem] lg:text-[3.75rem]">
-          Back up GitHub and GitLab to your own Gitea
+        <h1 class="text-[clamp(2.25rem,11vw,2.75rem)] leading-[1.02] font-[680] tracking-[-0.04em] sm:text-[3.75rem] lg:text-[4.25rem]">
+          Your repos.<br />On your server.
         </h1>
-        <p class="mt-6 max-w-[38rem] text-[1.0625rem] leading-relaxed text-band-muted sm:text-lg">
-          Gitea Mirror copies your repositories into a Gitea or Forgejo server you run and keeps them in sync on a
-          schedule. From GitHub it also brings issues, pull requests, releases, wikis and LFS.
+        <p class="mt-6 max-w-[36rem] text-xl leading-snug font-medium text-balance text-band-foreground sm:text-[1.375rem]">
+          Back up GitHub and GitLab to your own Gitea or Forgejo.
+        </p>
+        <p class="mt-4 max-w-[36rem] text-[1.0625rem] leading-relaxed text-band-muted">
+          Gitea Mirror copies your repositories into a server you run and keeps them in sync on a schedule. From GitHub
+          it also brings issues, pull requests, releases, wikis and LFS.
         </p>
         <div class="mt-8 flex flex-wrap gap-3">
           <a href="#install" class="btn bg-band-accent text-band-accent-foreground hover:bg-band-accent/90">
