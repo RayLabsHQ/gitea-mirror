@@ -10,11 +10,11 @@ const columns = [
   { name: 'Git URL', icon: 'git' },
 ] as const;
 
-type Cell = boolean | 'untested';
+type Cell = boolean | 'beta';
 const rows: { label: string; detail?: string; values: [Cell, Cell, Cell, Cell] }[] = [
   { label: 'Code, branches and tags', values: [true, true, true, true] },
   { label: 'Wiki', values: [true, true, true, false] },
-  { label: 'LFS objects', values: [true, true, true, 'untested'] },
+  { label: 'LFS objects', values: [true, true, true, 'beta'] },
   { label: 'Releases and their files', values: [true, false, true, false] },
   { label: 'Issues, labels and milestones', values: [true, false, false, false] },
   { label: 'Pull requests', detail: 'copied as issues', values: [true, false, false, false] },
@@ -79,8 +79,11 @@ const rows: { label: string; detail?: string; values: [Cell, Cell, Cell, Cell] }
                   </th>
                   {row.values.map((yes) => (
                     <td class="py-3 text-center last:pr-2">
-                      {yes === 'untested' ? (
-                        <span class="text-[0.75rem] font-medium text-warn max-[22rem]:text-[0.65625rem] sm:text-[0.8125rem]">untested</span>
+                      {yes === 'beta' ? (
+                        // the pill the app puts on beta options
+                        <span class="inline-block rounded-full bg-muted px-1.5 py-0.5 text-[0.625rem] leading-none font-semibold tracking-wider text-muted-foreground sm:px-2 sm:text-[0.6875rem]">
+                          BETA
+                        </span>
                       ) : yes ? (
                         <>
                           <Check className="mx-auto h-[1.1rem] w-[1.1rem] text-success" strokeWidth={2.5} aria-hidden="true" />
