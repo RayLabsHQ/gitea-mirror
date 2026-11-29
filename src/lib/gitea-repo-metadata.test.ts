@@ -77,7 +77,7 @@ mock.module("@/lib/helpers", () => ({
   createMirrorJob: mock(async () => "job-id"),
 }));
 
-import { syncRepositoryMetadataToGitea } from "./gitea";
+import { noteMetadataConcurrency, syncRepositoryMetadataToGitea } from "./gitea";
 import type { Config, Repository } from "./db/schema";
 
 const GITEA_URL = "https://gitea.example.com";
@@ -130,7 +130,7 @@ async function run(opts: {
   config?: Partial<Config>;
   current?: { description?: string | null; topics?: string[] | null } | null;
 }) {
-  await syncRepositoryMetadataToGitea({
+  return syncRepositoryMetadataToGitea({
     config: opts.config ?? makeConfig(),
     octokit: opts.octokit,
     repository: opts.repository ?? makeRepo(),
@@ -328,8 +328,68 @@ describe("syncRepositoryMetadataToGitea", () => {
       run({
         octokit: makeOctokit({ description: UPSTREAM_DESCRIPTION, topics: ["ai"] }),
       })
-    ).resolves.toBeUndefined();
+    ).resolves.toEqual({ sourceNotFound: false });
 
     expect(mockHttpPut).toHaveBeenCalledTimes(1);
+  });
+
+  test("a 404 from GitHub is reported to the caller, with no Gitea writes and no warning (#608)", async () => {
+    const notFound = Object.assign(new Error("Not Found"), { status: 404 });
+    const warnings: unknown[][] = [];
+    const originalWarn = console.warn;
+    console.warn = (...args: unknown[]) => {
+      warnings.push(args);
+    };
+    try {
+      const result = await run({
+        octokit: makeOctokit(notFound),
+        current: { description: "old", topics: ["old"] },
+      });
+      expect(result).toEqual({ sourceNotFound: true });
+    } finally {
+      console.warn = originalWarn;
+    }
+
+    expect(mockHttpPatch).not.toHaveBeenCalled();
+    expect(mockHttpPut).not.toHaveBeenCalled();
+    expect(warnings).toEqual([]);
+  });
+
+  test("any other GitHub failure is not a missing source", async () => {
+    const serverError = Object.assign(new Error("boom"), { status: 502 });
+    const result = await run({ octokit: makeOctokit(serverError) });
+    expect(result).toEqual({ sourceNotFound: false });
+  });
+});
+
+describe("noteMetadataConcurrency (#607)", () => {
+  test("says it once per setting, at info, and again only when the setting changes", () => {
+    const lines: string[] = [];
+    const warned: unknown[][] = [];
+    const originalLog = console.log;
+    const originalWarn = console.warn;
+    console.log = (...args: unknown[]) => {
+      lines.push(args.map(String).join(" "));
+    };
+    console.warn = (...args: unknown[]) => {
+      warned.push(args);
+    };
+    try {
+      for (let i = 0; i < 5; i++) noteMetadataConcurrency("user-c", "pull requests", 5);
+      noteMetadataConcurrency("user-c", "issues", 3);
+      noteMetadataConcurrency("user-c", "issues", 3);
+      noteMetadataConcurrency("user-c", "issues", 1);
+      noteMetadataConcurrency("user-c", "issues", 4);
+    } finally {
+      console.log = originalLog;
+      console.warn = originalWarn;
+    }
+
+    expect(warned).toEqual([]);
+    expect(lines).toEqual([
+      "[Metadata] Mirroring up to 5 pull requests at a time, so Gitea may number them out of order. Set MIRROR_PULL_REQUEST_CONCURRENCY=1 to keep the source order.",
+      "[Metadata] Mirroring up to 3 issues at a time, so Gitea may number them out of order. Set MIRROR_ISSUE_CONCURRENCY=1 to keep the source order.",
+      "[Metadata] Mirroring up to 4 issues at a time, so Gitea may number them out of order. Set MIRROR_ISSUE_CONCURRENCY=1 to keep the source order.",
+    ]);
   });
 });

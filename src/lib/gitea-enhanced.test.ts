@@ -17,7 +17,7 @@ const mockMirrorGitRepoPullRequestsToGitea = mock(() => Promise.resolve(undefine
 const mockMirrorGitRepoLabelsToGitea = mock(() => Promise.resolve());
 const mockMilestoneIds = new Map<string, number>([["v1.0", 7]]);
 const mockMirrorGitRepoMilestonesToGitea = mock(() => Promise.resolve(mockMilestoneIds));
-const mockSyncRepositoryMetadataToGitea = mock(() => Promise.resolve());
+const mockSyncRepositoryMetadataToGitea = mock(() => Promise.resolve({ sourceNotFound: false }));
 const mockGetGiteaRepoOwnerAsync = mock(() => Promise.resolve("starred"));
 const mockCreatePreSyncBundleBackup = mock(() =>
   Promise.resolve({ bundlePath: "/tmp/mock.bundle" })
@@ -2198,6 +2198,85 @@ describe("Enhanced Gitea Operations", () => {
       const pullsArgs = (mockMirrorGitRepoPullRequestsToGitea.mock.calls[0] as any[])[0];
       expect(issuesArgs.milestoneIds).toBe(mockMilestoneIds);
       expect(pullsArgs.milestoneIds).toBe(mockMilestoneIds);
+    });
+
+    test("skips every metadata kind when GitHub answers 404 for the repository (#608)", async () => {
+      const config: Partial<Config> = {
+        userId: "user123",
+        githubConfig: {
+          username: "testuser",
+          token: "github-token",
+          privateRepositories: true,
+          mirrorStarred: false,
+        },
+        giteaConfig: {
+          url: "https://gitea.example.com",
+          token: "encrypted-token",
+          defaultOwner: "testuser",
+          mirrorReleases: true,
+          mirrorMetadata: true,
+          mirrorIssues: true,
+          mirrorPullRequests: true,
+          mirrorLabels: true,
+          mirrorMilestones: true,
+          mirrorSecurityAdvisories: true,
+        },
+      };
+
+      const repository: Repository = {
+        id: "repo-gone",
+        name: "metadata-repo",
+        fullName: "user/metadata-repo",
+        owner: "user",
+        cloneUrl: "https://github.com/user/metadata-repo.git",
+        isPrivate: false,
+        isStarred: false,
+        status: repoStatusEnum.parse("mirrored"),
+        visibility: "public",
+        userId: "user123",
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        metadata: null,
+      };
+
+      const mirrorAdvisories = mock(() => Promise.resolve());
+      mockSyncRepositoryMetadataToGitea.mockImplementationOnce(() =>
+        Promise.resolve({ sourceNotFound: true }),
+      );
+      const warnings: string[] = [];
+      const originalWarn = console.warn;
+      console.warn = (...args: unknown[]) => {
+        warnings.push(args.map(String).join(" "));
+      };
+      try {
+        await syncGiteaRepoEnhanced(
+          { config, repository },
+          {
+            getGiteaRepoOwnerAsync: mockGetGiteaRepoOwnerAsync,
+            mirrorGitHubReleasesToGitea: mockMirrorGitHubReleasesToGitea,
+            mirrorGitRepoIssuesToGitea: mockMirrorGitRepoIssuesToGitea,
+            mirrorGitRepoPullRequestsToGitea: mockMirrorGitRepoPullRequestsToGitea,
+            mirrorGitRepoLabelsToGitea: mockMirrorGitRepoLabelsToGitea,
+            mirrorGitRepoMilestonesToGitea: mockMirrorGitRepoMilestonesToGitea,
+            syncRepositoryMetadataToGitea: mockSyncRepositoryMetadataToGitea,
+            mirrorSecurityAdvisoriesToGitea: mirrorAdvisories as any,
+          }
+        );
+      } finally {
+        console.warn = originalWarn;
+      }
+
+      expect(mockMirrorGitHubReleasesToGitea).not.toHaveBeenCalled();
+      expect(mockMirrorGitRepoIssuesToGitea).not.toHaveBeenCalled();
+      expect(mockMirrorGitRepoPullRequestsToGitea).not.toHaveBeenCalled();
+      expect(mockMirrorGitRepoMilestonesToGitea).not.toHaveBeenCalled();
+      expect(mockMirrorGitRepoLabelsToGitea).not.toHaveBeenCalled();
+      expect(mirrorAdvisories).not.toHaveBeenCalled();
+      // One line says why, instead of a failure per kind.
+      const about = warnings.filter((line) => line.includes("user/metadata-repo"));
+      expect(about).toEqual([
+        "[Sync] Skipped metadata for user/metadata-repo: GitHub answers 404 for it, so it was deleted or the token can no longer see it.",
+      ]);
     });
 
     test("skips issues and PRs when metadata shows they were already synced", async () => {

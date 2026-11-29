@@ -20,7 +20,7 @@
 
 // First, so the console is filtered by LOG_LEVEL (#603).
 import "../src/lib/log-level-install";
-import { hasJobsNeedingRecovery } from "../src/lib/recovery";
+import { closeAbandonedJobs, hasJobsNeedingRecovery } from "../src/lib/recovery";
 import { findInterruptedJobs } from "../src/lib/helpers";
 import { resetStuckMirrorStatuses } from "../src/lib/stuck-status-recovery";
 
@@ -45,6 +45,9 @@ async function runStartupRecovery() {
     } else {
       console.log('✅ No stuck repository/organization statuses found.');
     }
+
+    // Jobs an older version's shutdown left stopped but unfinished (#610).
+    await closeAbandonedJobs();
 
     if (!(await hasJobsNeedingRecovery())) {
       console.log('✅ No interrupted jobs. Startup can proceed.');

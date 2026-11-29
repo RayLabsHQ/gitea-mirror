@@ -33,7 +33,7 @@
  * directly testable form, and `buildInterruptedJobsCondition` is the SQL
  * used by `findInterruptedJobs`. The test suite checks they agree.
  */
-import { and, eq, isNull, lt, or, type SQL } from "drizzle-orm";
+import { and, eq, inArray, isNull, lt, or, type SQL } from "drizzle-orm";
 import type { mirrorJobs } from "@/lib/db/schema";
 import { getProcessStart } from "@/lib/process-start";
 
@@ -132,5 +132,25 @@ export function buildInterruptedJobsCondition(
       // Checkpoint present but too old.
       lt(table.lastCheckpoint, checkpointCutoff),
     ),
+  )!;
+}
+
+/** What a shutdown writes on a job it stops; recovery resumes it on restart. */
+export const SHUTDOWN_INTERRUPTED_MESSAGE =
+  "Job interrupted by application shutdown - will resume on restart";
+
+/**
+ * Jobs a shutdown stopped and marked as not running, without finishing them
+ * (#610). Before v3.57.0 a shutdown set them to not in progress, and recovery
+ * resumes only jobs in progress, so they stayed "Mirroring in progress" in the
+ * activity log for good. The message is what tells them apart from the per
+ * repository "started" events, which are never in progress either.
+ */
+export function buildAbandonedJobsCondition(table: typeof mirrorJobs): SQL {
+  return and(
+    eq(table.inProgress, false),
+    isNull(table.completedAt),
+    inArray(table.status, ["mirroring", "syncing", "imported"]),
+    eq(table.message, SHUTDOWN_INTERRUPTED_MESSAGE),
   )!;
 }

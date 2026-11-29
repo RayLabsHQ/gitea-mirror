@@ -629,6 +629,29 @@ const normalizeTopicsForGitea = (
   return [...new Set(transformedTopics)];
 };
 
+/** The concurrency last noted per user and kind, so the note is not repeated. */
+const notedMetadataConcurrency = new Map<string, number>();
+
+/**
+ * Say once that issues or pull requests are created in parallel and may land
+ * out of order, and again only when the setting changes. It used to be a
+ * warning on every repository's pass, for the default setting (#607).
+ */
+export function noteMetadataConcurrency(
+  userId: string | null | undefined,
+  kind: "issues" | "pull requests",
+  limit: number,
+): void {
+  const key = `${userId ?? ""}:${kind}`;
+  if (notedMetadataConcurrency.get(key) === limit) return;
+  notedMetadataConcurrency.set(key, limit);
+  if (limit <= 1) return;
+  const variable = kind === "issues" ? "MIRROR_ISSUE_CONCURRENCY" : "MIRROR_PULL_REQUEST_CONCURRENCY";
+  console.log(
+    `[Metadata] Mirroring up to ${limit} ${kind} at a time, so Gitea may number them out of order. Set ${variable}=1 to keep the source order.`
+  );
+}
+
 const getSourceRepositoryCoordinates = (repository: Repository) => {
   const delimiterIndex = repository.fullName.indexOf("/");
   if (
@@ -657,7 +680,8 @@ type GitHubRepositoryMetadata = {
  * Fetch the upstream description and topics in one call.
  * `GET /repos/{owner}/{repo}` carries both, and the client's ETag layer (see
  * createGitHubClient) turns the per-sync re-check into a rate-limit-free 304
- * whenever nothing changed upstream.
+ * whenever nothing changed upstream. "not-found" means GitHub answered 404:
+ * the repository was deleted, or the token can no longer see it.
  */
 const fetchGitHubRepositoryMetadata = async ({
   octokit,
@@ -665,7 +689,7 @@ const fetchGitHubRepositoryMetadata = async ({
 }: {
   octokit: Octokit;
   repository: Repository;
-}): Promise<GitHubRepositoryMetadata | null> => {
+}): Promise<GitHubRepositoryMetadata | "not-found" | null> => {
   const { owner, repo } = getSourceRepositoryCoordinates(repository);
 
   try {
@@ -692,6 +716,7 @@ const fetchGitHubRepositoryMetadata = async ({
 
     return { description, topics };
   } catch (error) {
+    if ((error as { status?: unknown })?.status === 404) return "not-found";
     console.warn(
       `[Metadata] Failed to fetch repository metadata from GitHub for ${repository.fullName}: ${
         error instanceof Error ? error.message : String(error)
@@ -741,10 +766,10 @@ export const syncRepositoryMetadataToGitea = async ({
   giteaRepoName: string;
   giteaToken: string;
   current?: { description?: string | null; topics?: string[] | null } | null;
-}): Promise<void> => {
+}): Promise<{ sourceNotFound: boolean }> => {
   const giteaBaseUrl = config.giteaConfig?.url;
   if (!giteaBaseUrl) {
-    return;
+    return { sourceNotFound: false };
   }
 
   const target = `${giteaOwner}/${giteaRepoName}`;
@@ -753,9 +778,15 @@ export const syncRepositoryMetadataToGitea = async ({
     Authorization: `token ${giteaToken}`,
   };
 
-  const upstream = octokit
+  const fetched = octokit
     ? await fetchGitHubRepositoryMetadata({ octokit, repository })
     : null;
+  // Gone from GitHub (or out of the token's reach): leave Gitea as it is and
+  // tell the caller, which skips the rest of the metadata (#608).
+  if (fetched === "not-found") {
+    return { sourceNotFound: true };
+  }
+  const upstream = fetched;
 
   const storedDescription = repository.description ?? null;
   const description =
@@ -800,21 +831,21 @@ export const syncRepositoryMetadataToGitea = async ({
   }
 
   if (config.giteaConfig?.addTopics === false) {
-    return;
+    return { sourceNotFound: false };
   }
 
   if (!octokit) {
     console.debug(
       `[Metadata] Skipping topic sync for ${repository.fullName}: no GitHub token`
     );
-    return;
+    return { sourceNotFound: false };
   }
 
   if (!upstream?.topics) {
     console.warn(
       `[Metadata] Skipping topic sync for ${repository.fullName} because GitHub topics could not be fetched.`
     );
-    return;
+    return { sourceNotFound: false };
   }
 
   const topics = normalizeTopicsForGitea(
@@ -826,7 +857,7 @@ export const syncRepositoryMetadataToGitea = async ({
     console.debug(
       `[Metadata] Topics for ${repository.fullName} already match ${target}; skipping`
     );
-    return;
+    return { sourceNotFound: false };
   }
 
   try {
@@ -841,6 +872,7 @@ export const syncRepositoryMetadataToGitea = async ({
       }`
     );
   }
+  return { sourceNotFound: false };
 };
 
 /**
@@ -3299,11 +3331,7 @@ export const mirrorGitRepoIssuesToGitea = async ({
       ? Math.max(1, Math.floor(rawIssueConcurrency))
       : 1;
 
-  if (issueConcurrencyLimit > 1) {
-    console.warn(
-      `[Issues] Concurrency is set to ${issueConcurrencyLimit}. This may lead to out-of-order issue creation in Gitea but is faster.`
-    );
-  }
+  noteMetadataConcurrency(config.userId, "issues", issueConcurrencyLimit);
 
   let unchangedIssueCount = 0;
   let filteredOutIssueCount = 0;
@@ -5519,11 +5547,7 @@ export async function mirrorGitRepoPullRequestsToGitea({
       ? Math.max(1, Math.floor(rawPullConcurrency))
       : 1;
 
-  if (pullRequestConcurrencyLimit > 1) {
-    console.warn(
-      `[Pull Requests] Concurrency is set to ${pullRequestConcurrencyLimit}. This may lead to out-of-order pull request mirroring in Gitea.`
-    );
-  }
+  noteMetadataConcurrency(config.userId, "pull requests", pullRequestConcurrencyLimit);
 
   let successCount = 0;
   let failedCount = 0;

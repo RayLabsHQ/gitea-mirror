@@ -13,6 +13,8 @@ describe("internalApiBaseUrl", () => {
     delete process.env.BASE_URL;
     expect(internalApiBaseUrl({ HOST: "0.0.0.0", PORT: "4321" })).toBe("http://127.0.0.1:4321");
     expect(internalApiBaseUrl({ HOST: "::", PORT: "8080" })).toBe("http://[::1]:8080");
+    // Bun reads "*" as every address, IPv6 and IPv4 (#605).
+    expect(internalApiBaseUrl({ HOST: "*", PORT: "4321" })).toBe("http://127.0.0.1:4321");
   });
 
   test("uses a specific host as is and defaults like the node adapter", () => {

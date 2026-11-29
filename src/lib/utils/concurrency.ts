@@ -1,4 +1,7 @@
-import { JOB_HEARTBEAT_INTERVAL_MS } from "@/lib/interrupted-job-detection";
+import {
+  JOB_HEARTBEAT_INTERVAL_MS,
+  SHUTDOWN_INTERRUPTED_MESSAGE,
+} from "@/lib/interrupted-job-detection";
 import { isRateLimitError } from "@/lib/rate-limit-gate";
 
 /**
@@ -88,24 +91,34 @@ export async function processInParallel<T, R>(
         results.push(result.value);
       } else {
         const itemIndex = i + j;
-        console.error("=== BATCH ITEM PROCESSING ERROR ===");
-        console.error("Batch index:", Math.floor(i / concurrencyLimit));
-        console.error("Item index in batch:", j);
-        console.error("Global item index:", itemIndex);
-        console.error("Error type:", result.reason?.constructor?.name);
-        console.error("Error message:", result.reason instanceof Error ? result.reason.message : String(result.reason));
-
-        if (result.reason instanceof Error && result.reason.message.includes('JSON')) {
-          console.error("🚨 JSON parsing error in batch processing");
-          console.error("This indicates an API response issue from Gitea");
+        const reason = result.reason;
+        // A rate limit stops the batch on purpose and is reported where it
+        // is handled, and an error processWithRetry already reported needs
+        // no second line (#612).
+        if (isRateLimitError(reason) || reportedItemErrors.has(reason)) {
+          console.debug(`[Batch] Item ${itemIndex + 1} of ${total} did not finish: ${describeError(reason)}`);
+          continue;
         }
-
-        console.error("==================================");
+        console.error(`[Batch] Item ${itemIndex + 1} of ${total} failed: ${describeError(reason)}`);
+        if (reason instanceof Error && reason.message.includes('JSON')) {
+          console.error("[Batch] That is a JSON parsing error: Gitea answered with something other than JSON.");
+        }
       }
     }
   }
 
   return results;
+}
+
+/** Errors processWithRetry already logged, so the batch loop does not repeat them. */
+const reportedItemErrors = new WeakSet<object>();
+
+function describeError(error: unknown): string {
+  if (error instanceof Error) {
+    const type = error.constructor?.name;
+    return type && type !== "Error" ? `${type}: ${error.message}` : error.message;
+  }
+  return String(error);
 }
 
 /**
@@ -211,20 +224,15 @@ export async function processWithRetry<T, R>(
           const delay = retryDelay * Math.pow(2, attempt - 1);
           await new Promise(resolve => setTimeout(resolve, delay));
         } else {
-          // Enhanced error logging for final failure
-          console.error("=== ITEM PROCESSING FAILED (MAX RETRIES EXCEEDED) ===");
-          console.error("Item:", getItemId ? getItemId(item) : 'unknown');
-          console.error("Error type:", lastError.constructor.name);
-          console.error("Error message:", lastError.message);
-          console.error("Attempts made:", maxRetries + 1);
-
+          // One line per failed item; the stack is detail.
+          console.error(
+            `[Batch] ${getItemId ? getItemId(item) : "An item"} failed after ${maxRetries + 1} attempt(s): ${describeError(lastError)}`
+          );
           if (lastError.message.includes('JSON')) {
-            console.error("🚨 JSON-related error detected in item processing");
-            console.error("This suggests an issue with API responses from Gitea");
+            console.error("[Batch] That is a JSON parsing error: Gitea answered with something other than JSON.");
           }
-
-          console.error("Stack trace:", lastError.stack);
-          console.error("================================================");
+          console.debug(lastError.stack);
+          reportedItemErrors.add(lastError);
 
           throw lastError;
         }
@@ -414,18 +422,25 @@ export async function processWithResilience<T, R>(
 
     return results;
   } catch (error) {
-    // Mark the job as failed (unless it was interrupted by shutdown)
     const isShutdownError = error instanceof Error && error.message.includes('shutdown');
 
-    await updateMirrorJobProgress({
-      jobId,
-      status: isShutdownError ? "imported" : "failed", // Keep as imported if shutdown interrupted
-      message: isShutdownError
-        ? 'Job interrupted by application shutdown - will resume on restart'
-        : `Failed ${jobType} job: ${error instanceof Error ? error.message : String(error)}`,
-      inProgress: false,
-      isCompleted: !isShutdownError, // Don't mark as completed if shutdown interrupted
-    });
+    if (isShutdownError) {
+      // Leave the job in progress: recovery resumes only jobs still marked as
+      // running, so marking it stopped here meant it never resumed and stayed
+      // in the activity log as unfinished (#568, #610).
+      await updateMirrorJobProgress({
+        jobId,
+        message: SHUTDOWN_INTERRUPTED_MESSAGE,
+      });
+    } else {
+      await updateMirrorJobProgress({
+        jobId,
+        status: "failed",
+        message: `Failed ${jobType} job: ${error instanceof Error ? error.message : String(error)}`,
+        inProgress: false,
+        isCompleted: true,
+      });
+    }
 
     // Unregister the job from shutdown manager
     unregisterActiveJob(jobId);

@@ -1,7 +1,7 @@
 // First, so the console is filtered by LOG_LEVEL before anything else logs (#603).
 import './lib/log-level-install';
 import { defineMiddleware } from 'astro:middleware';
-import { initializeRecovery, hasJobsNeedingRecovery, getRecoveryStatus } from './lib/recovery';
+import { initializeRecovery, hasJobsNeedingRecovery, getRecoveryStatus, closeAbandonedJobs } from './lib/recovery';
 import { startCleanupService, stopCleanupService } from './lib/cleanup-service';
 import { startSchedulerService, stopSchedulerService } from './lib/scheduler-service';
 import { startRepositoryCleanupService, stopRepositoryCleanupService } from './lib/repository-cleanup-service';
@@ -166,6 +166,15 @@ export const onRequest = defineMiddleware(async (context, next) => {
     let latchFollowsRecovery = false;
 
     try {
+      // Jobs an older version's shutdown left stopped but unfinished (#610).
+      // Recovery below only runs when there is something to resume, so this
+      // runs on its own, once.
+      if (!recoveryInitialized) {
+        await closeAbandonedJobs().catch((error) => {
+          console.warn('Could not close jobs left unfinished by a restart:', error);
+        });
+      }
+
       // Check if recovery is actually needed before attempting
       const needsRecovery = await hasJobsNeedingRecovery();
 
