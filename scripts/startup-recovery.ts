@@ -29,12 +29,13 @@ async function runStartupRecovery() {
 
   try {
     // Reset repositories/organizations stuck in an in-flight status
-    // ("mirroring"/"syncing") from a previous run (issue #339). Scheduler
-    // driven syncs create no resilient job records, so a crash mid-sync can
-    // leave stuck rows without any interrupted job. The app is not running
-    // while this script executes, so every in-flight row is an orphan by
-    // definition (this script's own process start is the cutoff). Never
-    // throws.
+    // ("mirroring"/"syncing") from a previous run (issue #339). Rows that an
+    // interrupted job still has to process are reset too, so the resumed job
+    // can claim them, and are told they resume (#620). A crash can still
+    // leave stuck rows without any interrupted job, such as a job that used
+    // up its resumes. The app is not running while this script executes, so
+    // every in-flight row is an orphan by definition (this script's own
+    // process start is the cutoff). Never throws.
     console.log('Checking for repositories stuck in an in-flight status...');
     const stuckReset = await resetStuckMirrorStatuses();
     if (stuckReset.repositories > 0 || stuckReset.organizations > 0) {
@@ -42,7 +43,7 @@ async function runStartupRecovery() {
         `✅ Reset ${stuckReset.repositories} stuck repositor${stuckReset.repositories === 1 ? 'y' : 'ies'} ` +
         `and ${stuckReset.organizations} stuck organization(s) to "failed" for retry.`
       );
-    } else {
+    } else if (stuckReset.resuming === 0) {
       console.log('✅ No stuck repository/organization statuses found.');
     }
 

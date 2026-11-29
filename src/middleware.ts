@@ -36,6 +36,9 @@ let recoveryInitialized = false;
 // Once a recovery run has started, the latch is held until that run
 // settles, even if the request that started it stops waiting.
 let recoveryInFlight = false;
+// How a request that stopped waiting for recovery tells that apart from a
+// recovery that failed.
+const RECOVERY_WAIT_TIMEOUT = 'Middleware recovery timeout';
 let cleanupServiceStarted = false;
 let schedulerServiceStarted = false;
 let repositoryCleanupServiceStarted = false;
@@ -180,7 +183,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
       if (needsRecovery) {
         if (!recoveryInitialized) {
-          console.warn('⚠️  Middleware found jobs interrupted by the previous run; resuming them');
+          // Expected after any restart, clean or not (#620).
+          console.log('Resuming jobs the previous run left unfinished');
         } else {
           console.warn('⚠️  Middleware detected jobs needing recovery mid-run (sync interrupted after startup)');
         }
@@ -201,7 +205,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
         // Bound how long this request waits; the recovery keeps running.
         let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
         const timeout = new Promise<boolean>((_, reject) => {
-          timeoutHandle = setTimeout(() => reject(new Error('Middleware recovery timeout')), 15000);
+          timeoutHandle = setTimeout(() => reject(new Error(RECOVERY_WAIT_TIMEOUT)), 15000);
         });
 
         try {
@@ -223,8 +227,14 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
       recoveryInitialized = true;
     } catch (error) {
-      console.error('⚠️  Middleware recovery failed or timed out:', error);
-      console.warn('Application will continue, but some jobs may remain interrupted');
+      if (error instanceof Error && error.message === RECOVERY_WAIT_TIMEOUT) {
+        // Not a failure: the request only stops waiting. Recovery carries on
+        // and logs its own result when it is done (#620).
+        console.log('Resuming interrupted jobs continues in the background');
+      } else {
+        console.error('⚠️  Middleware recovery failed:', error);
+        console.warn('Application will continue, but some jobs may remain interrupted');
+      }
 
       // Log recovery status for debugging
       const status = getRecoveryStatus();

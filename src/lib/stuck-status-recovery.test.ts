@@ -139,7 +139,7 @@ describe("resetStuckMirrorStatuses", () => {
       now: new Date(),
     });
 
-    expect(result).toEqual({ repositories: 0, organizations: 0 });
+    expect(result).toEqual({ repositories: 0, organizations: 0, resuming: 0 });
   });
 });
 
@@ -188,10 +188,10 @@ describe("wiring (source regression)", () => {
     const needsRecoveryCheck = source.indexOf("hasJobsNeedingRecovery()");
     expect(resetCall).toBeGreaterThan(-1);
     expect(needsRecoveryCheck).toBeGreaterThan(-1);
-    // Scheduler-driven syncs create no resilient job records, so a crash
-    // mid-scheduled-sync leaves stuck repos but NO interrupted jobs. If the
-    // reset ran after the early exit it would be skipped in exactly the case
-    // that matters (issue #339).
+    // A crash can leave stuck repos but NO interrupted jobs (a job that used
+    // up its resumes, or one from before scheduled runs recorded jobs). If
+    // the reset ran after the early exit it would be skipped in exactly the
+    // case that matters (issue #339).
     expect(resetCall).toBeLessThan(needsRecoveryCheck);
   });
 });

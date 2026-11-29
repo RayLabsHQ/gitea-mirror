@@ -152,7 +152,7 @@ Anywhere Gitea Mirror asks for an interval, it accepts several formats:
 - A five-field cron expression: `0 2 * * *` for daily at 2 AM, `0 */6 * * *` for every six hours, `0 0 * * 0` for weekly on Sunday at midnight.
 - A plain number, interpreted as seconds. `3600` means one hour.
 
-Cron expressions are useful when you want syncing to happen during a specific low-traffic window rather than at a fixed offset from whenever the service last restarted.
+An interval counts from the last scheduled run. A restart does not move the next run: a run that came due while the app was down starts right after it comes back. Cron expressions are useful when you want syncing to happen during a specific low-traffic window rather than at a fixed offset from the last run.
 
 ## Configuring through environment variables
 
