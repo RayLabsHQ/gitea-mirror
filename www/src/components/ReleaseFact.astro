@@ -1,0 +1,114 @@
+---
+/*
+ * "Latest release v3.61.4, 2 days ago", with the dot the app uses for live
+ * things. The version comes from the repository at build time; the page then
+ * asks GitHub for the newest release and its date, and keeps what it has if
+ * that fails.
+ */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+let version = '';
+try {
+  version = String(JSON.parse(readFileSync(resolve(process.cwd(), '../package.json'), 'utf8')).version ?? '');
+} catch {
+  // built outside the repository: the line fills in from GitHub, or stays hidden
+}
+const releases = 'https://github.com/RayLabsHQ/gitea-mirror/releases';
+---
+
+<span data-release hidden={!version}>
+  <a
+    href={version ? `${releases}/tag/v${version}` : releases}
+    class="release inline-flex items-center gap-2 font-medium text-foreground"
+    target="_blank"
+    rel="noopener noreferrer"
+  >
+    <span class="release-dot" aria-hidden="true"></span>
+    <span class="link-label" data-release-text>Latest release v{version}</span></a
+  >.
+</span>
+
+<style>
+  .release-dot {
+    position: relative;
+    width: 0.5rem;
+    height: 0.5rem;
+    flex-shrink: 0;
+    border-radius: 9999px;
+    background: var(--live);
+  }
+
+  /* a release from the last week rings twice when it shows, then rests */
+  [data-fresh] .release-dot::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background: var(--live);
+    opacity: 0;
+    animation: release-ring 1.8s cubic-bezier(0, 0, 0.2, 1) 400ms 2;
+  }
+
+  @keyframes release-ring {
+    0% {
+      opacity: 0.55;
+      transform: scale(1);
+    }
+    70%,
+    100% {
+      opacity: 0;
+      transform: scale(2.8);
+    }
+  }
+</style>
+
+<script>
+  const root = document.querySelector<HTMLElement>('[data-release]');
+  const link = root?.querySelector<HTMLAnchorElement>('a');
+  const text = root?.querySelector<HTMLElement>('[data-release-text]');
+  if (root && link && text) {
+    type Release = { tag: string; date: string; url: string };
+    const KEY = 'gm-latest-release';
+
+    const render = ({ tag, date, url }: Release) => {
+      const days = Math.floor((Date.now() - Date.parse(date)) / 864e5);
+      if (!/^v?\d[\w.-]*$/.test(tag) || Number.isNaN(days) || days < 0) return false;
+      const ago = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
+      const when =
+        days < 14
+          ? ago.format(-days, 'day')
+          : days < 60
+            ? ago.format(-Math.round(days / 7), 'week')
+            : ago.format(-Math.round(days / 30), 'month');
+      text.textContent = `Latest release ${tag}, ${when}`;
+      if (url.startsWith('https://github.com/RayLabsHQ/gitea-mirror/')) link.href = url;
+      root.hidden = false;
+      root.toggleAttribute('data-fresh', days < 7);
+      return true;
+    };
+
+    let cached: Release | null = null;
+    try {
+      cached = JSON.parse(sessionStorage.getItem(KEY) ?? 'null');
+    } catch {
+      // no storage: ask again
+    }
+
+    if (!cached || !render(cached)) {
+      fetch('https://api.github.com/repos/RayLabsHQ/gitea-mirror/releases/latest')
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (!data || typeof data.tag_name !== 'string') return;
+          const release = { tag: data.tag_name, date: String(data.published_at), url: String(data.html_url) };
+          if (!render(release)) return;
+          try {
+            sessionStorage.setItem(KEY, JSON.stringify(release));
+          } catch {
+            // fine without it
+          }
+        })
+        .catch(() => {});
+    }
+  }
+</script>

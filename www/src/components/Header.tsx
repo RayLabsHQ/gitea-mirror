@@ -1,74 +1,101 @@
 import React, { useEffect, useState } from 'react';
+import { Menu, X } from 'lucide-react';
 import { ThemeToggle } from './ThemeToggle';
 import { GitHubButton } from './GitHubButton';
 
+const navLinks = [
+  { href: '/#coverage', label: 'What it mirrors' },
+  { href: '/#install', label: 'Install' },
+  { href: '/docs/', label: 'Docs' },
+  { href: '/use-cases/', label: 'Guides' },
+  { href: '/comparison/github-backup-tools/', label: 'Compare' },
+];
+
 export function Header() {
-  const [isScrolled, setIsScrolled] = useState(false);
+  const [open, setOpen] = useState(false);
 
   useEffect(() => {
-    const handleScroll = () => {
-      setIsScrolled(window.scrollY > 10);
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
     };
-
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
-  }, []);
-
-  const navLinks = [
-    { href: '/#features', label: 'Features' },
-    { href: '/#use-cases', label: 'Use Cases' },
-    { href: '/#screenshots', label: 'Screenshots' },
-    { href: '/#installation', label: 'Installation' },
-    { href: '/comparison/github-backup-tools/', label: 'Compare' },
-    { href: '/docs/', label: 'Docs' }
-  ];
+    const onResize = () => {
+      if (window.innerWidth >= 1024) setOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('resize', onResize);
+    };
+  }, [open]);
 
   return (
-    <header
-      className={`fixed left-0 right-0 z-50 transition-all duration-300 ${
-        isScrolled ? 'backdrop-blur-lg bg-background/80 border-b shadow-sm' : 'bg-background/50'
-      }`}
-      style={{ top: 'var(--promo-banner-height, 0px)' }}
-    >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16">
-          {/* Logo */}
-          <a href="/" className="flex items-center gap-2 group">
-            <img
-              src="/assets/logo.png"
-              alt="Gitea Mirror Logo"
-              className="w-7 h-6 md:w-10 md:h-8"
-            />
-            <span className="text-lg sm:text-xl font-bold">Gitea Mirror</span>
+    <header className="sticky top-0 z-40 border-b border-border bg-background">
+      <div className="site-container flex h-16 items-center justify-between gap-4">
+        <div className="flex min-w-0 items-center gap-8">
+          <a href="/" className="flex shrink-0 items-center gap-2.5" aria-label="Gitea Mirror home">
+            <img src="/assets/logo.png" alt="" width="34" height="27" className="h-[27px] w-[34px]" />
+            <span className="text-[1.0625rem] font-semibold tracking-[-0.015em]">Gitea Mirror</span>
           </a>
-
-          {/* Desktop Navigation */}
-          <nav className="hidden md:flex items-center gap-8">
+          <nav className="hidden items-center gap-6 lg:flex" aria-label="Main">
             {navLinks.map((link) => (
-              <a 
+              <a
                 key={link.href}
-                href={link.href} 
-                className="text-sm font-medium text-muted-foreground hover:text-foreground transition-colors"
+                href={link.href}
+                className="whitespace-nowrap text-sm text-muted-foreground transition-colors hover:text-foreground"
               >
                 {link.label}
               </a>
             ))}
           </nav>
+        </div>
 
-          {/* Desktop Actions */}
-          <div className="hidden md:flex items-center gap-4">
-            <ThemeToggle />
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          <div className="hidden sm:block">
             <GitHubButton />
           </div>
-
-          {/* Mobile Actions */}
-          <div className="flex md:hidden items-center gap-3">
-            <GitHubButton />
-            <ThemeToggle />
-          </div>
+          <ThemeToggle />
+          <button
+            type="button"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-lg text-foreground hover:bg-accent lg:hidden"
+            aria-expanded={open}
+            aria-controls="mobile-menu"
+            aria-label={open ? 'Close menu' : 'Open menu'}
+            onClick={() => setOpen((v) => !v)}
+          >
+            {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          </button>
         </div>
       </div>
 
+      {open && (
+        <div id="mobile-menu" className="border-t border-border bg-background lg:hidden">
+          <nav className="site-container flex flex-col py-2" aria-label="Main">
+            {navLinks.map((link) => (
+              <a
+                key={link.href}
+                href={link.href}
+                onClick={() => setOpen(false)}
+                className="flex min-h-12 items-center border-b border-border text-base"
+              >
+                {link.label}
+              </a>
+            ))}
+            <a
+              href="https://github.com/RayLabsHQ/gitea-mirror"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex min-h-12 items-center border-b border-border text-base sm:hidden"
+            >
+              GitHub
+            </a>
+            <a href="/#install" onClick={() => setOpen(false)} className="btn btn-primary my-3">
+              Install with Docker
+            </a>
+          </nav>
+        </div>
+      )}
     </header>
   );
 }

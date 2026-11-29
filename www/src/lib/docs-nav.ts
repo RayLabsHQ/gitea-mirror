@@ -47,6 +47,7 @@ export const docsNav: DocsNavSection[] = [
       { title: 'API & API Keys', href: '/docs/api/' },
       { title: 'MCP Server', href: '/docs/mcp/' },
       { title: 'Architecture', href: '/docs/architecture/' },
+      { title: 'FAQ', href: '/docs/faq/' },
     ],
   },
 ];

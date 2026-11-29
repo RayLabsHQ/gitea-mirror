@@ -1,260 +1,118 @@
 ---
 layout: ../../layouts/UseCaseLayout.astro
-title: "GitHub Backup Tools Compared: Self-Hosted vs Cloud Solutions"
-description: "Compare Gitea Mirror with BackHub, Rewind, GitHub Enterprise Backup, and manual scripts. Choose the best GitHub backup solution for your needs."
+title: "GitHub Backup Tools Compared: Self-Hosted, Hosted and Scripts"
+description: "How a self-hosted mirror like Gitea Mirror compares with hosted backup services, GitHub's own tools and a cron job running git clone --mirror."
 canonical: "https://gitea-mirror.raylabs.io/comparison/github-backup-tools/"
 ---
 
-# GitHub Backup Tools Compared: Finding the Right Solution
+# GitHub backup tools compared
 
-## Why GitHub backups matter
+## Why keep a copy at all
 
-GitHub hosts millions of repositories, but relying on a single platform comes with risks:
+A repository on GitHub, GitLab or Codeberg is safe from disk failures, but not from everything:
 
-- **Outages**: GitHub experiences downtime several times a year (check [githubstatus.com](https://www.githubstatus.com/history) for the running history)
-- **Account issues**: DMCA takedowns, TOS violations, or account suspensions can lock you out
-- **Accidental deletions**: One wrong click and your repo history vanishes
-- **Company changes**: Microsoft's acquisition led to policy shifts many developers disagreed with
-- **Data sovereignty**: GDPR, HIPAA, or internal policies may require local data control
+- **Losing access.** A suspended account, a lost second factor or a deleted organization takes the code and its history with it.
+- **Mistakes and rewrites.** A force push, a deleted branch or a deleted repository is hard to undo once it has happened.
+- **Projects you depend on.** Repositories you build on can be archived, taken down or removed by their owners.
+- **Outages.** [githubstatus.com](https://www.githubstatus.com/history) keeps the running history.
 
-The question isn't *if* you need backups—it's *which solution* fits your workflow and budget.
+A copy somewhere else covers losing access, takedowns and outages. Against mistakes and rewrites it only helps if the copy keeps the old state, which a plain mirror does not. The options differ in where the copy lives, what it includes, and who looks after it.
 
-## Comparison at a glance
+## The options at a glance
 
-| Feature | Gitea Mirror | BackHub | Rewind Backups | GitHub Enterprise Backup | Manual Scripts |
-|---------|--------------|---------|----------------|-------------------------|----------------|
-| **Cost/Year** | $0 | $600+ | $240+ | $21,000+ | $0 |
-| **Self-Hosted** | ✅ | ❌ | ❌ | Optional | ✅ |
-| **Setup Time** | 15 min | 5 min | 5 min | Days | 2+ hours |
-| **Metadata (Issues/PRs)** | ✅ | ✅ | ✅ | ✅ | ❌ |
-| **Releases & Assets** | ✅ | ✅ | ✅ | ✅ | Partial |
-| **Wiki Backup** | ✅ | ✅ | ✅ | ✅ | Partial |
-| **Git LFS Support** | ✅ | ✅ | ✅ | ✅ | Manual |
-| **Auto-Discovery** | ✅ | ✅ | ✅ | ✅ | ❌ |
-| **Scheduled Syncing** | ✅ | ✅ | ✅ | ✅ | Cron-based |
-| **Data Ownership** | ✅ Full | ❌ | ❌ | ✅ | ✅ Full |
-| **Restore Complexity** | Low | Medium | Medium | Low | High |
-| **Multi-Org Support** | ✅ | ✅ | ✅ | ✅ | Manual |
-| **Real-Time Dashboard** | ✅ | ✅ | ✅ | ✅ | ❌ |
+| | Gitea Mirror | Hosted backup service | GitHub's own tools | Cron and `git clone --mirror` |
+|---|---|---|---|---|
+| Where the copy lives | Your Gitea or Forgejo server | The provider's storage | Depends on the tool | Your disk |
+| Cost | Free, plus your hardware | Subscription | Included with GitHub | Free |
+| Who runs it | You | The provider | You | You |
+| Code, branches, tags | Yes | Yes | Yes | Yes |
+| Issues, pull requests, releases | Yes, from GitHub | Usually | Through exports | No |
+| New repositories found on their own | Yes | Usually | No | No |
+| Browse the copy | Gitea's web interface | The provider's interface | Archive files | Bare repositories |
+| Works for GitLab and Codeberg | Yes | Depends on the provider | No | Yes, code only |
 
-## Solution breakdown
+"Usually" means it depends on the service and the plan; check the provider's own documentation.
 
-### Gitea Mirror (Self-Hosted, Free)
+## Gitea Mirror
 
-**Best for**: Homelab enthusiasts, indie developers, privacy-conscious teams, cost-sensitive startups
+A self-hosted web app. It creates pull mirrors on a Gitea or Forgejo server you run, keeps them in sync on a schedule, and copies wikis and LFS objects. From GitHub it also copies issues, pull requests, labels, milestones and releases, and from Gitea and Forgejo releases. Sources are GitHub, GitLab, Gitea, Forgejo and Codeberg, plus plain git hosts in beta. It can also push copies to GitHub or GitLab, in beta.
 
-**How it works**: Automatically mirrors your GitHub repositories to your own Gitea server using scheduled syncs. Preserves full history, metadata (issues, PRs as enriched issues, labels, milestones), releases, and wiki content. GitLab and Gitea or Forgejo sources and a Forgejo destination work too, and GitHub or GitLab destinations are available in beta; issues and pull requests come from GitHub only.
+**Good fit:** homelabs, independent developers and small teams who already run Gitea or Forgejo, or are happy to.
 
-**Pros**:
-- ✅ **Zero recurring costs** - Just your hosting/hardware
-- ✅ **Complete data ownership** - Everything stays on your infrastructure
-- ✅ **Privacy-first** - No third parties touch your code
-- ✅ **Customizable** - Open source, fork it, extend it
-- ✅ **Docker-friendly** - One command deployment
-- ✅ **Multi-arch support** - AMD64 and ARM64 (Raspberry Pi compatible)
-- ✅ **No vendor lock-in** - Standard Git repos, portable
-- ✅ **More than one host** - GitLab, Codeberg and Forgejo as sources, Forgejo as a destination, and GitHub and GitLab as push destinations (beta)
-- ✅ **Scriptable** - API keys drive every endpoint the dashboard uses
+**What it does well:**
 
-**Cons**:
-- ❌ You manage the infrastructure (server, backups, updates)
-- ❌ Community support only (no SLA)
-- ❌ Requires basic Docker/server knowledge
-- ❌ You're responsible for Gitea security updates
+- The copies are ordinary repositories on your own server, readable without Gitea Mirror.
+- New repositories in your accounts, organizations and starred lists are picked up on each sync.
+- Rewritten history on GitHub is detected before each sync Gitea Mirror runs, with a snapshot first or a hold until you approve. Gitea's own scheduled pulls are not covered, and a check that can't complete lets the sync go ahead. See [Force-push protection](/docs/force-push-protection/).
+- Failed syncs can alert ntfy, Apprise, Gotify or a webhook.
+- A REST API, API keys and an MCP server for automation.
 
-**Ideal user**: "I run a homelab with Proxmox/Docker and want full control over my GitHub backups without paying monthly fees."
+**What to weigh:**
 
-**Setup**:
-```bash
-git clone https://github.com/RayLabsHQ/gitea-mirror.git
-cd gitea-mirror
-docker compose -f docker-compose.alt.yml up -d
-# Visit http://localhost:4321, create account, add tokens
-```
+- You run the server, the backups of its data directory and the updates.
+- Community support only: no SLA and no compliance certifications.
+- Issues and pull requests are read from GitHub only. Pull requests arrive as issues, because Gitea's API can't import existing pull requests.
 
-### BackHub (Cloud, $50-200/month)
+## Hosted backup services
 
-**Best for**: Teams wanting zero infrastructure management, compliance-focused organizations
+Services such as Rewind connect to your GitHub organization and store snapshots on their own infrastructure, with a web interface for restores.
 
-**How it works**: SaaS platform that backs up GitHub orgs/repos to their cloud storage. Offers point-in-time recovery and compliance features. Note: BackHub was acquired by Rewind and now operates as part of Rewind's backup lineup.
+**Good fit:** teams who want someone else to run and monitor the backups, or who need the provider's compliance paperwork.
 
-**Pros**:
-- ✅ Fully managed (zero infrastructure)
-- ✅ SOC 2 compliant
-- ✅ Easy restore interface
-- ✅ Supports all GitHub features
+**What to weigh:** a subscription that usually grows with the number of users or repositories, the copy lives on someone else's servers, and restores go through their tools. Check what each plan includes before relying on it.
 
-**Cons**:
-- ❌ $600-2400/year minimum
-- ❌ Your code lives on their servers
-- ❌ Vendor lock-in for restore process
-- ❌ Pricing scales with repo count
-- ❌ No self-hosted option
+## GitHub's own tools
 
-**Ideal user**: "I need GitHub backups with compliance guarantees and don't want to manage servers."
+GitHub Enterprise Server ships official backup tooling for the whole appliance, which only applies if you run Enterprise Server. On github.com you can download an archive of your account's data from your settings, and organizations can export repositories through the migrations API.
 
-### Rewind Backups (Cloud, $20-100/month)
+**Good fit:** a one-off archive, or an Enterprise Server installation that needs its official backup path.
 
-**Best for**: Small teams, agencies managing client repos
+**What to weigh:** exports are snapshots you have to repeat and store yourself, and they are archive files rather than repositories you can browse.
 
-**How it works**: Cloud backup service that snapshots GitHub data daily/hourly with web-based restore.
+## Cron and `git clone --mirror`
 
-**Pros**:
-- ✅ Simple setup (OAuth connection)
-- ✅ User-friendly restore UI
-- ✅ Supports multiple SaaS platforms (not just GitHub)
+A script that clones each repository with `--mirror` and runs `git remote update` on a schedule.
 
-**Cons**:
-- ❌ $240-1200/year
-- ❌ Cloud-only storage
-- ❌ Restore requires their platform
-- ❌ Limited to their backup schedule
-- ❌ No local/offline access
+**Good fit:** a handful of repositories where only the code matters.
 
-**Ideal user**: "I backup multiple SaaS tools and want one dashboard for everything."
+**What to weigh:**
 
-### GitHub Enterprise Backup Utilities (Self-Hosted, Requires GHE)
+- You keep the list of repositories and add new ones by hand.
+- Issues, pull requests and releases stay behind; wikis and LFS need extra clones and commands.
+- A force push on the source overwrites your copy on the next run.
+- Failures are silent unless you add alerting.
 
-**Best for**: Large enterprises already on GitHub Enterprise
+## Choosing
 
-**How it works**: Official GitHub tool for backing up GitHub Enterprise Server instances. Creates encrypted backup snapshots.
+- **Pick Gitea Mirror** if you want copies on hardware you control, already run or want to run Gitea or Forgejo, and are comfortable looking after a small service.
+- **Pick a hosted service** if you would rather pay than run anything, or need a vendor's support and compliance commitments.
+- **Use GitHub's exports** for an occasional archive, or Enterprise Server's own tooling if that is what you run.
+- **Keep a script** if you have a few repositories and only care about the code.
 
-**Pros**:
-- ✅ Official GitHub tool
-- ✅ Enterprise-grade
-- ✅ Compliance-ready
+They also combine well. Gitea Mirror only reads from your source, so it can run next to a hosted service or a script.
 
-**Cons**:
-- ❌ Requires GitHub Enterprise license ($21k+/year for 10 users)
-- ❌ Only works with Enterprise Server, not GitHub.com
-- ❌ Complex setup and maintenance
-- ❌ Overkill for small teams
+## Questions
 
-**Ideal user**: "We're already paying for GitHub Enterprise and need official backup tooling."
+### Does Gitea Mirror work with GitHub Enterprise?
 
-### Manual Git Scripts (DIY, Free but Brittle)
+Yes. For GitHub Enterprise Server, enter the server's address as the instance URL of the source. GitHub Enterprise Cloud on github.com works like any other GitHub account; with data residency, set `GH_API_URL` to its API address. See [Sources](/docs/sources/).
 
-**Best for**: Minimalists with few repos and technical expertise
+### What if the machine running it fails?
 
-**How it works**: Cron jobs that run `git clone --mirror` for each repo.
+Back up the data directory, which holds the database, the generated secrets and any snapshots. Your mirrors live on your Gitea or Forgejo server and are backed up with it. [Backups and upgrades](/docs/backups-and-upgrades/) covers each install method.
 
-**Pros**:
-- ✅ Zero cost
-- ✅ Simple concept
-- ✅ No third-party dependencies
+### How fresh is the copy?
 
-**Cons**:
-- ❌ No metadata backup (issues, PRs, releases lost)
-- ❌ Manual discovery of new repos
-- ❌ No LFS support without extra work
-- ❌ Fails silently (no health checks)
-- ❌ High maintenance overhead
-- ❌ No organization/bulk operations
-- ❌ Wiki requires separate cloning logic
+As fresh as the last sync. You choose the schedule, from every hour to once a day, or any interval with `SCHEDULE_INTERVAL`, and Gitea or Forgejo also refresh each mirror on their own interval.
 
-**Ideal user**: "I have 2-3 repos and enjoy writing Bash scripts."
+### Can I try it without committing?
 
-## Decision framework
-
-### Choose Gitea Mirror if you:
-- Want $0 recurring costs
-- Run a homelab or have spare hardware
-- Value data ownership and privacy
-- Are comfortable with Docker/basic sysadmin tasks
-- Need to back up personal repos or small org (&lt;50 repos)
-- Want to learn self-hosting skills
-
-### Choose BackHub if you:
-- Have budget for managed services ($50-200/mo)
-- Need SOC 2 compliance
-- Want zero infrastructure management
-- Back up 10+ organizations
-- Require guaranteed SLA
-
-### Choose Rewind if you:
-- Back up multiple SaaS tools (not just GitHub)
-- Have limited budget ($20-50/mo)
-- Want dead-simple restore UX
-- Don't need self-hosted storage
-
-### Choose GitHub Enterprise Backup if you:
-- Already have GitHub Enterprise Server
-- Need official support contracts
-- Operate at enterprise scale (hundreds of users)
-- Have compliance requirements for official tooling
-
-### Choose Manual Scripts if you:
-- Have &lt;5 repos
-- Don't care about metadata/issues/PRs
-- Enjoy scripting and troubleshooting
-- Have time to maintain cron jobs
-
-## Real-world cost comparison (5-year total)
-
-Assuming 50 repositories, 10 active contributors:
-
-| Solution | Year 1 | Year 5 Total | Notes |
-|----------|--------|--------------|-------|
-| **Gitea Mirror** | $0-50 | $0-250 | Only hardware/hosting costs (VPS: ~$50/yr) |
-| **BackHub** | $1,200 | $6,000 | Scales with repos |
-| **Rewind** | $600 | $3,000 | Mid-tier plan |
-| **GitHub Enterprise Backup** | $21,000+ | $105,000+ | Requires GHE license |
-| **Manual Scripts** | $0 | $0 | Plus hundreds of hours maintaining |
-
-## Migration paths
-
-### From cloud backup to Gitea Mirror
-1. Export backup data from your cloud provider (if supported)
-2. Deploy Gitea Mirror following the [backup playbook](/use-cases/backup-github-repositories/)
-3. Let Gitea Mirror rebuild from GitHub (preserves all metadata)
-4. Cancel cloud subscription once validated
-
-### From manual scripts to Gitea Mirror
-1. Note your current repo list
-2. Deploy Gitea Mirror and connect GitHub
-3. Auto-import handles discovery
-4. Delete cron jobs once sync confirmed
-
-### From Gitea Mirror to other solutions
-Your repos are standard Git mirrors—clone from Gitea and push to any other service. Zero lock-in.
-
-## Frequently asked questions
-
-### Can I use Gitea Mirror alongside a cloud backup service?
-
-Absolutely! Gitea Mirror adds a self-hosted "warm backup" layer while cloud services provide offsite redundancy. Best of both worlds.
-
-### What if my hardware fails?
-
-Snapshot your Gitea Mirror data volume regularly using ZFS, Btrfs, or tools like Restic. Store snapshots offsite. The GitHub → Gitea Mirror sync is idempotent—spin up a new instance, restore data volume, and it resumes.
-
-### How does Gitea Mirror compare for disaster recovery?
-
-**RTO (Recovery Time Objective)**: Minutes—just `git clone` from your Gitea server.
-**RPO (Recovery Point Objective)**: Depends on sync interval (15 min - 24 hours typical).
-
-Cloud services have similar RPO but may have slower RTO if you need to restore hundreds of repos through a web UI.
-
-### Can I try Gitea Mirror without committing?
-
-Yes! The Docker setup takes 15 minutes. Test with a few repos, evaluate, then scale or remove with `docker compose down -v`.
-
-### Does Gitea Mirror work with GitHub Enterprise Cloud?
-
-Yes. GitHub Enterprise Cloud uses the standard github.com API, so a personal access token is all you need. For GitHub Enterprise Server, point the mirror at your instance's API with the `GH_API_URL` environment variable.
+Yes. Start it with Docker, mirror a few repositories, and remove it with `docker compose down -v` if it is not for you. The mirrors it created stay on your Gitea server until you delete them.
 
 ## Next steps
 
-- **Ready to self-host?** Follow the [GitHub backup playbook](/use-cases/backup-github-repositories/)
-- **Leaving GitHub entirely?** The [migration guide](/use-cases/migrate-github-to-gitea/) covers running both in parallel until the switch sticks
-- **Need multi-tenant?** See [Proxmox LXC deployment](/use-cases/proxmox-lxc-homelab/), [Unraid](/use-cases/unraid-github-backup/), or the [Kubernetes Helm chart](/use-cases/deploy-with-helm-chart/)
-- **Repos with large files?** Read the [Git LFS mirroring guide](/use-cases/mirror-git-lfs-repositories/) before enabling LFS everywhere
-- **Questions?** [Open a GitHub discussion](https://github.com/RayLabsHQ/gitea-mirror/discussions)
-
-## Honest assessment
-
-Gitea Mirror is **not** enterprise SaaS. There's no 24/7 support, no compliance certifications, no guaranteed uptime. It's a well-maintained open source project built by and for developers who value ownership and cost-effectiveness.
-
-If you need a pager number when things break, choose a commercial solution. If you enjoy owning your infrastructure and solving problems, Gitea Mirror saves thousands of dollars annually while giving you complete control.
-
-The best backup solution is the one you'll actually use and test. Choose based on your skills, budget, and risk tolerance—not marketing promises.
+- [Quickstart](/docs/quickstart/)
+- [Back up GitHub repositories](/use-cases/backup-github-repositories/)
+- [Migrate from GitHub to Gitea](/use-cases/migrate-github-to-gitea/)
+- [Mirror GitLab projects to Gitea](/use-cases/mirror-gitlab-to-gitea/)
+- Questions? [Open a discussion](https://github.com/RayLabsHQ/gitea-mirror/discussions)
