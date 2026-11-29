@@ -154,7 +154,7 @@ export function isNonPublicAddress(address: string): boolean {
 
 export type AddressResolver = (hostname: string) => Promise<string[]>;
 
-async function defaultResolver(hostname: string): Promise<string[]> {
+async function lookupAddresses(hostname: string): Promise<string[]> {
   try {
     const records = await lookup(hostname, { all: true, verbatim: true });
     return records.map((record) => record.address);
@@ -163,6 +163,40 @@ async function defaultResolver(hostname: string): Promise<string[]> {
     return [];
   }
 }
+
+const DNS_CACHE_TTL_MS = 30_000;
+const DNS_CACHE_MAX_ENTRIES = 1000;
+
+/**
+ * Keeps each name's answer for 30 seconds, failures included, and lets
+ * concurrent lookups of one name share a query. Bun 1.3 cached dns.lookup
+ * this way; from Bun 1.4 every call goes to the DNS server, and since the
+ * guard runs before every source request, a sync sent one DNS query per API
+ * call. Reusing an answer does not change where a request goes: plain http
+ * is pinned to the address the guard checked, and https resolves in fetch.
+ */
+export function cachingResolver(
+  resolve: AddressResolver,
+  { ttlMs = DNS_CACHE_TTL_MS, maxEntries = DNS_CACHE_MAX_ENTRIES, now = Date.now } = {}
+): AddressResolver {
+  const cache = new Map<string, { expires: number; addresses: Promise<string[]> }>();
+  return (hostname) => {
+    const time = now();
+    const cached = cache.get(hostname);
+    if (cached && cached.expires > time) return cached.addresses;
+    cache.delete(hostname);
+    if (cache.size >= maxEntries) {
+      // A Map iterates in insertion order, so this is the oldest entry.
+      const oldest = cache.keys().next().value;
+      if (oldest !== undefined) cache.delete(oldest);
+    }
+    const addresses = resolve(hostname).catch(() => [] as string[]);
+    cache.set(hostname, { expires: time + ttlMs, addresses });
+    return addresses;
+  };
+}
+
+const defaultResolver = cachingResolver(lookupAddresses);
 
 export interface OutboundUrlOptions {
   /**

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import {
+  cachingResolver,
   assertSafeOutboundUrl,
   guardedFetch,
   isLinkLocalAddress,
@@ -578,5 +579,60 @@ describe("guardedFetch", () => {
       expect(response.status).toBe(200);
       expect(seen[0].url).toBe("https://example.com/x");
     });
+  });
+});
+
+describe("cachingResolver", () => {
+  function counting(answers: Record<string, string[]>) {
+    const asked: string[] = [];
+    const resolve = async (hostname: string) => {
+      asked.push(hostname);
+      return answers[hostname] ?? [];
+    };
+    return { asked, resolve };
+  }
+
+  it("asks once per name within 30 seconds, then again", async () => {
+    let time = 0;
+    const { asked, resolve } = counting({ "api.github.com": ["140.82.112.6"] });
+    const cached = cachingResolver(resolve, { now: () => time });
+
+    expect(await cached("api.github.com")).toEqual(["140.82.112.6"]);
+    time = 29_999;
+    expect(await cached("api.github.com")).toEqual(["140.82.112.6"]);
+    expect(asked).toEqual(["api.github.com"]);
+
+    time = 30_000;
+    await cached("api.github.com");
+    expect(asked).toEqual(["api.github.com", "api.github.com"]);
+  });
+
+  it("shares one query between concurrent lookups and keeps failures too", async () => {
+    const { asked, resolve } = counting({});
+    const cached = cachingResolver(resolve, { now: () => 0 });
+
+    const answers = await Promise.all([cached("gone.example"), cached("gone.example"), cached("gone.example")]);
+    expect(answers).toEqual([[], [], []]);
+    await cached("gone.example");
+    expect(asked).toEqual(["gone.example"]);
+  });
+
+  it("turns a resolver that throws into no addresses", async () => {
+    const cached = cachingResolver(async () => {
+      throw new Error("resolver down");
+    });
+    expect(await cached("a.example")).toEqual([]);
+  });
+
+  it("forgets the oldest name past its size limit", async () => {
+    const { asked, resolve } = counting({});
+    const cached = cachingResolver(resolve, { maxEntries: 2, now: () => 0 });
+
+    await cached("a.example");
+    await cached("b.example");
+    await cached("c.example");
+    await cached("b.example");
+    await cached("a.example");
+    expect(asked).toEqual(["a.example", "b.example", "c.example", "a.example"]);
   });
 });
