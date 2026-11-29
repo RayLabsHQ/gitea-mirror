@@ -5272,6 +5272,29 @@ async function mirrorSourceReleasesToGiteaLocked({
   }
 }
 
+/**
+ * True when a 404 from the pull request list means the source repository has
+ * pull requests turned off (#621). GitHub answers the list with 404 then, not
+ * an empty list, while issues, labels and releases answer as usual. The
+ * repository is asked to tell this apart from any other 404, which stays an
+ * error. Incremental passes list pull requests through the issues endpoint,
+ * so only full passes get here.
+ */
+async function pullRequestsTurnedOff(
+  octokit: Octokit,
+  owner: string,
+  repo: string,
+  error: unknown
+): Promise<boolean> {
+  if ((error as { status?: unknown } | null)?.status !== 404) return false;
+  try {
+    const { data } = await octokit.rest.repos.get({ owner, repo });
+    return (data as { has_pull_requests?: boolean }).has_pull_requests === false;
+  } catch {
+    return false;
+  }
+}
+
 export async function mirrorGitRepoPullRequestsToGitea({
   config,
   octokit,
@@ -5433,7 +5456,17 @@ export async function mirrorGitRepoPullRequestsToGitea({
     console.debug(
       `[Pull Requests] Full pass for ${repository.fullName} (${plan.reason})`
     );
-    pullRequests = await listAllPullRequests();
+    try {
+      pullRequests = await listAllPullRequests();
+    } catch (error) {
+      if (await pullRequestsTurnedOff(octokit, owner, repo, error)) {
+        console.debug(
+          `[Pull Requests] Pull requests are turned off for ${repository.fullName}; nothing to mirror`
+        );
+        return finishPass();
+      }
+      throw error;
+    }
   }
 
   console.debug(
