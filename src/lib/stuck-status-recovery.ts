@@ -30,11 +30,12 @@
  * isRepoCurrentlyMirroring (gitea.ts) already applies to in-flight statuses.
  */
 
-import { db, repositories, organizations } from "@/lib/db";
+import { db, repositories, organizations, mirrorJobs } from "@/lib/db";
 import { inArray, eq } from "drizzle-orm";
 import { repoStatusEnum } from "@/types/Repository";
 import { createMirrorJob } from "@/lib/helpers";
 import { getProcessStart } from "@/lib/process-start";
+import { buildInterruptedJobsCondition, hasExhaustedResumes } from "@/lib/interrupted-job-detection";
 
 export { getProcessStart };
 
@@ -113,14 +114,65 @@ export function buildStuckResetUpdate(
   };
 }
 
+/** errorMessage for a row an interrupted job picks up again (#620). */
+export function buildResumeResetUpdate(
+  previousStatus: string,
+  now: Date
+): { status: "failed"; errorMessage: string; updatedAt: Date } {
+  const doing = previousStatus === "syncing" ? "syncing" : "mirroring";
+  return {
+    // Not "failed" in spirit, but the row has to leave its in-flight status
+    // for the resumed job to claim it, and "failed" is what a job's own
+    // failure handling and the scheduler already expect.
+    status: repoStatusEnum.parse("failed") as "failed",
+    errorMessage:
+      `Interrupted by a restart while ${doing}. ` +
+      `The job it was part of resumes on its own; nothing to do.`,
+    updatedAt: now,
+  };
+}
+
+/**
+ * Ids of the repositories and organizations that interrupted jobs still have
+ * to process (#620). Recovery resumes those jobs right after this reset, so
+ * their rows are told so instead of being reported as failed and left for a
+ * retry. A job that used up its resumes is left out: recovery fails it.
+ */
+export async function findItemsAwaitingResume(): Promise<Set<string>> {
+  const jobs = await db
+    .select({
+      itemIds: mirrorJobs.itemIds,
+      completedItemIds: mirrorJobs.completedItemIds,
+      resumeAttempts: mirrorJobs.resumeAttempts,
+    })
+    .from(mirrorJobs)
+    .where(buildInterruptedJobsCondition(mirrorJobs));
+
+  const ids = new Set<string>();
+  for (const job of jobs) {
+    if (hasExhaustedResumes(job.resumeAttempts)) continue;
+    const done = new Set(job.completedItemIds ?? []);
+    for (const id of job.itemIds ?? []) {
+      if (!done.has(id)) ids.add(id);
+    }
+  }
+  return ids;
+}
+
 export interface StuckStatusResetResult {
+  /** Rows reset for a retry by the scheduler or by hand. */
   repositories: number;
   organizations: number;
+  /** Rows reset for an interrupted job that resumes them (#620). */
+  resuming: number;
 }
 
 /**
  * Reset repositories and organizations stuck in an in-flight status to
  * "failed" so the scheduler and the UI's Retry action can pick them up.
+ * Rows an interrupted job still has to process are reset too, so the resumed
+ * job can claim them, but they get a note that they resume instead of an
+ * activity entry asking for a retry (#620).
  *
  * Never throws: errors are logged and reflected as zero counts so callers
  * (scheduler loop, recovery) are never blocked by this housekeeping step.
@@ -128,10 +180,22 @@ export interface StuckStatusResetResult {
 export async function resetStuckMirrorStatuses(options: {
   cutoff?: Date;
   now?: Date;
+  /** Defaults to findItemsAwaitingResume(). */
+  awaitingResume?: Set<string>;
 } = {}): Promise<StuckStatusResetResult> {
   const now = options.now ?? new Date();
   const cutoff = options.cutoff ?? computeStuckStatusCutoff(now);
-  const result: StuckStatusResetResult = { repositories: 0, organizations: 0 };
+  const result: StuckStatusResetResult = { repositories: 0, organizations: 0, resuming: 0 };
+
+  let awaitingResume = options.awaitingResume;
+  if (!awaitingResume) {
+    try {
+      awaitingResume = await findItemsAwaitingResume();
+    } catch (error) {
+      console.warn("[StuckStatusRecovery] Could not read interrupted jobs:", error);
+      awaitingResume = new Set();
+    }
+  }
 
   // --- Repositories ---
   try {
@@ -152,6 +216,18 @@ export async function resetStuckMirrorStatuses(options: {
     );
 
     for (const repo of stuckRepos) {
+      if (awaitingResume.has(repo.id)) {
+        await db
+          .update(repositories)
+          .set(buildResumeResetUpdate(repo.status, now))
+          .where(eq(repositories.id, repo.id));
+        console.log(
+          `[StuckStatusRecovery] ${repo.fullName ?? repo.name} was interrupted by a restart while ${repo.status}; its job resumes it`
+        );
+        result.resuming += 1;
+        continue;
+      }
+
       await db
         .update(repositories)
         .set(buildStuckResetUpdate(repo.status, now))
@@ -181,7 +257,7 @@ export async function resetStuckMirrorStatuses(options: {
       );
     }
 
-    result.repositories = stuckRepos.length;
+    result.repositories = stuckRepos.filter((repo) => !awaitingResume.has(repo.id)).length;
   } catch (error) {
     console.error(
       "[StuckStatusRecovery] Failed to reset stuck repository statuses:",
@@ -205,6 +281,18 @@ export async function resetStuckMirrorStatuses(options: {
     const stuckOrgs = inFlightOrgs.filter((org) => isStuckInFlight(org, cutoff));
 
     for (const org of stuckOrgs) {
+      if (awaitingResume.has(org.id)) {
+        await db
+          .update(organizations)
+          .set(buildResumeResetUpdate(org.status, now))
+          .where(eq(organizations.id, org.id));
+        console.log(
+          `[StuckStatusRecovery] ${org.name} was interrupted by a restart while ${org.status}; its job resumes it`
+        );
+        result.resuming += 1;
+        continue;
+      }
+
       await db
         .update(organizations)
         .set(buildStuckResetUpdate(org.status, now))
@@ -231,7 +319,7 @@ export async function resetStuckMirrorStatuses(options: {
       );
     }
 
-    result.organizations = stuckOrgs.length;
+    result.organizations = stuckOrgs.filter((org) => !awaitingResume.has(org.id)).length;
   } catch (error) {
     console.error(
       "[StuckStatusRecovery] Failed to reset stuck organization statuses:",

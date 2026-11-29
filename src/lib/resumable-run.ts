@@ -1,0 +1,124 @@
+/**
+ * A job row for a run that does not go through processWithResilience, so a
+ * restart resumes what the run had not finished (#620).
+ *
+ * Scheduled runs used to record no job. A restart left the repositories they
+ * were working on "failed", and nothing picked them up before the next
+ * scheduled run. With a job row, recovery resumes the rest on the next start,
+ * like a job started from the UI, with the same limit on resumes that make no
+ * progress (#564).
+ *
+ * The bookkeeping never fails the run: when the database refuses a write, a
+ * warning is logged and the run carries on, as it did without a job.
+ */
+import { JOB_HEARTBEAT_INTERVAL_MS } from "@/lib/interrupted-job-detection";
+
+export interface ResumableRun {
+  /** The job's id, or null when it could not be created. */
+  readonly jobId: string | null;
+  /** How many items were marked done so far. */
+  readonly doneCount: number;
+  /** Record an item as handled, whatever its outcome, so a resume skips it. */
+  done(itemId: string, itemName?: string): Promise<void>;
+  /** Close the job. Items not marked done are left to the next run. */
+  finish(message: string): Promise<void>;
+}
+
+export async function startResumableRun({
+  userId,
+  jobType,
+  itemIds,
+  message,
+}: {
+  userId: string;
+  /** What recovery resumes the remaining items with: a mirror or a sync. */
+  jobType: "mirror" | "sync";
+  itemIds: string[];
+  message: string;
+}): Promise<ResumableRun> {
+  // Imported here, not at the top: the test preload replaces @/lib/helpers
+  // with a stub that only has createMirrorJob.
+  const helpers = await import("@/lib/helpers");
+  const shutdown = await import("@/lib/shutdown-manager");
+
+  let jobId: string | null = null;
+  try {
+    jobId = await helpers.createMirrorJob({
+      userId,
+      message,
+      details: `${itemIds.length} items. A restart resumes the ones not finished yet.`,
+      status: "mirroring",
+      jobType,
+      totalItems: itemIds.length,
+      itemIds,
+      inProgress: true,
+    });
+  } catch (error) {
+    console.warn(`Could not record a job for "${message}"; a restart will not resume it:`, error);
+  }
+
+  let doneCount = 0;
+  if (!jobId) {
+    return {
+      jobId: null,
+      get doneCount() {
+        return doneCount;
+      },
+      done: async () => {
+        doneCount += 1;
+      },
+      finish: async () => {},
+    };
+  }
+
+  const id = jobId;
+  shutdown.registerActiveJob(id);
+  // Items only write the job when they finish, so one long item would let
+  // the job look abandoned and be resumed while it still runs (#372).
+  const heartbeat = setInterval(() => {
+    helpers.touchMirrorJobCheckpoint(id).catch((error: unknown) => {
+      console.warn(`Failed to refresh checkpoint for job ${id}:`, error);
+    });
+  }, JOB_HEARTBEAT_INTERVAL_MS);
+  heartbeat.unref?.();
+
+  let finished = false;
+  return {
+    jobId: id,
+    get doneCount() {
+      return doneCount;
+    },
+    async done(itemId, itemName) {
+      if (finished) return;
+      doneCount += 1;
+      try {
+        await helpers.updateMirrorJobProgress({
+          jobId: id,
+          completedItemId: itemId,
+          message: `Processed item: ${itemName ?? itemId}`,
+          silent: true,
+        });
+      } catch (error) {
+        console.warn(`Could not record progress on job ${id}:`, error);
+      }
+    },
+    async finish(finalMessage) {
+      if (finished) return;
+      finished = true;
+      clearInterval(heartbeat);
+      try {
+        await helpers.updateMirrorJobProgress({
+          jobId: id,
+          status: "mirrored",
+          message: finalMessage,
+          inProgress: false,
+          isCompleted: true,
+        });
+      } catch (error) {
+        console.warn(`Could not close job ${id}:`, error);
+      } finally {
+        shutdown.unregisterActiveJob(id);
+      }
+    },
+  };
+}

@@ -139,7 +139,7 @@ Back up the whole data directory, including the generated secret files. [Backups
 
 Mirroring a large repository with metadata can take a long time, and a restart in the middle of it would otherwise leave jobs stranded in a `mirroring` state forever. Gitea Mirror handles this in two places.
 
-When the server starts, it picks up jobs that were interrupted, whether by a crash, a kill or a clean stop, and resumes the repositories they had not finished. A job that was resumed 3 times in a row without finishing a single repository is marked failed instead, with a message saying so: something in that work keeps stopping the app, often the memory limit, so check the logs before syncing those repositories again.
+When the server starts, it picks up jobs that were interrupted, whether by a crash, a kill or a clean stop, and resumes the repositories they had not finished. That covers scheduled syncs and the **Sync**, **Mirror**, **Retry** and **Re-run metadata** actions alike. Repositories waiting for their job show `failed` with a note that they resume on their own until the job reaches them. A job that was resumed 3 times in a row without finishing a single repository is marked failed instead, with a message saying so: something in that work keeps stopping the app, often the memory limit, so check the logs before syncing those repositories again.
 
 In Docker, the entrypoint first runs a startup pass that resets repositories left in `mirroring` or `syncing` and lists the interrupted jobs, before the server starts accepting requests. You can run it manually:
 
