@@ -182,6 +182,10 @@ interface GitHubData {
   rateLimitCommentsFor?: number[];
   /** GitHub refuses pulls.get for these numbers with a rate limit. */
   rateLimitDetailFor?: number[];
+  /** pulls.list answers 404, as it does when pull requests are turned off. */
+  pullListNotFound?: boolean;
+  /** What repos.get returns; it throws when unset. */
+  repository?: Record<string, unknown>;
 }
 
 function rateLimitRefusal() {
@@ -210,6 +214,9 @@ function fakeOctokit(data: GitHubData) {
   const pulls = {
     list: async (params: any) => {
       calls.push({ endpoint: "pulls.list", params });
+      if (data.pullListNotFound) {
+        throw Object.assign(new Error("Not Found - https://docs.github.com/rest/pulls/pulls#list-pull-requests"), { status: 404 });
+      }
       return { data: data.pullListing ?? [] };
     },
     get: async (params: any) => {
@@ -238,8 +245,16 @@ function fakeOctokit(data: GitHubData) {
     },
   };
 
+  const repos = {
+    get: async (params: any) => {
+      calls.push({ endpoint: "repos.get", params });
+      if (!data.repository) throw Object.assign(new Error("Not Found"), { status: 404 });
+      return { data: data.repository };
+    },
+  };
+
   const octokit = {
-    rest: { issues, pulls },
+    rest: { issues, pulls, repos },
     paginate: async (fn: any, params: any, map?: (res: any) => any) => {
       const res = await fn(params);
       return map ? map(res) : res.data;
@@ -363,6 +378,35 @@ describe.skipIf(!isChild)("mirrorGitRepoIssuesToGitea incremental sync", () => {
     });
 
     expect(gitea.createdTitles()).toEqual(["[GH-ISSUE #4] Issue 4", "[GH-ISSUE #5] Issue 5"]);
+  });
+
+  it("does not run a full pass every sync for a repository without issues (#621)", async () => {
+    fakeGitea([]);
+    const github = fakeOctokit({ issueListing: [] });
+
+    // The first full pass finds nothing and says so.
+    const first = await mirrorGitRepoIssuesToGitea({
+      config,
+      octokit: github.octokit,
+      repository,
+      giteaOwner: DEST_OWNER,
+      giteaRepoName: DEST_REPO,
+    });
+    expect(first!.emptyAtLastFullPass).toBe(true);
+
+    const next = await mirrorGitRepoIssuesToGitea({
+      config,
+      octokit: github.octokit,
+      repository,
+      giteaOwner: DEST_OWNER,
+      giteaRepoName: DEST_REPO,
+      syncCursor: { ...recentCursor(), emptyAtLastFullPass: true },
+    });
+
+    const listings = github.callsTo("issues.listForRepo");
+    expect(listings).toHaveLength(2);
+    expect(listings[1].params.since).toBeDefined();
+    expect(next!.emptyAtLastFullPass).toBe(true);
   });
 
   it("falls back to a full pass when the destination has no mirrored issues", async () => {
@@ -519,6 +563,105 @@ describe.skipIf(!isChild)("full passes that revisit unchanged items (#449 follow
     expect(github.callsTo("pulls.listCommits")).toHaveLength(2);
     expect(github.callsTo("pulls.listFiles")).toHaveLength(2);
     expect(cursor!.lastFullPassStartedAt).toBe(cursor!.lastPassStartedAt);
+  });
+
+  it("skips pull requests when the source has them turned off (#621)", async () => {
+    const gitea = fakeGitea([]);
+    const github = fakeOctokit({
+      issueListing: [],
+      pullListNotFound: true,
+      repository: { full_name: "acme/demo", has_issues: false, has_pull_requests: false },
+    });
+
+    const cursor = await mirrorGitRepoPullRequestsToGitea({
+      config,
+      octokit: github.octokit,
+      repository,
+      giteaOwner: DEST_OWNER,
+      giteaRepoName: DEST_REPO,
+    });
+
+    expect(github.callsTo("repos.get")).toHaveLength(1);
+    // The pass counts as done, so later syncs are incremental and list pull
+    // requests through the issues endpoint, which answers normally.
+    expect(cursor!.lastFullPassStartedAt).toBe(cursor!.lastPassStartedAt);
+    expect(cursor!.emptyAtLastFullPass).toBe(true);
+    expect(gitea.requests.filter((r) => r.method !== "GET")).toEqual([]);
+  });
+
+  it("does not ask for the pull request list again on the next syncs (#621)", async () => {
+    // The destination has no mirrored pull requests, which would otherwise
+    // read as an emptied destination and start a full pass every sync.
+    fakeGitea([]);
+    const github = fakeOctokit({ issueListing: [], pullListNotFound: true });
+
+    const cursor = await mirrorGitRepoPullRequestsToGitea({
+      config,
+      octokit: github.octokit,
+      repository,
+      giteaOwner: DEST_OWNER,
+      giteaRepoName: DEST_REPO,
+      syncCursor: { ...recentCursor(), emptyAtLastFullPass: true },
+    });
+
+    expect(github.callsTo("issues.listForRepo")).toHaveLength(1);
+    expect(github.callsTo("pulls.list")).toHaveLength(0);
+    expect(github.callsTo("repos.get")).toHaveLength(0);
+    expect(cursor!.emptyAtLastFullPass).toBe(true);
+  });
+
+  it("mirrors the first pull request that shows up and forgets the source was empty", async () => {
+    const gitea = fakeGitea([]);
+    const github = fakeOctokit({
+      issueListing: [{ ...ghIssue(1), title: "PR 1", updated_at: recently(), pull_request: { merged_at: null } }],
+    });
+
+    const cursor = await mirrorGitRepoPullRequestsToGitea({
+      config,
+      octokit: github.octokit,
+      repository,
+      giteaOwner: DEST_OWNER,
+      giteaRepoName: DEST_REPO,
+      syncCursor: { ...recentCursor(), emptyAtLastFullPass: true },
+    });
+
+    expect(github.callsTo("pulls.list")).toHaveLength(0);
+    expect(gitea.createdTitles()).toEqual(["[PR #1] PR 1"]);
+    expect(cursor!.emptyAtLastFullPass).toBeUndefined();
+  });
+
+  it("still fails on a 404 when the source has pull requests turned on", async () => {
+    fakeGitea([]);
+    const github = fakeOctokit({
+      issueListing: [],
+      pullListNotFound: true,
+      repository: { full_name: "acme/demo", has_pull_requests: true },
+    });
+
+    await expect(
+      mirrorGitRepoPullRequestsToGitea({
+        config,
+        octokit: github.octokit,
+        repository,
+        giteaOwner: DEST_OWNER,
+        giteaRepoName: DEST_REPO,
+      })
+    ).rejects.toThrow("Not Found");
+  });
+
+  it("still fails on a 404 when the repository cannot be read either", async () => {
+    fakeGitea([]);
+    const github = fakeOctokit({ issueListing: [], pullListNotFound: true });
+
+    await expect(
+      mirrorGitRepoPullRequestsToGitea({
+        config,
+        octokit: github.octokit,
+        repository,
+        giteaOwner: DEST_OWNER,
+        giteaRepoName: DEST_REPO,
+      })
+    ).rejects.toThrow("list-pull-requests");
   });
 
   it("does not treat anything as unchanged on the first pass, when there is no watermark", async () => {

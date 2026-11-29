@@ -35,6 +35,14 @@ export interface MetadataSyncCursor {
    * not "all". Issues a filter left out are only found again by a full pass.
    */
   issueState?: string;
+  /**
+   * The last full pass found nothing to mirror, and no pass since found
+   * anything either (#621): no issues, no pull requests, or pull requests
+   * turned off on the source. A destination without mirrored items is then
+   * expected, not a sign that it was recreated, so incremental passes do not
+   * fall back to a full pass every time.
+   */
+  emptyAtLastFullPass?: true;
 }
 
 export interface MetadataSyncCursors {
@@ -161,17 +169,21 @@ function isValidTimestamp(value: unknown): value is string {
 
 function parseSyncCursor(raw: unknown): MetadataSyncCursor | undefined {
   if (!raw || typeof raw !== "object") return undefined;
-  const { lastPassStartedAt, lastFullPassStartedAt, issueState } = raw as {
+  const { lastPassStartedAt, lastFullPassStartedAt, issueState, emptyAtLastFullPass } = raw as {
     lastPassStartedAt?: unknown;
     lastFullPassStartedAt?: unknown;
     issueState?: unknown;
+    emptyAtLastFullPass?: unknown;
   };
   if (!isValidTimestamp(lastPassStartedAt) || !isValidTimestamp(lastFullPassStartedAt)) {
     return undefined;
   }
-  return typeof issueState === "string"
-    ? { lastPassStartedAt, lastFullPassStartedAt, issueState }
-    : { lastPassStartedAt, lastFullPassStartedAt };
+  return {
+    lastPassStartedAt,
+    lastFullPassStartedAt,
+    ...(typeof issueState === "string" ? { issueState } : {}),
+    ...(emptyAtLastFullPass === true ? { emptyAtLastFullPass: true as const } : {}),
+  };
 }
 
 function parseMirrorSyncRequest(raw: unknown): MirrorSyncRequestState | undefined {
@@ -364,16 +376,26 @@ export function buildPassProgress(
  * The watermark to store after a pass that completed without failures.
  * `startedAt` is the time the GitHub listing started.
  */
+/**
+ * `foundItems` says whether the pass had anything to mirror: false for a
+ * full pass that found nothing, true for a pass that processed items, and
+ * undefined for an incremental pass that found no changes, which keeps what
+ * the last full pass found (#621).
+ */
 export function advanceMetadataSyncCursor(
   previous: MetadataSyncCursor | undefined,
   mode: MetadataPassPlan["mode"],
-  startedAt: Date
+  startedAt: Date,
+  foundItems?: boolean
 ): MetadataSyncCursor {
   const started = startedAt.toISOString();
+  const empty =
+    mode === "full" ? foundItems === false : previous?.emptyAtLastFullPass === true && foundItems !== true;
   return {
     lastPassStartedAt: started,
     lastFullPassStartedAt:
       mode === "full" || !previous ? started : previous.lastFullPassStartedAt,
+    ...(empty ? { emptyAtLastFullPass: true as const } : {}),
   };
 }
 
