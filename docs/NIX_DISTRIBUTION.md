@@ -35,7 +35,9 @@ CI fails when the committed `bun.nix` does not match `bun.lock`.
 
 1. Regenerates `bun.nix` and fails if it differs from the committed one.
 2. Runs `nix flake check` and `nix flake show`.
-3. Runs `nix build`, on `main` and on tags only.
+3. Runs `nix build`, then starts the result with a scratch `DATA_DIR`. It fails unless `/api/health` answers 200, the home page answers below 500, and the package's Bun is the version in the `Dockerfile`.
+
+Pull requests get the full build too, so a broken flake shows up before it reaches `main`. Nix builds belong on CI, not on a laptop.
 
 ## Versions
 
@@ -43,14 +45,16 @@ The package version is read from `package.json`, so the release bump covers it.
 
 ## Bun
 
-`flake.nix` pins Bun to the version in the Dockerfile instead of taking nixpkgs' `bun`, which lags behind (the locked nixpkgs has 1.3.1). When Bun is bumped, change all of these together:
+`flake.nix` pins Bun to the version in the Dockerfile instead of taking nixpkgs' `bun`, which trails Bun's releases (nixos-unstable had 1.4.4 when 1.4.5 shipped with security fixes). CI fails when the two differ. When Bun is bumped, change all of these together:
 
 - `Dockerfile`: both `FROM oven/bun:<version>-debian@sha256:...` lines.
 - The `bun-version` and `BUN_VERSION` pins in `.github/workflows/`.
 - `packageManager` in `package.json`.
-- `bunVersion` and the four hashes in `flake.nix`. The hashes come from the release's `SHASUMS256.txt`; convert one with `nix hash convert --hash-algo sha256 --to sri <hex>`.
+- `bunVersion` and the three hashes in `flake.nix`. The hashes come from the release's `SHASUMS256.txt`; convert one with `nix hash convert --hash-algo sha256 --to sri <hex>`.
 
-The override sets `src` itself, because older nixpkgs define `bun` with `rec`, where overriding `passthru.sources` alone leaves the download unchanged. The x64 builds are Bun's baseline builds, which run on CPUs without AVX2.
+The override sets `src` itself, because some nixpkgs versions define `bun` with `rec`, where overriding `passthru.sources` alone leaves the download unchanged. The x64 build is Bun's baseline build, which runs on CPUs without AVX2.
+
+Intel Macs (x86_64-darwin) are not offered: nixpkgs 26.11 dropped them, and the build failed there before that anyway, because bun2nix needs `zig-hook`, which nixpkgs marked broken on that platform.
 
 Users pin a release with its tag:
 

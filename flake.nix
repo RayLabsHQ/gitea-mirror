@@ -29,21 +29,17 @@
         b2n = bun2nix.packages.${system}.default;
 
         # The Bun the Docker image runs, so both builds use the same runtime.
-        # nixpkgs lags behind Bun's releases (the locked one has 1.3.1), so it
-        # is pinned here; bump it with the Dockerfile. The hashes come from the
-        # release's SHASUMS256.txt. src is set directly because older nixpkgs
+        # nixpkgs trails Bun's releases, so it is pinned here; bump it with the
+        # Dockerfile (CI checks they match). The hashes come from the release's
+        # SHASUMS256.txt. src is set directly because some nixpkgs versions
         # define bun with rec, where overriding passthru.sources alone changes
-        # nothing. The x64 builds are the baseline ones, which run on CPUs
+        # nothing. The x64 build is the baseline one, which runs on CPUs
         # without AVX2.
         bunVersion = "1.4.5";
         bunSources = {
           "aarch64-darwin" = pkgs.fetchurl {
             url = "https://github.com/oven-sh/bun/releases/download/bun-v${bunVersion}/bun-darwin-aarch64.zip";
             hash = "sha256-tda8LhPK8U5XyJZh6J79Bz/xYWW0G/5DiCYWQQYJzRA=";
-          };
-          "x86_64-darwin" = pkgs.fetchurl {
-            url = "https://github.com/oven-sh/bun/releases/download/bun-v${bunVersion}/bun-darwin-x64-baseline.zip";
-            hash = "sha256-+wEhc5p+gOdRG2v+TSEWQitIuhigE6yt7wxCU0jpWJE=";
           };
           "aarch64-linux" = pkgs.fetchurl {
             url = "https://github.com/oven-sh/bun/releases/download/bun-v${bunVersion}/bun-linux-aarch64.zip";
