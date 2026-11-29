@@ -168,8 +168,10 @@ const DNS_CACHE_TTL_MS = 30_000;
 const DNS_CACHE_MAX_ENTRIES = 1000;
 
 /**
- * Keeps each name's answer for 30 seconds, failures included, and lets
- * concurrent lookups of one name share a query. Bun 1.3 cached dns.lookup
+ * Keeps each name's addresses for 30 seconds and lets concurrent lookups of
+ * one name share a query. A lookup that finds nothing is not kept: the guard
+ * lets an unresolvable name through to fetch unpinned, so a cached failure
+ * would leave the name unchecked for the whole 30 seconds. Bun 1.3 cached dns.lookup
  * this way; from Bun 1.4 every call goes to the DNS server, and since the
  * guard runs before every source request, a sync sent one DNS query per API
  * call. Reusing an answer does not change where a request goes: plain http
@@ -191,7 +193,11 @@ export function cachingResolver(
       if (oldest !== undefined) cache.delete(oldest);
     }
     const addresses = resolve(hostname).catch(() => [] as string[]);
-    cache.set(hostname, { expires: time + ttlMs, addresses });
+    const entry = { expires: time + ttlMs, addresses };
+    cache.set(hostname, entry);
+    void addresses.then((found) => {
+      if (found.length === 0 && cache.get(hostname) === entry) cache.delete(hostname);
+    });
     return addresses;
   };
 }

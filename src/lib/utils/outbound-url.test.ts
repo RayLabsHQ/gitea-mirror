@@ -607,14 +607,24 @@ describe("cachingResolver", () => {
     expect(asked).toEqual(["api.github.com", "api.github.com"]);
   });
 
-  it("shares one query between concurrent lookups and keeps failures too", async () => {
+  it("shares one query between concurrent lookups", async () => {
+    const { asked, resolve } = counting({ "api.github.com": ["140.82.112.6"] });
+    const cached = cachingResolver(resolve, { now: () => 0 });
+
+    const answers = await Promise.all([cached("api.github.com"), cached("api.github.com"), cached("api.github.com")]);
+    expect(answers).toEqual([["140.82.112.6"], ["140.82.112.6"], ["140.82.112.6"]]);
+    expect(asked).toEqual(["api.github.com"]);
+  });
+
+  it("does not keep a lookup that found nothing", async () => {
+    // The guard lets an unresolvable name through to fetch unpinned, so a
+    // kept failure would leave the name unchecked for 30 seconds.
     const { asked, resolve } = counting({});
     const cached = cachingResolver(resolve, { now: () => 0 });
 
-    const answers = await Promise.all([cached("gone.example"), cached("gone.example"), cached("gone.example")]);
-    expect(answers).toEqual([[], [], []]);
-    await cached("gone.example");
-    expect(asked).toEqual(["gone.example"]);
+    expect(await Promise.all([cached("gone.example"), cached("gone.example")])).toEqual([[], []]);
+    expect(await cached("gone.example")).toEqual([]);
+    expect(asked).toEqual(["gone.example", "gone.example"]);
   });
 
   it("turns a resolver that throws into no addresses", async () => {
@@ -625,7 +635,7 @@ describe("cachingResolver", () => {
   });
 
   it("forgets the oldest name past its size limit", async () => {
-    const { asked, resolve } = counting({});
+    const { asked, resolve } = counting({ "a.example": ["1.1.1.1"], "b.example": ["1.1.1.2"], "c.example": ["1.1.1.3"] });
     const cached = cachingResolver(resolve, { maxEntries: 2, now: () => 0 });
 
     await cached("a.example");
