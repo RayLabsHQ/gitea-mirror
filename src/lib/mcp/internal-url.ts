@@ -17,10 +17,12 @@ export function internalApiBaseUrl(env: Record<string, string | undefined> = pro
   const port = env.PORT?.trim() || "4321";
   const host = env.HOST?.trim() || "localhost";
   let hostname: string;
-  // "*" listens on IPv6 and IPv4 both under Bun (#605). Bun's fetch happens to
-  // accept http://*:port too, but loopback does not depend on that.
-  if (host === "0.0.0.0" || host === "*") hostname = "127.0.0.1";
-  else if (host === "::" || host === "[::]") hostname = "[::1]";
+  // Every wildcard is reached at 127.0.0.1. A container's loopback keeps it
+  // even on a network with no IPv4, while ::1 is gone when IPv6 is turned off,
+  // and "::" and "*" still answer on 127.0.0.1 then, because Bun listens on
+  // both families (#605). Only a kernel set to bindv6only=1 makes "::" IPv6
+  // only; MCP_INTERNAL_URL covers that.
+  if (host === "0.0.0.0" || host === "*" || host === "::" || host === "[::]") hostname = "127.0.0.1";
   else if (host.includes(":") && !host.startsWith("[")) hostname = `[${host}]`;
   else hostname = host;
 
