@@ -1,5 +1,8 @@
 <p align="center">
-  <img src=".github/assets/logo.png" alt="Gitea Mirror Logo" width="120" />
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset=".github/assets/mascot-still.webp" />
+    <img src=".github/assets/mascot.webp" alt="Gitea Mirror Logo" width="108" />
+  </picture>
   <h1>Gitea Mirror</h1>
   <p><i>Automatically mirror repositories from GitHub to your self-hosted Gitea/Forgejo instance.</i></p>
   <p align="center">
