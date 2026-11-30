@@ -880,11 +880,11 @@ export function ConfigTabs() {
         </TabsList>
 
         <TabsContent value="connections" className="space-y-6">
-          {/* Side by side the two cards share a height, so a short source list
-              does not leave a step beside the destination card; the import
-              footer stays at the bottom. */}
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+          {/* Side by side the destination card sets the height: a short source
+              list does not leave a step beside it, and a long one scrolls. */}
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2 md:items-start">
             <SourcesCard
+              matchHeight
               sources={sources}
               onRefresh={loadConfig}
               // A Git URL source has nothing to list, so it gives the import nothing to do.
