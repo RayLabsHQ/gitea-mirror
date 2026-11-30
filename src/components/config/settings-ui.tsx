@@ -122,8 +122,16 @@ interface OptionRowProps {
   description?: string;
   info?: ReactNode;
   badge?: string;
-  /** Control rendered on the right (switch, pill, input...). */
+  /**
+   * A control such as a dropdown, a number box or a button. It sits beside
+   * the text where the row is wide enough and under it where it is not, so a
+   * narrow card (a phone, or two cards side by side) does not squeeze the
+   * label and description into a thin column. Size it with the row container,
+   * e.g. `w-full @min-[24rem]/row:w-[150px]`.
+   */
   right?: ReactNode;
+  /** Kept on the right at every width: a switch or a small badge. */
+  aside?: ReactNode;
   /** Rendered under the description, e.g. a link that opens a sub-dialog. */
   subContent?: ReactNode;
   /** Rows whose control is a stack of fields (two inputs) sit top-aligned. */
@@ -138,35 +146,65 @@ export function OptionRow({
   info,
   badge,
   right,
+  aside,
   subContent,
   align,
   className,
 }: OptionRowProps) {
-  return (
-    <div
-      className={cn(
-        "flex gap-4",
-        align === "start" ? "items-start" : "items-center",
-        className
-      )}
-    >
-      <div className="flex-1 min-w-0 space-y-1">
-        <div className="flex items-center gap-2">
-          {Icon && <Icon className="h-3.5 w-3.5 text-muted-foreground" />}
-          <span className="text-sm font-medium leading-none">{label}</span>
+  const text = (
+    <div className="min-w-0 space-y-1">
+      <div className="flex items-center gap-2">
+        {Icon && <Icon className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />}
+        {/* Badge and info mark follow the label's last word when it wraps. */}
+        <span className="text-sm font-medium leading-snug @min-[24rem]/row:leading-none">
+          {label}
           {badge && (
-            <span className="rounded-full bg-indigo-500/10 px-2 py-0.5 text-[10px] font-semibold tracking-wider text-indigo-500">
+            <span className="ml-2 inline-block rounded-full bg-indigo-500/10 px-2 py-0.5 align-middle text-[10px] font-semibold leading-normal tracking-wider text-indigo-500">
               {badge}
             </span>
           )}
-          {info && <InfoHint content={info} />}
-        </div>
-        {description && (
-          <p className="text-[13px] text-muted-foreground">{description}</p>
-        )}
-        {subContent}
+          {info && (
+            <span className="ml-2 inline-flex align-[-2px]">
+              <InfoHint content={info} />
+            </span>
+          )}
+        </span>
       </div>
-      {right}
+      {description && (
+        <p className="text-[13px] text-muted-foreground">{description}</p>
+      )}
+      {subContent}
+    </div>
+  );
+  const wideAlign = align === "start" ? "@min-[24rem]/row:items-start" : "@min-[24rem]/row:items-center";
+
+  return (
+    <div className={cn("@container/row", className)}>
+      {right && aside ? (
+        // Text and switch on the first line; the control joins them where it fits.
+        <div
+          className={cn(
+            "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-2.5",
+            "@min-[24rem]/row:grid-cols-[minmax(0,1fr)_auto_auto]"
+          )}
+        >
+          <div className="col-start-1 row-start-1">{text}</div>
+          <div className="col-span-2 row-start-2 @min-[24rem]/row:col-span-1 @min-[24rem]/row:col-start-2 @min-[24rem]/row:row-start-1 @min-[24rem]/row:pl-1">
+            {right}
+          </div>
+          <div className="col-start-2 row-start-1 flex @min-[24rem]/row:col-start-3">{aside}</div>
+        </div>
+      ) : right ? (
+        <div className={cn("flex flex-col gap-2.5 @min-[24rem]/row:flex-row @min-[24rem]/row:gap-4", wideAlign)}>
+          <div className="flex-1 min-w-0">{text}</div>
+          <div className="flex min-w-0 @min-[24rem]/row:shrink-0">{right}</div>
+        </div>
+      ) : (
+        <div className={cn("flex gap-4", align === "start" ? "items-start" : "items-center")}>
+          <div className="flex-1 min-w-0">{text}</div>
+          {aside}
+        </div>
+      )}
     </div>
   );
 }
@@ -185,17 +223,15 @@ export function SwitchRow(
   return (
     <OptionRow
       {...rest}
-      right={
-        <div className="flex items-center gap-3">
-          {extra}
-          <Switch
-            checked={checked}
-            onCheckedChange={onCheckedChange}
-            disabled={disabled}
-            className={accentSwitch}
-            aria-label={rest.label}
-          />
-        </div>
+      right={extra}
+      aside={
+        <Switch
+          checked={checked}
+          onCheckedChange={onCheckedChange}
+          disabled={disabled}
+          className={accentSwitch}
+          aria-label={rest.label}
+        />
       }
     />
   );

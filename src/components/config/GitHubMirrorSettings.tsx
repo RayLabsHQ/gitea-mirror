@@ -354,7 +354,7 @@ export function GitHubMirrorSettings({
           variant="outline"
           size="sm"
           disabled={!githubConfig.mirrorStarred}
-          className="h-8 min-w-[140px] justify-between text-xs font-normal"
+          className="h-8 w-full min-w-[140px] justify-between text-xs font-normal @min-[24rem]/row:w-auto"
         >
           <span>
             {advancedOptions.starredCodeOnly ? (
@@ -482,7 +482,7 @@ export function GitHubMirrorSettings({
           variant="outline"
           size="sm"
           disabled={!mirrorOptions.mirrorMetadata}
-          className="h-8 min-w-[140px] justify-between text-xs font-normal"
+          className="h-8 w-full min-w-[140px] justify-between text-xs font-normal @min-[24rem]/row:w-auto"
         >
           <span>
             {(() => {
@@ -932,7 +932,7 @@ export function GitHubMirrorSettings({
                     value={githubConfig.starredDuplicateStrategy || "suffix"}
                     onValueChange={(value) => handleGitHubChange('starredDuplicateStrategy', value as DuplicateNameStrategy)}
                   >
-                    <SelectTrigger className="w-[150px] h-8 text-xs">
+                    <SelectTrigger className="h-8 w-full text-xs @min-[24rem]/row:w-[150px]">
                       <SelectValue placeholder="Select strategy" />
                     </SelectTrigger>
                     <SelectContent align="end">
@@ -1052,7 +1052,7 @@ export function GitHubMirrorSettings({
             icon={GitBranch}
             label="Source code & branches"
             description="Always included in every mirror"
-            right={
+            aside={
               <span className="rounded-full bg-muted px-2.5 py-1 text-[10px] font-semibold tracking-wider text-muted-foreground">
                 ALWAYS
               </span>
