@@ -2,6 +2,8 @@
 import '../styles/global.css';
 import { Header } from '../components/Header';
 import Footer from '../components/Footer.astro';
+import CopyMarkdown from '../components/CopyMarkdown.astro';
+import { markdownPathFor } from '../lib/page-markdown';
 
 const {
   content: {
@@ -11,6 +13,7 @@ const {
   }
 } = Astro.props;
 
+const markdownPath = markdownPathFor(Astro.url.pathname);
 const ogImage = 'https://gitea-mirror.raylabs.io/og-image.png';
 const jsonLd = {
   '@context': 'https://schema.org',
@@ -35,6 +38,7 @@ const jsonLd = {
     <meta name="description" content={description} />
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
     <link rel="canonical" href={canonical} />
+    {markdownPath && <link rel="alternate" type="text/markdown" href={markdownPath} />}
     <meta property="og:title" content={`${title} · Gitea Mirror`} />
     <meta property="og:description" content={description} />
     <meta property="og:type" content="article" />
@@ -56,9 +60,12 @@ const jsonLd = {
   <body class="min-h-screen bg-background text-foreground antialiased">
     <Header client:load />
     <main class="pt-6 pb-20">
-      <article class="use-case-content mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
-        <slot />
-      </article>
+      <div class="relative mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
+        {markdownPath && <CopyMarkdown href={markdownPath} class="guide-copy absolute right-4 sm:right-6 lg:right-8" />}
+        <article class:list={['use-case-content', markdownPath && 'has-copy']}>
+          <slot />
+        </article>
+      </div>
     </main>
     <Footer />
   </body>
@@ -87,6 +94,15 @@ const jsonLd = {
     font-size: clamp(2rem, 2.4vw + 1.1rem, 2.75rem);
     line-height: 1.1;
     letter-spacing: -0.03em;
+  }
+
+  /* the copy button sits at the end of the title's first line */
+  .guide-copy {
+    top: calc(2.5rem + (clamp(2rem, 2.4vw + 1.1rem, 2.75rem) * 1.1 - var(--copy-md-size)) / 2);
+  }
+
+  .use-case-content.has-copy > h1:first-child {
+    padding-right: 3.5rem;
   }
 
   .use-case-content h2 {
