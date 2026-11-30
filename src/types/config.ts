@@ -94,6 +94,8 @@ export interface GitHubConfig {
   includeOrganizations?: string[];
   mirrorStarred: boolean;
   starredLists?: string[];
+  /** Skip starred repositories above this many MB on import and auto-mirror; null means no limit (#637). */
+  starredMaxSizeMb?: number | null;
   starredDuplicateStrategy?: DuplicateNameStrategy;
   starredReposMode?: StarredReposMode;
 }

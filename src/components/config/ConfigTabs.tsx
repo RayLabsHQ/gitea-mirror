@@ -55,6 +55,7 @@ export function ConfigTabs() {
       privateRepositories: false,
       mirrorStarred: false,
       starredLists: [],
+      starredMaxSizeMb: null,
     },
     giteaConfig: {
       provider: 'gitea',

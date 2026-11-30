@@ -12,6 +12,7 @@ import { DESTINATION_PROVIDER_DEFAULT_URLS, isDestinationProviderKind, type Dest
 import { hasDestinationChanged, hasSourceChanged, loadConfigLocks } from '@/lib/config-locks';
 import type { SourceUpdateInput } from '@/lib/sources';
 import { backupDefaultsFromEnv, storedBackupStrategy } from '@/lib/utils/backup-defaults';
+import { normalizeStarredMaxSizeMb } from '@/lib/utils/starred-size-limit';
 import { normalizePrereleaseAssetLimit, normalizePrereleaseLimit, normalizeReleaseAssetLimit, normalizeReleaseTagPatterns, normalizeReleaseType, splitReleaseTagEntries } from '@/lib/utils/mirror-overrides';
 import { STARRED_REPOS_MODES } from '@/lib/utils/starred-destination';
 
@@ -38,6 +39,7 @@ interface EnvConfig {
     starredReposMode?: 'dedicated-org' | 'preserve-owner' | 'follow-strategy';
     starredDuplicateStrategy?: 'suffix' | 'prefix' | 'owner-org';
     starredLists?: string[];
+    starredMaxSizeMb?: number | null;
     mirrorStrategy?: 'preserve' | 'single-org' | 'flat-user' | 'mixed';
   };
   gitea: {
@@ -169,6 +171,22 @@ function environmentSeeding(): boolean | undefined {
 /**
  * Parse environment variables into configuration object
  */
+/**
+ * STARRED_MAX_SIZE_MB (#637). Unset keeps the saved limit, and so does a
+ * value that is not a number, with a warning, so a typo such as "500MB" does
+ * not quietly remove it. Empty, 0 or anything below 1 clears the limit.
+ */
+function parseStarredMaxSizeEnv(raw: string | undefined): number | null | undefined {
+  if (raw === undefined) return undefined;
+  const value = raw.trim();
+  if (value === '') return null;
+  if (!Number.isFinite(Number(value))) {
+    console.warn(`STARRED_MAX_SIZE_MB="${raw}" is not a number of MB; the saved size limit is kept`);
+    return undefined;
+  }
+  return normalizeStarredMaxSizeMb(value);
+}
+
 function parseEnvConfig(): EnvConfig {
   // Parse protected repos from comma-separated string
   const protectedRepos = process.env.CLEANUP_PROTECTED_REPOS 
@@ -221,6 +239,7 @@ function parseEnvConfig(): EnvConfig {
         : undefined,
       starredDuplicateStrategy: process.env.STARRED_DUPLICATE_STRATEGY as 'suffix' | 'prefix' | 'owner-org',
       starredLists,
+      starredMaxSizeMb: parseStarredMaxSizeEnv(process.env.STARRED_MAX_SIZE_MB),
       mirrorStrategy: process.env.MIRROR_STRATEGY as 'preserve' | 'single-org' | 'flat-user' | 'mixed',
     },
     gitea: {
@@ -443,6 +462,9 @@ export async function initializeConfigFromEnv(): Promise<void> {
       starredCodeOnly: envConfig.github.starredCodeOnly ?? existingConfig?.[0]?.githubConfig?.starredCodeOnly ?? false,
       autoMirrorStarred: envConfig.github.autoMirrorStarred ?? existingConfig?.[0]?.githubConfig?.autoMirrorStarred ?? false,
       starredLists: envConfig.github.starredLists ?? existingConfig?.[0]?.githubConfig?.starredLists ?? [],
+      starredMaxSizeMb: envConfig.github.starredMaxSizeMb !== undefined
+        ? envConfig.github.starredMaxSizeMb
+        : normalizeStarredMaxSizeMb(existingConfig?.[0]?.githubConfig?.starredMaxSizeMb),
       // ONLY_MIRROR_ORGS=true maps to skipPersonalRepos: true
       skipPersonalRepos: envConfig.github.onlyMirrorOrgs ?? existingConfig?.[0]?.githubConfig?.skipPersonalRepos ?? false,
     };

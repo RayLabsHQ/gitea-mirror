@@ -18,6 +18,7 @@ import { z } from "zod";
 import { githubConfigSchema, giteaConfigSchema, scheduleConfigSchema, cleanupConfigSchema } from "@/lib/db/schema";
 import { parseInterval } from "@/lib/utils/duration-parser";
 import { normalizeStarredReposMode } from "@/lib/utils/starred-destination";
+import { normalizeStarredMaxSizeMb } from "@/lib/utils/starred-size-limit";
 import {
   DEFAULT_ISSUE_STATE,
   normalizeIssueState,
@@ -120,6 +121,7 @@ export function mapUiToDbConfig(
     starredReposOrg: giteaConfig.starredReposOrg,
     starredReposMode: normalizeStarredReposMode(giteaConfig.starredReposMode),
     starredLists: normalizeStarredLists(githubConfig.starredLists),
+    starredMaxSizeMb: normalizeStarredMaxSizeMb(githubConfig.starredMaxSizeMb),
     starredDuplicateStrategy: githubConfig.starredDuplicateStrategy ?? "suffix",
     
     // Mirror strategy
@@ -239,6 +241,7 @@ export function mapDbToUiConfig(dbConfig: any): {
     includeOrganizations: normalizeOrgList(dbConfig.githubConfig?.includeOrganizations),
     mirrorStarred: dbConfig.githubConfig?.includeStarred || false, // Map includeStarred to mirrorStarred
     starredLists: normalizeStarredLists(dbConfig.githubConfig?.starredLists),
+    starredMaxSizeMb: normalizeStarredMaxSizeMb(dbConfig.githubConfig?.starredMaxSizeMb),
     starredDuplicateStrategy: dbConfig.githubConfig?.starredDuplicateStrategy ?? "suffix",
   };
 

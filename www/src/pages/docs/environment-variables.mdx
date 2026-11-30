@@ -101,6 +101,7 @@ Standard GitHub Enterprise Cloud on `github.com` needs no override. Use a token 
 | `SKIP_FORKS` | `false` | Skip forked repositories. |
 | `MIRROR_STARRED` | `false` | Mirror repositories you have starred. |
 | `MIRROR_STARRED_LISTS` | none | Comma-separated GitHub Star List names to restrict starred mirroring to. Only used when `MIRROR_STARRED=true`. Empty means all starred repositories. |
+| `STARRED_MAX_SIZE_MB` | none | Skip starred repositories larger than this many MB, by the packed git size GitHub reports. They are not imported, and ones imported earlier are left out of auto-mirroring and Mirror All. Empty or `0` means no limit. A value that is not a number is ignored with a warning. |
 | `STARRED_REPOS_ORG` | `starred` | Gitea organization that receives starred repositories. |
 | `STARRED_REPOS_MODE` | `dedicated-org` | `dedicated-org` puts starred repositories in one organization, `preserve-owner` puts each under its GitHub owner's name whatever the mirror strategy says, and `follow-strategy` places them like any other repository. |
 | `STARRED_DUPLICATE_STRATEGY` | `suffix` | Name collision handling when two starred repositories share a name. `suffix` gives `repo-owner`, `prefix` gives `owner-repo`, `owner-org` is accepted but not implemented yet and behaves like `suffix`. |

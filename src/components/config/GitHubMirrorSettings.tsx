@@ -214,7 +214,7 @@ export function GitHubMirrorSettings({
     [availableStarLists, selectedStarLists, normalizeStarListNames],
   );
 
-  const handleGitHubChange = (field: keyof GitHubConfig, value: boolean | string | string[]) => {
+  const handleGitHubChange = (field: keyof GitHubConfig, value: boolean | string | string[] | number | null) => {
     onGitHubConfigChange({ ...githubConfig, [field]: value });
   };
 
@@ -922,6 +922,33 @@ export function GitHubMirrorSettings({
                 </div>
               </div>
               )}
+
+              <OptionRow
+                icon={HardDrive}
+                label="Size limit"
+                description="Skip starred repos larger than this"
+                info="Starred repositories above the limit are not imported. Ones imported before you set it are left out of auto-mirroring and Mirror All, and can still be mirrored one at a time. The size is the packed git size GitHub reports, recorded at import. Leave empty for no limit."
+                right={
+                  <div className="flex items-center gap-1.5">
+                    <Input
+                      id="starred-max-size"
+                      type="number"
+                      inputMode="numeric"
+                      min={1}
+                      step={1}
+                      placeholder="No limit"
+                      aria-label="Size limit for starred repositories in MB"
+                      value={githubConfig.starredMaxSizeMb ?? ''}
+                      onChange={(e) => {
+                        const value = parseOptionalCount(e.target.value);
+                        handleGitHubChange('starredMaxSizeMb', value && value >= 1 ? value : null);
+                      }}
+                      className="h-8 w-24 text-xs tabular-nums"
+                    />
+                    <span className="text-xs text-muted-foreground">MB</span>
+                  </div>
+                }
+              />
 
               <OptionRow
                 icon={FileCode2}
