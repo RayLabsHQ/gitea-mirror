@@ -9,9 +9,9 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 
-/** Indigo accent used across the redesigned settings surfaces. */
-export const accentSwitch =
-  "data-[state=checked]:bg-indigo-500 dark:data-[state=checked]:bg-indigo-500";
+/** A selected tile: a strong neutral border, a faint fill and a check mark. */
+export const selectedTile = "border-primary bg-primary/[0.04] dark:bg-primary/[0.06]";
+export const selectedTileIcon = "bg-primary text-primary-foreground";
 
 interface SettingsCardProps {
   icon: IconComponent;
@@ -57,7 +57,6 @@ export function SettingsCard({
             <Switch
               checked={enabled}
               onCheckedChange={onEnabledChange}
-              className={accentSwitch}
               aria-label={`Enable ${title.toLowerCase()}`}
             />
           )}
@@ -93,7 +92,7 @@ export function SectionTitle({
           {children}
         </span>
         {badge && (
-          <span className="rounded-full bg-indigo-500/10 px-2 py-0.5 text-[10px] font-semibold tracking-wider text-indigo-500">
+          <span className="rounded-full bg-secondary px-2 py-0.5 text-[10px] font-semibold tracking-wider text-secondary-foreground">
             {badge}
           </span>
         )}
@@ -159,7 +158,7 @@ export function OptionRow({
         <span className="text-sm font-medium leading-snug @min-[24rem]/row:leading-none">
           {label}
           {badge && (
-            <span className="ml-2 inline-block rounded-full bg-indigo-500/10 px-2 py-0.5 align-middle text-[10px] font-semibold leading-normal tracking-wider text-indigo-500">
+            <span className="ml-2 inline-block rounded-full bg-secondary px-2 py-0.5 align-middle text-[10px] font-semibold leading-normal tracking-wider text-secondary-foreground">
               {badge}
             </span>
           )}
@@ -229,7 +228,6 @@ export function SwitchRow(
           checked={checked}
           onCheckedChange={onCheckedChange}
           disabled={disabled}
-          className={accentSwitch}
           aria-label={rest.label}
         />
       }
@@ -267,7 +265,7 @@ export function OptionTile({
       className={cn(
         "flex flex-1 items-start gap-3 rounded-lg border p-3.5 text-left transition-colors",
         selected
-          ? "border-indigo-500 bg-indigo-500/10"
+          ? selectedTile
           : "border-border hover:border-muted-foreground/40",
         disabled && "opacity-50 cursor-not-allowed"
       )}
@@ -276,7 +274,7 @@ export function OptionTile({
         className={cn(
           "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg",
           selected
-            ? "bg-indigo-500/20 text-indigo-400"
+            ? selectedTileIcon
             : "bg-muted text-muted-foreground"
         )}
       >
@@ -299,7 +297,7 @@ export function OptionTile({
         </span>
       </span>
       {selected && (
-        <CircleCheck className="h-4 w-4 shrink-0 text-indigo-500" />
+        <CircleCheck className="h-4 w-4 shrink-0 text-foreground" />
       )}
     </button>
   );
@@ -388,14 +386,14 @@ export function StatusFooterItem({
 
 /**
  * Divider between sections inside a SettingsCard. While `busy`, the line
- * itself becomes a progress bar: a short indigo segment slides along it.
+ * itself becomes a progress bar: a short segment slides along it.
  */
 export function CardDivider({ busy }: { busy?: boolean } = {}) {
   if (!busy) return <div className="border-t border-border" />;
   return (
     <div className="relative border-t border-border" role="progressbar" aria-label="Running">
-      <div className="absolute inset-x-0 -top-px h-0.5 overflow-hidden bg-indigo-500/15">
-        <div className="cleanup-progress-bar absolute inset-y-0 w-1/3 rounded-full bg-indigo-500" />
+      <div className="absolute inset-x-0 -top-px h-0.5 overflow-hidden bg-primary/15">
+        <div className="cleanup-progress-bar absolute inset-y-0 w-1/3 rounded-full bg-primary" />
       </div>
     </div>
   );

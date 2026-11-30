@@ -48,7 +48,7 @@ export function RepositoryList({ repositories }: RepositoryListProps) {
           <GitFork className="h-5 w-5 text-muted-foreground" />
           Repositories
         </CardTitle>
-        <Button variant="ghost" size="sm" asChild className="text-indigo-500 hover:text-indigo-600">
+        <Button variant="ghost" size="sm" asChild className="text-foreground underline-offset-4 hover:bg-transparent hover:underline focus-visible:underline">
           <a href={withBase("/repositories")}>View all</a>
         </Button>
       </CardHeader>

@@ -275,7 +275,7 @@ export function MirrorPlacementBar() {
   let title = `${count === 1 ? "1 mirror doesn't" : `${count} mirrors don't`} match your new settings`;
   let detail = "The new settings apply to new mirrors. These stay where they are and keep syncing until you move them.";
   if (run && running) {
-    icon = <LoaderCircle className="h-5 w-5 shrink-0 animate-spin text-indigo-500" />;
+    icon = <LoaderCircle className="h-5 w-5 shrink-0 animate-spin text-muted-foreground" />;
     title = `Moving mirrors: ${settled} of ${total} done`;
     detail = "You can keep working. View shows each mirror as it moves.";
   } else if (done) {
@@ -313,7 +313,7 @@ export function MirrorPlacementBar() {
           <Button
             type="button"
             size="sm"
-            className="gap-1.5 bg-indigo-600 text-white hover:bg-indigo-700"
+            className="gap-1.5"
             onClick={openDialog}
           >
             {run ? "View" : <><MoveRight className="h-4 w-4" />Review and move</>}
@@ -342,7 +342,7 @@ function FooterText({
         tone === "warning" ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground/80"
       )}
     >
-      <Icon className={cn("h-3.5 w-3.5 shrink-0", spin && "animate-spin text-indigo-500")} />
+      <Icon className={cn("h-3.5 w-3.5 shrink-0", spin && "animate-spin")} />
       <span className="min-w-0">{children}</span>
     </div>
   );
@@ -465,7 +465,7 @@ function MirrorPlacementDialog({
                 checked={rename}
                 onCheckedChange={toggleRename}
                 disabled={view.kind === "loading"}
-                className="mt-0.5 data-[state=checked]:bg-indigo-600"
+                className="mt-0.5"
               />
             </div>
 
@@ -504,7 +504,7 @@ function LoadingView() {
   return (
     <div className="space-y-3" aria-busy="true">
       <p className="flex items-center gap-2 text-sm text-muted-foreground">
-        <LoaderCircle className="h-4 w-4 animate-spin text-indigo-500" />
+        <LoaderCircle className="h-4 w-4 animate-spin" />
         Checking each mirror on the destination
       </p>
       {[0, 1, 2, 3].map((index) => (
@@ -555,7 +555,7 @@ function PreviewView({ preview }: { preview: PlacementPreview }) {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap gap-2 text-xs">
-        <Stat tone="indigo">{plural(preview.moves.length, "mirror")} to move</Stat>
+        <Stat tone="strong">{plural(preview.moves.length, "mirror")} to move</Stat>
         {preview.blocked.length > 0 && <Stat tone="amber">{preview.blocked.length} blocked</Stat>}
         {preview.skipped.length > 0 && <Stat>{preview.skipped.length} left out</Stat>}
         {preview.inPlace > 0 && <Stat>{preview.inPlace} already in place</Stat>}
@@ -613,12 +613,13 @@ function Note({ children }: { children: ReactNode }) {
   );
 }
 
-function Stat({ tone, children }: { tone?: "indigo" | "amber" | "red"; children: ReactNode }) {
+function Stat({ tone, children }: { tone?: "strong" | "green" | "amber" | "red"; children: ReactNode }) {
   return (
     <span
       className={cn(
         "rounded-full border px-2.5 py-1 font-medium",
-        tone === "indigo" && "border-indigo-500/30 bg-indigo-500/10 text-indigo-700 dark:text-indigo-300",
+        tone === "strong" && "border-foreground/20 bg-muted text-foreground",
+        tone === "green" && "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
         tone === "amber" && "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300",
         tone === "red" && "border-destructive/30 bg-destructive/10 text-destructive",
         !tone && "border-border bg-muted/50 text-muted-foreground"
@@ -632,7 +633,7 @@ function Stat({ tone, children }: { tone?: "indigo" | "amber" | "red"; children:
 function OwnerBadge({ state }: { state?: PlannedMove["ownerState"] }) {
   if (state === "new-organization") {
     return (
-      <span className="rounded border border-indigo-500/30 bg-indigo-500/10 px-1.5 py-px text-[11px] font-medium text-indigo-700 dark:text-indigo-300">
+      <span className="rounded border border-foreground/20 bg-muted px-1.5 py-px text-[11px] font-medium text-foreground">
         new organization
       </span>
     );
@@ -762,7 +763,7 @@ const STATUS_ORDER: PlacementItemStatus[] = ["failed", "pending", "skipped", "mo
 function StatusIcon({ status }: { status: PlacementItemStatus }) {
   switch (status) {
     case "moving":
-      return <LoaderCircle className="h-4 w-4 shrink-0 animate-spin text-indigo-500" />;
+      return <LoaderCircle className="h-4 w-4 shrink-0 animate-spin text-muted-foreground" />;
     case "moved":
     case "recorded":
       return <CircleCheck className="h-4 w-4 shrink-0 text-emerald-500" />;
@@ -815,13 +816,13 @@ function RunView({
             <Progress
               value={run.state === "checking" ? 4 : Math.round((settled / Math.max(total, 1)) * 100)}
               className="h-1.5"
-              indicatorClassName="bg-indigo-500 duration-500"
+              indicatorClassName="bg-primary duration-500"
             />
             <DialogDescription>You can close this; the move keeps going and the card shows its progress.</DialogDescription>
           </>
         ) : (
           <div className="flex flex-wrap gap-2 text-xs">
-            {moved > 0 && <Stat tone="indigo">{moved} moved</Stat>}
+            {moved > 0 && <Stat tone="green">{moved} moved</Stat>}
             {count("pending") > 0 && <Stat tone="amber">{count("pending")} waiting for acceptance</Stat>}
             {count("failed") > 0 && <Stat tone="red">{count("failed")} failed</Stat>}
             {count("skipped") > 0 && <Stat>{count("skipped")} not moved</Stat>}

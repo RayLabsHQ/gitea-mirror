@@ -278,7 +278,7 @@ export function AutomationSettings({
                         ? formatDate(nextScheduledRun)
                         : "Calculating..."
                   }
-                  valueClassName="text-indigo-500"
+                  valueClassName="text-foreground"
                 />
               ) : (
                 <span className="text-xs text-muted-foreground/70">
@@ -444,7 +444,7 @@ export function AutomationSettings({
                   icon={Calendar}
                   label="Next run"
                   value={formatDate(cleanupConfig.nextRun)}
-                  valueClassName="text-indigo-500"
+                  valueClassName="text-foreground"
                 />
               ) : (
                 <span className="text-xs text-muted-foreground/70">

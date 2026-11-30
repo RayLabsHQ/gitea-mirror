@@ -24,7 +24,7 @@ function activityIcon(status: MirrorJob["status"]) {
       return { Icon: CircleCheck, color: "text-green-500" };
     case "mirroring":
     case "syncing":
-      return { Icon: RefreshCw, color: "text-indigo-400" };
+      return { Icon: RefreshCw, color: "text-indigo-600 dark:text-indigo-400" };
     case "imported":
       return { Icon: Sparkles, color: "text-muted-foreground" };
     case "failed":
@@ -47,7 +47,7 @@ export function RecentActivity({ activities }: RecentActivityProps) {
           <Activity className="h-5 w-5 text-muted-foreground" />
           Recent Activity
         </CardTitle>
-        <Button variant="ghost" size="sm" asChild className="text-indigo-500 hover:text-indigo-600">
+        <Button variant="ghost" size="sm" asChild className="text-foreground underline-offset-4 hover:bg-transparent hover:underline focus-visible:underline">
           <a href={withBase("/activity")}>View all</a>
         </Button>
       </CardHeader>
