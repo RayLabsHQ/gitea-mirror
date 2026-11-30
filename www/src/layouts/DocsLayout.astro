@@ -2,7 +2,9 @@
 import '../styles/global.css';
 import { Header } from '../components/Header';
 import Footer from '../components/Footer.astro';
+import CopyMarkdown from '../components/CopyMarkdown.astro';
 import { docsNav, docsNeighbours } from '../lib/docs-nav';
+import { markdownPathFor } from '../lib/page-markdown';
 
 const { frontmatter, headings = [] } = Astro.props;
 const title = frontmatter?.title ?? 'Documentation';
@@ -15,6 +17,7 @@ const currentPath = Astro.url.pathname.endsWith('/')
   : `${Astro.url.pathname}/`;
 const canonical = `https://gitea-mirror.raylabs.io${currentPath}`;
 const { prev, next } = docsNeighbours(currentPath);
+const markdownPath = markdownPathFor(currentPath);
 const toc = headings.filter((h: { depth: number }) => h.depth === 2 || h.depth === 3);
 
 const jsonLd = {
@@ -40,6 +43,7 @@ const jsonLd = {
     <meta name="description" content={description} />
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
     <link rel="canonical" href={canonical} />
+    {markdownPath && <link rel="alternate" type="text/markdown" href={markdownPath} />}
     <meta property="og:title" content={`${title} · Gitea Mirror Docs`} />
     <meta property="og:description" content={description} />
     <meta property="og:type" content="article" />
@@ -125,9 +129,12 @@ const jsonLd = {
             </div>
           </details>
 
-          <article class="docs-content">
-            <slot />
-          </article>
+          <div class="relative">
+            {markdownPath && <CopyMarkdown href={markdownPath} class="docs-copy absolute right-0" />}
+            <article class:list={['docs-content', markdownPath && 'has-copy']}>
+              <slot />
+            </article>
+          </div>
 
           {(prev || next) && (
             <nav class="mt-12 grid gap-3 border-t border-border pt-6 sm:grid-cols-2" aria-label="Previous and next page">
@@ -199,6 +206,15 @@ const jsonLd = {
   .docs-content h1 {
     font-size: clamp(1.9rem, 2.5vw + 1rem, 2.5rem);
     line-height: 1.15;
+  }
+
+  /* the copy button sits at the end of the title's first line */
+  .docs-copy {
+    top: calc((clamp(1.9rem, 2.5vw + 1rem, 2.5rem) * 1.15 - var(--copy-md-size)) / 2);
+  }
+
+  .docs-content.has-copy > h1:first-child {
+    padding-right: 3.5rem;
   }
 
   .docs-content h2 {

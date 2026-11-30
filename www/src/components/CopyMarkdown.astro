@@ -1,0 +1,168 @@
+---
+import { Check, Copy } from 'lucide-react';
+
+interface Props {
+  /** The page as Markdown, such as /docs/sources.md */
+  href: string;
+  class?: string;
+}
+
+const { href, class: className } = Astro.props;
+---
+
+<div class:list={['copy-md', className]} data-href={href}>
+  <button
+    type="button"
+    class="copy-md-button"
+    aria-label="Copy page as Markdown"
+    title="Copy page as Markdown"
+  >
+    <Copy className="copy-md-idle h-4 w-4" aria-hidden="true" />
+    <Check className="copy-md-done h-4 w-4 text-success" strokeWidth={2.5} aria-hidden="true" />
+  </button>
+  <span class="sr-only" role="status" aria-live="polite" data-status></span>
+  <div class="copy-md-failed panel" data-failed hidden>
+    Couldn't copy it.{' '}
+    <a href={href} class="text-link" target="_blank" rel="noopener">Open the Markdown</a>
+  </div>
+</div>
+
+<script>
+  // One click copies the page as Markdown. The text is fetched when the pointer
+  // or focus reaches the button, so most clicks copy it straight away; when it
+  // is not there yet, a ClipboardItem waits for it inside the click, which
+  // Safari needs.
+  for (const root of document.querySelectorAll<HTMLElement>('.copy-md')) {
+    const href = root.dataset.href!;
+    const button = root.querySelector('button')!;
+    const status = root.querySelector<HTMLElement>('[data-status]')!;
+    const failed = root.querySelector<HTMLElement>('[data-failed]')!;
+    let text: Promise<string> | undefined;
+    let timer: number | undefined;
+
+    const load = () => {
+      text ??= fetch(href).then((response) => {
+        if (!response.ok) throw new Error(`${href}: ${response.status}`);
+        return response.text();
+      });
+      text.catch(() => (text = undefined));
+      return text;
+    };
+
+    const show = (state: 'copied' | 'failed') => {
+      root.dataset.state = state;
+      status.textContent = state === 'copied' ? 'Copied' : "Couldn't copy it";
+      failed.hidden = state !== 'failed';
+      window.clearTimeout(timer);
+      timer = window.setTimeout(
+        () => {
+          delete root.dataset.state;
+          status.textContent = '';
+          failed.hidden = true;
+        },
+        state === 'copied' ? 1600 : 6000,
+      );
+    };
+
+    button.addEventListener('pointerenter', load);
+    button.addEventListener('focus', load);
+    button.addEventListener('click', async () => {
+      const pending = load();
+      try {
+        if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
+          const blob = pending.then((t) => new Blob([t], { type: 'text/plain' }));
+          await navigator.clipboard.write([new ClipboardItem({ 'text/plain': blob })]);
+        } else {
+          await navigator.clipboard.writeText(await pending);
+        }
+        show('copied');
+      } catch {
+        try {
+          await navigator.clipboard.writeText(await pending);
+          show('copied');
+        } catch {
+          show('failed');
+        }
+      }
+    });
+  }
+</script>
+
+<style>
+  .copy-md {
+    --copy-md-size: 2.25rem;
+  }
+
+  @media (pointer: coarse) {
+    .copy-md {
+      --copy-md-size: 2.75rem;
+    }
+  }
+
+  .copy-md-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--copy-md-size);
+    height: var(--copy-md-size);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    background: var(--background);
+    color: var(--muted-foreground);
+    box-shadow: var(--shadow-card);
+    transition:
+      color 150ms,
+      background-color 150ms;
+  }
+
+  :global(.dark) .copy-md-button {
+    background: oklch(1 0 0 / 4.5%);
+    border-color: var(--input);
+  }
+
+  .copy-md-button:hover {
+    background: var(--accent);
+    color: var(--foreground);
+  }
+
+  .copy-md-button:active {
+    transform: translateY(1px);
+  }
+
+  /* the icons come from lucide-react, outside this component's scope */
+  .copy-md :global(.copy-md-done),
+  .copy-md[data-state='copied'] :global(.copy-md-idle) {
+    display: none;
+  }
+
+  .copy-md[data-state='copied'] :global(.copy-md-done) {
+    display: block;
+  }
+
+  .copy-md-failed {
+    position: absolute;
+    top: calc(100% + 0.5rem);
+    right: 0;
+    z-index: 10;
+    width: max-content;
+    max-width: min(18rem, calc(100vw - 2rem));
+    padding: 0.5rem 0.75rem;
+    font-size: 0.875rem;
+    line-height: 1.5;
+    color: var(--muted-foreground);
+  }
+
+  .copy-md-failed[hidden] {
+    display: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .copy-md-button {
+      transition: none;
+    }
+
+    .copy-md-button:active {
+      transform: none;
+    }
+  }
+</style>

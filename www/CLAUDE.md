@@ -27,6 +27,7 @@ Astro 7 (static output) with MDX, React 19, Tailwind CSS v4 through the Vite plu
 - `src/lib/docs-nav.ts`: the docs sidebar and the previous/next links. A new docs page needs an entry here.
 - `src/pages/use-cases/*.mdx`: the use case guides, using `UseCaseLayout.astro`. Each needs a record in `src/lib/use-cases.ts` and a place in one of the groups in `src/pages/use-cases/index.mdx`.
 - `src/pages/comparison/`: comparison pages.
+- `src/lib/page-markdown.ts`: the docs and guides as plain Markdown. They are served as `/docs/<page>.md` and `/use-cases/<page>.md`, copied by the button next to each page's title (`src/components/CopyMarkdown.astro`), and listed in `/llms.txt` and `/llms-full.txt` (`src/lib/llms.ts`). Light and dark screenshot pairs and figures become one Markdown image with a full URL; any other HTML in a page is copied as it is.
 - `src/pages/404.astro`: the not found page.
 - `src/pages/docs/faq.mdx`: the full FAQ. The homepage keeps a short version in `HomeFAQ.astro`.
 - `public/assets/site/`: the crops the homepage uses, in light and dark, with `-phone` versions taken from the app at phone width. `screens/` holds the app screenshots behind the tabs in the hero, a desktop and a full phone screen per page. `public/og-image.png` is the share image.
