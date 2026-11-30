@@ -412,7 +412,7 @@ export function RepositoryCleanupFooterStatus({ state }: { state: CleanupRunStat
       idle={
         <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground/70">
           <Info className="h-3.5 w-3.5 shrink-0" />
-          <span className="truncate">Checks every 6 hours and with each scheduled sync</span>
+          <span>Checks every 6 hours and with each scheduled sync</span>
         </div>
       }
     />
