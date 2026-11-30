@@ -47,6 +47,7 @@ const CREDENTIALS: Record<string, string> = {
 /** Every variable a test here sets, cleared before each test. */
 const TOUCHED = [
   ...Object.keys(CREDENTIALS),
+  "STARRED_MAX_SIZE_MB",
   "GITEA_ADD_TOPICS",
   "MIRROR_ISSUES",
   "PRIVATE_REPOSITORIES",
@@ -269,6 +270,23 @@ if (isolated) {
       process.env.RELEASE_PRERELEASE_ASSET_LIMIT = "3";
       await initializeConfigFromEnv!();
       expect((await stored()).giteaConfig.prereleaseAssetLimit).toBe(3);
+    });
+
+    test("STARRED_MAX_SIZE_MB sets the limit, unset keeps what is stored and 0 clears it (#637)", async () => {
+      await initializeConfigFromEnv!();
+      expect((await stored()).githubConfig.starredMaxSizeMb).toBeNull();
+
+      process.env.STARRED_MAX_SIZE_MB = "500";
+      await initializeConfigFromEnv!();
+      expect((await stored()).githubConfig.starredMaxSizeMb).toBe(500);
+
+      delete process.env.STARRED_MAX_SIZE_MB;
+      await initializeConfigFromEnv!();
+      expect((await stored()).githubConfig.starredMaxSizeMb).toBe(500);
+
+      process.env.STARRED_MAX_SIZE_MB = "0";
+      await initializeConfigFromEnv!();
+      expect((await stored()).githubConfig.starredMaxSizeMb).toBeNull();
     });
 
     test("STARRED_REPOS_MODE accepts follow-strategy and ignores an unknown value (#551)", async () => {

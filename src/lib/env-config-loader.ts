@@ -12,6 +12,7 @@ import { DESTINATION_PROVIDER_DEFAULT_URLS, isDestinationProviderKind, type Dest
 import { hasDestinationChanged, hasSourceChanged, loadConfigLocks } from '@/lib/config-locks';
 import type { SourceUpdateInput } from '@/lib/sources';
 import { backupDefaultsFromEnv, storedBackupStrategy } from '@/lib/utils/backup-defaults';
+import { normalizeStarredMaxSizeMb } from '@/lib/utils/starred-size-limit';
 import { normalizePrereleaseAssetLimit, normalizePrereleaseLimit, normalizeReleaseAssetLimit, normalizeReleaseTagPatterns, normalizeReleaseType, splitReleaseTagEntries } from '@/lib/utils/mirror-overrides';
 import { STARRED_REPOS_MODES } from '@/lib/utils/starred-destination';
 
@@ -38,6 +39,7 @@ interface EnvConfig {
     starredReposMode?: 'dedicated-org' | 'preserve-owner' | 'follow-strategy';
     starredDuplicateStrategy?: 'suffix' | 'prefix' | 'owner-org';
     starredLists?: string[];
+    starredMaxSizeMb?: number | null;
     mirrorStrategy?: 'preserve' | 'single-org' | 'flat-user' | 'mixed';
   };
   gitea: {
@@ -221,6 +223,10 @@ function parseEnvConfig(): EnvConfig {
         : undefined,
       starredDuplicateStrategy: process.env.STARRED_DUPLICATE_STRATEGY as 'suffix' | 'prefix' | 'owner-org',
       starredLists,
+      // Unset keeps the saved value; 0 or an empty value clears the limit.
+      starredMaxSizeMb: process.env.STARRED_MAX_SIZE_MB !== undefined
+        ? normalizeStarredMaxSizeMb(process.env.STARRED_MAX_SIZE_MB)
+        : undefined,
       mirrorStrategy: process.env.MIRROR_STRATEGY as 'preserve' | 'single-org' | 'flat-user' | 'mixed',
     },
     gitea: {
@@ -443,6 +449,9 @@ export async function initializeConfigFromEnv(): Promise<void> {
       starredCodeOnly: envConfig.github.starredCodeOnly ?? existingConfig?.[0]?.githubConfig?.starredCodeOnly ?? false,
       autoMirrorStarred: envConfig.github.autoMirrorStarred ?? existingConfig?.[0]?.githubConfig?.autoMirrorStarred ?? false,
       starredLists: envConfig.github.starredLists ?? existingConfig?.[0]?.githubConfig?.starredLists ?? [],
+      starredMaxSizeMb: envConfig.github.starredMaxSizeMb !== undefined
+        ? envConfig.github.starredMaxSizeMb
+        : normalizeStarredMaxSizeMb(existingConfig?.[0]?.githubConfig?.starredMaxSizeMb),
       // ONLY_MIRROR_ORGS=true maps to skipPersonalRepos: true
       skipPersonalRepos: envConfig.github.onlyMirrorOrgs ?? existingConfig?.[0]?.githubConfig?.skipPersonalRepos ?? false,
     };

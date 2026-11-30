@@ -764,6 +764,46 @@ describe.skipIf(!isChild)("Scheduler public-only sources (WP4)", () => {
       expect(lockedMirrors).toEqual([]);
     });
   });
+
+  test("starred repositories above the size limit are not imported, a starred repo of your own still is (#637)", async () => {
+    sourceRows = [personalSource];
+    orgRows = [];
+    configRows = [
+      {
+        ...makeSchedulerConfig(),
+        githubConfig: { token: "encrypted-token", includeStarred: true, starredMaxSizeMb: 100 },
+      },
+    ];
+    const ownHuge = makeGitRepo("own-huge", {
+      owner: "majmcccloud",
+      organization: null,
+      fullName: "majmcccloud/own-huge",
+      size: 500 * 1024,
+    });
+    personalRepoListings = [ownHuge];
+    starredRepoListings = [
+      { ...ownHuge, isStarred: true },
+      makeGitRepo("small-star", {
+        owner: "other-org",
+        fullName: "other-org/small-star",
+        isStarred: true,
+        size: 100 * 1024,
+      }),
+      makeGitRepo("huge-star", {
+        owner: "other-org",
+        fullName: "other-org/huge-star",
+        isStarred: true,
+        size: 100 * 1024 + 1,
+      }),
+    ];
+
+    await schedulerLoop();
+
+    const imported = new Map(repoRows.map((row) => [row.normalizedFullName, row]));
+    expect(imported.has("other-org/small-star")).toBe(true);
+    expect(imported.has("other-org/huge-star")).toBe(false);
+    expect(imported.get("majmcccloud/own-huge")?.isStarred).toBe(false);
+  });
 });
 // ---------------------------------------------------------------------------
 // Rate limit gate (issue #437).

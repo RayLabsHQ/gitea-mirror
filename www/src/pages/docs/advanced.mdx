@@ -189,6 +189,8 @@ A run proceeds in stages, each gated by its own setting. First, if auto-import i
 
 Auto-mirroring of starred repositories is governed separately from auto-mirroring of your own repositories, by the `AUTO_MIRROR_STARRED` setting. This exists because starred repositories are often imported purely for browsing, and mirroring hundreds of other people's projects is usually not what you want by default.
 
+A size limit (`STARRED_MAX_SIZE_MB`, or "Size limit" under starred repositories in the settings) keeps large starred projects out: starred repositories above it are not imported, and ones imported before the limit was set are skipped by auto-mirroring. The limit only applies to starred repositories from other owners, and mirrors that already exist keep syncing.
+
 Existing mirrors are re-synced according to the configured interval, and optionally skipped when they were mirrored very recently or have no upstream changes.
 
 ### Auto-start

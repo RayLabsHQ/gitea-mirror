@@ -38,6 +38,9 @@ export const githubConfigSchema = z.object({
   // follow-strategy (#551): starred repositories are placed like any other.
   starredReposMode: z.enum(["dedicated-org", "preserve-owner", "follow-strategy"]).default("dedicated-org"),
   starredLists: z.array(z.string()).default([]),
+  // Starred repositories above this many MB are not imported or auto-mirrored
+  // (#637). Null or absent means no limit.
+  starredMaxSizeMb: z.number().nullable().optional(),
   mirrorStrategy: z.enum(["preserve", "single-org", "flat-user", "mixed"]).default("preserve"),
   defaultOrg: z.string().optional(),
   starredCodeOnly: z.boolean().default(false),

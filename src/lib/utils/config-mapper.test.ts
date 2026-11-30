@@ -602,3 +602,27 @@ describe("security advisories component (#561)", () => {
     expect(roundTrip(undefined)).toEqual({ stored: false, read: false });
   });
 });
+
+test("starredMaxSizeMb round-trips UI -> DB -> UI (#637)", () => {
+  const ui = buildMinimalUiConfigs();
+  ui.githubConfig.starredMaxSizeMb = 500;
+  const db = mapUiToDbConfig(ui.githubConfig, ui.giteaConfig, ui.mirrorOptions, ui.advancedOptions);
+  expect(db.githubConfig.starredMaxSizeMb).toBe(500);
+
+  const roundTripped = mapDbToUiConfig({ githubConfig: db.githubConfig, giteaConfig: db.giteaConfig });
+  expect(roundTripped.githubConfig.starredMaxSizeMb).toBe(500);
+});
+
+test("starredMaxSizeMb saves an empty or zero limit as no limit (#637)", () => {
+  for (const value of [undefined, null, 0]) {
+    const ui = buildMinimalUiConfigs();
+    ui.githubConfig.starredMaxSizeMb = value;
+    const db = mapUiToDbConfig(ui.githubConfig, ui.giteaConfig, ui.mirrorOptions, ui.advancedOptions);
+    expect(db.githubConfig.starredMaxSizeMb).toBeNull();
+  }
+});
+
+test("DB row missing starredMaxSizeMb reads as no limit (#637)", () => {
+  const ui = mapDbToUiConfig({ githubConfig: githubConfigSchema.parse({ owner: "octo", type: "personal", token: "" }), giteaConfig: {} });
+  expect(ui.githubConfig.starredMaxSizeMb).toBeNull();
+});
