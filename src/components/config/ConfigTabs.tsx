@@ -880,8 +880,10 @@ export function ConfigTabs() {
         </TabsList>
 
         <TabsContent value="connections" className="space-y-6">
-          {/* Natural heights: one source should not stretch to the destination card. */}
-          <div className="grid grid-cols-1 gap-6 md:grid-cols-2 md:items-start">
+          {/* Side by side the two cards share a height, so a short source list
+              does not leave a step beside the destination card; the import
+              footer stays at the bottom. */}
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
             <SourcesCard
               sources={sources}
               onRefresh={loadConfig}
