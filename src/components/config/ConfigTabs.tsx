@@ -812,7 +812,6 @@ export function ConfigTabs() {
           ? 'Import in progress'
           : 'Read the repositories every source can list'
       }
-      className="bg-indigo-500 text-white hover:bg-indigo-600 disabled:bg-muted disabled:text-muted-foreground"
     >
       <RefreshCw className={`mr-1.5 h-3.5 w-3.5${isSyncing ? ' animate-spin' : ''}`} />
       {isSyncing ? 'Importing...' : 'Import repositories'}

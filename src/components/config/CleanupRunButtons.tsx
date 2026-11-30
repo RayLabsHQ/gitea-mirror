@@ -325,7 +325,7 @@ function RunStatusLine({
   const details = state.kind === "running" ? undefined : state.details;
   const icon =
     state.kind === "running" ? (
-      <LoaderCircle className="h-3.5 w-3.5 shrink-0 animate-spin text-indigo-500" />
+      <LoaderCircle className="h-3.5 w-3.5 shrink-0 animate-spin text-muted-foreground" />
     ) : state.kind === "error" ? (
       <CircleAlert className="h-3.5 w-3.5 shrink-0 text-destructive" />
     ) : state.tone === "warning" ? (

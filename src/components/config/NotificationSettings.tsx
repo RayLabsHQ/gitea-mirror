@@ -144,9 +144,9 @@ export function NotificationSettings({
               />
               <Button
                 size="sm"
+                variant="outline"
                 onClick={handleTestNotification}
                 disabled={isTesting}
-                className="bg-indigo-500 text-white hover:bg-indigo-600"
               >
                 {isTesting ? (
                   <>

@@ -202,7 +202,6 @@ export function ApiKeysSettings() {
         <Dialog open={dialogOpen} onOpenChange={handleDialogChange}>
           <Button
             size="sm"
-            className="bg-indigo-500 text-white hover:bg-indigo-600"
             onClick={() => setDialogOpen(true)}
           >
             <Plus className="h-4 w-4" />

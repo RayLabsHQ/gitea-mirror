@@ -638,7 +638,7 @@ export function SourcesCard({ sources, onRefresh, importAction }: SourcesCardPro
                   rel="noopener noreferrer"
                   title={`Open ${tokenSettingsUrl.replace(/^https?:\/\//, "")}`}
                   aria-label={`Open ${providerLabel} token settings`}
-                  className="text-indigo-500 hover:text-indigo-400"
+                  className="text-muted-foreground hover:text-foreground"
                 >
                   <ExternalLink className="h-4 w-4" />
                 </a>

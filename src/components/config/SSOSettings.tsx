@@ -14,7 +14,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { MultiSelect } from '@/components/ui/multi-select';
 import { withBase } from '@/lib/base-path';
-import { SwitchRow, accentSwitch } from './settings-ui';
+import { SwitchRow } from './settings-ui';
 import { domainIsIssuerHost, ISSUER_HOST_DOMAIN_WARNING } from '@/lib/sso/domain-check';
 
 function isTrustedIssuer(issuer: string, allowedHosts: string[]): boolean {
@@ -370,7 +370,7 @@ export function SSOSettings() {
             <DialogTrigger asChild>
               <Button
                 size="sm"
-                className={`bg-indigo-500 text-white hover:bg-indigo-600 ${canManageProviders ? '' : 'invisible'}`}
+                className={canManageProviders ? undefined : 'invisible'}
                 disabled={!canManageProviders}
               >
                 <Plus className="h-4 w-4" />
@@ -535,7 +535,6 @@ export function SSOSettings() {
                       id="pkce"
                       checked={providerForm.pkce}
                       onCheckedChange={(checked) => setProviderForm(prev => ({ ...prev, pkce: checked }))}
-                      className={accentSwitch}
                     />
                     <Label htmlFor="pkce">Enable PKCE</Label>
                   </div>
@@ -635,7 +634,6 @@ export function SSOSettings() {
                 <Button
                   onClick={createProvider}
                   disabled={addingProvider}
-                  className="bg-indigo-500 text-white hover:bg-indigo-600"
                 >
                   {addingProvider ? (
                     <>
