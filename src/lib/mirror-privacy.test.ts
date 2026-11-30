@@ -37,11 +37,18 @@ function applyMigrations(): void {
 const destination = {
   /** URL of a repository or project -> its JSON, as the host would answer. */
   repositories: new Map<string, Record<string, unknown>>(),
+  /** What /api/v1/version answers; none answers 404, as a host without it. */
+  version: null as string | null,
   requests: [] as Array<{ method: string; url: string; body: unknown; auth: string | null }>,
   refuseChanges: false,
 };
 const activity: Array<Record<string, any>> = [];
 const originalFetch = globalThis.fetch;
+/** The fake source host: what it shows the current token, and what it was asked. */
+const sourceHost = {
+  repositories: new Map<string, { fullName: string; isPrivate: boolean; visibility: string }>(),
+  lookups: [] as string[],
+};
 
 // The shared test setup replaces token decryption with a pass-through, so the
 // configs below hold the token in the clear.
@@ -49,7 +56,19 @@ const TOKEN = "destination-token";
 
 if (isolated) {
   applyMigrations();
+  const realProviders = { ...(await import("@/lib/source-providers")) };
   mock.module("@/lib/db", () => ({ ...schema, db }));
+  mock.module("@/lib/source-providers", () => ({
+    ...realProviders,
+    createSourceProviderFromSource: () => ({
+      getRepository: async (owner: string, name: string) => {
+        sourceHost.lookups.push(`${owner}/${name}`);
+        return sourceHost.repositories.get(`${owner}/${name}`) ?? null;
+      },
+      listRepositories: async () => [],
+      listStarredRepositories: async () => [],
+    }),
+  }));
   mock.module("@/lib/helpers", () => ({
     createMirrorJob: async (job: Record<string, any>) => {
       activity.push(job);
@@ -66,8 +85,16 @@ if (isolated) {
       body: typeof init?.body === "string" ? JSON.parse(init.body) : undefined,
       auth: headers.get("authorization") ?? headers.get("private-token"),
     });
+    if (url.endsWith("/api/v1/version") && destination.version) {
+      return new Response(JSON.stringify({ version: destination.version }), { status: 200, headers: { "Content-Type": "application/json" } });
+    }
     const found = destination.repositories.get(url);
     if (!found) return new Response(JSON.stringify({ message: "not found" }), { status: 404 });
+    const sent = typeof init?.body === "string" ? JSON.parse(init.body) : undefined;
+    if (method === "PATCH" && sent?.mirror_token !== undefined) {
+      // A new mirror token changes nothing else.
+      return new Response(JSON.stringify(found), { status: 200, headers: { "Content-Type": "application/json" } });
+    }
     if (method !== "GET") {
       if (destination.refuseChanges) return new Response(JSON.stringify({ message: "forbidden" }), { status: 403, statusText: "Forbidden" });
       found.private = true;
@@ -147,6 +174,7 @@ function seedRepo(fullName: string, overrides: Record<string, unknown> = {}): vo
 describe.skipIf(!isolated)("making the mirror of a private repository private", () => {
   beforeEach(() => {
     sqlite.run("DELETE FROM repositories");
+    sqlite.run("DELETE FROM sources");
     sqlite.run("DELETE FROM configs");
     sqlite.run("DELETE FROM users");
     const now = Date.now();
@@ -162,6 +190,9 @@ describe.skipIf(!isolated)("making the mirror of a private repository private", 
     destination.repositories.clear();
     destination.requests.length = 0;
     destination.refuseChanges = false;
+    destination.version = null;
+    sourceHost.repositories.clear();
+    sourceHost.lookups.length = 0;
     activity.length = 0;
     forgetVisibilityChecks();
     privacy.forgetFailedMirrorLocks();
@@ -381,6 +412,102 @@ describe.skipIf(!isolated)("making the mirror of a private repository private", 
 
       expect(changes()).toHaveLength(2);
       expect(activity.map((entry) => entry.status)).toEqual(["failed", "failed"]);
+    });
+  });
+
+  describe("unsynced mirrors that still pull with a token the user replaced", () => {
+    // An hour ago, in whole seconds as the database keeps it.
+    const replacedAt = new Date((Math.floor(Date.now() / 1000) - 3600) * 1000);
+    const seedSource = (overrides: Record<string, unknown> = {}) =>
+      db.insert(schema.sources)
+        .values({
+          id: "src-1",
+          userId: "user-1",
+          name: "GitHub (me)",
+          provider: "github",
+          url: "https://github.com",
+          username: "me",
+          token: "ghp_new",
+          tokenChangedAt: replacedAt,
+          ...overrides,
+        } as any)
+        .run();
+    const publicRow = (status: string, overrides: Record<string, unknown> = {}) => ({
+      status,
+      isPrivate: false,
+      visibility: "public",
+      sourceId: "src-1",
+      mirrorTokenSetAt: null,
+      ...overrides,
+    });
+
+    test("one the current token cannot find gets its mirror made private; the rest are left alone", async () => {
+      seedSource();
+      seedRepo("me/hidden", publicRow("ignored"));
+      seedRepo("me/visible", publicRow("pending-approval"));
+      seedRepo("me/current", publicRow("ignored", { mirrorTokenSetAt: replacedAt }));
+      seedRepo("me/synced", publicRow("synced"));
+      for (const name of ["hidden", "visible", "current", "synced"]) {
+        destination.repositories.set(`https://gitea.test/api/v1/repos/me/${name}`, { name, mirror: true, private: false });
+      }
+      sourceHost.repositories.set("me/visible", { fullName: "me/visible", isPrivate: false, visibility: "public" });
+
+      await privacy.recheckMirrorsWithReplacedTokens({ userId: "user-1", config: giteaConfig() });
+
+      // Only the unsynced mirrors holding the old token are worth asking about.
+      expect(sourceHost.lookups.sort()).toEqual(["me/hidden", "me/visible"]);
+      expect(changes().map((request) => request.url)).toEqual(["https://gitea.test/api/v1/repos/me/hidden"]);
+      expect(activity.map((entry) => entry.message)).toEqual(["Made the mirror private: hidden"]);
+
+      // The next run: the closed mirror needs no question, the public answer holds for the hour.
+      sourceHost.lookups.length = 0;
+      destination.requests.length = 0;
+      await privacy.recheckMirrorsWithReplacedTokens({ userId: "user-1", config: giteaConfig() });
+      expect(sourceHost.lookups).toEqual([]);
+      expect(changes()).toEqual([]);
+    });
+
+    test("on Gitea 1.27 the mirrors get the current token first, and need no question", async () => {
+      destination.version = "1.27.0";
+      // The handover reads the destination from the stored settings.
+      sqlite.run("UPDATE configs SET gitea_config = ?", [JSON.stringify(giteaConfig().giteaConfig)]);
+      seedSource();
+      seedRepo("me/hidden", publicRow("ignored"));
+      seedRepo("me/synced", publicRow("synced"));
+      for (const name of ["hidden", "synced"]) {
+        destination.repositories.set(`https://gitea.test/api/v1/repos/me/${name}`, { name, mirror: true, private: false });
+      }
+
+      await privacy.recheckMirrorsWithReplacedTokens({ userId: "user-1", config: giteaConfig() });
+
+      // Every mirror of the source, ignored or not, since Gitea pulls them all.
+      expect(changes().map((request) => [request.url, (request.body as any)?.mirror_token]).sort()).toEqual([
+        ["https://gitea.test/api/v1/repos/me/hidden", "ghp_new"],
+        ["https://gitea.test/api/v1/repos/me/synced", "ghp_new"],
+      ]);
+      expect(sourceHost.lookups).toEqual([]);
+      expect(activity).toEqual([]);
+      const versions = sqlite.query("SELECT mirror_token_set_at AS at FROM repositories").all() as Array<{ at: number }>;
+      expect(versions.map((row) => row.at * 1000)).toEqual([replacedAt.getTime(), replacedAt.getTime()]);
+    });
+
+    test("nothing is asked without a recorded replacement, for an App source, or on a push target", async () => {
+      seedRepo("me/hidden", publicRow("ignored"));
+      destination.repositories.set("https://gitea.test/api/v1/repos/me/hidden", { name: "hidden", mirror: true, private: false });
+
+      seedSource({ tokenChangedAt: null });
+      await privacy.recheckMirrorsWithReplacedTokens({ userId: "user-1", config: giteaConfig() });
+
+      sqlite.run("DELETE FROM sources");
+      seedSource({ token: 'github-app:v1:' + JSON.stringify({ appId: "123", installationId: "456", privateKey: "-----BEGIN PRIVATE KEY-----\\ntest\\n-----END PRIVATE KEY-----" }) });
+      await privacy.recheckMirrorsWithReplacedTokens({ userId: "user-1", config: giteaConfig() });
+
+      sqlite.run("DELETE FROM sources");
+      seedSource();
+      await privacy.recheckMirrorsWithReplacedTokens({ userId: "user-1", config: pushConfig("github", "https://github.com") });
+
+      expect(sourceHost.lookups).toEqual([]);
+      expect(changes()).toEqual([]);
     });
   });
 });

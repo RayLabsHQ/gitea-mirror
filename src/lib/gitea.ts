@@ -98,6 +98,7 @@ import { withKeyedLock } from "./utils/keyed-mutex";
 import { claimRepositoryForInFlightWork } from "./utils/repo-status-claim";
 import { isMigrateCutOff, waitForGiteaImport } from "./gitea-import-wait";
 import { checkSourcePrivacy } from "./source-visibility";
+import { sourceTokenVersion } from "./mirror-token-version";
 import type { GiteaRepoInfo } from "./gitea-enhanced";
 
 /**
@@ -1633,6 +1634,8 @@ export const mirrorGithubRepoToGitea = async ({
         errorMessage: null,
         mirroredLocation: `${repoOwner}/${targetRepoName}`,
         ...repositoryDestinationColumns(resolveDestinationIdentity(config)),
+        // The mirror was just created with the source's current token.
+        mirrorTokenSetAt: repoSource ? sourceTokenVersion(repoSource) : null,
         metadata: metadataUpdated
           ? serializeRepositoryMetadataState(metadataState)
           : repository.metadata ?? null,
@@ -2490,6 +2493,8 @@ export async function mirrorGitHubRepoToGiteaOrg({
         errorMessage: null,
         mirroredLocation: `${orgName}/${targetRepoName}`,
         ...repositoryDestinationColumns(resolveDestinationIdentity(config)),
+        // The mirror was just created with the source's current token.
+        mirrorTokenSetAt: repoSource ? sourceTokenVersion(repoSource) : null,
         metadata: metadataUpdated
           ? serializeRepositoryMetadataState(metadataState)
           : repository.metadata ?? null,

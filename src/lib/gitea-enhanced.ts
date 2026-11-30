@@ -14,13 +14,20 @@ import {
   SOURCE_PROVIDER_LABELS,
 } from "@/lib/source-providers/kinds";
 import { sourceConnectionFromSource } from "@/lib/source-providers";
-import { refreshMirrorCredentials } from "./gitea-mirror-credentials";
+import {
+  destinationAcceptsMirrorCredentials,
+  refreshMirrorCredentials,
+  replaceMirrorCredentials,
+} from "./gitea-mirror-credentials";
+import { mirrorHoldsReplacedToken, mirrorNeedsCurrentToken, sourceTokenVersion } from "./mirror-token-version";
+import { buildSourceAuthPayload } from "./utils/mirror-source-auth";
 import {
   findSourceForRepository,
   isGitHubAppSource,
   listSources,
   sourceAccessToken,
   resolveGitHubApiBaseUrl,
+  type SourceRecord,
 } from "@/lib/sources";
 import type { Repository } from "./db/schema";
 import type { Octokit } from "@octokit/rest";
@@ -59,6 +66,62 @@ import {
   parseRepositoryMetadataState,
   serializeRepositoryMetadataState,
 } from "./metadata-state";
+
+/** Give one mirror its source's current token at sync. Logs and moves on when the destination refuses. */
+async function handOverTokenAtSync({
+  config,
+  giteaToken,
+  repository,
+  source,
+  token,
+  owner,
+  repo,
+  replaced,
+}: {
+  config: Partial<Config>;
+  giteaToken: string;
+  repository: Repository;
+  source: SourceRecord;
+  token: string;
+  owner: string;
+  repo: string;
+  /** The mirror holds a token the user replaced, not just an unknown one. */
+  replaced: boolean;
+}): Promise<void> {
+  const auth = buildSourceAuthPayload({
+    provider: source.provider,
+    token,
+    username: source.username,
+    repositoryOwner: repository.owner,
+  });
+  if (!("auth_token" in auth)) return;
+  try {
+    if (!(await destinationAcceptsMirrorCredentials(config, giteaToken))) return;
+    await replaceMirrorCredentials({
+      config,
+      giteaToken,
+      owner,
+      repo,
+      username: auth.auth_username,
+      token: auth.auth_token,
+    });
+    if (repository.id) {
+      await db
+        .update(repositories)
+        .set({ mirrorTokenSetAt: sourceTokenVersion(source) })
+        .where(eq(repositories.id, repository.id));
+    }
+    if (replaced) console.log(`[Sync] ${owner}/${repo} pulls with the new token of ${source.name} now`);
+    else console.debug(`[Sync] ${owner}/${repo} pulls with the current token of ${source.name}`);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    if (replaced) {
+      console.warn(`[Sync] Could not give ${owner}/${repo} the new token of ${source.name}; it still pulls with the old one: ${reason}`);
+    } else {
+      console.debug(`[Sync] Could not give ${owner}/${repo} the current token of ${source.name}: ${reason}`);
+    }
+  }
+}
 
 type SyncDependencies = {
   getGiteaRepoOwnerAsync: typeof import("./gitea")["getGiteaRepoOwnerAsync"];
@@ -544,6 +607,11 @@ export async function syncGiteaRepoEnhanced({
     const repoSource = findSourceForRepository(repository, sources);
     const repoUsesGitHubApp = repoSource ? isGitHubAppSource(repoSource) : false;
     const repoSourceToken = repoSource ? await sourceAccessToken(repoSource) : "";
+    // The mirror pulls with a token the user has since replaced. An App
+    // mirror gets a fresh token before every sync, so it never does.
+    const mirrorTokenReplaced = !repoUsesGitHubApp && mirrorHoldsReplacedToken(repository, repoSource);
+    // A mirror made before token versions were recorded holds an unknown one.
+    const mirrorNeedsToken = !repoUsesGitHubApp && !!repoSource && mirrorNeedsCurrentToken(repository, repoSource);
     const repoSourceKind = getRepositorySource(repository).provider;
     const repoIsGitHub = repoSourceKind === "github";
 
@@ -794,6 +862,7 @@ export async function syncGiteaRepoEnhanced({
         userId: config.userId,
         config,
         onError: "stored",
+        mirrorTokenReplaced,
       });
       // The listing that gave the answer may have made the mirror private a
       // moment ago, so its state is read again before it is changed.
@@ -1061,6 +1130,24 @@ export async function syncGiteaRepoEnhanced({
         owner: repoOwner,
         repo: repoName,
         accessToken: await sourceAccessToken(repoSource, { minValidityMs: 30 * 60_000 }),
+      });
+    }
+
+    // A mirror the token handover missed (the destination was down, or the
+    // app restarted), or one made before token versions were recorded, gets
+    // the source's current token before it pulls again. Forgejo and Gitea
+    // before 1.27 cannot take it; the privacy check above already covered
+    // what a replaced token could still reach.
+    if (mirrorNeedsToken && repoSource) {
+      await handOverTokenAtSync({
+        config,
+        giteaToken: decryptedConfig.giteaConfig.token,
+        repository,
+        source: repoSource,
+        token: repoSourceToken,
+        owner: repoOwner,
+        repo: repoName,
+        replaced: mirrorTokenReplaced,
       });
     }
 

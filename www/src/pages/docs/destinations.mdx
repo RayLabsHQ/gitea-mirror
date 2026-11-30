@@ -107,6 +107,8 @@ A repository can turn private after it was mirrored. Each scheduled run notices 
 
 Every sync checks again before anything is pulled or pushed into a public mirror. A repository that no listing has named in the last hour is asked for at its source first, and so is a repository before its mirror is created. A new mirror is not created when the source cannot answer. When the destination refuses the change, the Activity Log says why, a sync of that repository fails instead of filling the public mirror, and every scheduled run tries again.
 
+A mirror can hold an older token than its source: Forgejo and Gitea before 1.27 keep the token a mirror was created with after you replace the source's token (see [When a token changes](/docs/tokens/#when-a-token-changes)). If the new token cannot see a repository, the old one may still read it, including after it turned private. So for such a mirror, a repository the source no longer shows counts as private, and its mirror is made private too. That is checked at every sync, and for ignored repositories and ones waiting for an approval at every scheduled run. A repository that is gone gets a private mirror the same way.
+
 This only goes one way: a mirror is never made public. When a private repository turns public, its mirror stays private until you change it on the destination. A mirror of a private repository that you made public by hand becomes private again at its next sync.
 
 > **Note:** Gitea and Forgejo also pull on their own interval. Until the next scheduled run, a public mirror can still receive commits from a repository that just turned private. When it cannot wait, click **Import repositories** on the Configuration page or make the mirror private on the destination.

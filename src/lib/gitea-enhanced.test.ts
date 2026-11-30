@@ -1473,6 +1473,119 @@ describe("Enhanced Gitea Operations", () => {
         expect(asked.config).toBe(config);
         expect(privacyPatches()).toHaveLength(1);
       });
+
+      describe("a mirror that still pulls with a token the user replaced", () => {
+        const replacedAt = new Date("2026-11-30T10:00:00Z");
+        const credentialPatches = () =>
+          mockHttpPatch.mock.calls.filter(([, body]) => (body as any)?.mirror_token !== undefined);
+
+        beforeEach(() => {
+          (sourceRows[0] as any).tokenChangedAt = replacedAt;
+          clearDestinationVersionCache();
+        });
+
+        afterEach(() => {
+          delete (sourceRows[0] as any).tokenChangedAt;
+          giteaVersion = "1.27.0";
+          clearDestinationVersionCache();
+        });
+
+        test("the privacy check is told, and the mirror gets the new token before it pulls", async () => {
+          const check = mock(async () => false);
+          const pullsWhenHandedOver: number[] = [];
+          const original = mockHttpPatch.getMockImplementation()!;
+          mockHttpPatch.mockImplementation(async (url: string, body?: any, headers?: any) => {
+            if (body?.mirror_token !== undefined) pullsWhenHandedOver.push(pullRequests().length);
+            return original(url, body, headers);
+          });
+          try {
+            await syncGiteaRepoEnhanced(
+              { config, repository: repo({ mirrorTokenSetAt: null }) },
+              deps({ checkSourcePrivacy: check })
+            );
+          } finally {
+            mockHttpPatch.mockImplementation(original);
+          }
+
+          const [asked] = check.mock.calls[0] as any[];
+          expect(asked.mirrorTokenReplaced).toBe(true);
+          expect(credentialPatches()).toEqual([
+            [
+              "https://gitea.example.com/api/v1/repos/starred/mirror-repo",
+              // The same account name as at creation, and Gitea's own schedule untouched.
+              { mirror_username: "testuser", mirror_token: "github-token" },
+              { Authorization: "token encrypted-token" },
+            ],
+          ]);
+          expect(pullsWhenHandedOver).toEqual([0]);
+          expect(pullRequests()).toHaveLength(1);
+          expect(dbUpdateSetCalls).toContainEqual({ mirrorTokenSetAt: replacedAt });
+        });
+
+        test("a mirror made before versions were recorded gets the current token once, without counting as replaced", async () => {
+          delete (sourceRows[0] as any).tokenChangedAt;
+          const check = mock(async () => false);
+          await syncGiteaRepoEnhanced(
+            { config, repository: repo({ mirrorTokenSetAt: null }) },
+            deps({ checkSourcePrivacy: check })
+          );
+          const [asked] = check.mock.calls[0] as any[];
+          expect(asked.mirrorTokenReplaced).toBe(false);
+          expect(credentialPatches()).toHaveLength(1);
+          expect(dbUpdateSetCalls.some((data) => data.mirrorTokenSetAt instanceof Date)).toBe(true);
+
+          mockHttpPatch.mockClear();
+          await syncGiteaRepoEnhanced(
+            { config, repository: repo({ mirrorTokenSetAt: new Date("2026-01-01T00:00:00Z") }) },
+            deps({ checkSourcePrivacy: check })
+          );
+          expect(credentialPatches()).toHaveLength(0);
+        });
+
+        test("a mirror that already holds the current token is left alone", async () => {
+          const check = mock(async () => false);
+          await syncGiteaRepoEnhanced(
+            { config, repository: repo({ mirrorTokenSetAt: replacedAt }) },
+            deps({ checkSourcePrivacy: check })
+          );
+          const [asked] = check.mock.calls[0] as any[];
+          expect(asked.mirrorTokenReplaced).toBe(false);
+          expect(credentialPatches()).toHaveLength(0);
+        });
+
+        test("Gitea 1.26 and Forgejo cannot take it: the sync goes on with the old token", async () => {
+          for (const version of ["1.26.1", "11.0.3+gitea-1.22.0"]) {
+            mockHttpPost.mockClear();
+            clearDestinationVersionCache();
+            giteaVersion = version;
+            await syncGiteaRepoEnhanced(
+              { config, repository: repo({ mirrorTokenSetAt: null }) },
+              deps({ checkSourcePrivacy: mock(async () => false) })
+            );
+            expect(credentialPatches()).toHaveLength(0);
+            expect(pullRequests()).toHaveLength(1);
+          }
+        });
+
+        test("a destination that refuses the new token does not stop the sync", async () => {
+          const original = mockHttpPatch.getMockImplementation()!;
+          mockHttpPatch.mockImplementation(async (url: string, body?: any, headers?: any) => {
+            if (body?.mirror_token !== undefined) throw new MockHttpError("HTTP 500: Internal Server Error", 500, "Internal Server Error", "");
+            return original(url, body, headers);
+          });
+          try {
+            const result = await syncGiteaRepoEnhanced(
+              { config, repository: repo({ mirrorTokenSetAt: null }) },
+              deps({ checkSourcePrivacy: mock(async () => false) })
+            );
+            expect(result).toEqual({ success: true });
+          } finally {
+            mockHttpPatch.mockImplementation(original);
+          }
+          expect(pullRequests()).toHaveLength(1);
+          expect(dbUpdateSetCalls.some((data) => "mirrorTokenSetAt" in data)).toBe(false);
+        });
+      });
     });
 
     describe("stalled mirror sync (#493)", () => {
@@ -2137,7 +2250,9 @@ describe("Enhanced Gitea Operations", () => {
       );
 
       // No mirror-interval PATCH despite config.giteaConfig.mirrorInterval.
-      expect(mockHttpPatch).not.toHaveBeenCalled();
+      // (A mirror with no recorded token is given the current one, which
+      // changes nothing else.)
+      expect(mockHttpPatch.mock.calls.filter(([, body]) => (body as any)?.mirror_interval !== undefined)).toEqual([]);
 
       // The success-path DB update (the one recording lastMirrored) keeps
       // status "archived" and does not clear errorMessage.

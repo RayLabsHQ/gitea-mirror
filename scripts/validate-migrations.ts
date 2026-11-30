@@ -1027,7 +1027,51 @@ const latestUpgradeFixtures: Record<string, UpgradeFixture> = {
     seed: seedPre0025Database,
     verify: verify0025Migration,
   },
+  "0026_mirror_token_tracking": {
+    seed: seedPre0026Database,
+    verify: verify0026Migration,
+  },
 };
+
+function seedPre0026Database(db: any) {
+  // A source and a mirrored repository from before the token tracking: no
+  // token change is known for either, so nothing may count as replaced.
+  db.run("INSERT INTO users (id, email, username, name) VALUES ('u-mt26', 'mt26@example.com', 'mt26', 'Mirror Token Twenty-Six')");
+  db.run(
+    "INSERT INTO configs (id, user_id, name, is_active, github_config, gitea_config, schedule_config, cleanup_config) " +
+      "VALUES ('cfg-mt26', 'u-mt26', 'Default', 1, '{\"provider\":\"github\",\"owner\":\"octocat\",\"token\":\"gh-token\",\"type\":\"personal\"}', '{}', '{}', '{}')",
+  );
+  db.run(
+    "INSERT INTO sources (id, user_id, name, provider, url, username, token) VALUES ('src-mt26', 'u-mt26', 'GitHub (octocat)', 'github', 'https://github.com', 'octocat', 'enc-token')",
+  );
+  db.run(
+    "INSERT INTO repositories (id, user_id, config_id, name, full_name, normalized_full_name, url, clone_url, owner, default_branch, status, mirrored_location, source_id) " +
+      "VALUES ('repo-mt26', 'u-mt26', 'cfg-mt26', 'app', 'octocat/app', 'octocat/app', 'https://github.com/octocat/app', 'https://github.com/octocat/app.git', 'octocat', 'main', 'mirrored', 'mirror/app', 'src-mt26')",
+  );
+}
+
+function verify0026Migration(db: any) {
+  for (const [table, name] of [["sources", "token_changed_at"], ["repositories", "mirror_token_set_at"]] as const) {
+    const column = (db.query(`PRAGMA table_info(${table})`).all() as TableInfoRow[]).find((c) => c.name === name);
+    assert(column, `Expected ${table}.${name} to exist after migration`);
+    assert(column.notnull === 0, `Expected ${table}.${name} to be nullable`);
+    assert(column.dflt_value === null, `Expected ${table}.${name} to have no default, got ${column.dflt_value}`);
+  }
+  const source = db.query("SELECT token, token_changed_at FROM sources WHERE id = 'src-mt26'").get() as
+    | { token: string | null; token_changed_at: number | null }
+    | null;
+  assert(
+    source?.token === "enc-token" && source.token_changed_at === null,
+    `Expected the existing source to keep its token with no change recorded, got ${JSON.stringify(source)}`,
+  );
+  const repo = db.query("SELECT mirror_token_set_at, status FROM repositories WHERE id = 'repo-mt26'").get() as
+    | { mirror_token_set_at: number | null; status: string }
+    | null;
+  assert(
+    repo?.mirror_token_set_at === null && repo.status === "mirrored",
+    `Expected the existing repository to keep its status with no mirror token time, got ${JSON.stringify(repo)}`,
+  );
+}
 
 function seedPre0025Database(db: any) {
   // An account from before two-factor (#552): it must keep logging in with
