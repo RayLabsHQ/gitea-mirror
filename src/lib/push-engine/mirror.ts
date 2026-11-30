@@ -31,6 +31,7 @@ import {
 } from "@/lib/destination-connection";
 import { DESTINATION_PROVIDER_LABELS } from "@/lib/destination-kinds";
 import { repoStatusEnum } from "@/types/Repository";
+import { checkSourcePrivacy, recordMirrorMadePrivate } from "@/lib/source-visibility";
 import { runPushMirror, type PushMirrorOutcome } from "./engine";
 import type { GitCredentials } from "./git";
 import { clonePathForRepository } from "./paths";
@@ -155,6 +156,14 @@ export async function pushMirrorRepository({
       owner,
       name,
       isPrivate: resolveTargetPrivacy(config, repository),
+      sourceIsPrivate: () =>
+        checkSourcePrivacy({
+          repository,
+          source: findSourceForRepository(repository, sources),
+          userId: config.userId,
+          config,
+          onError: "stored",
+        }),
       description: repository.description,
       defaultBranch: repository.defaultBranch,
       log: (message) => console.log(`${logPrefix} ${message}`),
@@ -173,6 +182,10 @@ export async function pushMirrorRepository({
         destinationUrl: destination.url,
       })
       .where(eq(repositories.id, repository.id!));
+
+    if (outcome.madePrivate) {
+      await recordMirrorMadePrivate({ userId: config.userId, repository, location: finalLocation });
+    }
 
     const summary =
       outcome.cloned || outcome.targetRepository.created

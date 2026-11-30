@@ -26,6 +26,7 @@ import {
 import { resolveOrganizationSkipForks } from '@/lib/utils/mirror-overrides';
 import { triggerNewRepositoriesNotification } from '@/lib/notification-service';
 import type { SourceRecord } from '@/lib/sources';
+import { reportListedRepositories } from '@/lib/source-visibility';
 
 /** The organization fields re-discovery reads. */
 export interface DiscoverableOrganization {
@@ -119,6 +120,9 @@ export async function rediscoverRepositoriesForOrganization({
 
   const sourceProvider = createSourceProviderFromSource(source, { userId });
   const orgRepos = await sourceProvider.listOrganizationRepositories(organization.name);
+  // Tracked repositories of the organization that turned private are noticed
+  // here: a public organization's repositories are in no other listing.
+  await reportListedRepositories(userId, config, orgRepos);
 
   // The organization's fork policy (override -> global skipForks), the same
   // resolution the organization mirror path applies.

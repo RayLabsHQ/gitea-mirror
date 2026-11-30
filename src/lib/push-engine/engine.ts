@@ -33,6 +33,11 @@ export interface PushMirrorPlan {
   owner: string;
   name: string;
   isPrivate: boolean;
+  /**
+   * Asked only when the target repository is public: whether the source is
+   * private now. A yes makes the target private before anything is pushed.
+   */
+  sourceIsPrivate?: () => Promise<boolean>;
   description?: string | null;
   defaultBranch?: string | null;
   lockStaleAfterMs?: number;
@@ -53,6 +58,8 @@ export interface PushMirrorOutcome {
   pushed: boolean;
   /** Number of batched pushes used; 0 when the single push went through. */
   batches: number;
+  /** True when this run made a public target private because its source is private now. */
+  madePrivate: boolean;
 }
 
 export async function runPushMirror(plan: PushMirrorPlan): Promise<PushMirrorOutcome> {
@@ -73,7 +80,7 @@ async function execute(plan: PushMirrorPlan): Promise<PushMirrorOutcome> {
       : `fetched from the source: ${changedRefs} ref(s) changed, ${refsAfter.size} total`
   );
 
-  const targetRepository = await plan.target.ensureRepository({
+  let targetRepository = await plan.target.ensureRepository({
     owner: plan.owner,
     name: plan.name,
     isPrivate: plan.isPrivate,
@@ -86,6 +93,33 @@ async function execute(plan: PushMirrorPlan): Promise<PushMirrorOutcome> {
   }
   if (targetRepository.created) {
     log(`created ${targetRepository.owner}/${targetRepository.name} on ${plan.target.baseUrl}`);
+  }
+
+  // A source that turned private must not be pushed into a public repository
+  // (GHSA-xwcj-2r6m-pxrh). Only ever public to private, and before the push.
+  let madePrivate = false;
+  if (!targetRepository.isPrivate && plan.sourceIsPrivate && (await plan.sourceIsPrivate())) {
+    const location = `${targetRepository.owner}/${targetRepository.name}`;
+    // The listing that gave the answer may have made the target private a
+    // moment ago, so its state is read again before it is changed.
+    const current = await plan.target
+      .getRepository(targetRepository.owner, targetRepository.name)
+      .catch(() => null);
+    if (!current?.isPrivate) {
+      try {
+        if (!plan.target.makePrivate) throw new Error("this target cannot change visibility");
+        await plan.target.makePrivate(targetRepository.owner, targetRepository.name);
+      } catch (error) {
+        throw new Error(
+          `The source is private, but ${location} on ${plan.target.baseUrl} is public and could not be made private (${
+            error instanceof Error ? error.message : String(error)
+          }). Nothing was pushed. Make it private there, then sync again.`
+        );
+      }
+      madePrivate = true;
+      log(`the source is private now: made ${location} private before pushing`);
+    }
+    targetRepository = { ...targetRepository, isPrivate: true };
   }
 
   const { pushed, batches } = targetRepository.created
@@ -107,7 +141,7 @@ async function execute(plan: PushMirrorPlan): Promise<PushMirrorOutcome> {
     }
   }
 
-  return { targetRepository, cloned, refsBefore, refsAfter, changedRefs, pushed, batches };
+  return { targetRepository, cloned, refsBefore, refsAfter, changedRefs, pushed, batches, madePrivate };
 }
 
 async function pathExists(target: string): Promise<boolean> {

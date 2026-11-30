@@ -33,6 +33,12 @@ const dbUpdateSetCalls: any[] = [];
 // claimed the repository, an empty array means another mirror or sync owns it.
 let mockClaimRows: Array<{ id: string }> = [{ id: "repo-1" }];
 const mockDb = {
+  // The sync reads a repository's stored visibility; these rows say public.
+  select: mock(() => ({
+    from: () => ({
+      where: () => Object.assign(Promise.resolve([]), { limit: () => Promise.resolve([]) }),
+    }),
+  })),
   insert: mock((table: any) => ({
     values: mock((data: any) => Promise.resolve({ insertedId: "mock-id" }))
   })),
@@ -207,6 +213,21 @@ const mockHttpGet = mock(async (url: string, headers?: any) => {
         owner: { login: "starred" },
         mirror_interval: "8h",
         private: false
+      },
+      status: 200,
+      statusText: "OK",
+      headers: new Headers()
+    };
+  }
+  if (url.includes("/api/v1/repos/starred/private-mirror-repo")) {
+    return {
+      data: {
+        id: 791,
+        name: "private-mirror-repo",
+        mirror: true,
+        owner: { login: "starred" },
+        mirror_interval: "8h",
+        private: true,
       },
       status: 200,
       statusText: "OK",
@@ -497,15 +518,25 @@ mock.module("@/lib/repo-backup", () => ({
 import {
   getGiteaRepoInfo,
   getOrCreateGiteaOrgEnhanced,
-  syncGiteaRepoEnhanced,
+  syncGiteaRepoEnhanced as realSyncGiteaRepoEnhanced,
   transferGiteaRepo,
 } from "./gitea-enhanced";
+import { noteVisibilityConfirmed } from "./source-visibility";
 import type { Config, Repository } from "./db/schema";
 import { repoStatusEnum } from "@/types/Repository";
 import { waitForGiteaImport as realWaitForGiteaImport } from "./gitea-import-wait";
 
 // Get HttpError from the mocked module
 const { HttpError } = await import("@/lib/http-client");
+
+// As in a scheduled run, a listing named the repository a moment ago, so the
+// sync of a public mirror does not ask the source about it and these tests
+// stay off the network. The tests about a source that turned private pass
+// their own answer.
+const syncGiteaRepoEnhanced: typeof realSyncGiteaRepoEnhanced = (args, deps) => {
+  if (args.repository.id) noteVisibilityConfirmed(args.repository.id);
+  return realSyncGiteaRepoEnhanced(args, deps);
+};
 
 describe("Enhanced Gitea Operations", () => {
   let originalFetch: typeof global.fetch;
@@ -699,6 +730,7 @@ describe("Enhanced Gitea Operations", () => {
   });
 
   describe("syncGiteaRepoEnhanced", () => {
+
     test("should fail gracefully when repository is not a mirror", async () => {
       const config: Partial<Config> = {
         userId: "user123",
@@ -1269,6 +1301,177 @@ describe("Enhanced Gitea Operations", () => {
         expect(successUpdate).toBeDefined();
         expect("destinationSize" in successUpdate).toBe(false);
         expect("storageCheckedAt" in successUpdate).toBe(false);
+      });
+    });
+
+    describe("a source that turned private (GHSA-xwcj-2r6m-pxrh)", () => {
+      const config = {
+        userId: "user123",
+        githubConfig: { username: "testuser", token: "github-token", privateRepositories: true, mirrorStarred: true },
+        giteaConfig: { url: "https://gitea.example.com", token: "encrypted-token", defaultOwner: "testuser" },
+      } as unknown as Partial<Config>;
+      const repo = (overrides: Partial<Repository> = {}): Repository => ({
+        id: "repo-visibility",
+        name: "mirror-repo",
+        fullName: "user/mirror-repo",
+        owner: "user",
+        cloneUrl: "https://github.com/user/mirror-repo.git",
+        isPrivate: false,
+        isStarred: true,
+        status: repoStatusEnum.parse("mirrored"),
+        visibility: "public",
+        userId: "user123",
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        ...overrides,
+      } as Repository);
+      const deps = (extra: Record<string, unknown> = {}) => ({
+        getGiteaRepoOwnerAsync: mockGetGiteaRepoOwnerAsync,
+        mirrorGitHubReleasesToGitea: mockMirrorGitHubReleasesToGitea,
+        mirrorGitRepoIssuesToGitea: mockMirrorGitRepoIssuesToGitea,
+        mirrorGitRepoPullRequestsToGitea: mockMirrorGitRepoPullRequestsToGitea,
+        mirrorGitRepoLabelsToGitea: mockMirrorGitRepoLabelsToGitea,
+        mirrorGitRepoMilestonesToGitea: mockMirrorGitRepoMilestonesToGitea,
+        syncRepositoryMetadataToGitea: mockSyncRepositoryMetadataToGitea,
+        ...extra,
+      }) as any;
+      const privacyPatches = () =>
+        mockHttpPatch.mock.calls.filter(([, body]) => (body as any)?.private !== undefined);
+      const pullRequests = () =>
+        mockHttpPost.mock.calls.filter(([url]) => String(url).includes("/mirror-sync"));
+
+      test("a public mirror is made private before anything is pulled into it", async () => {
+        const pullsWhenMadePrivate: number[] = [];
+        const original = mockHttpPatch.getMockImplementation()!;
+        mockHttpPatch.mockImplementation(async (url: string, body?: any, headers?: any) => {
+          if (body?.private === true) pullsWhenMadePrivate.push(pullRequests().length);
+          return original(url, body, headers);
+        });
+        try {
+          await syncGiteaRepoEnhanced(
+            { config, repository: repo({ isPrivate: true, visibility: "private" }) },
+            deps()
+          );
+        } finally {
+          mockHttpPatch.mockImplementation(original);
+        }
+
+        expect(privacyPatches()).toHaveLength(1);
+        const [url, body, headers] = privacyPatches()[0] as [string, any, any];
+        expect(url).toBe("https://gitea.example.com/api/v1/repos/starred/mirror-repo");
+        expect(body).toEqual({ private: true });
+        expect(headers.Authorization).toBe("token encrypted-token");
+        // The pull was asked for, and only after the mirror was private.
+        expect(pullsWhenMadePrivate).toEqual([0]);
+        expect(pullRequests()).toHaveLength(1);
+        // The change shows in the activity log.
+        const activity = mockCreateMirrorJob.mock.calls.map(([job]: any[]) => job);
+        const entry = activity.find((job) => job.message === "Made the mirror private: mirror-repo");
+        expect(entry?.status).toBe("warning");
+        expect(entry?.details).toContain("starred/mirror-repo");
+      });
+
+      test("an internal source counts as private", async () => {
+        await syncGiteaRepoEnhanced(
+          { config, repository: repo({ isPrivate: false, visibility: "internal" }) },
+          deps()
+        );
+        expect(privacyPatches()).toHaveLength(1);
+      });
+
+      test("a mirror the listing made private a moment ago is not changed or reported twice", async () => {
+        const mirrorUrl = "https://gitea.example.com/api/v1/repos/starred/mirror-repo";
+        const defaultGet = mockHttpGet.getMockImplementation()!;
+        let madePrivateByListing = false;
+        mockHttpGet.mockImplementation(async (url: string, headers?: any) => {
+          const response: any = await defaultGet(url, headers);
+          return url === mirrorUrl && madePrivateByListing
+            ? { ...response, data: { ...response.data, private: true } }
+            : response;
+        });
+        // The sync read the mirror as public; the listing that answers the
+        // check makes it private before the answer comes back.
+        const check = mock(async () => {
+          madePrivateByListing = true;
+          return true;
+        });
+
+        try {
+          const result = await syncGiteaRepoEnhanced({ config, repository: repo() }, deps({ checkSourcePrivacy: check }));
+          expect(result).toEqual({ success: true });
+        } finally {
+          mockHttpGet.mockImplementation(defaultGet);
+        }
+
+        expect(privacyPatches()).toHaveLength(0);
+        expect(pullRequests()).toHaveLength(1);
+        const activity = mockCreateMirrorJob.mock.calls.map(([job]: any[]) => job);
+        expect(activity.some((job) => job.message === "Made the mirror private: mirror-repo")).toBe(false);
+      });
+
+      test("nothing is pulled when the mirror cannot be made private", async () => {
+        const original = mockHttpPatch.getMockImplementation()!;
+        mockHttpPatch.mockImplementation(async (url: string, body?: any, headers?: any) => {
+          if (body?.private === true) {
+            throw new MockHttpError("HTTP 403: Forbidden", 403, "Forbidden", "token lacks the scope");
+          }
+          return original(url, body, headers);
+        });
+        try {
+          await expect(
+            syncGiteaRepoEnhanced(
+              { config, repository: repo({ isPrivate: true, visibility: "private" }) },
+              deps()
+            )
+          ).rejects.toThrow(
+            "user/mirror-repo is private on the source, but its mirror starred/mirror-repo is public and could not be made private (HTTP 403: Forbidden). Nothing was synced."
+          );
+        } finally {
+          mockHttpPatch.mockImplementation(original);
+        }
+
+        expect(pullRequests()).toHaveLength(0);
+        const failed = dbUpdateSetCalls.find((data) => data.status === "failed");
+        expect(failed?.errorMessage).toContain("could not be made private");
+      });
+
+      test("a public source keeps its public mirror", async () => {
+        await syncGiteaRepoEnhanced({ config, repository: repo() }, deps());
+        expect(privacyPatches()).toHaveLength(0);
+        expect(pullRequests()).toHaveLength(1);
+      });
+
+      test("a mirror that is already private is not looked into", async () => {
+        const check = mock(async () => true);
+        await syncGiteaRepoEnhanced(
+          {
+            config,
+            repository: repo({
+              name: "private-mirror-repo",
+              fullName: "user/private-mirror-repo",
+              cloneUrl: "https://github.com/user/private-mirror-repo.git",
+            }),
+          },
+          deps({ checkSourcePrivacy: check })
+        );
+        expect(check).not.toHaveBeenCalled();
+        expect(privacyPatches()).toHaveLength(0);
+        expect(pullRequests()).toHaveLength(1);
+      });
+
+      test("a row that still says public is checked against its own source", async () => {
+        const check = mock(async () => true);
+        await syncGiteaRepoEnhanced({ config, repository: repo() }, deps({ checkSourcePrivacy: check }));
+
+        expect(check).toHaveBeenCalledTimes(1);
+        const [asked] = check.mock.calls[0] as any[];
+        expect(asked.repository.fullName).toBe("user/mirror-repo");
+        expect(asked.source.id).toBe("source-1");
+        // An unreachable source must not stop every sync.
+        expect(asked.onError).toBe("stored");
+        // With the config, a sync of many repositories lists the source once.
+        expect(asked.config).toBe(config);
+        expect(privacyPatches()).toHaveLength(1);
       });
     });
 

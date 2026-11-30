@@ -31,6 +31,7 @@ import { getNextScheduledRun, isCronExpression, normalizeTimezone } from '@/lib/
 import { resetStuckMirrorStatuses } from '@/lib/stuck-status-recovery';
 import { isRateLimitError, rateLimitGateKey, rateLimitedUntil } from '@/lib/rate-limit-gate';
 import type { SourceRecord } from '@/lib/sources';
+import { refreshVisibilityFromSources, reportListedRepositories, visibilityListener } from '@/lib/source-visibility';
 
 let schedulerInterval: NodeJS.Timeout | null = null;
 let isSchedulerRunning = false;
@@ -262,11 +263,15 @@ async function importRepositoriesFromSources(
       const sourceProvider = createSourceProviderFromSource(source, { userId });
 
       const [basicAndForkedRepos, starredRepos] = await Promise.all([
-        sourceProvider.listRepositories(config, { orgForkOverrides }),
+        // The listing also reports every repository it returned, so tracked
+        // ones that turned private are noticed at no extra cost.
+        sourceProvider.listRepositories(config, { orgForkOverrides, onListed: visibilityListener(userId, source, config) }),
         config.githubConfig?.includeStarred
           ? sourceProvider.listStarredRepositories(config)
           : Promise.resolve([]),
       ]);
+      // The starred listing names repositories the main one does not.
+      await reportListedRepositories(userId, config, starredRepos);
       const allGithubRepos = mergeGitReposPreferStarred(basicAndForkedRepos, starredRepos);
       const mirrorableGithubRepos = allGithubRepos.filter(isMirrorableGitHubRepo);
 
@@ -571,7 +576,27 @@ async function runScheduledSync(config: any): Promise<void> {
         console.error(`[Scheduler] Failed to re-discover organization repositories for user ${userId}:`, error);
       }
     }
-    
+
+    // Repositories that turned private since they were imported: sources the
+    // import above did not list in full (auto import off, a failed listing)
+    // are listed here. A mirror whose repository turned private is made
+    // private as soon as the listing shows it, and the sync below checks
+    // again before it pulls anything.
+    try {
+      await refreshVisibilityFromSources({ userId, config, since: currentTime.getTime() });
+    } catch (error) {
+      console.error(`[Scheduler] Failed to check the sources for repositories that turned private for user ${userId}:`, error);
+    }
+    // Ignored repositories and ones waiting for an approval are not synced
+    // below, so their mirrors are checked here, along with any mirror that
+    // could not be made private earlier.
+    try {
+      const { recheckMirrorsOfPrivateSources } = await import('@/lib/mirror-privacy');
+      await recheckMirrorsOfPrivateSources({ userId, config });
+    } catch (error) {
+      console.error(`[Scheduler] Failed to check the mirrors of private repositories that are not synced for user ${userId}:`, error);
+    }
+
     // Auto-cleanup: repositories whose source is gone. The same run as the
     // background check and Run now, so protected repositories, the wait before
     // acting (#549) and the cleanup notifications apply here too.

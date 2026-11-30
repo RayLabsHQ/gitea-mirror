@@ -15,6 +15,7 @@ import {
 import { loadOrganizationForkPolicies } from "@/lib/utils/mirror-overrides";
 import { requireAuthenticatedUserId } from "@/lib/auth-guards";
 import { isMirrorableGitHubRepo } from "@/lib/repo-eligibility";
+import { reportListedRepositories, visibilityListener } from "@/lib/source-visibility";
 
 export const POST: APIRoute = async ({ request, locals }) => {
   const authResult = await requireAuthenticatedUserId({ request, locals });
@@ -98,7 +99,11 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
         // Fetch source data in parallel
         const [basicAndForkedRepos, starredRepos, orgResult] = await Promise.all([
-          sourceProvider.listRepositories(config, { orgForkOverrides }),
+          sourceProvider.listRepositories(config, {
+            orgForkOverrides,
+            // Tracked repositories that turned private are noticed here too.
+            onListed: visibilityListener(userId, source, config),
+          }),
           config.githubConfig?.includeStarred
             ? sourceProvider.listStarredRepositories(config)
             : Promise.resolve([]),
@@ -107,6 +112,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
         const { organizations: gitOrgs, failedOrgs } = orgResult;
 
         // Merge and de-duplicate by fullName, preferring starred variant when duplicated
+        // The starred listing names repositories the main one does not.
+        await reportListedRepositories(userId, config, starredRepos);
         const allGithubRepos = mergeGitReposPreferStarred(basicAndForkedRepos, starredRepos);
         const mirrorableGithubRepos = allGithubRepos.filter(isMirrorableGitHubRepo);
         totalSkippedDisabled += allGithubRepos.length - mirrorableGithubRepos.length;

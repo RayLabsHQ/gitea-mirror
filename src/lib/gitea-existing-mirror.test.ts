@@ -53,6 +53,11 @@ let pushAllowed = true;
 let existingIsMirror = true;
 // Every request the run sent through the global fetch.
 let fetchCalls: Array<{ method: string; url: string }> = [];
+// What the migrate calls carried, and what the source says about the
+// repository when it is asked (GHSA-xwcj-2r6m-pxrh).
+let migratePayloads: Array<Record<string, any>> = [];
+let sourceLookups: string[] = [];
+let sourceAnswer: { isPrivate: boolean; visibility: string } | Error | null = null;
 
 /** Whether the repository is on the destination at this point of the run. */
 const repoThere = () =>
@@ -120,6 +125,19 @@ if (isChild) {
     resolveGitHubApiBaseUrl: () => undefined,
   }));
 
+  // Copied before mocking: mock.module patches the namespace in place.
+  const actualProviders = { ...(await import("@/lib/source-providers")) };
+  mock.module("@/lib/source-providers", () => ({
+    ...actualProviders,
+    createSourceProviderFromSource: () => ({
+      getRepository: async (owner: string, name: string) => {
+        sourceLookups.push(`${owner}/${name}`);
+        if (sourceAnswer instanceof Error) throw sourceAnswer;
+        return sourceAnswer && { fullName: `${owner}/${name}`, ...sourceAnswer };
+      },
+    }),
+  }));
+
   const actualHttp = await import("./http-client");
   const actualEnhanced = await import("./gitea-enhanced");
   const actualEncryption = await import("./utils/config-encryption");
@@ -133,9 +151,10 @@ if (isChild) {
     httpGet: mock(async (url: string) => {
       throw new actualHttp.HttpError(`GET ${url} -> 404`, 404, "not found");
     }),
-    httpPost: mock(async (url: string) => {
+    httpPost: mock(async (url: string, body?: any) => {
       if (url.includes("/repos/migrate")) {
         migrateCalls++;
+        migratePayloads.push(body);
         if (migrateError) throw migrateError;
       }
       return { data: { id: 1 }, status: 201, statusText: "Created", headers: new Headers() };
@@ -195,6 +214,9 @@ if (isChild) {
 
 const { mirrorGithubRepoToGitea, mirrorGitHubRepoToGiteaOrg } = isChild
   ? await import("./gitea")
+  : ({} as any);
+const { forgetVisibilityChecks, noteVisibilityConfirmed } = isChild
+  ? await import("./source-visibility")
   : ({} as any);
 
 const config = {
@@ -267,6 +289,10 @@ beforeEach(() => {
   pushAllowed = true;
   existingIsMirror = true;
   fetchCalls = [];
+  migratePayloads = [];
+  sourceLookups = [];
+  sourceAnswer = null;
+  if (isChild) forgetVisibilityChecks();
 });
 
 for (const path of paths) {
@@ -397,6 +423,59 @@ for (const path of paths) {
 // Forgejo, carries on importing a large repository. Failing the mirror there sent
 // the retry into a repository with no mirror record yet (#521).
 const timedOut = () => new HttpError("Network error: The operation timed out.", 0, "Network Error");
+
+for (const path of paths) {
+  describe.skipIf(!isChild)(`visibility of a new mirror (GHSA-xwcj-2r6m-pxrh), ${path.name}`, () => {
+    beforeEach(() => {
+      existsBeforeMigrate = false;
+    });
+
+    test("a repository that turned private since it was imported gets a private mirror", async () => {
+      // The row still says public, as it did when the repository was imported.
+      sourceAnswer = { isPrivate: true, visibility: "private" };
+
+      await path.run();
+
+      expect(sourceLookups).toEqual(["acme/demo"]);
+      expect(migratePayloads).toHaveLength(1);
+      expect(migratePayloads[0].private).toBe(true);
+      // And the row is corrected.
+      expect(rowWrites).toContainEqual(expect.objectContaining({ isPrivate: true, visibility: "private" }));
+    });
+
+    test("a repository that is still public gets a public mirror", async () => {
+      sourceAnswer = { isPrivate: false, visibility: "public" };
+
+      await path.run();
+
+      expect(sourceLookups).toEqual(["acme/demo"]);
+      expect(migratePayloads[0].private).toBe(false);
+    });
+
+    test("a repository that a listing named a moment ago is not asked for again", async () => {
+      sourceAnswer = { isPrivate: true, visibility: "private" };
+      noteVisibilityConfirmed("repo-1");
+
+      await path.run();
+
+      expect(sourceLookups).toEqual([]);
+      expect(migratePayloads[0].private).toBe(false);
+    });
+
+    test("no mirror is created when the source cannot say", async () => {
+      sourceAnswer = new Error("connect ETIMEDOUT");
+
+      await expect(path.run()).rejects.toThrow(
+        "Could not check whether acme/demo is private on the source: connect ETIMEDOUT"
+      );
+
+      expect(migrateCalls).toBe(0);
+      expect(rowWrites.find((write) => write.status === "failed")?.errorMessage).toContain(
+        "Could not check whether acme/demo is private on the source"
+      );
+    });
+  });
+}
 
 for (const path of paths) {
   describe.skipIf(!isChild)(`migrate call cut off, ${path.name}`, () => {

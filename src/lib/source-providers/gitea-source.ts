@@ -354,6 +354,7 @@ export class GiteaSourceProvider implements SourceProvider {
       : await this.paginate<GiteaRepository>(`/users/${this.encodedUser()}/repos`);
 
     const mapped = await this.mapRepositories(repos);
+    await options.onListed?.(mapped, { complete: true });
     return filterSourceRepositories(mapped, {
       config,
       options,

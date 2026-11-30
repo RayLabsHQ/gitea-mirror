@@ -97,6 +97,7 @@ import { resolveDestinationIdentity } from "./destination-connection";
 import { withKeyedLock } from "./utils/keyed-mutex";
 import { claimRepositoryForInFlightWork } from "./utils/repo-status-claim";
 import { isMigrateCutOff, waitForGiteaImport } from "./gitea-import-wait";
+import { checkSourcePrivacy } from "./source-visibility";
 import type { GiteaRepoInfo } from "./gitea-enhanced";
 
 /**
@@ -1295,6 +1296,18 @@ export const mirrorGithubRepoToGitea = async ({
       repository,
     });
 
+    // The stored visibility is as old as the last listing of the source. A
+    // repository that turned private since then must not get a public mirror
+    // (GHSA-xwcj-2r6m-pxrh), so the source is asked unless it was listed
+    // lately, and no mirror is created when it cannot answer.
+    const sourceIsPrivate = await checkSourcePrivacy({
+      repository,
+      source: repoSource,
+      userId: config.userId,
+      config,
+      onError: "throw",
+    });
+
     // Prepare migration payload
     // For private repos, use separate auth fields instead of embedding credentials in URL
     // This is required for Forgejo 12+ which rejects URLs with embedded credentials
@@ -1310,7 +1323,7 @@ export const mirrorGithubRepoToGitea = async ({
       // here aborts the entire migration with nothing to salvage. That is why
       // a per-repository opt-out exists (issue #361).
       lfs: mirrorOptions.lfs,
-      private: repository.isPrivate,
+      private: sourceIsPrivate,
       repo_owner: repoOwner,
       description: repository.description?.trim() || "",
       service: "git",
@@ -2141,6 +2154,18 @@ export async function mirrorGitHubRepoToGiteaOrg({
       repository,
     });
 
+    // The stored visibility is as old as the last listing of the source. A
+    // repository that turned private since then must not get a public mirror
+    // (GHSA-xwcj-2r6m-pxrh), so the source is asked unless it was listed
+    // lately, and no mirror is created when it cannot answer.
+    const sourceIsPrivate = await checkSourcePrivacy({
+      repository,
+      source: repoSource,
+      userId: config.userId,
+      config,
+      onError: "throw",
+    });
+
     // Prepare migration payload
     // For private repos, use separate auth fields instead of embedding credentials in URL
     // This is required for Forgejo 12+ which rejects URLs with embedded credentials
@@ -2157,7 +2182,7 @@ export async function mirrorGitHubRepoToGiteaOrg({
       // here aborts the entire migration with nothing to salvage. That is why
       // a per-repository opt-out exists (issue #361).
       lfs: mirrorOptions.lfs,
-      private: repository.isPrivate,
+      private: sourceIsPrivate,
       description: repository.description?.trim() || "",
       service: "git",
     };

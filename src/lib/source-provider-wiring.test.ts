@@ -62,8 +62,18 @@ describe("discovery and housekeeping go through the source provider", () => {
   test("scheduler auto import, auto mirror and boot auto start iterate the connected sources", () => {
     const source = read("scheduler-service.ts");
     expect(source).toContain("createSourceProviderFromSource(source, { userId })");
-    // Auto import passes the per-organization fork pins through every source.
-    expect(source).toContain("sourceProvider.listRepositories(config, { orgForkOverrides })");
+    // Auto import passes the per-organization fork pins through every source,
+    // and the same listing reports which repositories turned private.
+    expect(source).toContain(
+      "sourceProvider.listRepositories(config, { orgForkOverrides, onListed: visibilityListener(userId, source, config) })"
+    );
+    // A run whose import did not list a source lists it before syncing.
+    expect(source).toContain("refreshVisibilityFromSources({ userId, config, since: currentTime.getTime() })");
+    // Starred and organization listings name repositories the main one does
+    // not, and repositories the run does not sync have their mirrors checked.
+    expect(source).toContain("await reportListedRepositories(userId, config, starredRepos)");
+    expect(read("organization-discovery.ts")).toContain("await reportListedRepositories(userId, config, orgRepos)");
+    expect(source).toContain("recheckMirrorsOfPrivateSources({ userId, config })");
     expect(source).not.toContain("getGithubRepositories(");
     // Auto import, auto mirror and boot auto start each load the user's sources.
     expect(count(source, "listSources(")).toBeGreaterThanOrEqual(3);

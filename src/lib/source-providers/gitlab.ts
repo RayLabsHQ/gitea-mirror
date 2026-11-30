@@ -327,6 +327,7 @@ export class GitLabSourceProvider implements SourceProvider {
         });
 
     const repos = projects.map((project) => mapGitLabProject(project, this.connection));
+    await options.onListed?.(repos, { complete: true });
     return filterSourceRepositories(repos, {
       config,
       options,
