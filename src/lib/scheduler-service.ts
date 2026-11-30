@@ -280,7 +280,7 @@ async function importRepositoriesFromSources(
       // still imported as your own.
       const { kept: starredWithinLimit, tooLarge } = partitionStarredBySizeLimit(starredRepos, starredMaxSizeMb);
       if (tooLarge.length > 0) {
-        console.log(`[Scheduler] Skipped ${tooLarge.length} starred repositories above the ${starredMaxSizeMb} MB size limit on source ${source.name} for user ${userId}`);
+        console.debug(`[Scheduler] Skipped ${tooLarge.length} starred repositories above the ${starredMaxSizeMb} MB size limit on source ${source.name} for user ${userId}`);
       }
       const allGithubRepos = mergeGitReposPreferStarred(basicAndForkedRepos, starredWithinLimit);
       const mirrorableGithubRepos = allGithubRepos.filter(isMirrorableGitHubRepo);

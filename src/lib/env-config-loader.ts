@@ -171,6 +171,22 @@ function environmentSeeding(): boolean | undefined {
 /**
  * Parse environment variables into configuration object
  */
+/**
+ * STARRED_MAX_SIZE_MB (#637). Unset keeps the saved limit, and so does a
+ * value that is not a number, with a warning, so a typo such as "500MB" does
+ * not quietly remove it. Empty, 0 or anything below 1 clears the limit.
+ */
+function parseStarredMaxSizeEnv(raw: string | undefined): number | null | undefined {
+  if (raw === undefined) return undefined;
+  const value = raw.trim();
+  if (value === '') return null;
+  if (!Number.isFinite(Number(value))) {
+    console.warn(`STARRED_MAX_SIZE_MB="${raw}" is not a number of MB; the saved size limit is kept`);
+    return undefined;
+  }
+  return normalizeStarredMaxSizeMb(value);
+}
+
 function parseEnvConfig(): EnvConfig {
   // Parse protected repos from comma-separated string
   const protectedRepos = process.env.CLEANUP_PROTECTED_REPOS 
@@ -223,10 +239,7 @@ function parseEnvConfig(): EnvConfig {
         : undefined,
       starredDuplicateStrategy: process.env.STARRED_DUPLICATE_STRATEGY as 'suffix' | 'prefix' | 'owner-org',
       starredLists,
-      // Unset keeps the saved value; 0 or an empty value clears the limit.
-      starredMaxSizeMb: process.env.STARRED_MAX_SIZE_MB !== undefined
-        ? normalizeStarredMaxSizeMb(process.env.STARRED_MAX_SIZE_MB)
-        : undefined,
+      starredMaxSizeMb: parseStarredMaxSizeEnv(process.env.STARRED_MAX_SIZE_MB),
       mirrorStrategy: process.env.MIRROR_STRATEGY as 'preserve' | 'single-org' | 'flat-user' | 'mixed',
     },
     gitea: {

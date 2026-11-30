@@ -123,8 +123,11 @@ export const POST: APIRoute = async ({ request, locals }) => {
         const { kept: starredWithinLimit, tooLarge } = partitionStarredBySizeLimit(starredRepos, starredMaxSizeMb);
         if (tooLarge.length > 0) {
           console.log(
-            `Skipped ${tooLarge.length} starred repositories above the ${starredMaxSizeMb} MB size limit on source ${source.name}: ${tooLarge.map((repo) => repo.fullName).join(", ")}`
+            `Skipped ${tooLarge.length} starred repositories above the ${starredMaxSizeMb} MB size limit on source ${source.name}`
           );
+          for (const repo of tooLarge) {
+            console.debug(`Skipped starred repository ${repo.fullName} (${Math.round((repo.size ?? 0) / 1024)} MB), above the size limit`);
+          }
         }
 
         // Merge and de-duplicate by fullName, preferring starred variant when duplicated

@@ -754,6 +754,39 @@ describe.skipIf(!isChild)("Scheduler public-only sources (WP4)", () => {
       expect(lockedMirrors).toEqual(["starred/tool"]);
     });
 
+    test("a starred repository above the size limit is still checked (#637)", async () => {
+      configRows = [
+        { ...makeSchedulerConfig(), githubConfig: { token: "encrypted-token", includeStarred: true, starredMaxSizeMb: 1 } },
+      ];
+      repoRows = [
+        trackedApp({
+          id: "repo-starred",
+          name: "tool",
+          fullName: "someone/tool",
+          normalizedFullName: "someone/tool",
+          status: "synced",
+          mirroredLocation: "starred/tool",
+        }),
+      ];
+      personalRepoListings = [];
+      starredRepoListings = [
+        makeGitRepo("tool", {
+          owner: "someone",
+          organization: null,
+          fullName: "someone/tool",
+          isStarred: true,
+          isPrivate: true,
+          visibility: "private",
+          size: 50 * 1024,
+        }),
+      ];
+
+      await schedulerLoop();
+
+      // Too large to import, but its mirror exists and must not stay public.
+      expect(lockedMirrors).toEqual(["starred/tool"]);
+    });
+
     test("a repository that is still public is left alone", async () => {
       configRows = [{ ...makeSchedulerConfig(), githubConfig: { token: "encrypted-token" } }];
       personalRepoListings = [appOnTheSource("public")];

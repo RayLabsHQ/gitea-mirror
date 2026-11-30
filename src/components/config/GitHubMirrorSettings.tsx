@@ -927,21 +927,23 @@ export function GitHubMirrorSettings({
                 icon={HardDrive}
                 label="Size limit"
                 description="Skip starred repos larger than this"
-                info="Starred repositories above the limit are not imported and are left out of auto-mirroring and Mirror All. Sizes are the packed git size reported by the source. You can still mirror a repository by hand. Leave empty for no limit."
+                info="Starred repositories above the limit are not imported. Ones imported before you set it are left out of auto-mirroring and Mirror All, and can still be mirrored one at a time. The size is the packed git size GitHub reports, recorded at import. Leave empty for no limit."
                 right={
                   <div className="flex items-center gap-1.5">
-                    <input
+                    <Input
                       id="starred-max-size"
                       type="number"
-                      min="1"
-                      placeholder="none"
+                      inputMode="numeric"
+                      min={1}
+                      step={1}
+                      placeholder="No limit"
                       aria-label="Size limit for starred repositories in MB"
                       value={githubConfig.starredMaxSizeMb ?? ''}
                       onChange={(e) => {
                         const value = parseOptionalCount(e.target.value);
                         handleGitHubChange('starredMaxSizeMb', value && value >= 1 ? value : null);
                       }}
-                      className={cn(releaseNumberInput, "w-24")}
+                      className="h-8 w-24 text-xs tabular-nums"
                     />
                     <span className="text-xs text-muted-foreground">MB</span>
                   </div>

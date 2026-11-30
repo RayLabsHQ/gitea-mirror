@@ -289,6 +289,28 @@ if (isolated) {
       expect((await stored()).githubConfig.starredMaxSizeMb).toBeNull();
     });
 
+    test("a STARRED_MAX_SIZE_MB that is not a number keeps the saved limit (#637)", async () => {
+      process.env.STARRED_MAX_SIZE_MB = "500";
+      await initializeConfigFromEnv!();
+      expect((await stored()).githubConfig.starredMaxSizeMb).toBe(500);
+
+      const warn = console.warn;
+      const warnings: string[] = [];
+      console.warn = (...args: unknown[]) => { warnings.push(args.map(String).join(" ")); };
+      try {
+        process.env.STARRED_MAX_SIZE_MB = "200MB";
+        await initializeConfigFromEnv!();
+      } finally {
+        console.warn = warn;
+      }
+      expect((await stored()).githubConfig.starredMaxSizeMb).toBe(500);
+      expect(warnings.some((line) => line.includes('STARRED_MAX_SIZE_MB="200MB"'))).toBe(true);
+
+      process.env.STARRED_MAX_SIZE_MB = "";
+      await initializeConfigFromEnv!();
+      expect((await stored()).githubConfig.starredMaxSizeMb).toBeNull();
+    });
+
     test("STARRED_REPOS_MODE accepts follow-strategy and ignores an unknown value (#551)", async () => {
       process.env.STARRED_REPOS_MODE = "follow-strategy";
       await initializeConfigFromEnv!();
