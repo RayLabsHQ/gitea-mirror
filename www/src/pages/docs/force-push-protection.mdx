@@ -22,7 +22,7 @@ Before each sync, Gitea Mirror compares branch tips on both sides.
    - The new commit descends from the old one, so this is an ordinary push and the sync is safe.
    - The branch moved backwards or the histories have diverged, so this is a force-push.
    - GitHub returns 404 or 422 because the old commit no longer exists, which also means history was rewritten.
-   - The branch is gone from GitHub entirely, which is flagged as a destructive change. Deletions never reach the mirror, so a deleted branch fires once and only fires again if its last commit in Gitea changes.
+   - The branch is gone from GitHub entirely, which is flagged as a destructive change. Gitea removes a deleted branch from the mirror at its next sync. If **Prune** is turned off in the mirror's settings in Gitea, the branch stays in the mirror instead, and it fires once and only fires again if its last commit in Gitea changes.
 
 Detection is fail-open. If the check itself cannot complete because of rate limits, network trouble, or an API outage, the sync proceeds as normal. A single branch that fails to check is skipped without affecting the others. Detection never blocks a sync because detection broke.
 

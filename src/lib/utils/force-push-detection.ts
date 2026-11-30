@@ -186,11 +186,11 @@ export async function detectForcePush({
   /**
    * Deleted-branch backups we already took. A Gitea branch missing
    * from GitHub is suppressed from `affectedBranches` when its current
-   * giteaSha matches an entry here. Without this, deleted branches
-   * trip detection every sync because gitea-mirror is one-way:
-   * deletions never propagate to the Gitea mirror, so the "branch in
-   * Gitea, gone from GitHub" condition holds forever and we'd take a
-   * fresh snapshot on every cycle.
+   * giteaSha matches an entry here. Gitea's sync removes a branch the
+   * source deleted, unless Prune is turned off for that mirror. Then the
+   * branch stays, the "branch in Gitea, gone from GitHub" condition
+   * holds forever, and without this list we'd take a fresh snapshot on
+   * every cycle.
    *
    * Stored on the repository row via RepositoryMetadataState.
    */
