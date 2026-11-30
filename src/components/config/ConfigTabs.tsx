@@ -880,9 +880,11 @@ export function ConfigTabs() {
         </TabsList>
 
         <TabsContent value="connections" className="space-y-6">
-          {/* Natural heights: one source should not stretch to the destination card. */}
+          {/* Side by side the destination card sets the height: a short source
+              list does not leave a step beside it, and a long one scrolls. */}
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2 md:items-start">
             <SourcesCard
+              matchHeight
               sources={sources}
               onRefresh={loadConfig}
               // A Git URL source has nothing to list, so it gives the import nothing to do.
