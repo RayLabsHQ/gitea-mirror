@@ -473,6 +473,80 @@ describe.skipIf(!isolated)("stored visibility follows the source", () => {
       expect(host.lookups).toEqual(["me/app", "me/gone"]);
     });
 
+    test("a missing repository is not trusted for the hour: the next sync asks again", async () => {
+      seedRepo("me/gone");
+      for (let sync = 0; sync < 2; sync++) {
+        expect(
+          await visibility.checkSourcePrivacy({ repository: repository("me/gone"), source: source() as any, onError: "stored" })
+        ).toBe(false);
+      }
+      expect(host.lookups).toEqual(["me/gone", "me/gone"]);
+    });
+
+    describe("a mirror that still pulls with a token the source has replaced", () => {
+      const replacedAt = new Date(Date.now() - 60_000);
+
+      test("a repository the current token cannot find counts as private, without storing it as private", async () => {
+        const hidden = seedRepo("me/hidden");
+        expect(
+          await visibility.checkSourcePrivacy({
+            repository: repository("me/hidden"),
+            source: source({ tokenChangedAt: replacedAt }) as any,
+            onError: "stored",
+            mirrorTokenReplaced: true,
+          })
+        ).toBe(true);
+        expect(host.lookups).toEqual(["me/hidden"]);
+        // It may just be gone: the row keeps what the source last said.
+        expect(stored(hidden)).toEqual({ isPrivate: false, visibility: "public" });
+      });
+
+      test("a repository the current token finds public stays public", async () => {
+        seedRepo("me/app");
+        host.repositories.set("me/app", listed("me/app", "public"));
+        expect(
+          await visibility.checkSourcePrivacy({
+            repository: repository("me/app"),
+            source: source({ tokenChangedAt: replacedAt }) as any,
+            onError: "stored",
+            mirrorTokenReplaced: true,
+          })
+        ).toBe(false);
+      });
+
+      test("a listing from before the token was replaced does not vouch for it", async () => {
+        seedRepo("me/app");
+        await visibility.visibilityListener("user-1", source(), config)([listed("me/app", "public")] as any, { complete: true });
+        // Replaced a moment after that listing, and the repository is hidden now.
+        const later = source({ tokenChangedAt: new Date(Date.now() + 60_000) });
+
+        expect(
+          await visibility.checkSourcePrivacy({
+            repository: repository("me/app"),
+            source: later as any,
+            onError: "stored",
+            mirrorTokenReplaced: true,
+          })
+        ).toBe(true);
+        expect(host.lookups).toEqual(["me/app"]);
+      });
+
+      test("a listing made with the current token still counts", async () => {
+        seedRepo("me/app");
+        await visibility.visibilityListener("user-1", source(), config)([listed("me/app", "public")] as any, { complete: true });
+
+        expect(
+          await visibility.checkSourcePrivacy({
+            repository: repository("me/app"),
+            source: source({ tokenChangedAt: replacedAt }) as any,
+            onError: "stored",
+            mirrorTokenReplaced: true,
+          })
+        ).toBe(false);
+        expect(host.lookups).toEqual([]);
+      });
+    });
+
     test("a source without a token or an API is never asked", async () => {
       seedRepo("me/app");
       for (const row of [source({ token: null }), source({ provider: "git" }), null]) {

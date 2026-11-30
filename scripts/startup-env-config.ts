@@ -11,6 +11,7 @@
 // First, so the console is filtered by LOG_LEVEL (#603).
 import "../src/lib/log-level-install";
 import { initializeConfigFromEnv } from "../src/lib/env-config-loader";
+import { settleSourceTokenHandovers } from "../src/lib/sources";
 
 async function runEnvConfigInitialization() {
   console.log('=== Gitea Mirror Environment Configuration ===');
@@ -21,6 +22,9 @@ async function runEnvConfigInitialization() {
 
   try {
     await initializeConfigFromEnv();
+    // A token from the environment that differs from the saved one is handed
+    // to the existing mirrors in the background; this process exits next.
+    await settleSourceTokenHandovers();
     
     const endTime = Date.now();
     const duration = endTime - startTime;

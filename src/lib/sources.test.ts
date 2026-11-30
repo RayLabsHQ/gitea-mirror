@@ -6,6 +6,7 @@ import {
   findSourceForRepository,
   selectSameRunPinsToClear,
   primarySource,
+  replacesSourceToken,
   resolveGitHubApiBaseUrl,
   selectRepositoriesToRelink,
   type SourceRecord,
@@ -48,6 +49,7 @@ function source(overrides: Partial<SourceRecord> = {}): SourceRecord {
     username: "octocat",
     token: null,
     enabled: true,
+    tokenChangedAt: null,
     createdAt: new Date("2026-01-01T00:00:00Z"),
     updatedAt: new Date("2026-01-01T00:00:00Z"),
     ...overrides,
@@ -245,5 +247,31 @@ describe.skipIf(!isChild)("resolveGitHubApiBaseUrl", () => {
   test("a GitHub Enterprise instance is addressed at /api/v3", () => {
     expect(resolveGitHubApiBaseUrl("https://ghe.example.com")).toBe("https://ghe.example.com/api/v3");
     expect(resolveGitHubApiBaseUrl("https://ghe.example.com/")).toBe("https://ghe.example.com/api/v3");
+  });
+});
+
+describe.skipIf(!isChild)("replacesSourceToken", () => {
+  beforeAll(() => {
+    process.env.ENCRYPTION_SECRET ??= "sources-test-secret-0123456789abcdef";
+  });
+
+  test("an empty entry keeps the stored token", () => {
+    expect(replacesSourceToken(encrypt("ghp_old"), "")).toBe(false);
+    expect(replacesSourceToken(encrypt("ghp_old"), "   ")).toBe(false);
+  });
+
+  test("saving the same token again is not a replacement", () => {
+    expect(replacesSourceToken(encrypt("ghp_old"), "ghp_old")).toBe(false);
+    expect(replacesSourceToken(encrypt("ghp_old"), "  ghp_old  ")).toBe(false);
+  });
+
+  test("a different token, or a first one, replaces it", () => {
+    expect(replacesSourceToken(encrypt("ghp_old"), "ghp_new")).toBe(true);
+    expect(replacesSourceToken(null, "ghp_new")).toBe(true);
+  });
+
+  test("a token stored in plain text (from before encryption) compares as it is", () => {
+    expect(replacesSourceToken("ghp_old", "ghp_old")).toBe(false);
+    expect(replacesSourceToken("ghp_old", "ghp_new")).toBe(true);
   });
 });

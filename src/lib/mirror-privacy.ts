@@ -8,7 +8,9 @@
  * wait for a force push approval are never synced, and their mirrors keep
  * pulling on the destination's own schedule, so every scheduled run checks
  * those again (`recheckMirrorsOfPrivateSources`), along with any mirror that
- * could not be made private earlier.
+ * could not be made private earlier. Those runs also ask the source about
+ * the unsynced mirrors that still pull with a token the user replaced
+ * (`recheckMirrorsWithReplacedTokens`).
  *
  * Only ever public to private.
  */
@@ -25,7 +27,13 @@ import {
 } from "@/lib/destination-connection";
 import { isRepositoryOnConfiguredDestination } from "@/lib/destination-kinds";
 import { decryptConfigTokens } from "@/lib/utils/config-encryption";
-import { recordMirrorMadePrivate, type MirroredRepositoryRow } from "@/lib/source-visibility";
+import {
+  checkSourcePrivacy,
+  isPrivateSource,
+  recordMirrorMadePrivate,
+  type MirroredRepositoryRow,
+} from "@/lib/source-visibility";
+import { mirrorHoldsReplacedToken } from "@/lib/mirror-token-version";
 
 export type MirrorPrivacyOutcome =
   /** The mirror was public and is private now. */
@@ -184,5 +192,102 @@ export async function recheckMirrorsOfPrivateSources({
 
   for (const row of rows) {
     await lockMirrorOfPrivateSource({ config, repository: row, recheck: true });
+  }
+}
+
+/**
+ * The mirrors a scheduled run does not sync (ignored, waiting for an
+ * approval, archived) never reach the check a sync runs before it pulls. One
+ * that still pulls with a token its source has since replaced may read what
+ * the current token cannot, so each run asks the source about the ones that
+ * are still public and makes the mirror private when the source no longer
+ * shows the repository (`checkSourcePrivacy` with `mirrorTokenReplaced`).
+ * Push targets hold no source token and are left out.
+ */
+export async function recheckMirrorsWithReplacedTokens({
+  userId,
+  config,
+}: {
+  userId: string;
+  config: Partial<Config>;
+}): Promise<void> {
+  if (usesPushEngine(config)) return;
+  const { isGitHubAppSource, listSources } = await import("@/lib/sources");
+  // App mirrors get a fresh token before every sync instead. App
+  // credentials that do not parse cannot ask the source anything.
+  const appOrUnusable = (source: Parameters<typeof isGitHubAppSource>[0]) => {
+    try {
+      return isGitHubAppSource(source);
+    } catch {
+      return true;
+    }
+  };
+  const usable = (await listSources(userId)).filter((source) => !appOrUnusable(source));
+
+  // Where the destination can take it (Gitea 1.27 and later), every mirror
+  // holding a replaced or unknown token gets the current one first, ignored
+  // ones included, since Gitea pulls them on its own schedule. A mirror the
+  // handover updated needs no check below.
+  const { handOverSourceToken } = await import("@/lib/source-token-handover");
+  for (const source of usable) {
+    try {
+      await handOverSourceToken({ userId, sourceId: source.id, scheduled: true });
+    } catch (error) {
+      console.warn(
+        `[Visibility] Could not give the mirrors of ${source.name} its current token: ${error instanceof Error ? error.message : String(error)}`
+      );
+    }
+  }
+
+  const replaced = new Map(
+    usable.filter((source) => source.tokenChangedAt).map((source) => [source.id, source])
+  );
+  if (replaced.size === 0) return;
+
+  const rows = await db
+    .select({
+      id: repositories.id,
+      userId: repositories.userId,
+      name: repositories.name,
+      fullName: repositories.fullName,
+      owner: repositories.owner,
+      isPrivate: repositories.isPrivate,
+      visibility: repositories.visibility,
+      sourceId: repositories.sourceId,
+      mirrorTokenSetAt: repositories.mirrorTokenSetAt,
+      mirroredLocation: repositories.mirroredLocation,
+      destinationProvider: repositories.destinationProvider,
+      destinationUrl: repositories.destinationUrl,
+    })
+    .from(repositories)
+    .where(
+      and(
+        eq(repositories.userId, userId),
+        notInArray(repositories.status, SYNCED_STATUSES),
+        inArray(repositories.sourceId, [...replaced.keys()]),
+        ne(repositories.mirroredLocation, "")
+      )
+    );
+
+  const destination = resolveDestinationIdentity(config);
+  for (const row of rows) {
+    const source = row.sourceId ? replaced.get(row.sourceId) : undefined;
+    // A row stored as private is handled by recheckMirrorsOfPrivateSources.
+    if (!source || isPrivateSource(row) || !mirrorHoldsReplacedToken(row, source)) continue;
+    const location = splitLocation(row.mirroredLocation);
+    if (!location || !isRepositoryOnConfiguredDestination(row, destination)) continue;
+    // Only a public mirror is worth a request to the source.
+    const info = await getGiteaRepoInfo({ config, owner: location.owner, repoName: location.name }).catch(() => null);
+    if (!info?.mirror || info.private) continue;
+
+    const sourceIsPrivate = await checkSourcePrivacy({
+      repository: row,
+      source,
+      userId,
+      config,
+      onError: "stored",
+      mirrorTokenReplaced: true,
+    });
+    if (sourceIsPrivate) await lockMirrorOfPrivateSource({ config, repository: row, recheck: true });
   }
 }

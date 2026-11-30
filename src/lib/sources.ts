@@ -275,12 +275,60 @@ export async function createSource(userId: string, input: SourceInput): Promise<
     url,
     username,
     token: rawToken ? encrypt(rawToken) : null,
+    // Mirrors this source takes over from a deleted one, or finds on the
+    // destination already, were made with another token (GHSA-xwcj-2r6m-pxrh).
+    tokenChangedAt: rawToken ? new Date() : null,
     enabled: input.enabled ?? true,
   });
 
   await relinkRepositoriesToSource(userId, id, provider, url);
   await syncPrimarySourceToConfig(userId);
+  if (rawToken) startTokenHandover(userId, id);
   return selectSource(userId, id);
+}
+
+/**
+ * Whether a token entered on update replaces the stored one with a different
+ * value. An empty entry keeps the stored token, and saving the same token
+ * again (the environment loader does on every start) changes nothing.
+ */
+export function replacesSourceToken(storedEncrypted: string | null | undefined, entered: string): boolean {
+  const next = entered.trim();
+  if (!next) return false;
+  if (!storedEncrypted) return true;
+  try {
+    return decrypt(storedEncrypted) !== next;
+  } catch {
+    // Unreadable (another encryption secret): what was entered is new.
+    return true;
+  }
+}
+
+// Handovers of a replaced token to the source's mirrors that are still
+// running, so a short-lived process can wait for them before it exits.
+const tokenHandovers = new Set<Promise<void>>();
+
+function startTokenHandover(userId: string, sourceId: string): void {
+  const run = import("@/lib/source-token-handover")
+    .then(({ handOverSourceToken }) => handOverSourceToken({ userId, sourceId }))
+    .then(
+      () => undefined,
+      (error) => {
+        console.error(
+          `[Sources] Could not give the new token to the mirrors of source ${sourceId}:`,
+          error instanceof Error ? error.message : error
+        );
+      }
+    )
+    .finally(() => tokenHandovers.delete(run));
+  tokenHandovers.add(run);
+}
+
+/** Wait for the token handovers that are running (scripts that exit right after). */
+export async function settleSourceTokenHandovers(): Promise<void> {
+  while (tokenHandovers.size > 0) {
+    await Promise.all([...tokenHandovers]);
+  }
 }
 
 export async function updateSource(
@@ -305,6 +353,7 @@ export async function updateSource(
         : normalizeSourceUrl(existing.url, provider);
   const username = (input.username ?? existing.username).trim();
   const rawToken = (input.token ?? "").trim();
+  const tokenReplaced = replacesSourceToken(existing.token, rawToken);
   const name =
     input.name === undefined
       ? existing.name
@@ -333,12 +382,18 @@ export async function updateSource(
       // An empty token on update keeps the stored one; only a non-empty
       // token replaces it (the config save convention).
       token: rawToken ? encrypt(rawToken) : existing.token,
+      ...(tokenReplaced ? { tokenChangedAt: new Date() } : {}),
       enabled,
       updatedAt: new Date(),
     })
     .where(and(eq(sources.id, sourceId), eq(sources.userId, userId)));
 
   await syncPrimarySourceToConfig(userId);
+  // Pull mirrors keep the token they were created with. Where the
+  // destination lets this app replace it, the mirrors get the new one now,
+  // in the background, so Gitea stops pulling with a token the user took
+  // away (GHSA-xwcj-2r6m-pxrh).
+  if (tokenReplaced) startTokenHandover(userId, sourceId);
   return selectSource(userId, sourceId);
 }
 

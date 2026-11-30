@@ -258,13 +258,16 @@ export function noteVisibilityConfirmed(repositoryId: string, at: number = Date.
   confirmedAt.set(repositoryId, at);
 }
 
+/** Confirmed within the hour, and not before `notBefore` (a token replacement) when given. */
 export function visibilityConfirmedRecently(
   repositoryId: string | null | undefined,
-  now: number = Date.now()
+  now: number = Date.now(),
+  notBefore?: Date | null
 ): boolean {
   if (!repositoryId) return false;
   const at = confirmedAt.get(repositoryId);
-  return at !== undefined && now - at < VISIBILITY_TRUST_MS;
+  if (at === undefined || now - at >= VISIBILITY_TRUST_MS) return false;
+  return !notBefore || at >= notBefore.getTime();
 }
 
 // When each source was last listed in full, or a listing of it was last
@@ -466,6 +469,13 @@ async function storedAsPrivate(repositoryId: string | null | undefined): Promise
  *
  * `onError` decides what an unreachable source means: "throw" refuses to go
  * on, "stored" keeps the stored answer. A rate limit always throws.
+ *
+ * A repository the source answers "not found" for is gone or hidden from
+ * this token, so a pull with the same token gets nothing either: it counts
+ * as not private. But a pull mirror that still holds a token the source has
+ * since replaced (`mirrorTokenReplaced`) may read what the current token
+ * cannot, so for it "not found" counts as private and the caller closes the
+ * mirror. A "not found" is never trusted for the hour.
  */
 export async function checkSourcePrivacy({
   repository,
@@ -473,6 +483,7 @@ export async function checkSourcePrivacy({
   userId,
   config,
   onError,
+  mirrorTokenReplaced = false,
 }: {
   repository: {
     id?: string | null;
@@ -487,12 +498,16 @@ export async function checkSourcePrivacy({
   /** The user's config; with it, many single requests become one listing. */
   config?: Partial<Config>;
   onError: "throw" | "stored";
+  /** The mirror pulls with an older token than the source's (`mirrorHoldsReplacedToken`). */
+  mirrorTokenReplaced?: boolean;
 }): Promise<boolean> {
   if (isPrivateSource(repository)) return true;
   // The caller may have loaded the row before a listing refreshed it.
   if (await storedAsPrivate(repository.id)) return true;
   if (!source || !(await readableSource(source))) return false;
-  if (visibilityConfirmedRecently(repository.id)) return false;
+  // What was confirmed with the old token says nothing to a mirror that still pulls with it.
+  const notBefore = mirrorTokenReplaced ? source.tokenChangedAt : null;
+  if (visibilityConfirmedRecently(repository.id, Date.now(), notBefore)) return false;
 
   const asks = (asksSinceListing.get(source.id) ?? 0) + 1;
   asksSinceListing.set(source.id, asks);
@@ -511,8 +526,17 @@ export async function checkSourcePrivacy({
     const provider = createSourceProviderFromSource(source, { userId });
     const path = upstreamPath(repository);
     const upstream = await provider.getRepository(path.owner, path.name);
-    // Gone, or not visible to this token: there is nothing to pull.
-    if (!upstream || !isPrivateSource(upstream)) {
+    if (!upstream) {
+      // Gone, or hidden from this token. Only a mirror holding an older
+      // token can still pull it.
+      if (mirrorTokenReplaced) {
+        console.log(
+          `[Visibility] ${repository.fullName} is not found with the current token of ${source.name}, and its mirror still pulls with the token that was replaced: treating it as private`
+        );
+      }
+      return mirrorTokenReplaced;
+    }
+    if (!isPrivateSource(upstream)) {
       if (repository.id) noteVisibilityConfirmed(repository.id);
       return false;
     }
