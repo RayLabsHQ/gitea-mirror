@@ -1,7 +1,6 @@
 ---
 import "../styles/global.css";
 import { Header } from "../components/Header";
-import LaunchBanner from "../components/LaunchBanner.astro";
 import Hero from "../components/Hero.astro";
 import Coverage from "../components/Coverage.astro";
 import CronCompare from "../components/CronCompare.astro";
@@ -139,7 +138,6 @@ const structuredData = {
   </head>
 
   <body class="min-h-screen bg-background text-foreground antialiased">
-    <LaunchBanner />
     <Header client:load />
 
     <main>
