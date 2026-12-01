@@ -1,65 +1,60 @@
 ---
 import "../styles/global.css";
 import { Header } from "../components/Header";
-import { Hero } from "../components/Hero";
-import ShaderBackground from "../components/ShaderBackground.astro";
-import Features from "../components/Features.astro";
-import UseCases from "../components/UseCases.astro";
-import Screenshots from "../components/Screenshots.astro";
-import { Installation } from "../components/Installation";
-import { CTA } from "../components/CTA";
-import FAQ from "../components/FAQ.astro";
+import Hero from "../components/Hero.astro";
+import Coverage from "../components/Coverage.astro";
+import CronCompare from "../components/CronCompare.astro";
+import Protection from "../components/Protection.astro";
+import Automation from "../components/Automation.astro";
+import AlsoIncluded from "../components/AlsoIncluded.astro";
+import InstallSection from "../components/InstallSection.astro";
+import Problems from "../components/Problems.astro";
+import HomeFAQ from "../components/HomeFAQ.astro";
+import Closing from "../components/Closing.astro";
 import Footer from "../components/Footer.astro";
-import { PromoBanner } from "../components/PromoBanner";
 
 const siteUrl = "https://gitea-mirror.raylabs.io";
-const title = "GitHub Backup Tool | Mirror GitHub, GitLab and Forgejo to Self-Hosted Gitea";
+const title = "Gitea Mirror: Self-Hosted GitHub Backup to Gitea or Forgejo";
 const description =
-  "Automatically backup GitHub repos to your own Gitea server with issues, PRs, releases and wiki. GitLab, Codeberg and Forgejo sources too, and GitHub or GitLab push targets in beta. Self-hosted, Docker and Helm ready, free.";
+  "Mirror GitHub, GitLab, Gitea, Forgejo and plain git repositories into your own Gitea or Forgejo, with issues, pull requests, releases, wikis and LFS. Free, open source, Docker and Helm ready.";
 const keywords =
-  "github backup, github backup self hosted, github repository backup, backup github to nas, github disaster recovery, offline github backup, github backup docker, automatic github backup, github account backup, gitea mirror, self-hosted git backup, repository sync, github to gitea, gitlab to gitea, codeberg backup, forgejo mirror, github to gitlab mirror, git mirror, code backup, helm chart, self-hosted backup solution";
+  "github backup, self-hosted github backup, github to gitea, gitlab to gitea, gitea mirror, forgejo mirror, codeberg backup, git mirror, repository backup, github disaster recovery, github backup docker, helm chart, self-hosted git";
 
-// Structured data for SEO
 const structuredData = {
   "@context": "https://schema.org",
   "@type": "SoftwareApplication",
   name: "Gitea Mirror",
-  applicationCategory: "BackupApplication",
+  applicationCategory: "DeveloperApplication",
   operatingSystem: "Linux, macOS, Windows",
   offers: {
     "@type": "Offer",
     price: "0",
     priceCurrency: "USD",
   },
-  description:
-    "Automatic GitHub repository backup to self-hosted Gitea. Preserves complete history, issues, PRs, and releases. Also mirrors from GitLab, Gitea and Forgejo, and pushes to GitHub and GitLab in beta. Free alternative to cloud backup services.",
+  description,
   url: siteUrl,
+  license: "https://www.gnu.org/licenses/agpl-3.0.html",
   author: {
     "@type": "Organization",
     name: "RayLabs",
     url: "https://github.com/RayLabsHQ",
   },
-  softwareVersion: "3.31.0",
   screenshot: [
     `${siteUrl}/assets/dashboard.png`,
     `${siteUrl}/assets/repositories.png`,
-    `${siteUrl}/assets/organisation.png`,
+    `${siteUrl}/assets/automation.png`,
   ],
   featureList: [
-    "Automated scheduled backups",
-    "Self-hosted (full data ownership)",
-    "Metadata preservation (issues, PRs, releases, wiki)",
-    "GitLab, Gitea and Forgejo sources",
+    "Scheduled mirroring into Gitea or Forgejo",
+    "GitHub, GitLab, Gitea, Forgejo and Git URL sources",
+    "Issues, pull requests, releases, wikis and LFS",
+    "Force-push detection with snapshots or approval",
+    "Notifications to ntfy, Apprise, Gotify or a webhook",
     "Push mirrors to GitHub and GitLab (beta)",
-    "API keys for automation",
-    "Cleanup and reconcile of mirrors",
-    "Force-push protection with smart detection",
-    "Docker, Helm chart on ghcr.io, Nix, and Proxmox support",
-    "Multi-repository and organization backup",
-    "Git LFS support",
-    "Free and open source",
+    "REST API, API keys and an MCP server",
+    "Docker, Helm, Nix and Proxmox installs",
   ],
-  softwareRequirements: "Docker or Bun runtime",
+  softwareRequirements: "Docker, Kubernetes, Nix or Bun",
 };
 ---
 
@@ -91,22 +86,24 @@ const structuredData = {
     <meta property="og:image" content={`${siteUrl}/og-image.png`} />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Gitea Mirror. Your repos. On your server. Back up GitHub and GitLab to your own Gitea or Forgejo, next to a screenshot of the dashboard" />
     <meta property="og:site_name" content="Gitea Mirror" />
     <meta property="og:locale" content="en_US" />
 
     <!-- Twitter -->
-    <meta property="twitter:card" content="summary_large_image" />
-    <meta property="twitter:url" content={siteUrl} />
-    <meta property="twitter:title" content={title} />
-    <meta property="twitter:description" content={description} />
-    <meta property="twitter:image" content={`${siteUrl}/og-image.png`} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:url" content={siteUrl} />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={`${siteUrl}/og-image.png`} />
     <meta name="twitter:creator" content="@RayLabsHQ" />
 
     <!-- Canonical URL -->
     <link rel="canonical" href={siteUrl} />
 
     <!-- Additional Meta Tags -->
-    <meta name="theme-color" content="#5b6fff" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -119,18 +116,18 @@ const structuredData = {
       set:html={JSON.stringify(structuredData)}
     />
 
-    <!-- Preconnect to external domains -->
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="dns-prefetch" href="https://github.com" />
+    <link rel="preconnect" href="https://api.github.com" crossorigin />
 
     <!-- Theme detection script (prevent flash) -->
     <script is:inline>
-      const theme =
-        localStorage.getItem("theme") ||
-        (window.matchMedia("(prefers-color-scheme: dark)").matches
-          ? "dark"
-          : "light");
-      document.documentElement.classList.toggle("dark", theme === "dark");
+      (function () {
+        var theme = null;
+        try {
+          theme = localStorage.getItem("theme");
+        } catch (e) {}
+        if (!theme) theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        document.documentElement.classList.toggle("dark", theme === "dark");
+      })();
     </script>
 
     <!-- 100% privacy-first analytics -->
@@ -141,89 +138,21 @@ const structuredData = {
   </head>
 
   <body class="min-h-screen bg-background text-foreground antialiased">
-    <!-- <PromoBanner client:load /> -->
     <Header client:load />
 
     <main>
-      <div class="relative">
-        <ShaderBackground />
-        <Hero client:load />
-      </div>
-      <Features />
-      <UseCases />
-      <Screenshots />
-      <Installation client:load />
-      <FAQ />
-      <CTA client:load />
+      <Hero />
+      <Coverage />
+      <Protection />
+      <Automation />
+      <CronCompare />
+      <AlsoIncluded />
+      <InstallSection />
+      <Problems />
+      <HomeFAQ />
+      <Closing />
     </main>
 
     <Footer />
-
-    <style>
-      /* Smooth scrolling */
-      html {
-        scroll-behavior: smooth;
-      }
-
-      /* Blob animation */
-      @keyframes blob {
-        0% {
-          transform: translate(0px, 0px) scale(1);
-        }
-        33% {
-          transform: translate(30px, -50px) scale(1.1);
-        }
-        66% {
-          transform: translate(-20px, 20px) scale(0.9);
-        }
-        100% {
-          transform: translate(0px, 0px) scale(1);
-        }
-      }
-
-      .animate-blob {
-        animation: blob 7s infinite;
-      }
-
-      .animation-delay-2000 {
-        animation-delay: 2s;
-      }
-
-      .animation-delay-4000 {
-        animation-delay: 4s;
-      }
-
-      /* Grid background pattern */
-      .bg-grid-white\/10 {
-        background-image:
-          linear-gradient(
-            to right,
-            rgba(255, 255, 255, 0.1) 1px,
-            transparent 1px
-          ),
-          linear-gradient(
-            to bottom,
-            rgba(255, 255, 255, 0.1) 1px,
-            transparent 1px
-          );
-        background-size: 20px 20px;
-      }
-
-      /* Smooth gradient animations */
-      @keyframes gradient-shift {
-        0%,
-        100% {
-          background-position: 0% 50%;
-        }
-        50% {
-          background-position: 100% 50%;
-        }
-      }
-
-      .animate-gradient {
-        background-size: 200% 200%;
-        animation: gradient-shift 15s ease infinite;
-      }
-    </style>
   </body>
 </html>

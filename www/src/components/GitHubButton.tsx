@@ -1,61 +1,47 @@
 import React, { useEffect, useState } from 'react';
 import { Star } from 'lucide-react';
 import { GithubIcon } from './icons/GithubIcon';
-import { Button } from './ui/button';
+
+const REPO_URL = 'https://github.com/RayLabsHQ/gitea-mirror';
 
 export function GitHubButton() {
-  const [stars, setStars] = useState<number | null>(null);
+  // null while loading (the space for the count is held, so the header does not shift), false if GitHub did not answer
+  const [stars, setStars] = useState<number | null | false>(null);
 
   useEffect(() => {
-    const fetchStars = async () => {
-      try {
-        const response = await fetch('https://api.github.com/repos/RayLabsHQ/gitea-mirror');
-        if (response.ok) {
-          const data = await response.json();
-          setStars(data.stargazers_count);
-        }
-      } catch (error) {
-        console.error('Failed to fetch GitHub stars:', error);
-      }
+    let cancelled = false;
+    fetch('https://api.github.com/repos/RayLabsHQ/gitea-mirror')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (cancelled) return;
+        setStars(data && typeof data.stargazers_count === 'number' ? data.stargazers_count : false);
+      })
+      .catch(() => {
+        if (!cancelled) setStars(false);
+      });
+    return () => {
+      cancelled = true;
     };
-
-    fetchStars();
   }, []);
 
   return (
-    <>
-      {/* Mobile version - compact with text */}
-      <Button 
-        variant="outline" 
-        size="sm" 
-        className="md:hidden hover:bg-primary/10 hover:border-primary/30 hover:text-foreground transition-all duration-300 px-3" 
-        asChild
-      >
-        <a href="https://github.com/RayLabsHQ/gitea-mirror" target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5">
-          <Star className="w-4 h-4" />
-          <span className="font-semibold">{stars || '—'}</span>
-        </a>
-      </Button>
-      
-      {/* Desktop version - full button */}
-      <Button 
-        variant="outline" 
-        size="sm" 
-        className="hidden md:flex hover:bg-primary/10 hover:border-primary/30 hover:text-foreground transition-all duration-300" 
-        asChild
-      >
-        <a href="https://github.com/RayLabsHQ/gitea-mirror" target="_blank" rel="noopener noreferrer" className="flex items-center">
-          <GithubIcon className="w-4 h-4 mr-2" />
-          <span>Star on GitHub</span>
-          {stars !== null && (
-            <>
-              <span className="mx-2 text-muted-foreground">•</span>
-              <Star className="w-3 h-3 mr-1" />
-              <span>{stars}</span>
-            </>
-          )}
-        </a>
-      </Button>
-    </>
+    <a
+      href={REPO_URL}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="inline-flex h-9 items-center gap-2 rounded-md border border-border px-3 text-sm font-medium text-foreground shadow-[var(--shadow-card)] transition-colors hover:bg-accent dark:border-input dark:bg-white/[0.045]"
+      aria-label={typeof stars === 'number' ? `Gitea Mirror on GitHub, ${stars} stars` : 'Gitea Mirror on GitHub'}
+    >
+      <GithubIcon className="h-4 w-4" />
+      <span className="hidden sm:inline">GitHub</span>
+      {stars !== false && (
+        <span className="flex items-center gap-1 text-muted-foreground tabular-nums">
+          <Star className="h-3.5 w-3.5" aria-hidden="true" />
+          <span className={`min-w-[2.35rem] transition-opacity duration-300 ${stars === null ? 'opacity-0' : 'opacity-100'}`}>
+            {typeof stars === 'number' ? stars.toLocaleString('en-US') : '0,000'}
+          </span>
+        </span>
+      )}
+    </a>
   );
 }

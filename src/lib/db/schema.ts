@@ -38,6 +38,9 @@ export const githubConfigSchema = z.object({
   // follow-strategy (#551): starred repositories are placed like any other.
   starredReposMode: z.enum(["dedicated-org", "preserve-owner", "follow-strategy"]).default("dedicated-org"),
   starredLists: z.array(z.string()).default([]),
+  // Starred repositories above this many MB are not imported or auto-mirrored
+  // (#637). Null or absent means no limit.
+  starredMaxSizeMb: z.number().nullable().optional(),
   mirrorStrategy: z.enum(["preserve", "single-org", "flat-user", "mixed"]).default("preserve"),
   defaultOrg: z.string().optional(),
   starredCodeOnly: z.boolean().default(false),
@@ -341,6 +344,7 @@ export const sourceSchema = z.object({
   // configs.githubConfig.token. Null means public-only access.
   token: z.string().nullable().optional(),
   enabled: z.boolean().default(true),
+  tokenChangedAt: z.coerce.date().optional().nullable(),
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
 });
@@ -375,6 +379,7 @@ export const repositorySchema = z.object({
   releaseAssetsSize: z.number().optional().nullable(),
   releaseAssetsCount: z.number().optional().nullable(),
   storageCheckedAt: z.coerce.date().optional().nullable(),
+  mirrorTokenSetAt: z.coerce.date().optional().nullable(),
   language: z.string().optional().nullable(),
   description: z.string().optional().nullable(),
   defaultBranch: z.string(),
@@ -609,6 +614,11 @@ export const sources = sqliteTable("sources", {
   enabled: integer("enabled", { mode: "boolean" })
     .notNull()
     .default(true),
+  // When the token was last replaced by a different one. A pull mirror
+  // created before then still holds the old token in its remote and pulls
+  // with it (see repositories.mirrorTokenSetAt). Null: never replaced, or
+  // replaced before this was recorded.
+  tokenChangedAt: integer("token_changed_at", { mode: "timestamp" }),
   createdAt: integer("created_at", { mode: "timestamp" })
     .notNull()
     .default(sql`(unixepoch())`),
@@ -687,6 +697,12 @@ export const repositories = sqliteTable("repositories", {
   releaseAssetsSize: integer("release_assets_size"),
   releaseAssetsCount: integer("release_assets_count"),
   storageCheckedAt: integer("storage_checked_at", { mode: "timestamp" }),
+  // When this app last gave the pull mirror its source's token: at creation,
+  // or by replacing the mirror's credentials (Gitea 1.27+). Gitea keeps that
+  // token and pulls with it. Earlier than the source's tokenChangedAt means
+  // the mirror may still read what the current token cannot. Null: not
+  // recorded (mirrors created before this column existed).
+  mirrorTokenSetAt: integer("mirror_token_set_at", { mode: "timestamp" }),
 
   language: text("language"),
   description: text("description"),

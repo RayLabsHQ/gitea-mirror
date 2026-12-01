@@ -27,6 +27,13 @@ export interface ListRepositoriesOptions {
    * pin; repositories of unpinned orgs follow the global `skipForks`.
    */
   orgForkOverrides?: Map<string, boolean>;
+  /**
+   * Called once with every repository the source returned, before the
+   * selection rules above drop any. `complete` is false when the request
+   * itself left some out (collaborator repositories switched off). Used to
+   * notice repositories that turned private (see `source-visibility.ts`).
+   */
+  onListed?: (repos: GitRepo[], info: { complete: boolean }) => void | Promise<void>;
 }
 
 export interface SourceFailedOrganization {

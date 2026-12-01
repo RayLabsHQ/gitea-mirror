@@ -61,5 +61,29 @@ jobs:
         run: nix flake show --accept-flake-config
 
       - name: Build package
-        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
         run: nix build --print-build-logs --accept-flake-config
+
+      - name: Start the package and check it answers
+        run: |
+          # The package must run the Bun the Docker image runs.
+          want=$(grep -m1 -oE 'oven/bun:[0-9.]+' Dockerfile | cut -d: -f2)
+          bun=$(grep -m1 -oE '/nix/store/[a-z0-9]+-bun-[0-9.]+' result/bin/gitea-mirror)
+          got=$("$bun/bin/bun" --version)
+          echo "Bun in the package: $got, in the Dockerfile: $want"
+          [ "$got" = "$want" ] || { echo "::error file=flake.nix::flake.nix pins Bun $got but the Dockerfile uses $want"; exit 1; }
+
+          export DATA_DIR="$RUNNER_TEMP/gitea-mirror-data" PORT=4321
+          ./result/bin/gitea-mirror > "$RUNNER_TEMP/gitea-mirror.log" 2>&1 &
+          pid=$!
+          code=000
+          for i in $(seq 1 90); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:4321/api/health || true)
+            [ "$code" = 200 ] && break
+            kill -0 "$pid" 2>/dev/null || break
+            sleep 1
+          done
+          page=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:4321/ || true)
+          kill "$pid" 2>/dev/null || true
+          tail -n 40 "$RUNNER_TEMP/gitea-mirror.log"
+          echo "health: $code, home page: $page"
+          [ "$code" = 200 ] && [ "$page" != 000 ] && [ "$page" -lt 500 ]

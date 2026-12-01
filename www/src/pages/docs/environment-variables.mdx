@@ -31,10 +31,10 @@ To keep your tokens on the Configuration page and still set a few things through
 | Variable | Default | Description |
 | --- | --- | --- |
 | `NODE_ENV` | `development` | Runtime environment. The container image sets `production`. |
-| `HOST` | `0.0.0.0` | Interface to bind. The development server (`bun run dev`) binds `localhost` instead. |
+| `HOST` | `0.0.0.0` | Interface to bind. `0.0.0.0` is IPv4 only; `::` listens on IPv6 and IPv4 both, and so does `*`. The development server (`bun run dev`) binds `localhost` instead. |
 | `PORT` | `4321` | Port to listen on. In Docker, keep it at `4321` and map a different host port instead: the image's health check always probes 4321. |
 | `BASE_URL` | `/` | Path prefix for subpath deployments, for example `/mirror`. Applied at runtime, so one prebuilt image works under any prefix. |
-| `MCP_INTERNAL_URL` | `http://HOST:PORT` plus `BASE_URL` | Address the [MCP endpoint](/docs/mcp/) tools use to call the app's own API. Only needed when the app is not reachable from itself at `HOST` and `PORT`, for example when it terminates TLS itself. |
+| `MCP_INTERNAL_URL` | `http://HOST:PORT` plus `BASE_URL`, with a wildcard `HOST` (`0.0.0.0`, `::`, `*`) replaced by `127.0.0.1` | Address the [MCP endpoint](/docs/mcp/) tools use to call the app's own API. Only needed when the app is not reachable from itself at `HOST` and `PORT`, for example when it terminates TLS itself. |
 | `DATABASE_URL` | `sqlite://data/gitea-mirror.db` | SQLite database location. The container image sets `file:data/gitea-mirror.db`. |
 | `LOG_LEVEL` | `auto` | How much the server writes to its log: `debug`, `info`, `warn` or `error`. `auto` shows everything for the first day after the first account is created, then `info`. Read when the app starts and never stored, so environment seeding does not apply. Better Auth's own messages pass through it too, so `BETTER_AUTH_LOG_LEVEL=debug` needs `info` or `debug` here. See [Logs](/docs/deployment/#logs). |
 | `FORCE_COLOR` | none | `1` colors the level in each log line even when the log does not go to a terminal, for a log viewer that shows colors. `0` turns color off. |
@@ -101,6 +101,7 @@ Standard GitHub Enterprise Cloud on `github.com` needs no override. Use a token 
 | `SKIP_FORKS` | `false` | Skip forked repositories. |
 | `MIRROR_STARRED` | `false` | Mirror repositories you have starred. |
 | `MIRROR_STARRED_LISTS` | none | Comma-separated GitHub Star List names to restrict starred mirroring to. Only used when `MIRROR_STARRED=true`. Empty means all starred repositories. |
+| `STARRED_MAX_SIZE_MB` | none | Skip starred repositories larger than this many MB, by the packed git size GitHub reports. They are not imported, and ones imported earlier are left out of auto-mirroring and Mirror All. Empty or `0` means no limit. A value that is not a number is ignored with a warning. |
 | `STARRED_REPOS_ORG` | `starred` | Gitea organization that receives starred repositories. |
 | `STARRED_REPOS_MODE` | `dedicated-org` | `dedicated-org` puts starred repositories in one organization, `preserve-owner` puts each under its GitHub owner's name whatever the mirror strategy says, and `follow-strategy` places them like any other repository. |
 | `STARRED_DUPLICATE_STRATEGY` | `suffix` | Name collision handling when two starred repositories share a name. `suffix` gives `repo-owner`, `prefix` gives `owner-repo`, `owner-org` is accepted but not implemented yet and behaves like `suffix`. |
@@ -152,7 +153,7 @@ Only used when `DESTINATION_PROVIDER` is `github` or `gitlab`.
 | `GITEA_ORG_VISIBILITY` | `public` | Visibility for organizations Gitea Mirror creates: `public`, `private`, `limited`, or `default`. |
 | `GITEA_MIRROR_INTERVAL` | `8h` | How often Gitea itself re-pulls each mirror. Setting this also enables the scheduler. Gitea reads it as a Go duration, so use hours and minutes (`30m`, `8h`, `24h`, `168h` for a week); days (`1d`) and plain numbers are refused. It cannot be lower than the destination's `[mirror] MIN_INTERVAL` (10 minutes by default). |
 | `GITEA_LFS` | `false` | Mirror Git LFS objects. Requires LFS enabled on the Gitea server. |
-| `GITEA_PRESERVE_VISIBILITY` | `false` | GitHub and GitLab destinations only: give each pushed repository the source repository's visibility. Gitea and Forgejo mirrors follow the source's visibility already. |
+| `GITEA_PRESERVE_VISIBILITY` | `false` | GitHub and GitLab destinations only: give each pushed repository the source repository's visibility. Gitea and Forgejo mirrors are created with the source's visibility. On every destination, a mirror is made private when its source turns private; see [Visibility](/docs/destinations/#visibility). |
 | `GITEA_ADD_TOPICS` | `true` | Copy repository topics to the mirror. |
 | `GITEA_TOPIC_PREFIX` | none | Prefix applied to copied topics. |
 
@@ -162,7 +163,7 @@ Only used when `DESTINATION_PROVIDER` is `github` or `gitlab`.
 | --- | --- | --- |
 | `MIRROR_METADATA` | `false` | The metadata switch on the Configuration page. Turning on any of the five options below turns it on too. Through the environment it does not switch those five off: set them to `false` instead. |
 | `MIRROR_ISSUES` | `false` | Mirror issues with their comments and labels. |
-| `MIRROR_PULL_REQUESTS` | `false` | Mirror pull requests. Gitea's API cannot create pull requests, so they are created as issues tagged with a `pull-request` label. |
+| `MIRROR_PULL_REQUESTS` | `false` | Mirror pull requests. Gitea's API can't import existing pull requests, so they are created as issues tagged with a `pull-request` label. |
 | `MIRROR_LABELS` | `false` | Mirror repository labels. |
 | `MIRROR_MILESTONES` | `false` | Mirror milestones. |
 | `MIRROR_SECURITY_ADVISORIES` | `false` | Mirror published GitHub security advisories as issues labeled `security-advisory`. Drafts are never mirrored. |
@@ -176,8 +177,8 @@ Only used when `DESTINATION_PROVIDER` is `github` or `gitlab`.
 | `RELEASE_ASSET_LIMIT` | unset | Upload release assets only for the newest N mirrored releases; older releases still get their notes and tag. Unset means assets for every mirrored release, `0` means notes only. Lowering it never deletes assets already uploaded unless `PRUNE_OLD_RELEASE_ASSETS` is on. |
 | `PRUNE_OLD_RELEASE_ASSETS` | `false` | Opt-in cleanup for what the asset limit left behind. On, every sync also deletes the attachments of each mirrored release ranked past `RELEASE_ASSET_LIMIT`, and of each pre-release past `RELEASE_PRERELEASE_ASSET_LIMIT`; the releases and their notes stay. |
 | `MIRROR_WIKI` | `false` | Clone wiki content. |
-| `MIRROR_ISSUE_CONCURRENCY` | `3` | Issues processed in parallel. |
-| `MIRROR_PULL_REQUEST_CONCURRENCY` | `5` | Pull requests processed in parallel. |
+| `MIRROR_ISSUE_CONCURRENCY` | `3` | Issues processed in parallel. Above 1, Gitea may number them in a different order than the source; `1` keeps the source order. |
+| `MIRROR_PULL_REQUEST_CONCURRENCY` | `5` | Pull requests processed in parallel. Above 1, Gitea may number them in a different order than the source; `1` keeps the source order. |
 
 > **Note:** Concurrency above `1` speeds up metadata mirroring but issues and pull requests may be created out of chronological order, since Gitea assigns numbers on creation. Set both to `1` if exact ordering matters more than throughput.
 

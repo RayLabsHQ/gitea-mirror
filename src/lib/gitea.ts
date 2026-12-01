@@ -97,6 +97,8 @@ import { resolveDestinationIdentity } from "./destination-connection";
 import { withKeyedLock } from "./utils/keyed-mutex";
 import { claimRepositoryForInFlightWork } from "./utils/repo-status-claim";
 import { isMigrateCutOff, waitForGiteaImport } from "./gitea-import-wait";
+import { checkSourcePrivacy } from "./source-visibility";
+import { sourceTokenVersion } from "./mirror-token-version";
 import type { GiteaRepoInfo } from "./gitea-enhanced";
 
 /**
@@ -629,6 +631,29 @@ const normalizeTopicsForGitea = (
   return [...new Set(transformedTopics)];
 };
 
+/** The concurrency last noted per user and kind, so the note is not repeated. */
+const notedMetadataConcurrency = new Map<string, number>();
+
+/**
+ * Say once that issues or pull requests are created in parallel and may land
+ * out of order, and again only when the setting changes. It used to be a
+ * warning on every repository's pass, for the default setting (#607).
+ */
+export function noteMetadataConcurrency(
+  userId: string | null | undefined,
+  kind: "issues" | "pull requests",
+  limit: number,
+): void {
+  const key = `${userId ?? ""}:${kind}`;
+  if (notedMetadataConcurrency.get(key) === limit) return;
+  notedMetadataConcurrency.set(key, limit);
+  if (limit <= 1) return;
+  const variable = kind === "issues" ? "MIRROR_ISSUE_CONCURRENCY" : "MIRROR_PULL_REQUEST_CONCURRENCY";
+  console.log(
+    `[Metadata] Mirroring up to ${limit} ${kind} at a time, so Gitea may number them out of order. Set ${variable}=1 to keep the source order.`
+  );
+}
+
 const getSourceRepositoryCoordinates = (repository: Repository) => {
   const delimiterIndex = repository.fullName.indexOf("/");
   if (
@@ -657,7 +682,8 @@ type GitHubRepositoryMetadata = {
  * Fetch the upstream description and topics in one call.
  * `GET /repos/{owner}/{repo}` carries both, and the client's ETag layer (see
  * createGitHubClient) turns the per-sync re-check into a rate-limit-free 304
- * whenever nothing changed upstream.
+ * whenever nothing changed upstream. "not-found" means GitHub answered 404:
+ * the repository was deleted, or the token can no longer see it.
  */
 const fetchGitHubRepositoryMetadata = async ({
   octokit,
@@ -665,7 +691,7 @@ const fetchGitHubRepositoryMetadata = async ({
 }: {
   octokit: Octokit;
   repository: Repository;
-}): Promise<GitHubRepositoryMetadata | null> => {
+}): Promise<GitHubRepositoryMetadata | "not-found" | null> => {
   const { owner, repo } = getSourceRepositoryCoordinates(repository);
 
   try {
@@ -692,6 +718,7 @@ const fetchGitHubRepositoryMetadata = async ({
 
     return { description, topics };
   } catch (error) {
+    if ((error as { status?: unknown })?.status === 404) return "not-found";
     console.warn(
       `[Metadata] Failed to fetch repository metadata from GitHub for ${repository.fullName}: ${
         error instanceof Error ? error.message : String(error)
@@ -741,10 +768,10 @@ export const syncRepositoryMetadataToGitea = async ({
   giteaRepoName: string;
   giteaToken: string;
   current?: { description?: string | null; topics?: string[] | null } | null;
-}): Promise<void> => {
+}): Promise<{ sourceNotFound: boolean }> => {
   const giteaBaseUrl = config.giteaConfig?.url;
   if (!giteaBaseUrl) {
-    return;
+    return { sourceNotFound: false };
   }
 
   const target = `${giteaOwner}/${giteaRepoName}`;
@@ -753,9 +780,15 @@ export const syncRepositoryMetadataToGitea = async ({
     Authorization: `token ${giteaToken}`,
   };
 
-  const upstream = octokit
+  const fetched = octokit
     ? await fetchGitHubRepositoryMetadata({ octokit, repository })
     : null;
+  // Gone from GitHub (or out of the token's reach): leave Gitea as it is and
+  // tell the caller, which skips the rest of the metadata (#608).
+  if (fetched === "not-found") {
+    return { sourceNotFound: true };
+  }
+  const upstream = fetched;
 
   const storedDescription = repository.description ?? null;
   const description =
@@ -800,21 +833,21 @@ export const syncRepositoryMetadataToGitea = async ({
   }
 
   if (config.giteaConfig?.addTopics === false) {
-    return;
+    return { sourceNotFound: false };
   }
 
   if (!octokit) {
     console.debug(
       `[Metadata] Skipping topic sync for ${repository.fullName}: no GitHub token`
     );
-    return;
+    return { sourceNotFound: false };
   }
 
   if (!upstream?.topics) {
     console.warn(
       `[Metadata] Skipping topic sync for ${repository.fullName} because GitHub topics could not be fetched.`
     );
-    return;
+    return { sourceNotFound: false };
   }
 
   const topics = normalizeTopicsForGitea(
@@ -826,7 +859,7 @@ export const syncRepositoryMetadataToGitea = async ({
     console.debug(
       `[Metadata] Topics for ${repository.fullName} already match ${target}; skipping`
     );
-    return;
+    return { sourceNotFound: false };
   }
 
   try {
@@ -841,6 +874,7 @@ export const syncRepositoryMetadataToGitea = async ({
       }`
     );
   }
+  return { sourceNotFound: false };
 };
 
 /**
@@ -1263,6 +1297,18 @@ export const mirrorGithubRepoToGitea = async ({
       repository,
     });
 
+    // The stored visibility is as old as the last listing of the source. A
+    // repository that turned private since then must not get a public mirror
+    // (GHSA-xwcj-2r6m-pxrh), so the source is asked unless it was listed
+    // lately, and no mirror is created when it cannot answer.
+    const sourceIsPrivate = await checkSourcePrivacy({
+      repository,
+      source: repoSource,
+      userId: config.userId,
+      config,
+      onError: "throw",
+    });
+
     // Prepare migration payload
     // For private repos, use separate auth fields instead of embedding credentials in URL
     // This is required for Forgejo 12+ which rejects URLs with embedded credentials
@@ -1278,7 +1324,7 @@ export const mirrorGithubRepoToGitea = async ({
       // here aborts the entire migration with nothing to salvage. That is why
       // a per-repository opt-out exists (issue #361).
       lfs: mirrorOptions.lfs,
-      private: repository.isPrivate,
+      private: sourceIsPrivate,
       repo_owner: repoOwner,
       description: repository.description?.trim() || "",
       service: "git",
@@ -1588,6 +1634,8 @@ export const mirrorGithubRepoToGitea = async ({
         errorMessage: null,
         mirroredLocation: `${repoOwner}/${targetRepoName}`,
         ...repositoryDestinationColumns(resolveDestinationIdentity(config)),
+        // The mirror was just created with the source's current token.
+        mirrorTokenSetAt: repoSource ? sourceTokenVersion(repoSource) : null,
         metadata: metadataUpdated
           ? serializeRepositoryMetadataState(metadataState)
           : repository.metadata ?? null,
@@ -2109,6 +2157,18 @@ export async function mirrorGitHubRepoToGiteaOrg({
       repository,
     });
 
+    // The stored visibility is as old as the last listing of the source. A
+    // repository that turned private since then must not get a public mirror
+    // (GHSA-xwcj-2r6m-pxrh), so the source is asked unless it was listed
+    // lately, and no mirror is created when it cannot answer.
+    const sourceIsPrivate = await checkSourcePrivacy({
+      repository,
+      source: repoSource,
+      userId: config.userId,
+      config,
+      onError: "throw",
+    });
+
     // Prepare migration payload
     // For private repos, use separate auth fields instead of embedding credentials in URL
     // This is required for Forgejo 12+ which rejects URLs with embedded credentials
@@ -2125,7 +2185,7 @@ export async function mirrorGitHubRepoToGiteaOrg({
       // here aborts the entire migration with nothing to salvage. That is why
       // a per-repository opt-out exists (issue #361).
       lfs: mirrorOptions.lfs,
-      private: repository.isPrivate,
+      private: sourceIsPrivate,
       description: repository.description?.trim() || "",
       service: "git",
     };
@@ -2433,6 +2493,8 @@ export async function mirrorGitHubRepoToGiteaOrg({
         errorMessage: null,
         mirroredLocation: `${orgName}/${targetRepoName}`,
         ...repositoryDestinationColumns(resolveDestinationIdentity(config)),
+        // The mirror was just created with the source's current token.
+        mirrorTokenSetAt: repoSource ? sourceTokenVersion(repoSource) : null,
         metadata: metadataUpdated
           ? serializeRepositoryMetadataState(metadataState)
           : repository.metadata ?? null,
@@ -2888,18 +2950,33 @@ export function buildGiteaReleasePayload(
  */
 export function buildGiteaIssueEditPayload(opts: {
   title: string;
-  body: string;
+  /** Left out to keep the body the issue has. */
+  body?: string;
   closed: boolean;
   /** Gitea milestone id to set, 0 to clear it, undefined to leave it alone. */
   milestone?: number;
-}): { title: string; body: string; state: "open" | "closed"; milestone?: number } {
-  const payload: { title: string; body: string; state: "open" | "closed"; milestone?: number } = {
+}): { title: string; body?: string; state: "open" | "closed"; milestone?: number } {
+  const payload: { title: string; body?: string; state: "open" | "closed"; milestone?: number } = {
     title: opts.title,
-    body: opts.body,
     state: opts.closed ? "closed" : "open",
   };
+  if (opts.body !== undefined) payload.body = opts.body;
   if (opts.milestone !== undefined) payload.milestone = opts.milestone;
   return payload;
+}
+
+/** How the body of a basic pull request issue starts. The full one starts with a heading. */
+const BASIC_PULL_REQUEST_BODY_START = "**Original Pull Request:**";
+
+/**
+ * Whether a mirrored pull request issue holds the full version: author,
+ * branches, commits and changed files. The basic version is written when
+ * GitHub would not give the details, and an empty body counts as basic.
+ */
+export function hasFullPullRequestBody(body: unknown): boolean {
+  if (typeof body !== "string") return false;
+  const text = body.trimStart();
+  return text.length > 0 && !text.startsWith(BASIC_PULL_REQUEST_BODY_START);
 }
 
 /**
@@ -3125,9 +3202,9 @@ export const mirrorGitRepoIssuesToGitea = async ({
     );
     plan = { mode: "full", reason: "the issue state filter changed" };
   }
-  const finishPass = async () => {
+  const finishPass = async (foundItems?: boolean) => {
     if (resume) await onPassProgress?.(undefined);
-    const cursor = advanceMetadataSyncCursor(syncCursor, plan.mode, passStartedAt);
+    const cursor = advanceMetadataSyncCursor(syncCursor, plan.mode, passStartedAt, foundItems);
     return issueState === "all" ? cursor : { ...cursor, issueState };
   };
   const keepPassProgress = async () => {
@@ -3193,7 +3270,7 @@ export const mirrorGitRepoIssuesToGitea = async ({
 
   if (filteredIssues.length === 0 && plan.mode === "full") {
     console.debug(`No issues to mirror for ${repository.fullName}`);
-    return finishPass();
+    return finishPass(false);
   }
 
   const ghIssueMarkerRegex = /\[GH-ISSUE #(\d+)\]/i;
@@ -3259,8 +3336,13 @@ export const mirrorGitRepoIssuesToGitea = async ({
 
   // A watermark with no mirrored issue on the Gitea side means the
   // destination was recreated or emptied since the last pass. Only a
-  // full listing can repopulate it.
-  if (plan.mode === "incremental" && giteaIssueByGitHubNumber.size === 0) {
+  // full listing can repopulate it. Not when the last full pass found no
+  // issues to mirror: then there is nothing to lose (#621).
+  if (
+    plan.mode === "incremental" &&
+    giteaIssueByGitHubNumber.size === 0 &&
+    !syncCursor?.emptyAtLastFullPass
+  ) {
     console.log(
       `[Issues] No mirrored issues found in Gitea for ${repoName}; ignoring the watermark and running a full pass`
     );
@@ -3274,7 +3356,7 @@ export const mirrorGitRepoIssuesToGitea = async ({
 
   if (filteredIssues.length === 0) {
     console.debug(`No issues to mirror for ${repository.fullName}`);
-    return finishPass();
+    return finishPass(plan.mode === "full" ? false : undefined);
   }
 
   // Get existing labels from Gitea
@@ -3299,11 +3381,7 @@ export const mirrorGitRepoIssuesToGitea = async ({
       ? Math.max(1, Math.floor(rawIssueConcurrency))
       : 1;
 
-  if (issueConcurrencyLimit > 1) {
-    console.warn(
-      `[Issues] Concurrency is set to ${issueConcurrencyLimit}. This may lead to out-of-order issue creation in Gitea but is faster.`
-    );
-  }
+  noteMetadataConcurrency(config.userId, "issues", issueConcurrencyLimit);
 
   let unchangedIssueCount = 0;
   let filteredOutIssueCount = 0;
@@ -3757,7 +3835,7 @@ export const mirrorGitRepoIssuesToGitea = async ({
     return undefined;
   }
 
-  return finishPass();
+  return finishPass(true);
 };
 
 /**
@@ -5244,6 +5322,29 @@ async function mirrorSourceReleasesToGiteaLocked({
   }
 }
 
+/**
+ * True when a 404 from the pull request list means the source repository has
+ * pull requests turned off (#621). GitHub answers the list with 404 then, not
+ * an empty list, while issues, labels and releases answer as usual. The
+ * repository is asked to tell this apart from any other 404, which stays an
+ * error. Incremental passes list pull requests through the issues endpoint,
+ * so only full passes get here.
+ */
+async function pullRequestsTurnedOff(
+  octokit: Octokit,
+  owner: string,
+  repo: string,
+  error: unknown
+): Promise<boolean> {
+  if ((error as { status?: unknown } | null)?.status !== 404) return false;
+  try {
+    const { data } = await octokit.rest.repos.get({ owner, repo });
+    return (data as { has_pull_requests?: boolean }).has_pull_requests === false;
+  } catch {
+    return false;
+  }
+}
+
 export async function mirrorGitRepoPullRequestsToGitea({
   config,
   octokit,
@@ -5322,9 +5423,9 @@ export async function mirrorGitRepoPullRequestsToGitea({
     );
   }
   const completedNumbers = new Set<number>();
-  const finishPass = async () => {
+  const finishPass = async (foundItems?: boolean) => {
     if (resume) await onPassProgress?.(undefined);
-    return advanceMetadataSyncCursor(syncCursor, plan.mode, passStartedAt);
+    return advanceMetadataSyncCursor(syncCursor, plan.mode, passStartedAt, foundItems);
   };
   const keepPassProgress = async () => {
     await onPassProgress?.(buildPassProgress(plan, passStartedAt, completedNumbers, resume));
@@ -5390,6 +5491,21 @@ export async function mirrorGitRepoPullRequestsToGitea({
       );
   };
 
+  // Null when the source has pull requests turned off (#621).
+  const listAllPullRequestsUnlessTurnedOff = async (): Promise<ListedPullRequest[] | null> => {
+    try {
+      return await listAllPullRequests();
+    } catch (error) {
+      if (await pullRequestsTurnedOff(octokit, owner, repo, error)) {
+        console.debug(
+          `[Pull Requests] Pull requests are turned off for ${repository.fullName}; nothing to mirror`
+        );
+        return null;
+      }
+      throw error;
+    }
+  };
+
   let pullRequests: ListedPullRequest[];
   let listedFromIssues = false;
   if (plan.mode === "incremental") {
@@ -5405,7 +5521,9 @@ export async function mirrorGitRepoPullRequestsToGitea({
     console.debug(
       `[Pull Requests] Full pass for ${repository.fullName} (${plan.reason})`
     );
-    pullRequests = await listAllPullRequests();
+    const listed = await listAllPullRequestsUnlessTurnedOff();
+    if (!listed) return finishPass(false);
+    pullRequests = listed;
   }
 
   console.debug(
@@ -5414,7 +5532,7 @@ export async function mirrorGitRepoPullRequestsToGitea({
 
   if (pullRequests.length === 0 && plan.mode === "full") {
     console.debug(`No pull requests to mirror for ${repository.fullName}`);
-    return finishPass();
+    return finishPass(false);
   }
 
   // Note: Gitea doesn't have a direct API to create pull requests from external sources
@@ -5493,13 +5611,19 @@ export async function mirrorGitRepoPullRequestsToGitea({
 
   // Same guard as the issues pass: a watermark with no mirrored pull
   // request in Gitea means the destination was recreated or emptied.
-  if (plan.mode === "incremental" && existingPrIssuesByNumber.size === 0) {
+  if (
+    plan.mode === "incremental" &&
+    existingPrIssuesByNumber.size === 0 &&
+    !syncCursor?.emptyAtLastFullPass
+  ) {
     console.log(
       `[Pull Requests] No mirrored pull requests found in Gitea for ${repoName}; ignoring the watermark and running a full pass`
     );
     plan = { mode: "full", reason: "destination has no mirrored pull requests" };
     resume = undefined;
-    pullRequests = await listAllPullRequests();
+    const listed = await listAllPullRequestsUnlessTurnedOff();
+    if (!listed) return finishPass(false);
+    pullRequests = listed;
     listedFromIssues = false;
     console.debug(
       `Mirroring ${pullRequests.length} pull requests from ${repository.fullName}`
@@ -5508,7 +5632,7 @@ export async function mirrorGitRepoPullRequestsToGitea({
 
   if (pullRequests.length === 0) {
     console.debug(`No pull requests to mirror for ${repository.fullName}`);
-    return finishPass();
+    return finishPass(plan.mode === "full" ? false : undefined);
   }
 
   const { processWithRetry } = await import("@/lib/utils/concurrency");
@@ -5519,11 +5643,7 @@ export async function mirrorGitRepoPullRequestsToGitea({
       ? Math.max(1, Math.floor(rawPullConcurrency))
       : 1;
 
-  if (pullRequestConcurrencyLimit > 1) {
-    console.warn(
-      `[Pull Requests] Concurrency is set to ${pullRequestConcurrencyLimit}. This may lead to out-of-order pull request mirroring in Gitea.`
-    );
-  }
+  noteMetadataConcurrency(config.userId, "pull requests", pullRequestConcurrencyLimit);
 
   let successCount = 0;
   let failedCount = 0;
@@ -5763,11 +5883,13 @@ export async function mirrorGitRepoPullRequestsToGitea({
         // A rate limit refusal is not a reason to write a stripped down
         // issue; let it end the pass so the next run redoes this PR (#437).
         if (isRateLimitError(apiError)) throw apiError;
-        // If the detailed fetch fails, fall back to basic PR info
-        console.warn(`[Pull Requests] Falling back to basic info for PR #${pr.number} due to error: ${apiError}`);
+        // If the detailed fetch fails, fall back to basic PR info. The
+        // title carries the status like the full one does, so a later
+        // full sync does not rename the issue.
+        const basicStatusPrefix = pr.merged_at ? '[MERGED] ' : (pr.state === 'closed' ? '[CLOSED] ' : '');
         const basicIssueData = {
-          title: `[PR #${pr.number}] ${pr.title}`,
-          body: `**Original Pull Request:** ${pr.html_url}\n\n**State:** ${pr.state}\n**Merged:** ${pr.merged_at ? 'Yes' : 'No'}\n\n---\n\n${pr.body || 'No description provided'}`,
+          title: `[PR #${pr.number}] ${basicStatusPrefix}${pr.title}`,
+          body: `${BASIC_PULL_REQUEST_BODY_START} ${pr.html_url}\n\n**State:** ${pr.state}\n**Merged:** ${pr.merged_at ? 'Yes' : 'No'}\n\n---\n\n${pr.body || 'No description provided'}`,
           labels: pullRequestLabelId ? [pullRequestLabelId] : [],
           closed: pr.state === "closed" || pr.merged_at !== null,
           ...(wantedMilestoneId ? { milestone: wantedMilestoneId } : {}),
@@ -5802,13 +5924,23 @@ export async function mirrorGitRepoPullRequestsToGitea({
               // Best-effort; fall through to create.
             }
           }
+          // The copy in Gitea already has the full version, from a sync
+          // where GitHub answered. Keep that body and only bring the
+          // title, state and milestone up to date (#628).
+          const keepFullBody =
+            !!existingPrIssue && hasFullPullRequestBody(existingPrIssue.body);
+          console.warn(
+            keepFullBody
+              ? `[Pull Requests] Could not sync PR #${pr.number} in full (${apiError}); keeping the full description already in Gitea`
+              : `[Pull Requests] Falling back to basic info for PR #${pr.number} due to error: ${apiError}`
+          );
           if (existingPrIssue) {
             const milestoneChange = giteaMilestoneEdit(existingPrIssue, milestoneIds, listedPr.milestone);
             await httpPatch(
               `${config.giteaConfig!.url}/api/v1/repos/${giteaOwner}/${repoName}/issues/${existingPrIssue.number}`,
               buildGiteaIssueEditPayload({
                 title: basicIssueData.title,
-                body: basicIssueData.body,
+                ...(keepFullBody ? {} : { body: basicIssueData.body }),
                 closed: basicIssueData.closed,
                 milestone: milestoneChange,
               }),
@@ -5865,7 +5997,11 @@ export async function mirrorGitRepoPullRequestsToGitea({
 
           successCount++;
           completedNumbers.add(pr.number);
-          console.debug(`[Pull Requests] ✅ Created basic issue for PR #${pr.number}`);
+          console.debug(
+            keepFullBody
+              ? `[Pull Requests] ✅ Kept the full issue for PR #${pr.number}`
+              : `[Pull Requests] ✅ Created basic issue for PR #${pr.number}`
+          );
         } catch (error) {
           failedCount++;
           console.error(
@@ -5913,7 +6049,7 @@ export async function mirrorGitRepoPullRequestsToGitea({
     return undefined;
   }
 
-  return finishPass();
+  return finishPass(true);
 }
 
 export async function mirrorGitRepoLabelsToGitea({

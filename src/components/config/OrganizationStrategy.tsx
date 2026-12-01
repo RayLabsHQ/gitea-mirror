@@ -8,6 +8,7 @@ import {
 import { cn } from "@/lib/utils";
 import type { StarredReposMode } from "@/types/config";
 import { normalizeStarredReposMode } from "@/lib/utils/starred-destination";
+import { selectedTile, selectedTileIcon } from "./settings-ui";
 
 export type MirrorStrategy = "preserve" | "single-org" | "flat-user" | "mixed";
 
@@ -385,7 +386,7 @@ export const OrganizationStrategy: React.FC<OrganizationStrategyProps> = ({
               className={cn(
                 "flex items-start gap-3 rounded-lg border p-3.5 text-left transition-colors",
                 isSelected
-                  ? "border-indigo-500 bg-indigo-500/10"
+                  ? selectedTile
                   : "border-border hover:border-muted-foreground/40"
               )}
             >
@@ -393,7 +394,7 @@ export const OrganizationStrategy: React.FC<OrganizationStrategyProps> = ({
                 className={cn(
                   "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg",
                   isSelected
-                    ? "bg-indigo-500/20 text-indigo-400"
+                    ? selectedTileIcon
                     : "bg-muted text-muted-foreground"
                 )}
               >
@@ -441,7 +442,7 @@ export const OrganizationStrategy: React.FC<OrganizationStrategyProps> = ({
               </span>
 
               {isSelected && (
-                <CircleCheck className="h-4 w-4 shrink-0 text-indigo-500" />
+                <CircleCheck className="h-4 w-4 shrink-0 text-foreground" />
               )}
             </button>
           );

@@ -107,9 +107,9 @@ export const useCases: UseCase[] = [
   {
     slug: 'unraid-github-backup',
     title: 'GitHub Backup on Unraid',
-    summary: 'Install from Community Applications, point it at the Gitea container you already run, and fold GitHub backups into your appdata routine.',
+    summary: 'Install the Unraid template, point it at the Gitea container you already run, and fold GitHub backups into your appdata routine.',
     painPoint: 'Unraid users have the hardware and Gitea running, but wiring GitHub backups by hand means scripts and cron jobs.',
-    outcome: 'The CA template pre-wires ports, paths, and secrets so scheduled, auto-discovering backups run on the NAS you already manage.',
+    outcome: 'The template needs only a port and an appdata folder, and the container makes its own secrets, so scheduled, auto-discovering backups run on the NAS you already manage.',
     tags: ['Unraid', 'Docker', 'Homelab'],
   },
   {

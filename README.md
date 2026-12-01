@@ -1,5 +1,8 @@
 <p align="center">
-  <img src=".github/assets/logo.png" alt="Gitea Mirror Logo" width="120" />
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset=".github/assets/mascot-still.webp" />
+    <img src=".github/assets/mascot.webp" alt="Gitea Mirror Logo" width="108" />
+  </picture>
   <h1>Gitea Mirror</h1>
   <p><i>Automatically mirror repositories from GitHub to your self-hosted Gitea/Forgejo instance.</i></p>
   <p align="center">
@@ -60,7 +63,7 @@ Open http://localhost:4321 and create an account; the first one becomes the admi
 | Kubernetes with Helm | [Deployment](https://gitea-mirror.raylabs.io/docs/deployment/#kubernetes-with-helm) |
 | Nix and NixOS | [Deployment](https://gitea-mirror.raylabs.io/docs/deployment/#nix-and-nixos) |
 | Proxmox LXC | [Deployment](https://gitea-mirror.raylabs.io/docs/deployment/#lxc-on-proxmox) |
-| Unraid | [Unraid guide](https://gitea-mirror.raylabs.io/use-cases/unraid-github-backup/) |
+| Unraid | [Unraid guide](https://gitea-mirror.raylabs.io/use-cases/unraid-github-backup/) and [template](https://github.com/RayLabsHQ/Unraid-CA-Templates) |
 | Bare metal with Bun | [Deployment](https://gitea-mirror.raylabs.io/docs/deployment/#bare-metal-with-bun) |
 
 The image is `ghcr.io/raylabshq/gitea-mirror`, built for amd64 and arm64. Before upgrading, see [Backups and upgrades](https://gitea-mirror.raylabs.io/docs/backups-and-upgrades/).

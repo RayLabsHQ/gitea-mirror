@@ -22,6 +22,8 @@ import {
   computeInterruptedJobCutoffs,
   isJobInterrupted,
   buildInterruptedJobsCondition,
+  buildAbandonedJobsCondition,
+  SHUTDOWN_INTERRUPTED_MESSAGE,
   type JobLivenessFields,
 } from "./interrupted-job-detection";
 
@@ -370,3 +372,102 @@ describe("wiring", () => {
     ).toBe(true);
   });
 });
+
+describe("buildAbandonedJobsCondition (#610)", () => {
+  // The real table, from the migrations, since the condition reads status,
+  // message and completed_at as stored.
+  const sqlite = new Database(":memory:");
+  const db = drizzle({ client: sqlite });
+  const folder = join(process.cwd(), "drizzle");
+  const journal = JSON.parse(readFileSync(join(folder, "meta", "_journal.json"), "utf8")) as {
+    entries: { tag: string }[];
+  };
+  for (const entry of journal.entries) {
+    const sql = readFileSync(join(folder, `${entry.tag}.sql`), "utf8");
+    for (const statement of sql.split("--> statement-breakpoint")) {
+      if (statement.trim()) sqlite.run(statement);
+    }
+  }
+  sqlite.run("PRAGMA foreign_keys = OFF");
+
+  const row = (id: string, fields: Record<string, unknown>) => ({
+    id,
+    userId: "user-1",
+    message: "x",
+    status: "mirroring",
+    timestamp: new Date("2026-11-22T10:00:00Z"),
+    inProgress: false,
+    ...fields,
+  });
+
+  afterAll(() => sqlite.close());
+
+  test("matches only jobs a shutdown left stopped and unfinished", async () => {
+    await db.insert(mirrorJobs).values([
+      // What a shutdown before v3.57.0 left: the zwimer rows.
+      row("old-shutdown", { message: SHUTDOWN_INTERRUPTED_MESSAGE, status: "mirroring" }),
+      row("old-shutdown-sync", { message: SHUTDOWN_INTERRUPTED_MESSAGE, status: "syncing" }),
+      row("aborted-at-start", { message: SHUTDOWN_INTERRUPTED_MESSAGE, status: "imported" }),
+      // Saved by today's shutdown: still in progress, so recovery resumes it.
+      row("resumable", { message: SHUTDOWN_INTERRUPTED_MESSAGE, inProgress: true }),
+      // A per repository "started" event is never in progress either.
+      row("started-event", { message: "Started mirroring repository: foo" }),
+      // Finished, or finished as failed.
+      row("finished", {
+        message: SHUTDOWN_INTERRUPTED_MESSAGE,
+        status: "mirrored",
+        completedAt: new Date("2026-11-22T11:00:00Z"),
+      }),
+      row("failed", { message: SHUTDOWN_INTERRUPTED_MESSAGE, status: "failed" }),
+    ]);
+
+    const matched = await db
+      .select({ id: mirrorJobs.id })
+      .from(mirrorJobs)
+      .where(buildAbandonedJobsCondition(mirrorJobs));
+
+    expect(matched.map((job) => job.id).sort()).toEqual([
+      "aborted-at-start",
+      "old-shutdown",
+      "old-shutdown-sync",
+    ]);
+  });
+
+  test("the message the condition looks for is the one shutdowns write", () => {
+    const shutdownSrc = readFileSync(join(import.meta.dir, "shutdown-manager.ts"), "utf8");
+    const concurrencySrc = readFileSync(join(import.meta.dir, "utils", "concurrency.ts"), "utf8");
+    expect(shutdownSrc).toContain("message: SHUTDOWN_INTERRUPTED_MESSAGE");
+    expect(concurrencySrc).toContain("message: SHUTDOWN_INTERRUPTED_MESSAGE");
+  });
+
+  test("the repair runs on every start, not only when there is a job to resume", () => {
+    // Recovery itself only runs when hasJobsNeedingRecovery() is true, and
+    // these jobs are not in progress, so wiring the repair into recovery
+    // meant it never ran (caught on a real upgrade from v3.60.0).
+    const startupSrc = readFileSync(join(process.cwd(), "scripts", "startup-recovery.ts"), "utf8");
+    const repairAt = startupSrc.indexOf("await closeAbandonedJobs()");
+    const earlyExitAt = startupSrc.indexOf("if (!(await hasJobsNeedingRecovery()))");
+    expect(repairAt).toBeGreaterThan(-1);
+    expect(repairAt).toBeLessThan(earlyExitAt);
+
+    const middlewareSrc = readFileSync(join(process.cwd(), "src", "middleware.ts"), "utf8");
+    expect(
+      /if \(!recoveryInitialized\) \{\s*await closeAbandonedJobs\(\)/.test(middlewareSrc),
+    ).toBe(true);
+    expect(middlewareSrc.indexOf("await closeAbandonedJobs()")).toBeLessThan(
+      middlewareSrc.indexOf("const needsRecovery = await hasJobsNeedingRecovery()"),
+    );
+  });
+
+  test("a batch stopped by a shutdown is left in progress so recovery resumes it", () => {
+    const concurrencySrc = readFileSync(join(import.meta.dir, "utils", "concurrency.ts"), "utf8");
+    const shutdownBranch = concurrencySrc.slice(
+      concurrencySrc.indexOf("if (isShutdownError) {"),
+      concurrencySrc.indexOf("} else {", concurrencySrc.indexOf("if (isShutdownError) {")),
+    );
+    expect(shutdownBranch).toContain("SHUTDOWN_INTERRUPTED_MESSAGE");
+    expect(shutdownBranch).not.toContain("inProgress");
+    expect(shutdownBranch).not.toContain("status");
+  });
+});
+

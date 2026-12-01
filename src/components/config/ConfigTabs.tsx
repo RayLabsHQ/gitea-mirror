@@ -55,6 +55,7 @@ export function ConfigTabs() {
       privateRepositories: false,
       mirrorStarred: false,
       starredLists: [],
+      starredMaxSizeMb: null,
     },
     giteaConfig: {
       provider: 'gitea',
@@ -811,7 +812,6 @@ export function ConfigTabs() {
           ? 'Import in progress'
           : 'Read the repositories every source can list'
       }
-      className="bg-indigo-500 text-white hover:bg-indigo-600 disabled:bg-muted disabled:text-muted-foreground"
     >
       <RefreshCw className={`mr-1.5 h-3.5 w-3.5${isSyncing ? ' animate-spin' : ''}`} />
       {isSyncing ? 'Importing...' : 'Import repositories'}
@@ -880,9 +880,11 @@ export function ConfigTabs() {
         </TabsList>
 
         <TabsContent value="connections" className="space-y-6">
-          {/* Natural heights: one source should not stretch to the destination card. */}
+          {/* Side by side the destination card sets the height: a short source
+              list does not leave a step beside it, and a long one scrolls. */}
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2 md:items-start">
             <SourcesCard
+              matchHeight
               sources={sources}
               onRefresh={loadConfig}
               // A Git URL source has nothing to list, so it gives the import nothing to do.
@@ -924,7 +926,7 @@ export function ConfigTabs() {
                 cleanupConfig: { ...prev.cleanupConfig, lastRun, nextRun },
               }));
             }}
-            syncCompanion={<GitHubConfigForm {...githubFormProps} part="protection" />}
+            protectionCard={<GitHubConfigForm {...githubFormProps} part="protection" />}
           />
         </TabsContent>
 

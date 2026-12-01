@@ -7,6 +7,7 @@ import { findInterruptedJobs, resumeInterruptedJob } from './helpers';
 import { resetStuckMirrorStatuses } from './stuck-status-recovery';
 import { db, repositories, organizations, mirrorJobs, configs } from './db';
 import { eq, and, lt, inArray, sql } from 'drizzle-orm';
+import { buildAbandonedJobsCondition } from './interrupted-job-detection';
 import { mirrorRepositoryToDestination, syncRepositoryOnDestination } from './mirror-dispatch';
 import { createGitHubClient, createPublicGitHubClient } from './github';
 import { createGitHubAppClient } from './github-app-client';
@@ -82,6 +83,31 @@ async function cleanupStaleJobs(): Promise<void> {
   } catch (error) {
     console.error('Error cleaning up stale jobs:', error);
   }
+}
+
+/**
+ * Close jobs a shutdown left unfinished but marked as not running (#610), so
+ * the activity log stops showing them as in progress. Runs once per start,
+ * from the startup recovery script and the middleware's first request,
+ * because recovery itself only runs when there are jobs to resume.
+ */
+export async function closeAbandonedJobs(): Promise<number> {
+  const closed = await db
+    .update(mirrorJobs)
+    .set({
+      status: "failed",
+      completedAt: new Date(),
+      message: "Interrupted by a restart and never resumed",
+      details:
+        "A shutdown stopped this job and it was not picked up again. Its repositories sync on their own schedule.",
+    })
+    .where(buildAbandonedJobsCondition(mirrorJobs))
+    .returning({ id: mirrorJobs.id });
+
+  if (closed.length > 0) {
+    console.log(`Closed ${closed.length} jobs a restart had left unfinished`);
+  }
+  return closed.length;
 }
 
 /**

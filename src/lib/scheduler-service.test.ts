@@ -198,6 +198,11 @@ let repoRows: any[] = [];
 let poolRows: any[] = [];
 let orgUpdates: Array<Record<string, any>> = [];
 let configUpdates: Array<Record<string, any>> = [];
+let repoUpdates: Array<Record<string, any>> = [];
+// Mirrors the run asked to have made private, and how often it checked the
+// repositories it does not sync (GHSA-xwcj-2r6m-pxrh).
+let lockedMirrors: string[] = [];
+let unsyncedMirrorChecks = 0;
 let repoInsertAttempts = 0;
 
 const publicOnlySource = {
@@ -235,7 +240,13 @@ let sourceRows: any[] = [publicOnlySource];
 // scenarios never see them (those tests assert listRepositories is not called).
 let personalRepoListings: any[] = [];
 let starredRepoListings: any[] = [];
-const mockListRepositories = mock(async () => personalRepoListings);
+// Like the real providers, the listing reports everything it returned before
+// the selection rules, which is how the scheduler notices repositories that
+// turned private.
+const mockListRepositories = mock(async (_config?: any, options?: any) => {
+  await options?.onListed?.(personalRepoListings, { complete: true });
+  return personalRepoListings;
+});
 const mockListStarredRepositories = mock(async () => starredRepoListings);
 const orgRepoListings = new Map<string, any[]>();
 const mockListOrganizationRepositories = mock(async (name: string) =>
@@ -305,6 +316,7 @@ if (isChild) {
           where: (_cond: any) => {
             if (table === organizationsTable) orgUpdates.push(data);
             if (table === configsTable) configUpdates.push(data);
+            if (table === repositoriesTable) repoUpdates.push(data);
             return Promise.resolve();
           },
         }),
@@ -347,6 +359,17 @@ if (isChild) {
     resolveSourceProviderKind: () => "github",
   }));
 
+  // The destination side has its own tests (mirror-privacy.test.ts).
+  mock.module("@/lib/mirror-privacy", () => ({
+    lockMirrorOfPrivateSource: mock(async ({ repository }: any) => {
+      lockedMirrors.push(repository.mirroredLocation);
+      return "made-private";
+    }),
+    recheckMirrorsOfPrivateSources: mock(async () => {
+      unsyncedMirrorChecks++;
+    }),
+  }));
+
   mock.module("@/lib/mirror-dispatch", () => ({
     mirrorRepositoryToDestination: mockMirrorRepositoryToDestination,
     syncRepositoryOnDestination: mockSyncRepositoryOnDestination,
@@ -363,6 +386,10 @@ if (isChild) {
 const { schedulerLoop, startSchedulerService, stopSchedulerService } = isChild
   ? await import("@/lib/scheduler-service")
   : { schedulerLoop: undefined as any, startSchedulerService: undefined as any, stopSchedulerService: undefined as any };
+// Which sources were listed lately is kept in memory; each test starts clean.
+const { forgetVisibilityChecks } = isChild
+  ? await import("@/lib/source-visibility")
+  : { forgetVisibilityChecks: () => {} };
 
 function makeSchedulerConfig(): any {
   return {
@@ -459,6 +486,9 @@ describe.skipIf(!isChild)("Scheduler public-only sources (WP4)", () => {
     poolRows = [];
     orgUpdates = [];
     configUpdates = [];
+    repoUpdates = [];
+    lockedMirrors = [];
+    unsyncedMirrorChecks = 0;
     repoInsertAttempts = 0;
     clearAllRateLimits();
     orgRepoListings.clear();
@@ -621,6 +651,191 @@ describe.skipIf(!isChild)("Scheduler public-only sources (WP4)", () => {
         repositoryNames: ["other-org/starred-gamma", "another-user/starred-delta"],
       })
     );
+  });
+
+  describe("repositories that turned private (GHSA-xwcj-2r6m-pxrh)", () => {
+    const trackedApp = (overrides: Record<string, any> = {}) => ({
+      id: "repo-app",
+      userId: "user-1",
+      configId: "config-1",
+      sourceId: "source-personal",
+      name: "app",
+      fullName: "me/app",
+      normalizedFullName: "me/app",
+      sourceProvider: "github",
+      sourceUrl: "https://github.com",
+      isPrivate: false,
+      visibility: "public",
+      status: "ignored",
+      mirroredLocation: "me/app",
+      ...overrides,
+    });
+    const appOnTheSource = (visibility: "public" | "private") =>
+      makeGitRepo("app", {
+        owner: "me",
+        organization: null,
+        fullName: "me/app",
+        isPrivate: visibility === "private",
+        visibility,
+      });
+
+    beforeEach(() => {
+      forgetVisibilityChecks();
+      sourceRows = [personalSource];
+      orgRows = [];
+      repoRows = [trackedApp()];
+    });
+
+    test("the import's own listing notices one, and its mirror is made private in the same run", async () => {
+      configRows = [{ ...makeSchedulerConfig(), githubConfig: { token: "encrypted-token" } }];
+      personalRepoListings = [appOnTheSource("private")];
+
+      await schedulerLoop();
+
+      // One listing served both the import and the check.
+      expect(mockListRepositories).toHaveBeenCalledTimes(1);
+      expect(repoUpdates).toContainEqual(expect.objectContaining({ isPrivate: true, visibility: "private" }));
+      // The repository is ignored, so no sync would have done this.
+      expect(lockedMirrors).toEqual(["me/app"]);
+      expect(unsyncedMirrorChecks).toBe(1);
+      expect(repoInsertAttempts).toBe(0);
+    });
+
+    test("with auto import off the source is still listed for this, and nothing is imported", async () => {
+      configRows = [
+        {
+          ...makeSchedulerConfig(),
+          githubConfig: { token: "encrypted-token" },
+          scheduleConfig: { enabled: true, interval: "1h", autoImport: false },
+        },
+      ];
+      personalRepoListings = [appOnTheSource("private"), makeGitRepo("new-repo", { owner: "me", organization: null, fullName: "me/new-repo" })];
+
+      await schedulerLoop();
+
+      expect(mockListRepositories).toHaveBeenCalledTimes(1);
+      const [, options] = mockListRepositories.mock.calls[0] as any[];
+      // Every repository the account can reach, whatever the selection rules say.
+      expect(options.includeCollaboratorReposOverride).toBe(true);
+      expect(options.includeAllOrgsOverride).toBe(true);
+      expect(lockedMirrors).toEqual(["me/app"]);
+      expect(repoInsertAttempts).toBe(0);
+      expect(repoRows.some((row) => row.normalizedFullName === "me/new-repo")).toBe(false);
+    });
+
+    test("a starred repository is noticed from the starred listing", async () => {
+      configRows = [{ ...makeSchedulerConfig(), githubConfig: { token: "encrypted-token", includeStarred: true } }];
+      repoRows = [
+        trackedApp({
+          id: "repo-starred",
+          name: "tool",
+          fullName: "someone/tool",
+          normalizedFullName: "someone/tool",
+          status: "synced",
+          mirroredLocation: "starred/tool",
+        }),
+      ];
+      // The main listing does not return it; the starred one does.
+      personalRepoListings = [];
+      starredRepoListings = [
+        makeGitRepo("tool", {
+          owner: "someone",
+          organization: null,
+          fullName: "someone/tool",
+          isStarred: true,
+          isPrivate: true,
+          visibility: "private",
+        }),
+      ];
+
+      await schedulerLoop();
+
+      expect(mockListStarredRepositories).toHaveBeenCalledTimes(1);
+      expect(lockedMirrors).toEqual(["starred/tool"]);
+    });
+
+    test("a starred repository above the size limit is still checked (#637)", async () => {
+      configRows = [
+        { ...makeSchedulerConfig(), githubConfig: { token: "encrypted-token", includeStarred: true, starredMaxSizeMb: 1 } },
+      ];
+      repoRows = [
+        trackedApp({
+          id: "repo-starred",
+          name: "tool",
+          fullName: "someone/tool",
+          normalizedFullName: "someone/tool",
+          status: "synced",
+          mirroredLocation: "starred/tool",
+        }),
+      ];
+      personalRepoListings = [];
+      starredRepoListings = [
+        makeGitRepo("tool", {
+          owner: "someone",
+          organization: null,
+          fullName: "someone/tool",
+          isStarred: true,
+          isPrivate: true,
+          visibility: "private",
+          size: 50 * 1024,
+        }),
+      ];
+
+      await schedulerLoop();
+
+      // Too large to import, but its mirror exists and must not stay public.
+      expect(lockedMirrors).toEqual(["starred/tool"]);
+    });
+
+    test("a repository that is still public is left alone", async () => {
+      configRows = [{ ...makeSchedulerConfig(), githubConfig: { token: "encrypted-token" } }];
+      personalRepoListings = [appOnTheSource("public")];
+
+      await schedulerLoop();
+
+      expect(repoUpdates.some((data) => "isPrivate" in data)).toBe(false);
+      expect(lockedMirrors).toEqual([]);
+    });
+  });
+
+  test("starred repositories above the size limit are not imported, a starred repo of your own still is (#637)", async () => {
+    sourceRows = [personalSource];
+    orgRows = [];
+    configRows = [
+      {
+        ...makeSchedulerConfig(),
+        githubConfig: { token: "encrypted-token", includeStarred: true, starredMaxSizeMb: 100 },
+      },
+    ];
+    const ownHuge = makeGitRepo("own-huge", {
+      owner: "majmcccloud",
+      organization: null,
+      fullName: "majmcccloud/own-huge",
+      size: 500 * 1024,
+    });
+    personalRepoListings = [ownHuge];
+    starredRepoListings = [
+      { ...ownHuge, isStarred: true },
+      makeGitRepo("small-star", {
+        owner: "other-org",
+        fullName: "other-org/small-star",
+        isStarred: true,
+        size: 100 * 1024,
+      }),
+      makeGitRepo("huge-star", {
+        owner: "other-org",
+        fullName: "other-org/huge-star",
+        isStarred: true,
+        size: 100 * 1024 + 1,
+      }),
+    ];
+
+    await schedulerLoop();
+
+    const imported = new Map(repoRows.map((row) => [row.normalizedFullName, row]));
+    expect(imported.has("other-org/small-star")).toBe(true);
+    expect(imported.has("other-org/huge-star")).toBe(false);
+    expect(imported.get("majmcccloud/own-huge")?.isStarred).toBe(false);
   });
 });
 // ---------------------------------------------------------------------------

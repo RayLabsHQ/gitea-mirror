@@ -5,9 +5,10 @@ What happens to running mirror jobs when the app stops, crashes or restarts. Thi
 ## Overview
 
 - A clean stop (SIGTERM, SIGINT, SIGHUP) runs a graceful shutdown that saves the state of running jobs, within 30 seconds.
-- A crash, a hard kill or a clean stop leaves jobs marked as in progress. The server resumes them as soon as it starts.
+- A crash, a hard kill or a clean stop leaves jobs marked as in progress. The server resumes them as soon as it starts. Scheduled runs record jobs too (`src/lib/resumable-run.ts`), so they resume like jobs started from the UI (#620).
 - A job resumed 3 times in a row without finishing a single item is marked `failed` instead of being resumed again, see [the resume limit](#the-resume-limit).
-- Repositories left in `mirroring` or `syncing` are reset to `failed`, so the scheduler or a manual sync picks them up again.
+- Repositories left in `mirroring` or `syncing` are reset to `failed`. Those an interrupted job still has to process get a note that the job resumes them; the rest are picked up by the scheduler or a manual sync.
+- A start keeps the schedule's next planned run, so a run that came due while the app was down starts right away (#620).
 
 ## Startup order
 
@@ -58,7 +59,13 @@ Separately, in-progress jobs that started more than 24 hours ago are marked `fai
 - **At startup** (Docker and Nix): `scripts/startup-recovery.ts` resets stuck repository statuses (below) and logs the interrupted jobs it finds, then exits 0, or 1 on an error. It does not resume them. It used to, in its own process, and exited after 30 seconds with the job half done and a fresh checkpoint, so the server only picked it up 10 minutes later (#564). `--force` and `--timeout` are still accepted and do nothing.
 - **On requests:** the middleware runs recovery when no run is in flight, with 2 retries 3 seconds apart. A request waits at most 15 seconds for it, and the run continues in the background after that. `initializeRecovery()` skips a run when the last attempt was less than 5 minutes ago.
 
-Each interrupted job resumes the repositories or organizations it had not finished. A job that cannot be resumed is marked `failed`.
+Each interrupted job resumes the repositories or organizations it had not finished. A job that cannot be resumed is marked `failed`. A request that stops waiting after 15 seconds logs `Resuming interrupted jobs continues in the background` at `INFO`; recovery logs its own result when it ends.
+
+## Scheduled runs
+
+The scheduler's auto-mirror and sync phases, and the first mirror at auto-start, each record a job with `startResumableRun()` in `src/lib/resumable-run.ts`. Every repository is marked done when it finishes, whatever the outcome, except one a rate limit stopped: that one is left to the run after the reset, and the job is closed when the phase ends. A restart before then leaves the job in progress, and recovery resumes the repositories not marked done, through the same `recoverMirrorJob` and `recoverSyncJob` as UI jobs. A repository claimed by another run is skipped (#417), so a resumed job and a new scheduled run never sync one at the same time.
+
+At startup, the auto-start used to set `lastRun` to now and `nextRun` a whole period later for users who already had mirrors. A run that came due while the app was down was skipped, and restarts more frequent than the period held scheduled syncs off entirely. `planScheduleAtBoot()` now keeps a stored `nextRun`, moving it only earlier when the schedule got shorter, and leaves `lastRun` alone.
 
 ## The resume limit
 
@@ -67,6 +74,8 @@ When the resumed work itself takes the app down, for example by running it out o
 ## Stuck repository statuses
 
 `src/lib/stuck-status-recovery.ts` resets repositories and organizations left in an in-flight status (`mirroring`, `syncing`) by an interrupted run to `failed`, with a message saying why (#339). It runs on every scheduler tick (once a minute), during recovery and from the startup script. Without it those rows would stay stuck, since the scheduler skips in-flight statuses and the UI disables their buttons.
+
+Rows that an interrupted job still has to process (`findItemsAwaitingResume()`, which leaves out jobs past the resume limit) are reset the same way, so the resumed job can claim them, but they get the message "The job it was part of resumes on its own" and an `INFO` line instead of a `failed` activity entry (#620).
 
 ## Health endpoint
 
@@ -86,6 +95,6 @@ Unit tests: `src/lib/shutdown-manager.test.ts`, `src/lib/interrupted-job-detecti
 ## Troubleshooting
 
 - **Jobs are cut off when the container stops.** Docker's 10 second default is shorter than the 30 second shutdown. Set `stop_grace_period`.
-- **A repository shows `failed` with a message about an interrupted run.** The stuck status reset did that after a restart. Sync it, or wait for the next scheduled run.
+- **A repository shows `failed` with a message about an interrupted run.** The stuck status reset did that after a restart. If the message says its job resumes it, wait for the job. Otherwise sync it, or wait for the next scheduled run.
 - **A job shows `failed` with "Stopped resuming after 3 restarts in a row without progress".** Each resume of it ended with the app going down. Check the logs and the memory limit around those restarts, then sync the remaining repositories.
 - **`/api/health` says `degraded`.** Interrupted jobs are waiting for recovery. It runs on the next request when the 5 minute throttle allows; check the logs for `Recovery attempt` lines.

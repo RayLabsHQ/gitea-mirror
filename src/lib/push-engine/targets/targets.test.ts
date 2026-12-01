@@ -129,6 +129,17 @@ describe("GitHub push target", () => {
     await expect(target.deleteRepository("octocat", "gone")).resolves.toBeUndefined();
   });
 
+  test("makePrivate patches the repository to private", async () => {
+    on("PATCH", "https://api.github.com/repos/octocat/tool", () => jsonResponse({ private: true }));
+    await target.makePrivate("octocat", "tool");
+    expect(calls[0].body).toEqual({ private: true });
+    expect(calls[0].headers.authorization).toBe("Bearer gh-secret");
+
+    routes = [];
+    on("PATCH", "https://api.github.com/repos/octocat/locked", () => jsonResponse({ message: "Must have admin rights" }, 403));
+    await expect(target.makePrivate("octocat", "locked")).rejects.toBeInstanceOf(PushTargetError);
+  });
+
   test("push credentials use the account name and the token", () => {
     expect(target.pushCredentials()).toEqual({ username: "octocat", token: "gh-secret" });
     expect(new GitHubPushTarget({ url: "https://github.com", username: "", token: "t" }).pushCredentials().username).toBe(
@@ -206,6 +217,15 @@ describe("GitLab push target", () => {
     await expect(target.deleteRepository("acme", "gone")).resolves.toBeUndefined();
     on("DELETE", "https://gitlab.com/api/v4/projects/acme%2Flocked", () => jsonResponse({ message: "403 Forbidden" }, 403));
     await expect(target.deleteRepository("acme", "locked")).rejects.toBeInstanceOf(PushTargetError);
+  });
+
+  test("makePrivate sets the project's visibility to private", async () => {
+    on("PUT", "https://gitlab.com/api/v4/projects/acme%2Ftool", () => jsonResponse({ visibility: "private" }));
+    await target.makePrivate("acme", "tool");
+    expect(calls[0].body).toEqual({ visibility: "private" });
+
+    on("PUT", "https://gitlab.com/api/v4/projects/acme%2Flocked", () => jsonResponse({ message: "403 Forbidden" }, 403));
+    await expect(target.makePrivate("acme", "locked")).rejects.toBeInstanceOf(PushTargetError);
   });
 
   test("push credentials use the oauth2 user", () => {

@@ -24,12 +24,15 @@ import {
 import { isMirrorableGitHubRepo } from '@/lib/repo-eligibility';
 import { loadOrganizationForkPolicies, orgForkSkipDecision } from '@/lib/utils/mirror-overrides';
 import { createMirrorJob } from '@/lib/helpers';
+import { startResumableRun, type ResumableRun } from '@/lib/resumable-run';
 import { rediscoverRepositoriesForOrganization } from '@/lib/organization-discovery';
 import { triggerNewRepositoriesNotification } from '@/lib/notification-service';
 import { getNextScheduledRun, isCronExpression, normalizeTimezone } from '@/lib/utils/schedule-utils';
 import { resetStuckMirrorStatuses } from '@/lib/stuck-status-recovery';
 import { isRateLimitError, rateLimitGateKey, rateLimitedUntil } from '@/lib/rate-limit-gate';
 import type { SourceRecord } from '@/lib/sources';
+import { refreshVisibilityFromSources, reportListedRepositories, visibilityListener } from '@/lib/source-visibility';
+import { exceedsStarredSizeLimit, partitionStarredBySizeLimit, starredMaxSizeMbOf } from '@/lib/utils/starred-size-limit';
 
 let schedulerInterval: NodeJS.Timeout | null = null;
 let isSchedulerRunning = false;
@@ -87,6 +90,31 @@ async function persistScheduleRunState(config: any, currentTime: Date, forceEnab
 
   logNextRun(config.userId, source, timezone, currentTime, nextRun);
   return nextRun;
+}
+
+/**
+ * The next run for a start that does not run anything itself (#620).
+ *
+ * Every start used to set lastRun to now and nextRun a whole period later.
+ * A run that came due while the app was down was skipped, and with restarts
+ * more frequent than the period, scheduled syncs never ran at all. A planned
+ * run is now kept, so the scheduler loop runs an overdue one right after
+ * start. It is only moved earlier, when the schedule got shorter since it was
+ * planned, and lastRun stays the time of the last real run.
+ */
+export async function planScheduleAtBoot(config: any, currentTime: Date): Promise<Date> {
+  const scheduleConfig = config.scheduleConfig || {};
+  const planned = calculateNextRun(config, currentTime);
+  const stored = scheduleConfig.nextRun ? new Date(scheduleConfig.nextRun) : null;
+  if (stored && !Number.isNaN(stored.getTime()) && stored.getTime() <= planned.getTime()) {
+    return stored;
+  }
+
+  await db.update(configs).set({
+    scheduleConfig: { ...scheduleConfig, enabled: true, nextRun: planned },
+    updatedAt: currentTime,
+  }).where(eq(configs.id, config.id));
+  return planned;
 }
 
 /** Head start the next run gets after a rate limit reset, so the window is really over. */
@@ -207,6 +235,7 @@ async function importRepositoriesFromSources(
   // Per-organization fork pins, so orgs opted out of forks stay that way
   // during auto import. Loaded once; the pins apply to every source.
   const orgForkOverrides = await loadOrganizationForkPolicies({ userId });
+  const starredMaxSizeMb = starredMaxSizeMbOf(config.githubConfig);
 
   const existingRepos = await db
     .select({
@@ -236,12 +265,24 @@ async function importRepositoriesFromSources(
       const sourceProvider = createSourceProviderFromSource(source, { userId });
 
       const [basicAndForkedRepos, starredRepos] = await Promise.all([
-        sourceProvider.listRepositories(config, { orgForkOverrides }),
+        // The listing also reports every repository it returned, so tracked
+        // ones that turned private are noticed at no extra cost.
+        sourceProvider.listRepositories(config, { orgForkOverrides, onListed: visibilityListener(userId, source, config) }),
         config.githubConfig?.includeStarred
           ? sourceProvider.listStarredRepositories(config)
           : Promise.resolve([]),
       ]);
-      const allGithubRepos = mergeGitReposPreferStarred(basicAndForkedRepos, starredRepos);
+      // The starred listing names repositories the main one does not. Every
+      // starred repository is reported, including ones above the size limit.
+      await reportListedRepositories(userId, config, starredRepos);
+      // Starred repositories above the size limit are not imported (#637).
+      // Filtered before the merge, so a repo of your own that you starred is
+      // still imported as your own.
+      const { kept: starredWithinLimit, tooLarge } = partitionStarredBySizeLimit(starredRepos, starredMaxSizeMb);
+      if (tooLarge.length > 0) {
+        console.debug(`[Scheduler] Skipped ${tooLarge.length} starred repositories above the ${starredMaxSizeMb} MB size limit on source ${source.name} for user ${userId}`);
+      }
+      const allGithubRepos = mergeGitReposPreferStarred(basicAndForkedRepos, starredWithinLimit);
       const mirrorableGithubRepos = allGithubRepos.filter(isMirrorableGitHubRepo);
 
       const candidates = mirrorableGithubRepos.map(repo =>
@@ -545,7 +586,29 @@ async function runScheduledSync(config: any): Promise<void> {
         console.error(`[Scheduler] Failed to re-discover organization repositories for user ${userId}:`, error);
       }
     }
-    
+
+    // Repositories that turned private since they were imported: sources the
+    // import above did not list in full (auto import off, a failed listing)
+    // are listed here. A mirror whose repository turned private is made
+    // private as soon as the listing shows it, and the sync below checks
+    // again before it pulls anything.
+    try {
+      await refreshVisibilityFromSources({ userId, config, since: currentTime.getTime() });
+    } catch (error) {
+      console.error(`[Scheduler] Failed to check the sources for repositories that turned private for user ${userId}:`, error);
+    }
+    // Ignored repositories and ones waiting for an approval are not synced
+    // below, so their mirrors are checked here, along with any mirror that
+    // could not be made private earlier, and any that still pulls with a
+    // token the user replaced.
+    try {
+      const { recheckMirrorsOfPrivateSources, recheckMirrorsWithReplacedTokens } = await import('@/lib/mirror-privacy');
+      await recheckMirrorsOfPrivateSources({ userId, config });
+      await recheckMirrorsWithReplacedTokens({ userId, config });
+    } catch (error) {
+      console.error(`[Scheduler] Failed to check the mirrors of private repositories that are not synced for user ${userId}:`, error);
+    }
+
     // Auto-cleanup: repositories whose source is gone. The same run as the
     // background check and Run now, so protected repositories, the wait before
     // acting (#549) and the cleanup notifications apply here too.
@@ -571,6 +634,7 @@ async function runScheduledSync(config: any): Promise<void> {
     // Either flag on its own is enough to enter this phase.
     const autoMirrorOwned = !!scheduleConfig.autoMirror;
     const autoMirrorStarred = !!config.githubConfig?.autoMirrorStarred;
+    const starredMaxSizeMb = starredMaxSizeMbOf(config.githubConfig);
     if (autoMirrorOwned || autoMirrorStarred) {
       try {
         console.debug(`[Scheduler] Auto-mirror enabled (owned=${autoMirrorOwned}, starred=${autoMirrorStarred}) - checking for repositories to mirror for user ${userId}...`);
@@ -603,7 +667,10 @@ async function runScheduledSync(config: any): Promise<void> {
             findSourceForRepository(repo, userSources)?.username.toLowerCase() ??
             configOwner;
           const isStarredFromOther = repo.isStarred && repo.owner.toLowerCase() !== sourceOwner;
-          return isStarredFromOther ? autoMirrorStarred : autoMirrorOwned;
+          // Rows imported before the size limit was set are held back too (#637).
+          return isStarredFromOther
+            ? autoMirrorStarred && !exceedsStarredSizeLimit(repo, starredMaxSizeMb)
+            : autoMirrorOwned;
         });
         const skippedCount = beforeCount - reposNeedingMirror.length;
         if (skippedCount > 0) {
@@ -636,71 +703,84 @@ async function runScheduledSync(config: any): Promise<void> {
           // Process repositories in batches
           const batchSize = scheduleConfig.batchSize || 10;
           const pauseBetweenBatches = scheduleConfig.pauseBetweenBatches || 2000;
-          for (let i = 0; i < reposNeedingMirror.length; i += batchSize) {
-            const remaining = reposNeedingMirror.length - i;
-            if (rateLimit.check(() => `leaving ${remaining} repositories to auto-mirror on the next run`)) {
-              break;
-            }
+          // A restart resumes the repositories this pass has not reached (#620).
+          const run = await startResumableRun({
+            userId,
+            jobType: 'mirror',
+            itemIds: reposNeedingMirror.map(repo => repo.id),
+            message: `Scheduled mirror of ${reposNeedingMirror.length} new repositories`,
+          });
+          try {
+            for (let i = 0; i < reposNeedingMirror.length; i += batchSize) {
+              const remaining = reposNeedingMirror.length - i;
+              if (rateLimit.check(() => `leaving ${remaining} repositories to auto-mirror on the next run`)) {
+                break;
+              }
 
-            const batch = reposNeedingMirror.slice(i, Math.min(i + batchSize, reposNeedingMirror.length));
-            console.log(`[Scheduler] Auto-mirror batch ${Math.floor(i / batchSize) + 1} of ${Math.ceil(reposNeedingMirror.length / batchSize)} (${batch.length} repos)`);
+              const batch = reposNeedingMirror.slice(i, Math.min(i + batchSize, reposNeedingMirror.length));
+              console.log(`[Scheduler] Auto-mirror batch ${Math.floor(i / batchSize) + 1} of ${Math.ceil(reposNeedingMirror.length / batchSize)} (${batch.length} repos)`);
 
-            await Promise.all(
-              batch.map(async (repo) => {
-                if (rateLimit.check(() => `leaving ${remaining} repositories to auto-mirror on the next run`)) {
-                  return;
-                }
-
-                try {
-                  const repository: Repository = {
-                    ...repo,
-                    status: repoStatusEnum.parse(repo.status),
-                    organization: repo.organization ?? undefined,
-                    lastMirrored: repo.lastMirrored ?? undefined,
-                    errorMessage: repo.errorMessage ?? undefined,
-                    mirroredLocation: repo.mirroredLocation || '',
-                    forkedFrom: repo.forkedFrom ?? undefined,
-                    visibility: repositoryVisibilityEnum.parse(repo.visibility),
-                  };
-
-                  // A `failed` repo whose recorded location still resolves to a
-                  // live same-source mirror (e.g. migrate succeeded but metadata
-                  // failed) must be SYNCED, not re-created — otherwise the
-                  // re-create loop spawns suffixed duplicates (#315). The create
-                  // path also reuses now, but routing to sync here avoids a
-                  // wasted migrate attempt and keeps recovery cheap.
-                  if (repo.status === 'failed' && repository.mirroredLocation && !usesPushEngine(config)) {
-                    const { findExistingMirror } = await import('@/lib/utils/mirror-source-match');
-                    const existing = await findExistingMirror({
-                      repository,
-                      config,
-                      candidateOwner: repository.mirroredLocation.split('/')[0] || '',
-                      candidateName: repository.name,
-                    });
-                    if (existing) {
-                      await syncRepositoryOnDestination({ config, repository });
-                      console.log(`[Scheduler] Re-synced failed repository with live mirror: ${repo.fullName}`);
-                      return;
-                    }
-                  }
-
-                  await mirrorRepositoryToDestination({ octokit: await resolveOctokit(repo), repository, config });
-                  console.log(`[Scheduler] Auto-mirrored repository: ${repo.fullName}`);
-                } catch (error) {
-                  if (isRateLimitError(error)) {
-                    await restoreRepositoryAfterRateLimit(repo, 'auto-mirror');
+              await Promise.all(
+                batch.map(async (repo) => {
+                  if (rateLimit.check(() => `leaving ${remaining} repositories to auto-mirror on the next run`)) {
                     return;
                   }
-                  console.error(`[Scheduler] Failed to auto-mirror repository ${repo.fullName}:`, error);
-                }
-              })
-            );
 
-            // Pause between batches if configured
-            if (i + batchSize < reposNeedingMirror.length) {
-              console.log(`[Scheduler] Pausing for ${pauseBetweenBatches}ms before next auto-mirror batch...`);
-              await new Promise(resolve => setTimeout(resolve, pauseBetweenBatches));
+                  try {
+                    const repository: Repository = {
+                      ...repo,
+                      status: repoStatusEnum.parse(repo.status),
+                      organization: repo.organization ?? undefined,
+                      lastMirrored: repo.lastMirrored ?? undefined,
+                      errorMessage: repo.errorMessage ?? undefined,
+                      mirroredLocation: repo.mirroredLocation || '',
+                      forkedFrom: repo.forkedFrom ?? undefined,
+                      visibility: repositoryVisibilityEnum.parse(repo.visibility),
+                    };
+
+                    // A `failed` repo whose recorded location still resolves to a
+                    // live same-source mirror (e.g. migrate succeeded but metadata
+                    // failed) must be SYNCED, not re-created — otherwise the
+                    // re-create loop spawns suffixed duplicates (#315). The create
+                    // path also reuses now, but routing to sync here avoids a
+                    // wasted migrate attempt and keeps recovery cheap.
+                    if (repo.status === 'failed' && repository.mirroredLocation && !usesPushEngine(config)) {
+                      const { findExistingMirror } = await import('@/lib/utils/mirror-source-match');
+                      const existing = await findExistingMirror({
+                        repository,
+                        config,
+                        candidateOwner: repository.mirroredLocation.split('/')[0] || '',
+                        candidateName: repository.name,
+                      });
+                      if (existing) {
+                        await syncRepositoryOnDestination({ config, repository });
+                        console.log(`[Scheduler] Re-synced failed repository with live mirror: ${repo.fullName}`);
+                        await run.done(repo.id, repo.fullName);
+                        return;
+                      }
+                    }
+
+                    await mirrorRepositoryToDestination({ octokit: await resolveOctokit(repo), repository, config });
+                    console.log(`[Scheduler] Auto-mirrored repository: ${repo.fullName}`);
+                  } catch (error) {
+                    if (isRateLimitError(error)) {
+                      await restoreRepositoryAfterRateLimit(repo, 'auto-mirror');
+                      return;
+                    }
+                    console.error(`[Scheduler] Failed to auto-mirror repository ${repo.fullName}:`, error);
+                  }
+                  await run.done(repo.id, repo.fullName);
+                })
+              );
+
+              // Pause between batches if configured
+              if (i + batchSize < reposNeedingMirror.length) {
+                console.log(`[Scheduler] Pausing for ${pauseBetweenBatches}ms before next auto-mirror batch...`);
+                await new Promise(resolve => setTimeout(resolve, pauseBetweenBatches));
+              }
             }
+          } finally {
+            await run.finish(`Scheduled mirror handled ${run.doneCount} of ${reposNeedingMirror.length} new repositories`);
           }
         } else {
           console.debug(`[Scheduler] No repositories need initial mirroring`);
@@ -785,32 +865,43 @@ async function runScheduledSync(config: any): Promise<void> {
     const pauseBetweenBatches = scheduleConfig.pauseBetweenBatches || 5000;
     const concurrent = scheduleConfig.concurrent ?? false;
     
-    syncBatches: for (let i = 0; i < reposToSync.length; i += batchSize) {
-      if (rateLimit.check(() => `leaving ${reposToSync.length - i} repositories to sync on the next run`)) {
-        break;
-      }
+    // A restart resumes the repositories this run has not reached (#620).
+    const run = await startResumableRun({
+      userId,
+      jobType: 'sync',
+      itemIds: reposToSync.map(repo => repo.id),
+      message: `Scheduled sync of ${reposToSync.length} repositories`,
+    });
+    try {
+      syncBatches: for (let i = 0; i < reposToSync.length; i += batchSize) {
+        if (rateLimit.check(() => `leaving ${reposToSync.length - i} repositories to sync on the next run`)) {
+          break;
+        }
 
-      const batch = reposToSync.slice(i, i + batchSize);
+        const batch = reposToSync.slice(i, i + batchSize);
       
-      if (concurrent) {
-        // Process batch concurrently
-        await Promise.allSettled(
-          batch.map(repo => syncSingleRepository(config, repo))
-        );
-      } else {
-        // Process batch sequentially
-        for (let j = 0; j < batch.length; j++) {
-          if (rateLimit.check(() => `leaving ${reposToSync.length - i - j} repositories to sync on the next run`)) {
-            break syncBatches;
+        if (concurrent) {
+          // Process batch concurrently
+          await Promise.allSettled(
+            batch.map(repo => syncSingleRepository(config, repo, run))
+          );
+        } else {
+          // Process batch sequentially
+          for (let j = 0; j < batch.length; j++) {
+            if (rateLimit.check(() => `leaving ${reposToSync.length - i - j} repositories to sync on the next run`)) {
+              break syncBatches;
+            }
+            await syncSingleRepository(config, batch[j], run);
           }
-          await syncSingleRepository(config, batch[j]);
+        }
+      
+        // Pause between batches if not the last batch
+        if (i + batchSize < reposToSync.length) {
+          await new Promise(resolve => setTimeout(resolve, pauseBetweenBatches));
         }
       }
-      
-      // Pause between batches if not the last batch
-      if (i + batchSize < reposToSync.length) {
-        await new Promise(resolve => setTimeout(resolve, pauseBetweenBatches));
-      }
+    } finally {
+      await run.finish(`Scheduled sync handled ${run.doneCount} of ${reposToSync.length} repositories`);
     }
 
     // A run that stopped on the rate limit comes back just after the reset,
@@ -829,9 +920,10 @@ async function runScheduledSync(config: any): Promise<void> {
 }
 
 /**
- * Sync a single repository
+ * Sync a single repository and mark it done on the run's job, unless a rate
+ * limit stopped it: then it is left to the run after the reset.
  */
-async function syncSingleRepository(config: any, repo: any): Promise<void> {
+async function syncSingleRepository(config: any, repo: any, run?: ResumableRun): Promise<void> {
   try {
     const repository: Repository = {
       ...repo,
@@ -864,6 +956,7 @@ async function syncSingleRepository(config: any, repo: any): Promise<void> {
       updatedAt: new Date(),
     }).where(eq(repositories.id, repo.id));
   }
+  await run?.done(repo.id, repo.fullName);
 }
 
 /**
@@ -976,9 +1069,7 @@ async function performInitialAutoStart(): Promise<void> {
         if (mirroredRepos.length > 0) {
           console.log(`[Scheduler] User ${config.userId} already has mirrored repositories, skipping initial mirror (let regular sync handle updates)`);
           
-          // Still update the schedule config to indicate scheduling is active
-          const currentTime = new Date();
-          const nextRun = await persistScheduleRunState(config, currentTime, true);
+          const nextRun = await planScheduleAtBoot(config, new Date());
           console.log(`[Scheduler] Scheduling enabled for user ${config.userId}, next sync at ${nextRun.toISOString()}`);
           continue;
         }
@@ -987,12 +1078,11 @@ async function performInitialAutoStart(): Promise<void> {
         // autoMirror covers owned repos; autoMirrorStarred covers starred repos from other owners.
         const autoMirrorOwned = !!config.scheduleConfig?.autoMirror;
         const autoMirrorStarred = !!config.githubConfig?.autoMirrorStarred;
+        const starredMaxSizeMb = starredMaxSizeMbOf(config.githubConfig);
         if (!autoMirrorOwned && !autoMirrorStarred) {
           console.log(`[Scheduler] Step 2: Skipping initial mirror - autoMirror and autoMirrorStarred are both disabled for user ${config.userId}`);
 
-          // Still update schedule config timestamps
-          const currentTime2 = new Date();
-          const nextRun2 = await persistScheduleRunState(config, currentTime2, true);
+          const nextRun2 = await planScheduleAtBoot(config, new Date());
 
           console.log(`[Scheduler] Scheduling enabled for user ${config.userId}, next sync at ${nextRun2.toISOString()}`);
           continue;
@@ -1028,7 +1118,10 @@ async function performInitialAutoStart(): Promise<void> {
             findSourceForRepository(repo, userSources)?.username.toLowerCase() ??
             configOwner;
           const isStarredFromOther = repo.isStarred && repo.owner.toLowerCase() !== sourceOwner;
-          return isStarredFromOther ? autoMirrorStarred : autoMirrorOwned;
+          // Rows imported before the size limit was set are held back too (#637).
+          return isStarredFromOther
+            ? autoMirrorStarred && !exceedsStarredSizeLimit(repo, starredMaxSizeMb)
+            : autoMirrorOwned;
         });
         const skippedCount = beforeCount - reposNeedingMirror.length;
         if (skippedCount > 0) {
@@ -1044,55 +1137,67 @@ async function performInitialAutoStart(): Promise<void> {
 
           // Process repositories in batches
           const batchSize = config.scheduleConfig?.batchSize || 5;
-          for (let i = 0; i < reposNeedingMirror.length; i += batchSize) {
-            const remaining = reposNeedingMirror.length - i;
-            if (rateLimit.check(() => `leaving ${remaining} repositories for the first scheduled run`)) {
-              break;
-            }
+          // A restart resumes the repositories this pass has not reached (#620).
+          const run = await startResumableRun({
+            userId: config.userId,
+            jobType: 'mirror',
+            itemIds: reposNeedingMirror.map(repo => repo.id),
+            message: `First mirror of ${reposNeedingMirror.length} repositories`,
+          });
+          try {
+            for (let i = 0; i < reposNeedingMirror.length; i += batchSize) {
+              const remaining = reposNeedingMirror.length - i;
+              if (rateLimit.check(() => `leaving ${remaining} repositories for the first scheduled run`)) {
+                break;
+              }
 
-            const batch = reposNeedingMirror.slice(i, Math.min(i + batchSize, reposNeedingMirror.length));
-            console.log(`[Scheduler] Processing batch ${Math.floor(i / batchSize) + 1} of ${Math.ceil(reposNeedingMirror.length / batchSize)} (${batch.length} repos)`);
+              const batch = reposNeedingMirror.slice(i, Math.min(i + batchSize, reposNeedingMirror.length));
+              console.log(`[Scheduler] Processing batch ${Math.floor(i / batchSize) + 1} of ${Math.ceil(reposNeedingMirror.length / batchSize)} (${batch.length} repos)`);
 
-            await Promise.all(
-              batch.map(async (repo) => {
-                if (rateLimit.check(() => `leaving ${remaining} repositories for the first scheduled run`)) {
-                  return;
-                }
-
-                try {
-                  const repository: Repository = {
-                    ...repo,
-                    status: repoStatusEnum.parse(repo.status),
-                    organization: repo.organization ?? undefined,
-                    lastMirrored: repo.lastMirrored ?? undefined,
-                    errorMessage: repo.errorMessage ?? undefined,
-                    mirroredLocation: repo.mirroredLocation || '',
-                    forkedFrom: repo.forkedFrom ?? undefined,
-                    visibility: repositoryVisibilityEnum.parse(repo.visibility),
-                  };
-
-                  await mirrorRepositoryToDestination({
-                    octokit: await resolveOctokit(repo),
-                    repository,
-                    config
-                  });
-                  console.log(`[Scheduler] Successfully mirrored repository: ${repo.fullName}`);
-                } catch (error) {
-                  if (isRateLimitError(error)) {
-                    await restoreRepositoryAfterRateLimit(repo, 'auto-start mirror');
+              await Promise.all(
+                batch.map(async (repo) => {
+                  if (rateLimit.check(() => `leaving ${remaining} repositories for the first scheduled run`)) {
                     return;
                   }
-                  console.error(`[Scheduler] Failed to mirror repository ${repo.fullName}:`, error);
-                }
-              })
-            );
+
+                  try {
+                    const repository: Repository = {
+                      ...repo,
+                      status: repoStatusEnum.parse(repo.status),
+                      organization: repo.organization ?? undefined,
+                      lastMirrored: repo.lastMirrored ?? undefined,
+                      errorMessage: repo.errorMessage ?? undefined,
+                      mirroredLocation: repo.mirroredLocation || '',
+                      forkedFrom: repo.forkedFrom ?? undefined,
+                      visibility: repositoryVisibilityEnum.parse(repo.visibility),
+                    };
+
+                    await mirrorRepositoryToDestination({
+                      octokit: await resolveOctokit(repo),
+                      repository,
+                      config
+                    });
+                    console.log(`[Scheduler] Successfully mirrored repository: ${repo.fullName}`);
+                  } catch (error) {
+                    if (isRateLimitError(error)) {
+                      await restoreRepositoryAfterRateLimit(repo, 'auto-start mirror');
+                      return;
+                    }
+                    console.error(`[Scheduler] Failed to mirror repository ${repo.fullName}:`, error);
+                  }
+                  await run.done(repo.id, repo.fullName);
+                })
+              );
             
-            // Pause between batches if configured
-            if (i + batchSize < reposNeedingMirror.length) {
-              const pauseTime = config.scheduleConfig?.pauseBetweenBatches || 2000;
-              console.log(`[Scheduler] Pausing for ${pauseTime}ms before next batch...`);
-              await new Promise(resolve => setTimeout(resolve, pauseTime));
+              // Pause between batches if configured
+              if (i + batchSize < reposNeedingMirror.length) {
+                const pauseTime = config.scheduleConfig?.pauseBetweenBatches || 2000;
+                console.log(`[Scheduler] Pausing for ${pauseTime}ms before next batch...`);
+                await new Promise(resolve => setTimeout(resolve, pauseTime));
+              }
             }
+          } finally {
+            await run.finish(`First mirror handled ${run.doneCount} of ${reposNeedingMirror.length} repositories`);
           }
           
           console.log(`[Scheduler] Completed initial mirror for ${reposNeedingMirror.length} repositories`);

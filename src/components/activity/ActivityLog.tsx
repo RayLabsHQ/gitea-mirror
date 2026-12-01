@@ -30,7 +30,17 @@ import {
   SelectTrigger,
   SelectValue,
 } from '../ui/select';
-import { activityStatusEnum, type ActivityStatus } from '@/types/Repository';
+import type { ActivityStatus } from '@/types/Repository';
+import { StatusFilter } from '@/components/repositories/StatusFilter';
+import {
+  ACTIVITY_STATUSES,
+  countStatuses,
+  isStatusFilterActive,
+  matchesStatusFilter,
+  parseStatusFilter,
+  statusFilterSummary,
+  toggleStatusFilter,
+} from '@/lib/repository-status-filter';
 import ActivityList, { STATUS_PRESENTATION } from './ActivityList';
 import { ActivityNameCombobox } from './ActivityNameCombobox';
 import { useSSE } from '@/hooks/useSEE';
@@ -246,8 +256,10 @@ export function ActivityLog() {
   /* ---------------------- filtering + exporting ---------------------- */
 
   const applyLightFilter = (list: MirrorJobWithKey[]) => {
+    // Any number of statuses, comma separated (#611); one, as older links have it, still works.
+    const statuses = parseStatusFilter(filter.status, ACTIVITY_STATUSES);
     return list.filter((a) => {
-      if (filter.status && a.status !== filter.status) return false;
+      if (!matchesStatusFilter(a.status, statuses)) return false;
 
       if (filter.type === 'repository' && !a.repositoryId) return false;
       if (filter.type === 'organization' && !a.organizationId) return false;
@@ -429,8 +441,16 @@ export function ActivityLog() {
     .filter((status) => (statusCounts.get(status) ?? 0) > 0)
     .slice(0, 4);
 
-  const hasActiveFilters = !!(filter.status || filter.type || filter.name);
-  const activeFilterCount = [filter.status, filter.type, filter.name].filter(Boolean).length;
+  // Events per status, so the number beside a status in the filter is the
+  // number of rows ticking it shows.
+  const eventCounts = useMemo(() => countStatuses(activities), [activities]);
+  const statusFilterActive = isStatusFilterActive(filter.status, ACTIVITY_STATUSES);
+  const selectedStatuses = parseStatusFilter(filter.status, ACTIVITY_STATUSES);
+  const setStatusFilter = (status: string) =>
+    setFilter((p) => ({ ...p, status: status as ActivityStatus | '' }));
+
+  const hasActiveFilters = !!(statusFilterActive || filter.type || filter.name);
+  const activeFilterCount = [statusFilterActive, filter.type, filter.name].filter(Boolean).length;
 
   // Clear all filters
   const clearFilters = () => {
@@ -508,43 +528,18 @@ export function ActivityLog() {
                 <div className="space-y-2">
                   <label className="text-sm font-medium flex items-center gap-2">
                     <span className="text-muted-foreground">By</span> Status
-                    {filter.status && (
+                    {statusFilterActive && (
                       <span className="ml-auto text-xs text-muted-foreground">
-                        {filter.status.charAt(0).toUpperCase() + filter.status.slice(1)}
+                        {statusFilterSummary(filter.status, ACTIVITY_STATUSES)}
                       </span>
                     )}
                   </label>
-                  <Select
-                    value={filter.status || 'all'}
-                    onValueChange={(v) =>
-                      setFilter((p) => ({
-                        ...p,
-                        status: v === 'all' ? '' : (v as ActivityStatus),
-                      }))
-                    }
-                  >
-                    <SelectTrigger className="w-full h-10">
-                      <SelectValue placeholder="All statuses" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {['all', ...activityStatusEnum.options].map((s) => (
-                        <SelectItem key={s} value={s}>
-                          <span className="flex items-center gap-2">
-                            {s !== 'all' && (
-                              <span className={`h-2 w-2 rounded-full ${
-                                s === 'synced' ? 'bg-green-500' :
-                                s === 'failed' ? 'bg-red-500' :
-                                s === 'warning' ? 'bg-amber-500' :
-                                s === 'syncing' ? 'bg-blue-500' :
-                                'bg-yellow-500'
-                              }`} />
-                            )}
-                            {s === 'all' ? 'All statuses' : s[0].toUpperCase() + s.slice(1)}
-                          </span>
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <StatusFilter
+                    value={filter.status || ''}
+                    onChange={setStatusFilter}
+                    counts={eventCounts}
+                    statuses={ACTIVITY_STATUSES}
+                  />
                 </div>
 
                 {/* Type Filter */}
@@ -726,8 +721,11 @@ export function ActivityLog() {
         </div>
       </div>
 
-      {/* Desktop: filters on their own row so the search box keeps its width */}
-      <div className="hidden lg:flex lg:items-center lg:justify-between lg:gap-3">
+      {/* Desktop: filters on their own row so the search box keeps its width.
+          When the chips and the filters do not fit side by side, the filters
+          move to a line of their own, on the right, instead of each group
+          breaking in the middle. */}
+      <div className="hidden lg:flex lg:flex-wrap lg:items-center lg:justify-between lg:gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm text-muted-foreground">
             {visibleActivities.length === activities.length
@@ -738,17 +736,19 @@ export function ActivityLog() {
           </span>
           {statChips.map((status) => {
             const { Icon, short, tone, wash, spin } = STATUS_PRESENTATION[status];
-            const isActive = filter.status === status;
+            const isActive = statusFilterActive && selectedStatuses.includes(status as ActivityStatus);
             return (
               <button
                 key={status}
                 type="button"
                 aria-pressed={isActive}
-                title={`${statusCounts.get(status)} currently ${short}. Click to show every ${short} event.`}
+                title={`${statusCounts.get(status)} currently ${short}. Click to ${
+                  isActive ? 'take' : 'add'
+                } ${short} events ${isActive ? 'out of' : 'to'} the status filter.`}
                 onClick={() =>
                   setFilter((p) => ({
                     ...p,
-                    status: p.status === status ? '' : (status as ActivityStatus),
+                    status: toggleStatusFilter(p.status, status, ACTIVITY_STATUSES) as ActivityStatus | '',
                   }))
                 }
                 className={cn(
@@ -772,39 +772,14 @@ export function ActivityLog() {
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {/* status select */}
-          <Select
-            value={filter.status || 'all'}
-            onValueChange={(v) =>
-              setFilter((p) => ({
-                ...p,
-                status: v === 'all' ? '' : (v as ActivityStatus),
-              }))
-            }
-          >
-            <SelectTrigger className="w-[140px] h-10">
-              <SelectValue placeholder="All statuses" />
-            </SelectTrigger>
-            <SelectContent>
-              {['all', ...activityStatusEnum.options].map((s) => (
-                <SelectItem key={s} value={s}>
-                  <span className="flex items-center gap-2">
-                    {s !== 'all' && (
-                      <span className={`h-2 w-2 rounded-full ${
-                        s === 'synced' ? 'bg-green-500' :
-                        s === 'failed' ? 'bg-red-500' :
-                        s === 'warning' ? 'bg-amber-500' :
-                        s === 'syncing' ? 'bg-blue-500' :
-                        'bg-yellow-500'
-                      }`} />
-                    )}
-                    {s === 'all' ? 'All statuses' : s[0].toUpperCase() + s.slice(1)}
-                  </span>
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {/* status filter: any number of statuses (#611) */}
+          <StatusFilter
+            value={filter.status || ''}
+            onChange={setStatusFilter}
+            counts={eventCounts}
+            statuses={ACTIVITY_STATUSES}
+          />
 
           {/* type select */}
           <Select

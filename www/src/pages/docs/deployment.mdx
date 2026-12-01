@@ -131,7 +131,7 @@ The server's log is what `docker logs gitea-mirror` shows. Each line starts with
 2026-11-28T18:02:11.042Z WARN  [Scheduler] Source is rate limited until 2026-11-28T18:40:00.000Z for user ...
 ```
 
-So `docker logs gitea-mirror 2>&1 | grep -E ' (WARN|ERROR) '` lists the problems. `LOG_LEVEL` sets how much goes into the log:
+The time and the level never contain a space, so they are always the first two fields of a line, and `docker logs gitea-mirror 2>&1 | grep -E ' (WARN|ERROR) '` lists the problems. `LOG_LEVEL` sets how much goes into the log:
 
 | Level | Shows |
 | --- | --- |

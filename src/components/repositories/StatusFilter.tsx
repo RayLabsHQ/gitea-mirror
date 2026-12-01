@@ -13,34 +13,37 @@ import {
 } from "@/lib/repository-status-filter";
 
 /**
- * Status filter for the Repositories page (#580): any number of statuses,
- * picked with checkboxes. Nothing picked shows every repository. The list
- * stays open while boxes are toggled, so "everything except Imported" is
- * Select all, then one click.
+ * Status filter for the Repositories page (#580) and the Activity Log
+ * (#611): any number of statuses, picked with checkboxes. Nothing picked
+ * shows every row. The list stays open while boxes are toggled, so
+ * "everything except Imported" is Select all, then one click.
  */
 export function StatusFilter({
   value,
   onChange,
   counts,
+  statuses = REPOSITORY_STATUSES,
   className,
 }: {
   /** Comma separated statuses, empty for all. */
   value: string;
   onChange: (value: string) => void;
-  /** Repositories per status, shown next to each. */
+  /** Rows per status, shown next to each. */
   counts?: Record<string, number>;
+  /** The statuses to offer, in order; the repository statuses by default. */
+  statuses?: readonly string[];
   className?: string;
 }) {
   const [open, setOpen] = React.useState(false);
-  const selected = parseStatusFilter(value);
+  const selected = parseStatusFilter(value, statuses);
   const selectedSet = new Set<string>(selected);
-  const showsEverything = selected.length === 0 || selected.length === REPOSITORY_STATUSES.length;
+  const showsEverything = selected.length === 0 || selected.length === statuses.length;
 
   const toggle = (status: string, checked: boolean) => {
     const next = new Set(selectedSet);
     if (checked) next.add(status);
     else next.delete(status);
-    onChange(formatStatusFilter(next));
+    onChange(formatStatusFilter(next, statuses));
   };
 
   return (
@@ -48,7 +51,7 @@ export function StatusFilter({
       <PopoverTrigger asChild>
         <button
           type="button"
-          aria-label={`Status: ${statusFilterSummary(value)}`}
+          aria-label={`Status: ${statusFilterSummary(value, statuses)}`}
           aria-expanded={open}
           title={showsEverything ? undefined : selected.map(statusLabel).join(", ")}
           className={cn(selectTriggerClassName, "h-10 w-full lg:w-[170px]", className)}
@@ -63,7 +66,7 @@ export function StatusFilter({
               </span>
             )}
             <span className={cn("truncate", showsEverything && "text-muted-foreground")}>
-              {statusFilterSummary(value)}
+              {statusFilterSummary(value, statuses)}
             </span>
           </span>
           <ChevronDown className="size-4 shrink-0 opacity-50" />
@@ -75,7 +78,7 @@ export function StatusFilter({
           aria-label="Statuses"
           className="max-h-[calc(var(--radix-popover-content-available-height)-2.75rem)] overflow-y-auto p-1"
         >
-          {REPOSITORY_STATUSES.map((status) => {
+          {statuses.map((status) => {
             const id = `status-filter-${status}`;
             const count = counts?.[status] ?? 0;
             return (
@@ -104,8 +107,8 @@ export function StatusFilter({
           <button
             type="button"
             className="rounded-sm px-2 py-1.5 text-sm text-muted-foreground hover:bg-accent hover:text-accent-foreground disabled:pointer-events-none disabled:opacity-50"
-            onClick={() => onChange(formatStatusFilter(REPOSITORY_STATUSES))}
-            disabled={selected.length === REPOSITORY_STATUSES.length}
+            onClick={() => onChange(formatStatusFilter(statuses, statuses))}
+            disabled={selected.length === statuses.length}
           >
             Select all
           </button>

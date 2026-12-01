@@ -21,13 +21,24 @@ Astro 7 (static output) with MDX, React 19, Tailwind CSS v4 through the Vite plu
 
 ## What lives where
 
-- `src/pages/index.astro`: the landing page, built from the components in `src/components/` (Hero, Features, Screenshots, UseCases, Installation, FAQ, CTA, Footer).
+- `src/pages/index.astro`: the landing page, built from the components in `src/components/` (Hero with the Mascot, the ReleaseFact line and the Screens viewer, Coverage, Protection, Automation, CronCompare, AlsoIncluded, InstallSection with the Installation tabs, Problems, HomeFAQ, Closing and Footer).
+- `src/styles/global.css`: the color tokens for light and dark, the Geist fonts and the shared classes (`site-container`, `section-title`, `btn`, `panel`, `tabs`, `shot`, `link-label`, `link-arrow`, `rise`). Use the tokens, not raw colors.
 - `src/pages/docs/*.mdx`: the user documentation. Every page uses `DocsLayout.astro`.
 - `src/lib/docs-nav.ts`: the docs sidebar and the previous/next links. A new docs page needs an entry here.
-- `src/pages/use-cases/*.mdx`: the use case guides, using `UseCaseLayout.astro`. Each needs a record in `src/lib/use-cases.ts`, which feeds the landing page cards and the use case index.
+- `src/pages/use-cases/*.mdx`: the use case guides, using `UseCaseLayout.astro`. Each needs a record in `src/lib/use-cases.ts` and a place in one of the groups in `src/pages/use-cases/index.mdx`.
 - `src/pages/comparison/`: comparison pages.
+- `src/lib/page-markdown.ts`: the docs and guides as plain Markdown. They are served as `/docs/<page>.md` and `/use-cases/<page>.md`, copied by the button next to each page's title (`src/components/CopyMarkdown.astro`), and listed in `/llms.txt` and `/llms-full.txt` (`src/lib/llms.ts`). Light and dark screenshot pairs and figures become one Markdown image with a full URL; any other HTML in a page is copied as it is.
 - `src/pages/404.astro`: the not found page.
-- `public/assets/`: screenshots for the site. This is a separate copy from `.github/assets/` in the repository root, which the README uses.
+- `src/pages/docs/faq.mdx`: the full FAQ. The homepage keeps a short version in `HomeFAQ.astro`.
+- `public/assets/site/`: the crops the homepage uses, in light and dark, with `-phone` versions taken from the app at phone width. `screens/` holds the app screenshots behind the tabs in the hero, a desktop and a full phone screen per page. `public/og-image.png` is the share image.
+- The mascot: `mascot-still.webp` is what every visitor gets. `mascot-poses.webp` is a sprite of 55 head poses (11 by 5) rendered from the old 3D scene, loaded only on devices with a mouse. `mascot-blink.webp` and `mascot-blink-rest.webp` hold the closed and half closed eyes. The grid and the eye positions are in `src/lib/mascot.ts`, the behavior in `Mascot.astro`.
+- `public/assets/`: older screenshots for the site. This is a separate copy from `.github/assets/` in the repository root, which the README uses.
+
+## Design
+
+The site looks like the app, on purpose. It uses the app's palette (white, near-black and greys from `src/styles/global.css` in the parent directory), its hairline borders, cards, tabs and buttons, and real screenshots instead of drawings. Color comes from three places only: the mascot, the screenshots, and the app's status colors used the way the app uses them (`text-success` for a check or a confirmation, `text-warn` for a caveat, `--live` for the dot on the release line). Do not add color bands, gradients, tinted sections, illustrations or diagrams; when a section needs a picture, crop the app.
+
+Motion answers the visitor: the mascot follows the cursor and blinks, the hero rises in once on load, tabs fade between screenshots, links and rows react to hover and focus. Do not add entrance animations on scroll. Everything stops under `prefers-reduced-motion`.
 
 ## Writing the docs
 

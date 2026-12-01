@@ -2,6 +2,8 @@
 import '../styles/global.css';
 import { Header } from '../components/Header';
 import Footer from '../components/Footer.astro';
+import CopyMarkdown from '../components/CopyMarkdown.astro';
+import { markdownPathFor } from '../lib/page-markdown';
 
 const {
   content: {
@@ -11,6 +13,7 @@ const {
   }
 } = Astro.props;
 
+const markdownPath = markdownPathFor(Astro.url.pathname);
 const ogImage = 'https://gitea-mirror.raylabs.io/og-image.png';
 const jsonLd = {
   '@context': 'https://schema.org',
@@ -35,6 +38,7 @@ const jsonLd = {
     <meta name="description" content={description} />
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
     <link rel="canonical" href={canonical} />
+    {markdownPath && <link rel="alternate" type="text/markdown" href={markdownPath} />}
     <meta property="og:title" content={`${title} · Gitea Mirror`} />
     <meta property="og:description" content={description} />
     <meta property="og:type" content="article" />
@@ -43,17 +47,25 @@ const jsonLd = {
     <meta name="twitter:card" content="summary_large_image" />
     <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
     <script is:inline>
-      const theme = localStorage.getItem('theme') ||
-        (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-      document.documentElement.classList.toggle('dark', theme === 'dark');
+      (function () {
+        var theme = null;
+        try {
+          theme = localStorage.getItem('theme');
+        } catch (e) {}
+        if (!theme) theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        document.documentElement.classList.toggle('dark', theme === 'dark');
+      })();
     </script>
   </head>
   <body class="min-h-screen bg-background text-foreground antialiased">
     <Header client:load />
-    <main class="pt-24 pb-20">
-      <article class="use-case-content mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
-        <slot />
-      </article>
+    <main class="pt-6 pb-20">
+      <div class="relative mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
+        {markdownPath && <CopyMarkdown href={markdownPath} class="guide-copy absolute right-4 sm:right-6 lg:right-8" />}
+        <article class:list={['use-case-content', markdownPath && 'has-copy']}>
+          <slot />
+        </article>
+      </div>
     </main>
     <Footer />
   </body>
@@ -61,77 +73,154 @@ const jsonLd = {
 
 <style is:global>
   .use-case-content {
-    display: flex;
-    flex-direction: column;
-    gap: 2rem;
-    padding-top: 3rem;
-    padding-bottom: 3rem;
-    font-size: 1rem;
+    padding-top: 2.5rem;
+    padding-bottom: 2rem;
+    font-size: 1.0625rem;
     line-height: 1.75;
+    color: var(--muted-foreground);
   }
 
-  .use-case-content > :is(h1, h2, h3) {
-    font-weight: 700;
+  .use-case-content > * + * {
+    margin-top: 1.15rem;
+  }
+
+  .use-case-content :is(h1, h2, h3) {
     color: var(--foreground);
-    letter-spacing: -0.01em;
+    font-weight: 650;
+    scroll-margin-top: 5rem;
   }
 
   .use-case-content h1 {
-    font-size: clamp(2rem, 3vw + 1rem, 2.75rem);
+    font-size: clamp(2rem, 2.4vw + 1.1rem, 2.75rem);
+    line-height: 1.1;
+    letter-spacing: -0.03em;
+  }
+
+  /* the copy button sits at the end of the title's first line */
+  .guide-copy {
+    top: calc(2.5rem + (clamp(2rem, 2.4vw + 1.1rem, 2.75rem) * 1.1 - var(--copy-md-size)) / 2);
+  }
+
+  .use-case-content.has-copy > h1:first-child {
+    padding-right: 3.5rem;
   }
 
   .use-case-content h2 {
-    font-size: clamp(1.5rem, 2.5vw + 0.75rem, 2.125rem);
-    margin-top: 1rem;
+    font-size: 1.5rem;
+    line-height: 1.25;
+    letter-spacing: -0.02em;
+    margin-top: 3rem;
+    padding-top: 1.75rem;
+    border-top: 1px solid var(--border);
   }
 
   .use-case-content h3 {
-    font-size: clamp(1.25rem, 1.5vw + 0.75rem, 1.5rem);
+    font-size: 1.15rem;
+    letter-spacing: -0.01em;
+    margin-top: 2rem;
   }
 
-  .use-case-content p {
-    margin: 0;
-    color: var(--muted-foreground);
+  .use-case-content strong {
+    color: var(--foreground);
+    font-weight: 600;
   }
 
-  .use-case-content ul,
+  .use-case-content :is(ul, ol) {
+    padding-left: 1.4rem;
+  }
+
+  .use-case-content ul {
+    list-style: disc;
+  }
+
   .use-case-content ol {
-    padding-left: 1.5rem;
-    display: grid;
-    gap: 0.5rem;
-    color: var(--muted-foreground);
+    list-style: decimal;
+  }
+
+  .use-case-content li + li {
+    margin-top: 0.4rem;
   }
 
   .use-case-content li::marker {
-    color: var(--primary);
+    color: var(--brand);
   }
 
   .use-case-content pre {
-    background-color: color-mix(in srgb, var(--muted) 70%, transparent);
-    border-radius: 1rem;
-    padding: 1rem 1.25rem;
-    font-family: 'Fira Code', 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
-    font-size: 0.95rem;
     overflow-x: auto;
+    background: var(--code) !important;
+    color: var(--code-foreground);
+    border-radius: 0.75rem;
+    padding: 1rem 1.25rem;
+    font-family: var(--font-mono);
+    font-size: 0.875rem;
+    line-height: 1.6;
+  }
+
+  .use-case-content code {
+    font-family: var(--font-mono);
   }
 
   .use-case-content code:not(pre code) {
-    background-color: color-mix(in srgb, var(--muted) 70%, transparent);
+    background-color: var(--muted);
     color: var(--foreground);
     padding: 0.1rem 0.35rem;
-    border-radius: 0.4rem;
-    font-size: 0.92em;
+    border-radius: 0.35rem;
+    font-size: 0.88em;
   }
 
   .use-case-content a {
-    color: color-mix(in srgb, var(--primary) 85%, var(--accent));
-    font-weight: 600;
+    color: var(--foreground);
     text-decoration: underline;
-    text-decoration-thickness: 2px;
-    text-decoration-color: color-mix(in srgb, var(--primary) 50%, transparent);
+    text-decoration-thickness: 1.5px;
+    text-underline-offset: 3px;
+    text-decoration-color: color-mix(in srgb, var(--brand) 55%, transparent);
   }
 
   .use-case-content a:hover {
-    text-decoration-color: var(--primary);
+    text-decoration-color: var(--brand);
+  }
+
+  .use-case-content table {
+    display: block;
+    overflow-x: auto;
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.9375rem;
+    line-height: 1.5;
+  }
+
+  .use-case-content th {
+    text-align: left;
+    color: var(--foreground);
+    font-weight: 600;
+    border-bottom: 1px solid var(--border-strong);
+    padding: 0.6rem 1rem 0.6rem 0;
+    vertical-align: bottom;
+  }
+
+  .use-case-content td {
+    border-bottom: 1px solid var(--border);
+    padding: 0.6rem 1rem 0.6rem 0;
+    vertical-align: top;
+  }
+
+  .use-case-content blockquote {
+    border-left: 3px solid var(--brand);
+    border-radius: 0.4rem;
+    background: var(--muted);
+    padding: 0.85rem 1.1rem;
+    font-size: 0.975rem;
+  }
+
+  .use-case-content img {
+    max-width: 100%;
+    border-radius: 0.75rem;
+    border: 1px solid var(--border-strong);
+  }
+
+  .use-case-content hr {
+    border: none;
+    border-top: 1px solid var(--border);
+    margin: 2.5rem 0;
   }
 </style>

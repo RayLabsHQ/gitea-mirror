@@ -2,7 +2,9 @@
 import '../styles/global.css';
 import { Header } from '../components/Header';
 import Footer from '../components/Footer.astro';
+import CopyMarkdown from '../components/CopyMarkdown.astro';
 import { docsNav, docsNeighbours } from '../lib/docs-nav';
+import { markdownPathFor } from '../lib/page-markdown';
 
 const { frontmatter, headings = [] } = Astro.props;
 const title = frontmatter?.title ?? 'Documentation';
@@ -15,6 +17,7 @@ const currentPath = Astro.url.pathname.endsWith('/')
   : `${Astro.url.pathname}/`;
 const canonical = `https://gitea-mirror.raylabs.io${currentPath}`;
 const { prev, next } = docsNeighbours(currentPath);
+const markdownPath = markdownPathFor(currentPath);
 const toc = headings.filter((h: { depth: number }) => h.depth === 2 || h.depth === 3);
 
 const jsonLd = {
@@ -40,6 +43,7 @@ const jsonLd = {
     <meta name="description" content={description} />
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
     <link rel="canonical" href={canonical} />
+    {markdownPath && <link rel="alternate" type="text/markdown" href={markdownPath} />}
     <meta property="og:title" content={`${title} · Gitea Mirror Docs`} />
     <meta property="og:description" content={description} />
     <meta property="og:type" content="article" />
@@ -48,21 +52,26 @@ const jsonLd = {
     <meta name="twitter:card" content="summary_large_image" />
     <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
     <script is:inline>
-      const theme = localStorage.getItem('theme') ||
-        (window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
-      document.documentElement.classList.toggle('dark', theme === 'dark');
+      (function () {
+        var theme = null;
+        try {
+          theme = localStorage.getItem('theme');
+        } catch (e) {}
+        if (!theme) theme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        document.documentElement.classList.toggle('dark', theme === 'dark');
+      })();
     </script>
   </head>
   <body class="min-h-screen bg-background text-foreground antialiased">
     <Header client:load />
-    <div class="mx-auto max-w-7xl px-4 pt-24 pb-20 sm:px-6 lg:px-8">
+    <div class="mx-auto max-w-7xl px-4 pt-10 pb-20 sm:px-6 lg:px-8">
       <div class="flex gap-10">
         <!-- Sidebar navigation -->
         <aside class="hidden w-56 shrink-0 lg:block">
           <nav class="sticky top-24 space-y-6" aria-label="Docs">
             <a
               href="/docs/"
-              class="block text-sm font-semibold text-foreground hover:text-indigo-500"
+              class="block text-sm font-semibold text-foreground hover:text-brand"
             >
               Documentation
             </a>
@@ -79,7 +88,7 @@ const jsonLd = {
                         class:list={[
                           'block rounded-md px-2.5 py-1.5 text-[13px] transition-colors',
                           currentPath === item.href
-                            ? 'bg-indigo-500/10 font-medium text-indigo-500'
+                            ? 'bg-surface font-medium text-foreground'
                             : 'text-muted-foreground hover:bg-muted hover:text-foreground',
                         ]}
                       >
@@ -120,20 +129,23 @@ const jsonLd = {
             </div>
           </details>
 
-          <article class="docs-content">
-            <slot />
-          </article>
+          <div class="relative">
+            {markdownPath && <CopyMarkdown href={markdownPath} class="docs-copy absolute right-0" />}
+            <article class:list={['docs-content', markdownPath && 'has-copy']}>
+              <slot />
+            </article>
+          </div>
 
           {(prev || next) && (
             <nav class="mt-12 grid gap-3 border-t border-border pt-6 sm:grid-cols-2" aria-label="Previous and next page">
               {prev ? (
-                <a href={prev.href} class="group rounded-lg border border-border px-4 py-3 transition-colors hover:border-indigo-500">
+                <a href={prev.href} class="group rounded-lg border border-border px-4 py-3 transition-colors hover:border-brand">
                   <div class="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">Previous</div>
                   <div class="mt-0.5 text-sm font-medium group-hover:text-foreground">{prev.title}</div>
                 </a>
               ) : <div class="hidden sm:block" />}
               {next && (
-                <a href={next.href} class="group rounded-lg border border-border px-4 py-3 text-right transition-colors hover:border-indigo-500">
+                <a href={next.href} class="group rounded-lg border border-border px-4 py-3 text-right transition-colors hover:border-brand">
                   <div class="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">Next</div>
                   <div class="mt-0.5 text-sm font-medium group-hover:text-foreground">{next.title}</div>
                 </a>
@@ -155,7 +167,7 @@ const jsonLd = {
                     <a
                       href={`#${h.slug}`}
                       class:list={[
-                        'block border-l-2 border-transparent py-0.5 text-[13px] text-muted-foreground transition-colors hover:border-indigo-500 hover:text-foreground',
+                        'block border-l-2 border-transparent py-0.5 text-[13px] text-muted-foreground transition-colors hover:border-brand hover:text-foreground',
                         h.depth === 2 ? 'pl-3' : 'pl-6',
                       ]}
                     >
@@ -194,6 +206,15 @@ const jsonLd = {
   .docs-content h1 {
     font-size: clamp(1.9rem, 2.5vw + 1rem, 2.5rem);
     line-height: 1.15;
+  }
+
+  /* the copy button sits at the end of the title's first line */
+  .docs-copy {
+    top: calc((clamp(1.9rem, 2.5vw + 1rem, 2.5rem) * 1.15 - var(--copy-md-size)) / 2);
+  }
+
+  .docs-content.has-copy > h1:first-child {
+    padding-right: 3.5rem;
   }
 
   .docs-content h2 {
@@ -240,6 +261,7 @@ const jsonLd = {
   }
 
   .docs-content code {
+    font-family: var(--font-mono);
     font-size: 0.85em;
     background: var(--muted);
     color: var(--foreground);
@@ -249,6 +271,8 @@ const jsonLd = {
 
   .docs-content pre {
     overflow-x: auto;
+    background: var(--code) !important;
+    color: var(--code-foreground);
     border: 1px solid var(--border);
     border-radius: 0.6rem;
     padding: 1rem 1.25rem;
@@ -263,7 +287,7 @@ const jsonLd = {
   }
 
   .docs-content blockquote {
-    border-left: 3px solid var(--border);
+    border-left: 3px solid var(--brand);
     border-radius: 0.4rem;
     background: var(--muted);
     padding: 0.85rem 1.1rem;

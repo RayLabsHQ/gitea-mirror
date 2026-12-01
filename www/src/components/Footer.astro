@@ -1,105 +1,82 @@
 ---
-import { Book, MessageSquare, Bug, Scale, GitBranch, ArrowUpFromLine, KeyRound } from 'lucide-react';
-import { GithubIcon } from './icons/GithubIcon';
-
-const links = [
+const columns = [
   {
-    title: "Source Code",
-    href: "https://github.com/RayLabsHQ/gitea-mirror",
-    icon: GithubIcon
+    title: 'Product',
+    links: [
+      { label: 'Documentation', href: '/docs/' },
+      { label: 'Quickstart', href: '/docs/quickstart/' },
+      { label: 'Guides', href: '/use-cases/' },
+      { label: 'Compare', href: '/comparison/github-backup-tools/' },
+      { label: 'FAQ', href: '/docs/faq/' },
+    ],
   },
   {
-    title: "Documentation",
-    href: "/docs/",
-    icon: Book
+    title: 'Reference',
+    links: [
+      { label: 'Sources', href: '/docs/sources/' },
+      { label: 'Destinations', href: '/docs/destinations/' },
+      { label: 'Environment variables', href: '/docs/environment-variables/' },
+      { label: 'API', href: '/docs/api/' },
+      { label: 'MCP server', href: '/docs/mcp/' },
+    ],
   },
   {
-    title: "Sources",
-    href: "/docs/sources/",
-    icon: GitBranch
+    title: 'Project',
+    links: [
+      { label: 'GitHub', href: 'https://github.com/RayLabsHQ/gitea-mirror' },
+      { label: 'Releases', href: 'https://github.com/RayLabsHQ/gitea-mirror/releases' },
+      { label: 'Discussions', href: 'https://github.com/RayLabsHQ/gitea-mirror/discussions' },
+      { label: 'Report an issue', href: 'https://github.com/RayLabsHQ/gitea-mirror/issues' },
+    ],
   },
-  {
-    title: "Destinations",
-    href: "/docs/destinations/",
-    icon: ArrowUpFromLine
-  },
-  {
-    title: "API",
-    href: "/docs/api/",
-    icon: KeyRound
-  },
-  {
-    title: "Compare Tools",
-    href: "/comparison/github-backup-tools/",
-    icon: Scale
-  },
-  {
-    title: "Discussions",
-    href: "https://github.com/RayLabsHQ/gitea-mirror/discussions",
-    icon: MessageSquare
-  },
-  {
-    title: "Report Issue",
-    href: "https://github.com/RayLabsHQ/gitea-mirror/issues",
-    icon: Bug
-  }
 ];
 
-const currentYear = new Date().getFullYear();
+const year = new Date().getFullYear();
 ---
 
-<footer class="border-t py-8 sm:py-12 px-4 sm:px-6 lg:px-8">
-  <div class="max-w-7xl mx-auto">
-    <div class="flex flex-col items-center gap-6 sm:gap-8">
-      <!-- Logo and tagline -->
-      <div class="text-center">
-        <div class="flex items-center justify-center gap-2 mb-2">
-          <img
-            src="/assets/logo.png"
-            alt="Gitea Mirror"
-            class="w-7 h-6 md:w-10 md:h-8"
-          />
-          <span class="font-semibold text-base sm:text-lg">Gitea Mirror</span>
-        </div>
-        <p class="text-xs sm:text-sm text-muted-foreground">
-          Keep your code safe and synced, on a server you own
+<footer class="border-t border-border">
+  <div class="site-container py-14">
+    <div class="grid gap-10 sm:grid-cols-3 lg:grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))]">
+      <div class="min-w-0 sm:col-span-3 lg:col-span-1">
+        <a href="/" class="inline-flex items-center gap-2.5">
+          <img src="/assets/logo.png" alt="" width="34" height="27" class="h-[27px] w-[34px]" loading="lazy" />
+          <span class="font-semibold tracking-[-0.015em]">Gitea Mirror</span>
+        </a>
+        <p class="mt-3 max-w-xs text-sm leading-relaxed text-muted-foreground">
+          Mirrors GitHub, GitLab, Gitea and Forgejo repositories into a Gitea or Forgejo server you control.
         </p>
       </div>
-
-      <!-- Links -->
-      <nav class="grid grid-cols-2 sm:flex sm:flex-wrap items-center justify-center gap-4 sm:gap-6 text-center">
-        {links.map((link) => {
-          const Icon = link.icon;
-          const external = link.href.startsWith('http');
-          return (
-            <a
-              href={link.href}
-              target={external ? '_blank' : undefined}
-              rel={external ? 'noopener noreferrer' : undefined}
-              class="flex items-center justify-center gap-2 text-xs sm:text-sm text-muted-foreground hover:text-foreground transition-colors py-2 sm:py-0"
-            >
-              <Icon className="w-3 h-3 sm:w-4 sm:h-4" />
-              <span>{link.title}</span>
-            </a>
-          );
-        })}
-      </nav>
-
-      <!-- Copyright -->
-      <div class="text-center text-xs sm:text-sm text-muted-foreground px-4">
-        <p>© {currentYear} Gitea Mirror. Open source under GPL-3.0 License.</p>
-        <p class="mt-1">
-          Made with dedication by the{' '}
-          <a 
-            href="https://raylabs.io" 
-            class="underline hover:text-foreground transition-colors"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            RayLabs team
-          </a>
-        </p>
-      </div>
+      {columns.map((col) => (
+        <nav aria-label={col.title} class="min-w-0">
+          <p class="text-sm font-semibold">{col.title}</p>
+          <ul class="mt-3 space-y-2">
+            {col.links.map((link) => {
+              const external = link.href.startsWith('http');
+              return (
+                <li>
+                  <a
+                    href={link.href}
+                    class="whitespace-nowrap text-sm text-muted-foreground transition-colors hover:text-foreground"
+                    target={external ? '_blank' : undefined}
+                    rel={external ? 'noopener noreferrer' : undefined}
+                  >
+                    {link.label}
+                  </a>
+                </li>
+              );
+            })}
+          </ul>
+        </nav>
+      ))}
+    </div>
+    <div class="mt-12 flex flex-col gap-2 border-t border-border pt-6 text-sm text-muted-foreground sm:flex-row sm:justify-between">
+      <p>
+        © {year} Gitea Mirror. Free software under the{' '}
+        <a href="https://github.com/RayLabsHQ/gitea-mirror/blob/main/LICENSE" class="text-link" target="_blank" rel="noopener noreferrer">AGPL-3.0</a>.
+      </p>
+      <p>
+        Made by <a href="https://raylabs.io" class="text-link" target="_blank" rel="noopener noreferrer">RayLabs</a>
+      </p>
     </div>
   </div>
 </footer>

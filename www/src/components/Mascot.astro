@@ -1,0 +1,273 @@
+---
+/*
+ * The mascot from the old 3D hero, as pre-rendered poses instead of a WebGL
+ * scene. The still is the default. It blinks every few seconds. With `track`,
+ * on devices with a mouse, a sprite of head poses loads after the page and the
+ * head follows the cursor with a little lag, as the 3D one did. Nothing runs
+ * while it is off screen, and visitors who ask for reduced motion keep the still.
+ */
+interface Props {
+  track?: boolean;
+  class?: string;
+  style?: string;
+}
+
+import { MASCOT } from '../lib/mascot';
+
+const { track = false, class: className = '', style } = Astro.props;
+const eyes = `width:${(MASCOT.blink.w / MASCOT.w) * 100}%;height:${(MASCOT.blink.h / MASCOT.h) * 100}%`;
+---
+
+<div
+  class:list={['mascot', /\babsolute\b/.test(className) ? '' : 'relative', className]}
+  style={style}
+  data-mascot
+  data-track={track ? '' : undefined}
+>
+  <img
+    src="/assets/site/mascot-still.webp"
+    width={MASCOT.w}
+    height={MASCOT.h}
+    alt=""
+    class="block h-auto w-full select-none"
+    draggable="false"
+    decoding="async"
+  />
+  {track && <div class="mascot-sprite absolute inset-0 hidden bg-no-repeat" aria-hidden="true"></div>}
+  <div class="mascot-eyes absolute hidden bg-no-repeat" style={eyes} aria-hidden="true"></div>
+</div>
+
+<style is:global>
+  .mascot-hop {
+    animation: mascot-hop 460ms cubic-bezier(0.3, 0, 0.3, 1);
+  }
+
+  @keyframes mascot-hop {
+    35% {
+      transform: translateY(-7%);
+    }
+    70% {
+      transform: translateY(0);
+    }
+    85% {
+      transform: translateY(-2%);
+    }
+  }
+</style>
+
+<script>
+  import { MASCOT as M } from '../lib/mascot';
+
+  const fine = window.matchMedia('(hover: hover) and (pointer: fine)');
+  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+
+  // each image is fetched and decoded once, however many mascots are on the page
+  const images = new Map<string, Promise<string>>();
+  const image = (src: string) => {
+    if (!images.has(src)) {
+      const img = new Image();
+      img.src = src;
+      images.set(
+        src,
+        img.decode().then(() => src),
+      );
+    }
+    return images.get(src)!;
+  };
+
+  const setup = (el: HTMLElement) => {
+    const still = el.querySelector<HTMLElement>('img');
+    const sprite = el.querySelector<HTMLElement>('.mascot-sprite');
+    const eyes = el.querySelector<HTMLElement>('.mascot-eyes');
+    if (!eyes) return;
+
+    // the pose on show, then where the head is and where it is heading, in poses
+    let col: number = M.restCol;
+    let row: number = M.restRow;
+    let fx: number = col;
+    let fy: number = row;
+    let tx: number = col;
+    let ty: number = row;
+    let pending: PointerEvent | null = null;
+    let frame = 0;
+    let last = 0;
+    let visible = true;
+    let following = false;
+    let lids = -1; // -1 open, 0 closed, 1 half closed
+    let everyPose = false; // the eyelids for every pose are loaded, not just the rest pose
+
+    const placeLids = () => {
+      if (lids < 0) return;
+      const [x, y] = M.blink.at[row * M.cols + col];
+      eyes.style.left = `${(x / M.w) * 100}%`;
+      eyes.style.top = `${(y / M.h) * 100}%`;
+      eyes.style.backgroundPosition = everyPose
+        ? `${(col / (M.cols - 1)) * 100}% ${((lids * M.rows + row) / (M.rows * 2 - 1)) * 100}%`
+        : `0 ${lids * 100}%`;
+    };
+
+    const show = (c: number, r: number) => {
+      if (c === col && r === row) return;
+      col = c;
+      row = r;
+      if (sprite) sprite.style.backgroundPosition = `${(c / (M.cols - 1)) * 100}% ${(r / (M.rows - 1)) * 100}%`;
+      placeLids();
+    };
+
+    const aimAt = (e: PointerEvent) => {
+      const box = el.getBoundingClientRect();
+      const cx = box.left + box.width / 2;
+      const cy = box.top + box.height * 0.38;
+      const dx = e.clientX - cx;
+      const dy = e.clientY - cy;
+      // sideways, each half of the window spans the full turn
+      const side = dx < 0 ? dx / Math.max(cx, 1) : dx / Math.max(window.innerWidth - cx, 1);
+      tx = clamp(M.restCol + side * Math.floor(M.cols / 2), 0, M.cols - 1);
+      // up to the top of the window, and down over a few hundred pixels: the poses were rendered about 110px apart
+      const step = clamp((window.innerHeight - cy) * 0.14, 70, 120);
+      ty = clamp(dy < 0 ? M.restRow + (dy / Math.max(cy, 1)) * M.restRow : M.restRow + dy / step, 0, M.rows - 1);
+    };
+
+    const tick = (now: number) => {
+      frame = 0;
+      if (pending) {
+        aimAt(pending);
+        pending = null;
+      }
+      // ease toward the target, so the head turns through the poses in between instead of jumping
+      const k = 1 - Math.exp(-Math.min(now - last, 64) / 85);
+      last = now;
+      fx += (tx - fx) * k;
+      fy += (ty - fy) * k;
+      if (Math.abs(tx - fx) < 0.01 && Math.abs(ty - fy) < 0.01) {
+        fx = tx;
+        fy = ty;
+      }
+      // leave a pose only once clearly past the halfway point, so a cursor resting on a boundary does not flicker
+      show(Math.abs(fx - col) > 0.6 ? Math.round(fx) : col, Math.abs(fy - row) > 0.6 ? Math.round(fy) : row);
+      if (visible && (fx !== tx || fy !== ty)) frame = requestAnimationFrame(tick);
+    };
+
+    const run = () => {
+      if (frame || !visible) return;
+      last = performance.now();
+      frame = requestAnimationFrame(tick);
+    };
+
+    const onMove = (e: PointerEvent) => {
+      pending = e;
+      run();
+    };
+
+    const rest = () => {
+      pending = null;
+      tx = M.restCol;
+      ty = M.restRow;
+      run();
+    };
+
+    const follow = (on: boolean) => {
+      if (on === following) return;
+      following = on;
+      if (on) {
+        window.addEventListener('pointermove', onMove, { passive: true });
+        document.documentElement.addEventListener('pointerleave', rest);
+      } else {
+        window.removeEventListener('pointermove', onMove);
+        document.documentElement.removeEventListener('pointerleave', rest);
+        rest();
+      }
+    };
+
+    // half closed, closed, half closed, open
+    const blink = () => {
+      if (lids >= 0 || !visible || document.hidden || reduced.matches) return;
+      if (!everyPose && (col !== M.restCol || row !== M.restRow)) return;
+      const steps: [number, number][] = [
+        [1, 45],
+        [0, 85],
+        [1, 45],
+      ];
+      const next = () => {
+        const step = steps.shift();
+        if (!step) {
+          lids = -1;
+          eyes.classList.add('hidden');
+          return;
+        }
+        lids = step[0];
+        placeLids();
+        eyes.classList.remove('hidden');
+        window.setTimeout(next, step[1]);
+      };
+      next();
+    };
+
+    let blinks = false;
+    const blinkLater = () => {
+      blinks = true;
+      window.setTimeout(
+        () => {
+          blink();
+          if (Math.random() < 0.2) window.setTimeout(blink, 300);
+          blinkLater();
+        },
+        2400 + Math.random() * 4200,
+      );
+    };
+
+    const start = () => {
+      new IntersectionObserver(([entry]) => {
+        visible = entry.isIntersecting;
+        if (visible && (pending || fx !== tx || fy !== ty)) run();
+      }).observe(el);
+
+      image('/assets/site/mascot-blink-rest.webp')
+        .then((src) => {
+          if (everyPose) return;
+          eyes.style.backgroundImage = `url(${src})`;
+          eyes.style.backgroundSize = '100% 200%';
+          if (!blinks) blinkLater();
+        })
+        .catch(() => {});
+
+      el.addEventListener('pointerdown', () => {
+        if (reduced.matches) return;
+        blink();
+        el.classList.remove('mascot-hop', 'rise-pop');
+        void el.offsetWidth;
+        el.classList.add('mascot-hop');
+      });
+
+      if (!sprite || !('track' in el.dataset) || !fine.matches) return;
+      image('/assets/site/mascot-poses.webp')
+        .then((src) => {
+          sprite.style.backgroundImage = `url(${src})`;
+          sprite.style.backgroundSize = `${M.cols * 100}% ${M.rows * 100}%`;
+          sprite.style.backgroundPosition = `${(col / (M.cols - 1)) * 100}% ${(row / (M.rows - 1)) * 100}%`;
+          sprite.classList.remove('hidden');
+          if (still) still.style.visibility = 'hidden';
+          follow(!reduced.matches);
+          reduced.addEventListener('change', () => follow(!reduced.matches));
+          return image('/assets/site/mascot-blink.webp');
+        })
+        .then((src) => {
+          eyes.style.backgroundImage = `url(${src})`;
+          eyes.style.backgroundSize = `${M.cols * 100}% ${M.rows * 2 * 100}%`;
+          everyPose = true;
+          if (!blinks) blinkLater();
+        })
+        .catch(() => {
+          // without the sprite it keeps the still, without the eyelids it only blinks at rest
+        });
+    };
+
+    const idle = () =>
+      'requestIdleCallback' in window ? window.requestIdleCallback(start, { timeout: 2000 }) : setTimeout(start, 300);
+    if (document.readyState === 'complete') idle();
+    else window.addEventListener('load', idle, { once: true });
+  };
+
+  document.querySelectorAll<HTMLElement>('[data-mascot]').forEach(setup);
+</script>

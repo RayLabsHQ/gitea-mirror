@@ -45,6 +45,10 @@ class LocalPushTarget implements PushTarget {
   readonly archived = new Set<string>();
   readonly createdRepositories: string[] = [];
   readonly defaultBranches = new Map<string, string>();
+  readonly privateRepositories = new Set<string>();
+  /** The main branch the target held each time it was made private. */
+  readonly madePrivateAt: Array<string | undefined> = [];
+  makePrivateError: Error | null = null;
   active = 0;
   maxActive = 0;
 
@@ -66,10 +70,16 @@ class LocalPushTarget implements PushTarget {
       name,
       pushUrl: `file://${dir}`,
       htmlUrl: `file://${dir}`,
-      isPrivate: false,
+      isPrivate: this.privateRepositories.has(`${owner}/${name}`),
       archived: this.archived.has(`${owner}/${name}`),
       created,
     };
+  }
+
+  async makePrivate(owner: string, name: string): Promise<void> {
+    if (this.makePrivateError) throw this.makePrivateError;
+    this.madePrivateAt.push((await listRefs(this.dirFor(owner, name))).get("refs/heads/main"));
+    this.privateRepositories.add(`${owner}/${name}`);
   }
 
   pushCredentials() {
@@ -96,6 +106,7 @@ class LocalPushTarget implements PushTarget {
       await mkdir(path.dirname(dir), { recursive: true });
       await runGit(["init", "--bare", "--quiet", dir]);
       this.createdRepositories.push(`${input.owner}/${input.name}`);
+      if (input.isPrivate) this.privateRepositories.add(`${input.owner}/${input.name}`);
       return this.describe(input.owner, input.name, true);
     } finally {
       this.active -= 1;
@@ -363,6 +374,95 @@ describe("runPushMirror", () => {
     resetPushLimiter(2);
     await Promise.all([runPushMirror(planFor(a, "limit-a")), runPushMirror(planFor(b, "limit-b"))]);
     expect(slowTarget.maxActive).toBe(2);
+  });
+
+  describe("a source that turned private (GHSA-xwcj-2r6m-pxrh)", () => {
+    const targetMain = async (name: string) =>
+      (await listRefs(path.join(root, "targets", "acme", `${name}.git`))).get("refs/heads/main");
+
+    test("a public target is made private before the new commits are pushed", async () => {
+      const source = await createSourceRepo(root, "went-private");
+      await runPushMirror(planFor(source, "went-private"));
+      const before = await targetMain("went-private");
+      expect(target.privateRepositories.has("acme/went-private")).toBe(false);
+
+      await commitFile(source.workDir, "secret.txt", "secret\n", "private work");
+      await runGit(["-C", source.workDir, "push", "--quiet", "origin", "main"]);
+      const outcome = await runPushMirror(planFor(source, "went-private", { sourceIsPrivate: async () => true }));
+
+      expect(target.privateRepositories.has("acme/went-private")).toBe(true);
+      expect(outcome.targetRepository.isPrivate).toBe(true);
+      expect(outcome.madePrivate).toBe(true);
+      // The target still held the old commit when it was made private.
+      expect(target.madePrivateAt).toEqual([before]);
+      expect(await targetMain("went-private")).not.toBe(before);
+    });
+
+    test("nothing is pushed when the target cannot be made private", async () => {
+      const source = await createSourceRepo(root, "stays-public");
+      await runPushMirror(planFor(source, "stays-public"));
+      const before = await targetMain("stays-public");
+
+      await commitFile(source.workDir, "secret.txt", "secret\n", "private work");
+      await runGit(["-C", source.workDir, "push", "--quiet", "origin", "main"]);
+      target.makePrivateError = new Error("403 Forbidden");
+
+      await expect(
+        runPushMirror(planFor(source, "stays-public", { sourceIsPrivate: async () => true }))
+      ).rejects.toThrow(
+        /The source is private, but acme\/stays-public on .* is public and could not be made private \(403 Forbidden\)\. Nothing was pushed\./
+      );
+      expect(await targetMain("stays-public")).toBe(before);
+    });
+
+    test("a target created public from a stale row is made private before its first push", async () => {
+      const source = await createSourceRepo(root, "stale-row");
+      await runPushMirror(planFor(source, "stale-row", { sourceIsPrivate: async () => true }));
+
+      expect(target.privateRepositories.has("acme/stale-row")).toBe(true);
+      // Nothing had been pushed yet.
+      expect(target.madePrivateAt).toEqual([undefined]);
+      expect(await targetMain("stale-row")).toBeDefined();
+    });
+
+    test("a target the listing made private a moment ago is not changed or reported twice", async () => {
+      const source = await createSourceRepo(root, "listed-first");
+      await runPushMirror(planFor(source, "listed-first"));
+
+      const outcome = await runPushMirror(
+        planFor(source, "listed-first", {
+          // The listing that answers makes the target private before the answer comes back.
+          sourceIsPrivate: async () => {
+            target.privateRepositories.add("acme/listed-first");
+            return true;
+          },
+        })
+      );
+
+      expect(target.madePrivateAt).toEqual([]);
+      expect(outcome.madePrivate).toBe(false);
+      expect(outcome.targetRepository.isPrivate).toBe(true);
+    });
+
+    test("a private target is not asked about, and a public source keeps its public target", async () => {
+      let asked = 0;
+      const sourceIsPrivate = async () => {
+        asked += 1;
+        return false;
+      };
+
+      const privateSource = await createSourceRepo(root, "already-private");
+      await runPushMirror(planFor(privateSource, "already-private", { isPrivate: true, sourceIsPrivate }));
+      await runPushMirror(planFor(privateSource, "already-private", { isPrivate: true, sourceIsPrivate }));
+      expect(asked).toBe(0);
+
+      const publicSource = await createSourceRepo(root, "still-public");
+      const outcome = await runPushMirror(planFor(publicSource, "still-public", { sourceIsPrivate }));
+      expect(asked).toBe(1);
+      expect(outcome.madePrivate).toBe(false);
+      expect(target.privateRepositories.has("acme/still-public")).toBe(false);
+      expect(target.madePrivateAt).toEqual([]);
+    });
   });
 
   test("an archived target repository is refused before anything is pushed", async () => {

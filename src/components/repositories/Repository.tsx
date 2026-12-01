@@ -59,6 +59,7 @@ import { useNavigation } from "@/components/layout/MainLayout";
 import { withBase } from "@/lib/base-path";
 import { getRepositorySource, normalizeSourceUrl } from "@/lib/source-providers/kinds";
 import { compareNames } from "@/lib/utils/compare-names";
+import { exceedsStarredSizeLimit } from "@/lib/utils/starred-size-limit";
 
 type RepositoriesPageCache = {
   repositories: Repository[];
@@ -85,7 +86,7 @@ export default function Repository() {
   // True once there are rows to show, from the cache or a fetch.
   const hasLoadedRef = useRef(!!cached);
   const { registerRefreshCallback, isLiveEnabled } = useLiveRefresh();
-  const { isGitHubConfigured, isFullyConfigured, hasAnySource, autoMirrorStarred, githubOwner, sources } = useConfigStatus();
+  const { isGitHubConfigured, isFullyConfigured, hasAnySource, autoMirrorStarred, starredMaxSizeMb, githubOwner, sources } = useConfigStatus();
   const { navigationKey } = useNavigation();
   const { filter, setFilter } = useFilterParams({
     searchTerm: "",
@@ -309,8 +310,13 @@ export default function Repository() {
           repo.status !== "mirrored" &&
           repo.status !== "ignored" && // Skip ignored repositories
           repo.id &&
-          // Skip starred repos from other owners when autoMirrorStarred is disabled
-          !(repo.isStarred && !autoMirrorStarred && repo.owner.toLowerCase() !== sourceOwnerOf(repo))
+          // Skip starred repos from other owners when autoMirrorStarred is
+          // disabled, or when they are above the starred size limit (#637)
+          !(
+            repo.isStarred &&
+            repo.owner.toLowerCase() !== sourceOwnerOf(repo) &&
+            (!autoMirrorStarred || exceedsStarredSizeLimit(repo, starredMaxSizeMb))
+          )
       );
 
       if (eligibleRepos.length === 0) {

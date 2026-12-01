@@ -12,6 +12,7 @@
 import { db, mirrorJobs } from './db';
 import { eq, and } from 'drizzle-orm';
 import type { MirrorJob } from './db/schema';
+import { SHUTDOWN_INTERRUPTED_MESSAGE } from './interrupted-job-detection';
 
 // Shutdown state tracking
 let shutdownInProgress = false;
@@ -81,7 +82,7 @@ async function saveJobState(jobId: string): Promise<void> {
       .update(mirrorJobs)
       .set({
         lastCheckpoint: new Date(),
-        message: 'Job interrupted by application shutdown - will resume on restart',
+        message: SHUTDOWN_INTERRUPTED_MESSAGE,
       })
       .where(eq(mirrorJobs.id, jobId));
 

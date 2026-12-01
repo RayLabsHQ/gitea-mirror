@@ -1,10 +1,11 @@
-import { Database } from "bun:sqlite";
+import type { Database } from "bun:sqlite";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import fs from "fs";
 import path from "path";
 import { migrate } from "drizzle-orm/bun-sqlite/migrator";
 import { repairDuplicateSsoColumns, restoreSsoDataAfter0013, repairStrandedBetterAuth17Schema } from "./migration-repairs";
 import { resolveDbPath } from "./path";
+import { openDatabase } from "./open";
 
 // Skip database initialization in test environment
 let db: ReturnType<typeof drizzle>;
@@ -25,7 +26,7 @@ if (process.env.NODE_ENV !== "test") {
   // Create SQLite database instance using Bun's native driver
   let sqlite: Database;
   try {
-    sqlite = new Database(dbPath);
+    sqlite = openDatabase(dbPath);
     console.log("Successfully connected to SQLite database using Bun's native driver");
   } catch (error) {
     console.error("Error opening database:", error);

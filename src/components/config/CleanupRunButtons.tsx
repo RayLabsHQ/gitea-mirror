@@ -325,7 +325,7 @@ function RunStatusLine({
   const details = state.kind === "running" ? undefined : state.details;
   const icon =
     state.kind === "running" ? (
-      <LoaderCircle className="h-3.5 w-3.5 shrink-0 animate-spin text-indigo-500" />
+      <LoaderCircle className="h-3.5 w-3.5 shrink-0 animate-spin text-muted-foreground" />
     ) : state.kind === "error" ? (
       <CircleAlert className="h-3.5 w-3.5 shrink-0 text-destructive" />
     ) : state.tone === "warning" ? (
@@ -412,7 +412,7 @@ export function RepositoryCleanupFooterStatus({ state }: { state: CleanupRunStat
       idle={
         <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground/70">
           <Info className="h-3.5 w-3.5 shrink-0" />
-          <span className="truncate">Checks every 6 hours and with each scheduled sync</span>
+          <span>Checks every 6 hours and with each scheduled sync</span>
         </div>
       }
     />

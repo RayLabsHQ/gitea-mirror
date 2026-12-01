@@ -73,7 +73,7 @@ function SplitBar({ git, assets, max }: { git: number; assets: number; max: numb
   const width = (value: number) => `${max > 0 ? (value / max) * 100 : 0}%`;
   return (
     <div className="flex h-2 w-full overflow-hidden rounded-full bg-muted">
-      <div className="h-full bg-indigo-500" style={{ width: width(git) }} />
+      <div className="h-full bg-primary" style={{ width: width(git) }} />
       <div className="h-full bg-amber-500" style={{ width: width(assets) }} />
     </div>
   );
@@ -83,7 +83,7 @@ function Legend() {
   return (
     <div className="flex items-center gap-3 text-xs font-normal text-muted-foreground">
       <span className="flex items-center gap-1.5">
-        <span className="h-2 w-2 rounded-full bg-indigo-500" />
+        <span className="h-2 w-2 rounded-full bg-primary" />
         Git + LFS
       </span>
       <span className="flex items-center gap-1.5">
@@ -401,7 +401,7 @@ export function Storage() {
             title="Total stored"
             value={formatBytes(totals.total)}
             icon={<HardDrive className="h-4 w-4" />}
-            description={`Your ${totals.measured} ${totals.measured === 1 ? "mirror" : "mirrors"}, not the whole destination`}
+            description="Your mirrors, not the whole destination"
           />
           <StatusCard
             title="Git + LFS"
@@ -419,7 +419,7 @@ export function Storage() {
             title="Measured"
             value={`${totals.measured} / ${totals.mirrored}`}
             icon={<ScanSearch className="h-4 w-4" />}
-            description={unmeasured > 0 ? "The rest are measured on their next sync" : "Every mirror is measured"}
+            description={unmeasured > 0 ? "The rest at their next sync" : "Every mirror is measured"}
           />
         </div>
 

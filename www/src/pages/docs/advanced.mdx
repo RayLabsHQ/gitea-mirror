@@ -139,7 +139,7 @@ Back up the whole data directory, including the generated secret files. [Backups
 
 Mirroring a large repository with metadata can take a long time, and a restart in the middle of it would otherwise leave jobs stranded in a `mirroring` state forever. Gitea Mirror handles this in two places.
 
-When the server starts, it picks up jobs that were interrupted, whether by a crash, a kill or a clean stop, and resumes the repositories they had not finished. A job that was resumed 3 times in a row without finishing a single repository is marked failed instead, with a message saying so: something in that work keeps stopping the app, often the memory limit, so check the logs before syncing those repositories again.
+When the server starts, it picks up jobs that were interrupted, whether by a crash, a kill or a clean stop, and resumes the repositories they had not finished. That covers scheduled syncs and the **Sync**, **Mirror**, **Retry** and **Re-run metadata** actions alike. Repositories waiting for their job show `failed` with a note that they resume on their own until the job reaches them. A job that was resumed 3 times in a row without finishing a single repository is marked failed instead, with a message saying so: something in that work keeps stopping the app, often the memory limit, so check the logs before syncing those repositories again.
 
 In Docker, the entrypoint first runs a startup pass that resets repositories left in `mirroring` or `syncing` and lists the interrupted jobs, before the server starts accepting requests. You can run it manually:
 
@@ -188,6 +188,10 @@ Recognized duration units are `ms`, `s`, `m`, `h`, `d`, and `w`, in both short a
 A run proceeds in stages, each gated by its own setting. First, if auto-import is enabled, it queries GitHub for repositories that are not yet tracked and adds them. Then, if auto-mirror is enabled, it mirrors repositories that need mirroring.
 
 Auto-mirroring of starred repositories is governed separately from auto-mirroring of your own repositories, by the `AUTO_MIRROR_STARRED` setting. This exists because starred repositories are often imported purely for browsing, and mirroring hundreds of other people's projects is usually not what you want by default.
+
+A size limit (`STARRED_MAX_SIZE_MB`, or **Size limit** under starred repositories on the Configuration page) keeps large starred projects out. Starred repositories above it are not imported. Ones imported before the limit was set stay in the list but are left out of auto-mirroring and **Mirror All**, and can still be mirrored one at a time. The size is the packed git size GitHub reports, recorded when the repository was imported. The limit only applies to starred repositories from other owners, and mirrors that already exist keep syncing.
+
+To mirror a starred repository above the limit, raise the limit and import again. **Add Repository** on the Repositories page also works, but it adds the repository as one of your own, so it is placed like your other repositories instead of with your starred ones.
 
 Existing mirrors are re-synced according to the configured interval, and optionally skipped when they were mirrored very recently or have no upstream changes.
 

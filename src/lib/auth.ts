@@ -154,7 +154,7 @@ export async function resolveTrustedOrigins(request?: Request): Promise<string[]
 
   const uniqueOrigins = [...new Set(origins.filter(Boolean))];
   if (!request) {
-    console.info("Trusted origins (static):", uniqueOrigins);
+    console.info(`Trusted origins (static): ${uniqueOrigins.join(", ")}`);
   }
   return uniqueOrigins;
 }

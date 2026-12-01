@@ -178,6 +178,12 @@ interface SourcesCardProps {
   onRefresh: () => Promise<void>;
   /** The import button, shown in the footer once a source exists. */
   importAction?: React.ReactNode;
+  /**
+   * Side by side with another card (md and up), take that card's height and
+   * scroll the list when it is longer. The editor still grows the card, so a
+   * form never scrolls inside it.
+   */
+  matchHeight?: boolean;
 }
 
 type SourcesMutationResponse = {
@@ -207,7 +213,7 @@ type EditorState = {
  * The Connections tab source card: one row per connected source, with the
  * add/edit form reusing the connection fields of the single-source era.
  */
-export function SourcesCard({ sources, onRefresh, importAction }: SourcesCardProps) {
+export function SourcesCard({ sources, onRefresh, importAction, matchHeight = false }: SourcesCardProps) {
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [isTesting, setIsTesting] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -448,11 +454,16 @@ export function SourcesCard({ sources, onRefresh, importAction }: SourcesCardPro
   };
 
   const isBusy = isSaving || isRemoving || isRefreshing;
+  // Size containment keeps the list out of the grid row's height, so the card
+  // beside it sets the row and this card stretches to it. With the editor open
+  // the card takes its natural height and the one beside it keeps its own.
+  const fitted = matchHeight && !editor;
 
   return (
     <SettingsCard
       icon={Layers}
       title="Sources"
+      className={fitted ? "md:self-stretch md:contain-size md:min-h-80" : undefined}
       headerAction={
         <div className="flex items-center gap-3">
           {isBusy && (
@@ -638,7 +649,7 @@ export function SourcesCard({ sources, onRefresh, importAction }: SourcesCardPro
                   rel="noopener noreferrer"
                   title={`Open ${tokenSettingsUrl.replace(/^https?:\/\//, "")}`}
                   aria-label={`Open ${providerLabel} token settings`}
-                  className="text-indigo-500 hover:text-indigo-400"
+                  className="text-muted-foreground hover:text-foreground"
                 >
                   <ExternalLink className="h-4 w-4" />
                 </a>
@@ -698,7 +709,7 @@ export function SourcesCard({ sources, onRefresh, importAction }: SourcesCardPro
         </>
       )}
 
-      <CardSection>
+      <CardSection className="min-h-0 flex-1 overflow-y-auto">
         {sources.length === 0 && !editor ? (
           <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-border px-4 py-8 text-center">
             <p className="text-sm text-muted-foreground">

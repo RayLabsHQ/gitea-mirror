@@ -14,13 +14,20 @@ import {
   SOURCE_PROVIDER_LABELS,
 } from "@/lib/source-providers/kinds";
 import { sourceConnectionFromSource } from "@/lib/source-providers";
-import { refreshMirrorCredentials } from "./gitea-mirror-credentials";
+import {
+  destinationAcceptsMirrorCredentials,
+  refreshMirrorCredentials,
+  replaceMirrorCredentials,
+} from "./gitea-mirror-credentials";
+import { mirrorHoldsReplacedToken, mirrorNeedsCurrentToken, sourceTokenVersion } from "./mirror-token-version";
+import { buildSourceAuthPayload } from "./utils/mirror-source-auth";
 import {
   findSourceForRepository,
   isGitHubAppSource,
   listSources,
   sourceAccessToken,
   resolveGitHubApiBaseUrl,
+  type SourceRecord,
 } from "@/lib/sources";
 import type { Repository } from "./db/schema";
 import type { Octokit } from "@octokit/rest";
@@ -35,6 +42,7 @@ import { eq } from "drizzle-orm";
 import { repoStatusEnum } from "@/types/Repository";
 import { claimRepositoryForInFlightWork } from "./utils/repo-status-claim";
 import { waitForGiteaImport } from "./gitea-import-wait";
+import { checkSourcePrivacy, recordMirrorMadePrivate } from "./source-visibility";
 import { resolveMirrorOptionsForRepository } from "./utils/mirror-overrides";
 import {
   createPreSyncBundleBackup,
@@ -59,6 +67,62 @@ import {
   serializeRepositoryMetadataState,
 } from "./metadata-state";
 
+/** Give one mirror its source's current token at sync. Logs and moves on when the destination refuses. */
+async function handOverTokenAtSync({
+  config,
+  giteaToken,
+  repository,
+  source,
+  token,
+  owner,
+  repo,
+  replaced,
+}: {
+  config: Partial<Config>;
+  giteaToken: string;
+  repository: Repository;
+  source: SourceRecord;
+  token: string;
+  owner: string;
+  repo: string;
+  /** The mirror holds a token the user replaced, not just an unknown one. */
+  replaced: boolean;
+}): Promise<void> {
+  const auth = buildSourceAuthPayload({
+    provider: source.provider,
+    token,
+    username: source.username,
+    repositoryOwner: repository.owner,
+  });
+  if (!("auth_token" in auth)) return;
+  try {
+    if (!(await destinationAcceptsMirrorCredentials(config, giteaToken))) return;
+    await replaceMirrorCredentials({
+      config,
+      giteaToken,
+      owner,
+      repo,
+      username: auth.auth_username,
+      token: auth.auth_token,
+    });
+    if (repository.id) {
+      await db
+        .update(repositories)
+        .set({ mirrorTokenSetAt: sourceTokenVersion(source) })
+        .where(eq(repositories.id, repository.id));
+    }
+    if (replaced) console.log(`[Sync] ${owner}/${repo} pulls with the new token of ${source.name} now`);
+    else console.debug(`[Sync] ${owner}/${repo} pulls with the current token of ${source.name}`);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    if (replaced) {
+      console.warn(`[Sync] Could not give ${owner}/${repo} the new token of ${source.name}; it still pulls with the old one: ${reason}`);
+    } else {
+      console.debug(`[Sync] Could not give ${owner}/${repo} the current token of ${source.name}: ${reason}`);
+    }
+  }
+}
+
 type SyncDependencies = {
   getGiteaRepoOwnerAsync: typeof import("./gitea")["getGiteaRepoOwnerAsync"];
   syncRepositoryMetadataToGitea: typeof import("./gitea")["syncRepositoryMetadataToGitea"];
@@ -73,6 +137,8 @@ type SyncDependencies = {
   mirrorGitRepoPullRequestsToGitea: typeof import("./gitea")["mirrorGitRepoPullRequestsToGitea"];
   mirrorGitRepoLabelsToGitea: typeof import("./gitea")["mirrorGitRepoLabelsToGitea"];
   mirrorGitRepoMilestonesToGitea: typeof import("./gitea")["mirrorGitRepoMilestonesToGitea"];
+  /** Optional: the real check is used when a double leaves it out. */
+  checkSourcePrivacy?: typeof checkSourcePrivacy;
   /** Optional for the same reason as mirrorGiteaSourceReleasesToGitea. */
   mirrorSecurityAdvisoriesToGitea?: typeof import("./security-advisories")["mirrorSecurityAdvisoriesToGitea"];
   /** Optional for the same reason as mirrorGiteaSourceReleasesToGitea; tests pass one that does not sleep. */
@@ -488,6 +554,25 @@ const MIRROR_RECORD_MISSING =
   "That usually means its import never finished. Delete the repository in Gitea and retry.";
 
 /**
+ * One line for a sync whose source GitHub answers 404 for. Once repository
+ * cleanup has recorded the source as missing, the line is information; before
+ * that it is the first sign, so it is a warning.
+ */
+function logSourceNotFound(repository: Repository): void {
+  const missingSince = (repository as { sourceMissingSince?: Date | number | string | null })
+    .sourceMissingSince;
+  if (missingSince) {
+    console.log(
+      `[Sync] Skipped metadata for ${repository.fullName}: it has been missing on GitHub since ${new Date(missingSince).toISOString().slice(0, 10)}.`
+    );
+    return;
+  }
+  console.warn(
+    `[Sync] Skipped metadata for ${repository.fullName}: GitHub answers 404 for it, so it was deleted or the token can no longer see it.`
+  );
+}
+
+/**
  * Enhanced sync operation that handles non-mirror repositories
  */
 export async function syncGiteaRepoEnhanced({
@@ -522,6 +607,11 @@ export async function syncGiteaRepoEnhanced({
     const repoSource = findSourceForRepository(repository, sources);
     const repoUsesGitHubApp = repoSource ? isGitHubAppSource(repoSource) : false;
     const repoSourceToken = repoSource ? await sourceAccessToken(repoSource) : "";
+    // The mirror pulls with a token the user has since replaced. An App
+    // mirror gets a fresh token before every sync, so it never does.
+    const mirrorTokenReplaced = !repoUsesGitHubApp && mirrorHoldsReplacedToken(repository, repoSource);
+    // A mirror made before token versions were recorded holds an unknown one.
+    const mirrorNeedsToken = !repoUsesGitHubApp && !!repoSource && mirrorNeedsCurrentToken(repository, repoSource);
     const repoSourceKind = getRepositorySource(repository).provider;
     const repoIsGitHub = repoSourceKind === "github";
 
@@ -761,6 +851,50 @@ export async function syncGiteaRepoEnhanced({
       readRepo: () => getGiteaRepoInfo({ config, owner: repoOwner, repoName }),
     });
 
+    // A repository that turned private on the source must not keep a public
+    // mirror (GHSA-xwcj-2r6m-pxrh). Only a public mirror needs the check, and
+    // it runs before anything is pulled, backed up or compared. Never the
+    // other way: a private mirror of a public source is left alone.
+    if (!repoInfo.private) {
+      const sourceIsPrivate = await (deps?.checkSourcePrivacy ?? checkSourcePrivacy)({
+        repository,
+        source: repoSource,
+        userId: config.userId,
+        config,
+        onError: "stored",
+        mirrorTokenReplaced,
+      });
+      // The listing that gave the answer may have made the mirror private a
+      // moment ago, so its state is read again before it is changed.
+      const madePrivateMeanwhile =
+        sourceIsPrivate &&
+        (await getGiteaRepoInfo({ config, owner: repoOwner, repoName }).catch(() => null))?.private === true;
+      if (sourceIsPrivate && !madePrivateMeanwhile) {
+        try {
+          await httpPatch(
+            `${config.giteaConfig.url}/api/v1/repos/${repoOwner}/${repoName}`,
+            { private: true },
+            { Authorization: `token ${decryptedConfig.giteaConfig.token}` }
+          );
+        } catch (privacyError) {
+          throw new Error(
+            `${repository.fullName} is private on the source, but its mirror ${repoOwner}/${repoName} is public and could not be made private (${
+              privacyError instanceof Error ? privacyError.message : String(privacyError)
+            }). Nothing was synced. Make it private on the destination, then sync again.`
+          );
+        }
+        console.log(
+          `[Sync] ${repository.fullName} is private on the source now: made its mirror ${repoOwner}/${repoName} private`
+        );
+        await recordMirrorMadePrivate({
+          userId: config.userId,
+          repository,
+          location: `${repoOwner}/${repoName}`,
+        });
+      }
+      if (sourceIsPrivate) repoInfo = { ...repoInfo, private: true };
+    }
+
     // Parse repository metadata state up-front. The force-push
     // detection below needs the acknowledgedDeletions list to suppress
     // already-handled deletions, and a successful snapshot needs to
@@ -999,6 +1133,24 @@ export async function syncGiteaRepoEnhanced({
       });
     }
 
+    // A mirror the token handover missed (the destination was down, or the
+    // app restarted), or one made before token versions were recorded, gets
+    // the source's current token before it pulls again. Forgejo and Gitea
+    // before 1.27 cannot take it; the privacy check above already covered
+    // what a replaced token could still reach.
+    if (mirrorNeedsToken && repoSource) {
+      await handOverTokenAtSync({
+        config,
+        giteaToken: decryptedConfig.giteaConfig.token,
+        repository,
+        source: repoSource,
+        token: repoSourceToken,
+        owner: repoOwner,
+        repo: repoName,
+        replaced: mirrorTokenReplaced,
+      });
+    }
+
     // Perform the sync
     const apiUrl = `${config.giteaConfig.url}/api/v1/repos/${repoOwner}/${repoName}/mirror-sync`;
 
@@ -1106,8 +1258,9 @@ export async function syncGiteaRepoEnhanced({
       // Gitea state fetched during target resolution, so unchanged values
       // cost no write. Without a GitHub token the stored description is used
       // and topics are left alone.
+      let sourceNotFound = false;
       try {
-        await dependencies.syncRepositoryMetadataToGitea({
+        const metadataResult = await dependencies.syncRepositoryMetadataToGitea({
           config,
           octokit: ensureOctokit(),
           repository,
@@ -1116,6 +1269,7 @@ export async function syncGiteaRepoEnhanced({
           giteaToken: decryptedConfig.giteaConfig.token,
           current: repoInfo,
         });
+        sourceNotFound = metadataResult?.sourceNotFound === true;
       } catch (metadataError) {
         console.warn(
           `[Sync] Failed to reconcile description/topics for ${repository.name}: ${
@@ -1130,13 +1284,19 @@ export async function syncGiteaRepoEnhanced({
       // The underlying mirror* functions are idempotent: issues/PRs are
       // matched via [GH-ISSUE #N] / [GH-PR #N] markers and PATCHed in
       // place, labels are deduped by name, milestones by title.
-      const shouldMirrorReleases = mirrorOptions.mirrorReleases;
-      const shouldMirrorIssuesThisRun = mirrorOptions.mirrorIssues;
-      const shouldMirrorPullRequests = mirrorOptions.mirrorPullRequests;
+      // GitHub answered 404 for the repository itself, so every listing
+      // below would fail the same way: say it once and skip them (#608).
+      if (sourceNotFound) {
+        logSourceNotFound(repository);
+      }
+      const withSource = !sourceNotFound;
+      const shouldMirrorReleases = mirrorOptions.mirrorReleases && withSource;
+      const shouldMirrorIssuesThisRun = mirrorOptions.mirrorIssues && withSource;
+      const shouldMirrorPullRequests = mirrorOptions.mirrorPullRequests && withSource;
       // Labels-only path; issues run already creates/reconciles labels.
       const shouldMirrorLabels =
-        mirrorOptions.mirrorLabels && !shouldMirrorIssuesThisRun;
-      const shouldMirrorMilestones = mirrorOptions.mirrorMilestones;
+        mirrorOptions.mirrorLabels && !mirrorOptions.mirrorIssues && withSource;
+      const shouldMirrorMilestones = mirrorOptions.mirrorMilestones && withSource;
 
       if (shouldMirrorReleases) {
         // GitHub reads releases through Octokit; Gitea and Forgejo sources
@@ -1348,7 +1508,7 @@ export async function syncGiteaRepoEnhanced({
       }
 
       // Published GitHub security advisories, as issues (#561).
-      if (mirrorOptions.mirrorSecurityAdvisories) {
+      if (mirrorOptions.mirrorSecurityAdvisories && withSource) {
         const octokit = ensureOctokit();
         if (!octokit) {
           console.warn(

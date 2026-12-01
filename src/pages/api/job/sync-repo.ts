@@ -100,7 +100,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
           };
 
           // Log the start of syncing
-          console.log(`Starting sync for repository: ${repo.name}`);
+          console.debug(`Starting sync for repository: ${repo.name}`);
 
           // Sync the repository
           await syncRepositoryOnDestination({

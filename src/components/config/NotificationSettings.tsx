@@ -122,7 +122,7 @@ export function NotificationSettings({
   };
 
   return (
-    <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+    <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-2">
       <SettingsCard
         icon={Bell}
         title="Notifications"
@@ -144,9 +144,9 @@ export function NotificationSettings({
               />
               <Button
                 size="sm"
+                variant="outline"
                 onClick={handleTestNotification}
                 disabled={isTesting}
-                className="bg-indigo-500 text-white hover:bg-indigo-600"
               >
                 {isTesting ? (
                   <>
@@ -521,10 +521,13 @@ export function NotificationSettings({
           icon={Activity}
           title="Notification Events"
           footer={
-            <StatusFooterItem
-              icon={Info}
-              label="Error notifications are always sent at high priority"
-            />
+            // as tall as the footer beside it, which holds a button
+            <div className="flex min-h-8 items-center">
+              <StatusFooterItem
+                icon={Info}
+                label="Error notifications are always sent at high priority"
+              />
+            </div>
           }
         >
           <CardSection>

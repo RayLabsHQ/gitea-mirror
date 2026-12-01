@@ -70,12 +70,14 @@ GitHub organizations cannot be created through the API. Create the organization 
 
 ## When a token changes
 
-**A new source token** is used for everything the app does from then on, but mirrors that already exist on Gitea or Forgejo keep the token they were created with: Gitea uses it for its own scheduled pulls. Once the old token expires or is revoked, syncs of private repositories fail with `terminal prompts disabled` or `Invalid username or token`. Fix each affected mirror one of two ways:
+**A new source token** is used for everything the app does from then on. Mirrors that already exist on Gitea or Forgejo hold the token they were created with, and the destination uses it for its own scheduled pulls.
 
-1. On the destination, open the repository's **Settings**, then **Mirror Settings**, and enter the new token as the authorization password.
-2. Or delete the repository on the destination and mirror it again from the Repositories page, so it is created with the current token.
+- **Gitea 1.27 or later:** when you save a different token, or delete a source and add it again with a new one, the app gives it to every existing mirror of that source right away. A mirror it could not update, for example because the destination was down, gets it at its next sync or scheduled run. Mirrors made before the app kept track of this get the current token once at the next scheduled run, since the app does not know which token they hold. There is nothing to do by hand.
+- **Forgejo and older Gitea** cannot take a new token through the API, so their mirrors keep the old one. A token replaced before the app kept track of this is not known to it, so check the settings of mirrors made before such a change. Until you replace it, such a mirror can still pull what the old token could read: when the source no longer shows a repository to the new token, the app makes its mirror private, since the repository may have turned private (see [Visibility](/docs/destinations/#visibility)). Once the old token expires or is revoked, syncs of private repositories fail with `terminal prompts disabled` or `Invalid username or token`. Fix each affected mirror one of two ways:
+  1. On the destination, open the repository's **Settings**, then **Mirror Settings**, and enter the new token as the authorization password.
+  2. Or delete the repository on the destination and mirror it again from the Repositories page, so it is created with the current token.
 
-GitHub App sources are the exception: their token is handed over before every sync.
+GitHub App sources get a fresh token before every sync either way.
 
 **A new destination token** only needs to be saved on the destination card. Nothing on the destination stores it.
 

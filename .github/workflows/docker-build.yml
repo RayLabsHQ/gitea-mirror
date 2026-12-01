@@ -39,17 +39,37 @@ env:
   REGISTRY: ghcr.io
   IMAGE: ${{ github.repository }}
   SHA: ${{ github.event.pull_request.head.sha || github.event.after }}
+  # Fork PRs get a read-only token and no secrets, so they build without pushing.
+  CAN_PUSH: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
 
 jobs:
-  docker:
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
+  # Each platform builds on a runner of its own architecture. arm64 used to
+  # build under QEMU on an amd64 runner, where `bun run build` took ten times
+  # as long and every few days hung until the job timed out.
+  build:
+    name: build (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: true
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
 
     permissions:
-      contents: write
+      contents: read
       packages: write
       security-events: write
       pull-requests: write
+
+    # Both platforms compute the same values, so it does not matter which
+    # matrix job's outputs the docker job ends up reading.
+    outputs:
+      version: ${{ steps.tag_version.outputs.VERSION }}
+      tags: ${{ steps.meta.outputs.tags }}
 
     steps:
       - name: Checkout repository
@@ -63,7 +83,7 @@ jobs:
           driver-opts: network=host
 
       - name: Log into registry
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        if: env.CAN_PUSH == 'true'
         uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           registry: ${{ env.REGISTRY }}
@@ -75,7 +95,7 @@ jobs:
       # Skipped on fork PRs: GitHub never exposes repository secrets to them,
       # so the login could only fail with "Username and password required".
       - name: Log into Docker Hub
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        if: env.CAN_PUSH == 'true'
         uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         continue-on-error: true
         with:
@@ -134,48 +154,228 @@ jobs:
             type=raw,value=${{ steps.tag_version.outputs.VERSION }},enable=${{ startsWith(github.ref, 'refs/tags/v') }}
             type=ref,event=pr,prefix=pr-
 
-      # Build and push Docker image
-      - name: Build and push Docker image
-        id: build-and-push
+      # Registry names must be lowercase; the repository is RayLabsHQ/...
+      - name: Image name
+        run: echo "IMAGE_LC=${IMAGE,,}" >> "$GITHUB_ENV"
+
+      # The image is pushed without a tag. The docker job puts both
+      # platforms under one manifest list and tags that. Fork PRs cannot
+      # push, so they only build, which still checks that both platforms
+      # build.
+      - name: Build and push by digest
+        id: build
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
-          platforms: linux/amd64,linux/arm64
-          push: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
-          tags: ${{ steps.meta.outputs.tags }}
+          platforms: linux/${{ matrix.arch }}
           labels: ${{ steps.meta.outputs.labels }}
-          cache-from: type=gha
+          outputs: ${{ env.CAN_PUSH == 'true' && format('type=image,name={0}/{1},push-by-digest=true,name-canonical=true,push=true', env.REGISTRY, env.IMAGE_LC) || 'type=cacheonly' }}
+          # One cache per platform, or each build would replace the other's.
+          cache-from: type=gha,scope=docker-${{ matrix.arch }}
           # The runner stage installs Debian security updates; never serve it from cache.
           no-cache-filters: runner
-          cache-to: type=gha,mode=max
+          cache-to: type=gha,mode=max,scope=docker-${{ matrix.arch }}
           provenance: false # Disable provenance to avoid unknown/unknown
           sbom: false       # Disable sbom to avoid unknown/unknown
 
-      # Load image locally for security scanning (PRs only)
+      - name: Export digest
+        if: env.CAN_PUSH == 'true'
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/digests"
+          touch "$RUNNER_TEMP/digests/${DIGEST#sha256:}"
+
+      - name: Upload digest
+        if: env.CAN_PUSH == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: digest-${{ matrix.arch }}
+          path: ${{ runner.temp }}/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+      # PR scans run on the amd64 image, loaded from what this job just
+      # built. No cache-from here: everything comes from this builder's own
+      # cache, including the runner stage built a moment ago.
       - name: Load image for scanning
-        if: github.event_name == 'pull_request'
+        if: matrix.arch == 'amd64' && github.event_name == 'pull_request'
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
           platforms: linux/amd64
           load: true
           tags: gitea-mirror:scan
-          cache-from: type=gha
-          # The runner stage installs Debian security updates; never serve it from cache.
-          no-cache-filters: runner
+          labels: ${{ steps.meta.outputs.labels }}
           provenance: false # Disable provenance to avoid unknown/unknown
           sbom: false       # Disable sbom to avoid unknown/unknown
 
-      # Wait for image to be available in registry
-      - name: Wait for image availability
-        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+      # Docker Scout for Pull Requests (using local image).
+      # Same-repo PRs only: Scout needs the Docker Hub login above, and fork
+      # PRs never receive the secrets for it. They used to fail here with
+      # "user githubactions not entitled to use Docker Scout". Fork PRs get
+      # the credential-free Trivy scan further down instead.
+      - name: Docker Scout - Vulnerability Analysis (PR)
+        uses: docker/scout-action@bacf462e8d090c09660de30a6ccc718035f961e3 # v1.20.4
+        if: matrix.arch == 'amd64' && github.event_name == 'pull_request' && env.CAN_PUSH == 'true'
+        with:
+          command: cves,recommendations
+          image: local://gitea-mirror:scan
+          sarif-file: scout-results.sarif
+          summary: true
+          exit-code: false
+          only-severities: critical,high
+          vex-location: .vex
+          vex-author: developer@arunavoray.dev
+          only-vex-affected: true
+          write-comment: true
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      # Compare to latest (same-repo PRs only, same reason as above)
+      - name: Docker Scout - Compare to Latest
+        uses: docker/scout-action@bacf462e8d090c09660de30a6ccc718035f961e3 # v1.20.4
+        if: matrix.arch == 'amd64' && github.event_name == 'pull_request' && env.CAN_PUSH == 'true'
+        with:
+          command: compare
+          image: local://gitea-mirror:scan
+          to: ${{ env.REGISTRY }}/${{ env.IMAGE }}:latest
+          ignore-unchanged: true
+          only-severities: critical,high
+          write-comment: true
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      # Trivy runs on every PR, forks included. It needs no credentials, so it
+      # is the scan external contributors actually get. Results go to the job
+      # summary because GITHUB_TOKEN is read-only on fork PRs (no PR comments,
+      # no SARIF upload). Informational only, matching Scout's exit-code: false.
+      - name: Trivy - Vulnerability Analysis (PR)
+        if: matrix.arch == 'amd64' && github.event_name == 'pull_request'
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: gitea-mirror:scan
+          scanners: vuln
+          format: table
+          output: trivy-results.txt
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: '0'
+
+      - name: Trivy - Write job summary
+        if: matrix.arch == 'amd64' && github.event_name == 'pull_request'
         run: |
-          echo "Waiting for image to be available in registry..."
-          sleep 5
+          {
+            echo "## Trivy image scan (critical and high, fixable only)"
+            echo
+            echo "Image: \`gitea-mirror:scan\` built from this PR. Unfixed vulnerabilities are hidden."
+            echo
+            if [ -s trivy-results.txt ]; then
+              echo '```'
+              cat trivy-results.txt
+              echo '```'
+            else
+              echo "No critical or high vulnerabilities with an available fix."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # GitHub rejects SARIF files where a single result carries more than
+      # 1000 relatedLocations, which Scout produces for widely-referenced OS
+      # packages — every upload had been silently failing on this since May
+      # ("rejecting SARIF, as there are more related locations per result than
+      # allowed"). Cap them so uploads flow and stale alerts can auto-close.
+      - name: Sanitize Scout SARIF (cap relatedLocations)
+        if: always()
+        continue-on-error: true
+        run: |
+          if [ -f scout-results.sarif ]; then
+            jq '(.runs[]?.results[]?) |= (if .relatedLocations then .relatedLocations |= .[:100] else . end)' \
+              scout-results.sarif > scout-results.sanitized.sarif
+            mv scout-results.sanitized.sarif scout-results.sarif
+          fi
+
+      # Upload security scan results to GitHub Security tab.
+      # Skipped when no Scout step ran (fork PRs and arm64), otherwise the
+      # upload errors with "Path does not exist: scout-results.sarif".
+      # The category is the one this scan had before it moved out of the
+      # docker job, so PR results still compare against main's.
+      - name: Upload Docker Scout scan results to GitHub Security tab
+        uses: github/codeql-action/upload-sarif@v4
+        if: always() && hashFiles('scout-results.sarif') != ''
+        continue-on-error: true
+        with:
+          sarif_file: scout-results.sarif
+          category: .github/workflows/docker-build.yml:docker
+
+  # Joins the two platform images into one tagged manifest list, then runs
+  # the release scan. Fork PRs push nothing, so there is nothing to join.
+  docker:
+    needs: build
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    permissions:
+      contents: write
+      packages: write
+      security-events: write
+      pull-requests: write
+
+    steps:
+      # The release scan reads its VEX statements from .vex/.
+      - name: Checkout repository
+        if: github.event_name != 'pull_request'
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SHA }}
+
+      - name: Download digests
+        uses: actions/download-artifact@v4
+        with:
+          path: ${{ runner.temp }}/digests
+          pattern: digest-*
+          merge-multiple: true
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+
+      - name: Log into registry
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Log into Docker Hub
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
+        continue-on-error: true
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Create and push the manifest list
+        env:
+          TAGS: ${{ needs.build.outputs.tags }}
+        run: |
+          image="${REGISTRY}/${IMAGE,,}"
+          tag_args=()
+          while IFS= read -r tag; do
+            [ -n "$tag" ] && tag_args+=(-t "$tag")
+          done <<< "$TAGS"
+          refs=()
+          for digest in "$RUNNER_TEMP"/digests/*; do
+            refs+=("${image}@sha256:$(basename "$digest")")
+          done
+          if [ "${#refs[@]}" -ne 2 ]; then
+            echo "::error::Expected an image for each of the 2 platforms, got ${#refs[@]}"
+            exit 1
+          fi
+          docker buildx imagetools create "${tag_args[@]}" "${refs[@]}"
+          first_tag="$(head -n1 <<< "$TAGS")"
+          docker buildx imagetools inspect "$first_tag"
 
       # Add comment to PR with image details
       - name: Comment PR with image tag
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+        if: github.event_name == 'pull_request'
         uses: actions/github-script@v7
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
@@ -236,7 +436,7 @@ jobs:
           # Scan the image this run pushed: the release tag on a tag build,
           # edge on a main or scheduled build. The action rejects digest
           # references ("missing or wrong image input").
-          image: ${{ env.REGISTRY }}/${{ env.IMAGE }}:${{ steps.tag_version.outputs.VERSION }}
+          image: ${{ env.REGISTRY }}/${{ env.IMAGE }}:${{ needs.build.outputs.version }}
           sarif-file: scout-results.sarif
           summary: true
           exit-code: false
@@ -250,78 +450,6 @@ jobs:
           write-comment: true
           github-token: ${{ secrets.GITHUB_TOKEN }}
 
-      # Docker Scout for Pull Requests (using local image).
-      # Same-repo PRs only: Scout needs the Docker Hub login above, and fork
-      # PRs never receive the secrets for it. They used to fail here with
-      # "user githubactions not entitled to use Docker Scout". Fork PRs get
-      # the credential-free Trivy scan further down instead.
-      - name: Docker Scout - Vulnerability Analysis (PR)
-        uses: docker/scout-action@bacf462e8d090c09660de30a6ccc718035f961e3 # v1.20.4
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-        with:
-          command: cves,recommendations
-          image: local://gitea-mirror:scan
-          sarif-file: scout-results.sarif
-          summary: true
-          exit-code: false
-          only-severities: critical,high
-          vex-location: .vex
-          vex-author: developer@arunavoray.dev
-          only-vex-affected: true
-          write-comment: true
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-
-      # Compare to latest (same-repo PRs only, same reason as above)
-      - name: Docker Scout - Compare to Latest
-        uses: docker/scout-action@bacf462e8d090c09660de30a6ccc718035f961e3 # v1.20.4
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
-        with:
-          command: compare
-          image: local://gitea-mirror:scan
-          to: ${{ env.REGISTRY }}/${{ env.IMAGE }}:latest
-          ignore-unchanged: true
-          only-severities: critical,high
-          write-comment: true
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-
-      # Trivy runs on every PR, forks included. It needs no credentials, so it
-      # is the scan external contributors actually get. Results go to the job
-      # summary because GITHUB_TOKEN is read-only on fork PRs (no PR comments,
-      # no SARIF upload). Informational only, matching Scout's exit-code: false.
-      - name: Trivy - Vulnerability Analysis (PR)
-        if: github.event_name == 'pull_request'
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          image-ref: gitea-mirror:scan
-          scanners: vuln
-          format: table
-          output: trivy-results.txt
-          severity: CRITICAL,HIGH
-          ignore-unfixed: true
-          exit-code: '0'
-
-      - name: Trivy - Write job summary
-        if: github.event_name == 'pull_request'
-        run: |
-          {
-            echo "## Trivy image scan (critical and high, fixable only)"
-            echo
-            echo "Image: \`gitea-mirror:scan\` built from this PR. Unfixed vulnerabilities are hidden."
-            echo
-            if [ -s trivy-results.txt ]; then
-              echo '```'
-              cat trivy-results.txt
-              echo '```'
-            else
-              echo "No critical or high vulnerabilities with an available fix."
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      # GitHub rejects SARIF files where a single result carries more than
-      # 1000 relatedLocations, which Scout produces for widely-referenced OS
-      # packages — every upload had been silently failing on this since May
-      # ("rejecting SARIF, as there are more related locations per result than
-      # allowed"). Cap them so uploads flow and stale alerts can auto-close.
       - name: Sanitize Scout SARIF (cap relatedLocations)
         if: always()
         continue-on-error: true
@@ -332,15 +460,13 @@ jobs:
             mv scout-results.sanitized.sarif scout-results.sarif
           fi
 
-      # Upload security scan results to GitHub Security tab.
-      # Skipped when no Scout step ran (fork PRs), otherwise the upload
-      # errors with "Path does not exist: scout-results.sarif".
       - name: Upload Docker Scout scan results to GitHub Security tab
         uses: github/codeql-action/upload-sarif@v4
         if: always() && hashFiles('scout-results.sarif') != ''
         continue-on-error: true
         with:
           sarif_file: scout-results.sarif
+          category: .github/workflows/docker-build.yml:docker
 
   sync-version-main:
     name: Sync package.json and Chart.yaml versions back to main

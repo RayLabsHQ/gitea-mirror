@@ -157,7 +157,14 @@ describe("GitLabSourceProvider", () => {
     });
 
     const provider = new GitLabSourceProvider(connection);
-    const repos = await provider.listRepositories({ githubConfig: { skipForks: true } as any });
+    const listed: Array<{ names: string[]; complete: boolean }> = [];
+    const repos = await provider.listRepositories(
+      { githubConfig: { skipForks: true } as any },
+      { onListed: (all, info) => void listed.push({ names: all.map((r) => r.fullName), complete: info.complete }) }
+    );
+    // Reported in full, the skipped fork included, so a tracked repository
+    // that turned private is noticed whatever the selection rules say now.
+    expect(listed).toEqual([{ names: ["me/widget", "acme/tools/tool", "me/forked"], complete: true }]);
 
     expect(calls[0].url).toBe(
       "https://gitlab.example.com/api/v4/projects?membership=true&order_by=id&sort=asc&per_page=100&page=1"
@@ -320,6 +327,8 @@ describe("GitLabSourceProvider", () => {
   });
 
   test("stops at 50,000 items", async () => {
+    // localhost resolves from the hosts file, so the 500 requests need no DNS.
+    const local = { ...connection, url: "https://localhost" };
     installFetch((url) => {
       const page = Number(new URL(url).searchParams.get("page"));
       return json(
@@ -327,7 +336,7 @@ describe("GitLabSourceProvider", () => {
         { headers: { "x-next-page": String(page + 1) } }
       );
     });
-    const repos = await new GitLabSourceProvider(connection).listStarredRepositories({});
+    const repos = await new GitLabSourceProvider(local).listStarredRepositories({});
     expect(calls).toHaveLength(500);
     expect(repos).toHaveLength(50_000);
   });
