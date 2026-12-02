@@ -39,6 +39,7 @@ To keep your tokens on the Configuration page and still set a few things through
 | `LOG_LEVEL` | `auto` | How much the server writes to its log: `debug`, `info`, `warn` or `error`. `auto` shows everything for the first day after the first account is created, then `info`. Read when the app starts and never stored, so environment seeding does not apply. Better Auth's own messages pass through it too, so `BETTER_AUTH_LOG_LEVEL=debug` needs `info` or `debug` here. See [Logs](/docs/deployment/#logs). |
 | `FORCE_COLOR` | none | `1` colors the level in each log line even when the log does not go to a terminal, for a log viewer that shows colors. `0` turns color off. |
 | `NO_COLOR` | none | Any value turns color off in the log. `FORCE_COLOR` wins when both are set. |
+| `TZ` | none (UTC) | Time zone for the times in the log and in messages, as a name such as `Europe/Berlin` or `America/New_York`. Times then show the local time with its offset, such as `2026-12-02T02:33:06.965+01:00`. Unset, they are in UTC. Schedules use `SCHEDULE_TIMEZONE` instead. |
 
 > **Note:** `DATABASE_URL` accepts the `sqlite://` scheme, the legacy `file:` scheme, or a plain path. Relative paths resolve against the process working directory and the parent directory is created if it is missing. Point it at a mounted volume to relocate the database. gitea-mirror only supports SQLite, so any other scheme, such as `postgresql://`, is ignored with a warning and the default location is used.
 
@@ -191,7 +192,7 @@ Issues, pull requests, labels, milestones and security advisories are read from 
 | `SCHEDULE_ENABLED` | `false` | Enable automatic mirroring. Also enabled implicitly whenever `SCHEDULE_INTERVAL`, `GITEA_MIRROR_INTERVAL`, or `DELAY` is set. |
 | `SCHEDULE_INTERVAL` | `3600` | Interval between syncs. Accepts a duration string (`30m`, `8h`, `7d`), a five-field cron expression (`0 2 * * *`), or a plain number of seconds. |
 | `DELAY` | none | Legacy alias for `SCHEDULE_INTERVAL`, in seconds. `SCHEDULE_INTERVAL` takes precedence. |
-| `SCHEDULE_TIMEZONE` | `UTC` | Timezone used to evaluate cron expressions. |
+| `SCHEDULE_TIMEZONE` | `UTC` | Timezone used to evaluate cron expressions. `TZ` does not change it. |
 | `SCHEDULE_CONCURRENT` | `false` | Sync the repositories within one batch at the same time instead of one after another. |
 | `SCHEDULE_BATCH_SIZE` | `10` | Repositories processed per batch. |
 | `SCHEDULE_PAUSE_BETWEEN_BATCHES` | `5000` | Pause between batches, in milliseconds. |

@@ -8,6 +8,7 @@
  */
 import { open, readFile, rm, stat, mkdir } from "node:fs/promises";
 import path from "node:path";
+import { formatLogTime } from "@/lib/log-time";
 
 export const DEFAULT_LOCK_STALE_MS = 60 * 60 * 1000;
 
@@ -15,7 +16,7 @@ export class CloneLockedError extends Error {
   constructor(public readonly lockPath: string, public readonly heldSince: Date | null) {
     super(
       `Another mirror run holds the lock for this repository${
-        heldSince ? ` since ${heldSince.toISOString()}` : ""
+        heldSince ? ` since ${formatLogTime(heldSince)}` : ""
       }. Try again once it finishes.`
     );
     this.name = "CloneLockedError";

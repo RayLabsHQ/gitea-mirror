@@ -66,6 +66,7 @@ import {
   parseRepositoryMetadataState,
   serializeRepositoryMetadataState,
 } from "./metadata-state";
+import { formatLogTime } from "@/lib/log-time";
 
 /** Give one mirror its source's current token at sync. Logs and moves on when the destination refuses. */
 async function handOverTokenAtSync({
@@ -563,7 +564,7 @@ function logSourceNotFound(repository: Repository): void {
     .sourceMissingSince;
   if (missingSince) {
     console.log(
-      `[Sync] Skipped metadata for ${repository.fullName}: it has been missing on GitHub since ${new Date(missingSince).toISOString().slice(0, 10)}.`
+      `[Sync] Skipped metadata for ${repository.fullName}: it has been missing on GitHub since ${formatLogTime(new Date(missingSince)).slice(0, 10)}.`
     );
     return;
   }

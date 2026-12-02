@@ -45,6 +45,8 @@ services:
       # How much the log shows: debug, info, warn or error. Empty means auto:
       # everything for the first day after setup, then info.
       - LOG_LEVEL=${LOG_LEVEL:-}
+      # Time zone for log times, such as Europe/Berlin. Empty means UTC.
+      - TZ=${TZ:-}
       - BETTER_AUTH_SECRET=${BETTER_AUTH_SECRET:-your-secret-key-change-this-in-production}
       - BETTER_AUTH_URL=${BETTER_AUTH_URL:-http://localhost:4321}
       # REVERSE PROXY: If you access Gitea Mirror through a reverse proxy (e.g. Nginx, Caddy, Traefik),

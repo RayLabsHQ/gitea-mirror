@@ -3,6 +3,7 @@ import { eq, and } from "drizzle-orm";
 import { v4 as uuidv4 } from "uuid";
 import type { Octokit } from "@octokit/rest";
 import { publishEvent } from "@/lib/events";
+import { formatLogTime } from "@/lib/log-time";
 
 type RateLimitStatus = "ok" | "warning" | "limited" | "exceeded";
 
@@ -277,7 +278,7 @@ export class RateLimitManager {
           message: `GitHub API rate limit exceeded. Will automatically resume in ${minutesUntilReset} minutes.`,
         },
       });
-      console.warn(`[RateLimit] 100% rate limit exceeded for user ${userId}. Resets at ${resetTime.toLocaleTimeString()}`);
+      console.warn(`[RateLimit] 100% rate limit exceeded for user ${userId}. Resets at ${formatLogTime(resetTime)}`);
     }
     
     // Reset notification threshold when rate limit resets
@@ -328,7 +329,7 @@ export class RateLimitManager {
     
     switch (info.status) {
       case "exceeded":
-        return `API rate limit exceeded. Resets at ${info.reset.toLocaleTimeString()}.`;
+        return `API rate limit exceeded. Resets at ${formatLogTime(info.reset)}.`;
       case "limited":
         return `API rate limit critical: Only ${info.remaining} requests remaining (${percentage}%). Pausing operations...`;
       case "warning":

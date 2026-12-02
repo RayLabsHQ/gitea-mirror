@@ -8,6 +8,10 @@ import { mock } from "bun:test";
 // Set NODE_ENV to test
 process.env.NODE_ENV = "test";
 
+// Log and message times follow TZ (#646). Tests expect UTC, whatever the
+// machine running them has set.
+delete process.env.TZ;
+
 // Mock setTimeout globally to prevent hanging tests
 const originalSetTimeout = global.setTimeout;
 global.setTimeout = ((fn: Function, delay?: number) => {

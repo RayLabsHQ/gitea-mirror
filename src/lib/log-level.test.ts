@@ -109,6 +109,17 @@ describe("linePrefix", () => {
     expect(linePrefix("error", at, true)).toBe("2026-11-28T17:58:36.123Z \x1b[31mERROR\x1b[0m");
     expect(linePrefix("info", at, true)).toBe("2026-11-28T17:58:36.123Z \x1b[32mINFO \x1b[0m");
   });
+
+  test("with TZ set, the time is local to it with the offset (#646)", () => {
+    const before = process.env.TZ;
+    try {
+      process.env.TZ = "Europe/Berlin";
+      expect(linePrefix("warn", at, false)).toBe("2026-11-28T18:58:36.123+01:00 WARN ");
+    } finally {
+      if (before === undefined) delete process.env.TZ;
+      else process.env.TZ = before;
+    }
+  });
 });
 
 describe("colorEnabled", () => {
@@ -182,6 +193,32 @@ describe("filterConsole with a prefix", () => {
     target.error(plain);
     target.error(colored);
     expect(written).toEqual([[plain], [colored]]);
+  });
+
+  test("with restamp, such a line gets its own time rewritten and keeps the rest (#646)", () => {
+    const written: unknown[][] = [];
+    const target = {
+      debug: (...args: unknown[]) => written.push(args),
+      log: (...args: unknown[]) => written.push(args),
+      info: (...args: unknown[]) => written.push(args),
+      warn: (...args: unknown[]) => written.push(args),
+      error: (...args: unknown[]) => written.push(args),
+    } as unknown as Pick<Console, ConsoleMethod>;
+    filterConsole(target, () => "debug", (lineLevel) => `<${lineLevel}>`, (stamp) => `[${stamp}]`);
+
+    const detail = { code: 1 };
+    target.error("2026-11-28T17:58:36.123Z ERROR [Better Auth]: Invalid origin", detail);
+    target.warn("\x1b[2m2026-11-28T17:58:36.123Z\x1b[0m \x1b[33mWARN\x1b[0m [Better Auth]: slow");
+    target.log("\n2026-11-28T17:58:36Z INFO [Other]: no millis");
+    // Not a UTC stamp, so there is nothing to rewrite.
+    target.log("2026-11-28T17:58:36+01:00 INFO [Other]: offset");
+
+    expect(written).toEqual([
+      ["[2026-11-28T17:58:36.123Z] ERROR [Better Auth]: Invalid origin", detail],
+      ["\x1b[2m[2026-11-28T17:58:36.123Z]\x1b[0m \x1b[33mWARN\x1b[0m [Better Auth]: slow"],
+      ["\n[2026-11-28T17:58:36Z] INFO [Other]: no millis"],
+      ["2026-11-28T17:58:36+01:00 INFO [Other]: offset"],
+    ]);
   });
 
   test("nothing is written, or built, for a hidden level", () => {

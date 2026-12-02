@@ -100,6 +100,7 @@ import { isMigrateCutOff, waitForGiteaImport } from "./gitea-import-wait";
 import { checkSourcePrivacy } from "./source-visibility";
 import { sourceTokenVersion } from "./mirror-token-version";
 import type { GiteaRepoInfo } from "./gitea-enhanced";
+import { formatLogTime } from "@/lib/log-time";
 
 /**
  * Run the release mirror for one repository through whichever source it came
@@ -4886,8 +4887,8 @@ async function mirrorSourceReleasesToGiteaLocked({
     const publishedDate = new Date(rel.published_at || rel.created_at);
     const createdDate = new Date(rel.created_at);
     const dateInfo = rel.published_at !== rel.created_at
-      ? `published ${publishedDate.toISOString()} (tag created ${createdDate.toISOString()})`
-      : `published ${publishedDate.toISOString()}`;
+      ? `published ${formatLogTime(publishedDate)} (tag created ${formatLogTime(createdDate)})`
+      : `published ${formatLogTime(publishedDate)}`;
     console.debug(`[Releases] ${idx + 1}. ${rel.tag_name} - ${dateInfo}`);
   });
 
