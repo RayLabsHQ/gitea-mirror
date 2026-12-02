@@ -248,6 +248,7 @@ export function NotificationSettings({
                   <Input
                     id="ntfy-token"
                     type="password"
+                    autoComplete="new-password"
                     placeholder={secretPlaceholder(notificationConfig.ntfy?.hasToken, "tk_...")}
                     value={notificationConfig.ntfy?.token || ""}
                     onChange={(e) =>
@@ -405,6 +406,7 @@ export function NotificationSettings({
                   <Input
                     id="gotify-token"
                     type="password"
+                    autoComplete="new-password"
                     placeholder={secretPlaceholder(notificationConfig.gotify?.hasToken, "A1b2C3d4...")}
                     value={notificationConfig.gotify?.token || ""}
                     onChange={(e) =>
@@ -496,6 +498,7 @@ export function NotificationSettings({
                   <Input
                     id="webhook-secret"
                     type="password"
+                    autoComplete="new-password"
                     placeholder={secretPlaceholder(notificationConfig.webhook?.hasSecret, "whsec_...")}
                     value={notificationConfig.webhook?.secret || ""}
                     onChange={(e) =>

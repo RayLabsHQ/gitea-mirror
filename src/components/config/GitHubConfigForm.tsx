@@ -385,6 +385,7 @@ export function GitHubConfigForm({
               id="github-username"
               name="username"
               type="text"
+              autoComplete="off"
               value={config.username}
               onChange={handleChange}
               placeholder={providerMeta.usernamePlaceholder}
@@ -403,6 +404,7 @@ export function GitHubConfigForm({
               id="github-token"
               name="token"
               type="password"
+              autoComplete="new-password"
               value={config.token}
               onChange={handleChange}
               placeholder={providerMeta.tokenPlaceholder}

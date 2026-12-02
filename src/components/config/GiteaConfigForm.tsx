@@ -371,6 +371,7 @@ export function GiteaConfigForm({ config, setConfig, onAutoSave, isAutoSaving, g
               id="gitea-username"
               name="username"
               type="text"
+              autoComplete="off"
               value={config.username}
               onChange={handleChange}
               placeholder={`Your ${providerLabel} username`}
@@ -444,6 +445,7 @@ export function GiteaConfigForm({ config, setConfig, onAutoSave, isAutoSaving, g
               id="gitea-token"
               name="token"
               type="password"
+              autoComplete="new-password"
               value={config.token}
               onChange={handleChange}
               placeholder={
