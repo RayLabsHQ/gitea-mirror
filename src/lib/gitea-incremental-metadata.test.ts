@@ -36,7 +36,7 @@ if (!isChild) {
   }, 60_000);
 }
 
-const { mirrorGitRepoIssuesToGitea, mirrorGitRepoPullRequestsToGitea } = isChild
+const { mirrorGitRepoIssuesToGitea, mirrorGitRepoPullRequestsToGitea, pullRequestBodyKind } = isChild
   ? await import("@/lib/gitea")
   : ({} as typeof import("@/lib/gitea"));
 const { metadataListingSince } = isChild
@@ -187,6 +187,12 @@ interface GitHubData {
   rateLimitCommentsFor?: number[];
   /** GitHub refuses pulls.get for these numbers with a rate limit. */
   rateLimitDetailFor?: number[];
+  /** pulls.listCommits throws for these numbers. */
+  failCommitsFor?: number[];
+  /** pulls.listFiles throws for these numbers. */
+  failFilesFor?: number[];
+  /** GitHub refuses pulls.listCommits for these numbers with a rate limit. */
+  rateLimitCommitsFor?: number[];
   /** pulls.list answers 404, as it does when pull requests are turned off. */
   pullListNotFound?: boolean;
   /** What repos.get returns; it throws when unset. */
@@ -242,11 +248,18 @@ function fakeOctokit(data: GitHubData) {
     },
     listCommits: async (params: any) => {
       calls.push({ endpoint: "pulls.listCommits", params });
-      return { data: [] };
+      if (data.rateLimitCommitsFor?.includes(params.pull_number)) throw rateLimitRefusal();
+      if (data.failCommitsFor?.includes(params.pull_number)) throw new Error("commits unavailable");
+      return {
+        data: [
+          { sha: "abcdef1234567", html_url: "https://github.com/acme/demo/commit/abcdef1", commit: { message: "Fix it" } },
+        ],
+      };
     },
     listFiles: async (params: any) => {
       calls.push({ endpoint: "pulls.listFiles", params });
-      return { data: [] };
+      if (data.failFilesFor?.includes(params.pull_number)) throw new Error("files unavailable");
+      return { data: [{ filename: "src/a.ts", status: "modified", additions: 1, deletions: 0 }] };
     },
   };
 
@@ -1002,6 +1015,161 @@ describe.skipIf(!isChild)("pull requests whose details GitHub would not give (#6
 
     const [edit] = editsOf(gitea, 21);
     expect(edit.body).toStartWith("## 📋 Pull Request Information");
+  });
+});
+
+describe.skipIf(!isChild)("pull request issues that are not complete (#629)", () => {
+  const FULL_BODY =
+    "## 📋 Pull Request Information\n\n**Original PR:** https://github.com/acme/demo/pull/6\n**Author:** [@bob](https://github.com/bob)\n\n---\n\n### 📄 Description\n\nbody";
+  const BASIC_BODY = "**Original Pull Request:** https://github.com/acme/demo/pull/5\n\n**State:** open\n**Merged:** No";
+  const editsOf = (gitea: ReturnType<typeof fakeGitea>, issueNumber: number) =>
+    gitea.requests
+      .filter((r) => r.method === "PATCH" && r.url === `${DEST_API}/issues/${issueNumber}`)
+      .map((r) => JSON.parse(r.body!));
+  /** null runs a full pass with no watermark. */
+  const sync = (github: ReturnType<typeof fakeOctokit>, syncCursor: MetadataSyncCursor | null = recentCursor()) =>
+    mirrorGitRepoPullRequestsToGitea({
+      config,
+      octokit: github.octokit,
+      repository,
+      giteaOwner: DEST_OWNER,
+      giteaRepoName: DEST_REPO,
+      syncCursor: syncCursor ?? undefined,
+    });
+
+  it("tells full, partial and basic bodies apart", () => {
+    expect(pullRequestBodyKind(FULL_BODY)).toBe("full");
+    expect(pullRequestBodyKind(BASIC_BODY)).toBe("basic");
+    expect(pullRequestBodyKind("")).toBe("empty");
+    expect(pullRequestBodyKind(undefined)).toBe("empty");
+    expect(
+      pullRequestBodyKind(
+        "## 📋 Pull Request Information\n\n**Original Pull Request:** https://github.com/acme/demo/pull/5\n\n---\n\nrest"
+      )
+    ).toBe("partial");
+    // A description that quotes the marker does not make a full issue partial.
+    expect(pullRequestBodyKind(`${FULL_BODY}\n**Original Pull Request:** quoted`)).toBe("full");
+  });
+
+  it("tries a basic issue again on an incremental sync even when the pull request did not change", async () => {
+    const gitea = fakeGitea([
+      { number: 21, title: "[PR #5] PR 5", body: BASIC_BODY },
+      { number: 22, title: "[PR #6] PR 6", body: FULL_BODY },
+    ]);
+    const github = fakeOctokit({ issueListing: [] });
+
+    const cursor = await sync(github);
+
+    expect(github.callsTo("pulls.get").map((c) => c.params.pull_number)).toEqual([5]);
+    const [edit] = editsOf(gitea, 21);
+    expect(edit.body).toStartWith("## 📋 Pull Request Information");
+    expect(pullRequestBodyKind(edit.body)).toBe("full");
+    expect(edit.title).toBe("[PR #5] PR 5");
+    expect(editsOf(gitea, 22)).toEqual([]);
+    expect(cursor).toBeDefined();
+  });
+
+  it("leaves the issue alone when GitHub still does not answer, without holding the watermark", async () => {
+    const gitea = fakeGitea([{ number: 21, title: "[PR #5] PR 5", body: BASIC_BODY }]);
+    const github = fakeOctokit({ issueListing: [], failDetailFor: [5] });
+
+    const cursor = await sync(github);
+
+    expect(github.callsTo("pulls.get").map((c) => c.params.pull_number)).toEqual([5]);
+    expect(editsOf(gitea, 21)).toEqual([]);
+    expect(gitea.createdTitles()).toEqual([]);
+    expect(cursor).toBeDefined();
+  });
+
+  it("a full pass also retries an incomplete issue it would otherwise skip as unchanged", async () => {
+    const old = "2026-01-02T00:00:00Z";
+    const gitea = fakeGitea([
+      { number: 21, title: "[PR #5] PR 5", body: BASIC_BODY },
+      { number: 22, title: "[PR #6] PR 6", body: FULL_BODY },
+    ]);
+    const github = fakeOctokit({
+      issueListing: [],
+      pullListing: [ghPull(5, { updated_at: old }), ghPull(6, { updated_at: old })],
+    });
+    const weekOld: MetadataSyncCursor = {
+      lastPassStartedAt: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
+      lastFullPassStartedAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString(),
+    };
+
+    await sync(github, weekOld);
+
+    expect(github.callsTo("pulls.list")).toHaveLength(1);
+    expect(github.callsTo("pulls.get").map((c) => c.params.pull_number)).toEqual([5]);
+    expect(pullRequestBodyKind(editsOf(gitea, 21)[0].body)).toBe("full");
+  });
+
+  it("writes everything but the commits when only they are missing, and marks the issue partial", async () => {
+    const gitea = fakeGitea([]);
+    const github = fakeOctokit({ issueListing: [], pullListing: [ghPull(5)], failCommitsFor: [5] });
+
+    const cursor = await sync(github, null);
+
+    const [body] = gitea.createdBodies();
+    expect(body).toStartWith("## 📋 Pull Request Information");
+    expect(body).toContain("**Original Pull Request:** https://github.com/acme/demo/pull/5");
+    expect(body).toContain("**Author:** [@bob]");
+    expect(body).toContain("GitHub did not return the commits this time");
+    expect(body).toContain("`src/a.ts`");
+    expect(pullRequestBodyKind(body)).toBe("partial");
+    expect(cursor).toBeDefined();
+  });
+
+  it("keeps the change counts when only the file list is missing", async () => {
+    const gitea = fakeGitea([]);
+    const github = fakeOctokit({ issueListing: [], pullListing: [ghPull(5)], failFilesFor: [5] });
+
+    await sync(github, null);
+
+    const [body] = gitea.createdBodies();
+    expect(body).toContain("**1 file changed** (+1 additions, -0 deletions)");
+    expect(body).toContain("GitHub did not return the list of changed files this time");
+    expect(body).toContain("Fix it");
+    expect(pullRequestBodyKind(body)).toBe("partial");
+  });
+
+  it("completes a partial issue on the next sync", async () => {
+    const partial =
+      "## 📋 Pull Request Information\n\n**Original Pull Request:** https://github.com/acme/demo/pull/5\n\n---\n\n### 📝 Commits\n\n_GitHub did not return the commits this time._";
+    const gitea = fakeGitea([{ number: 21, title: "[PR #5] PR 5", body: partial }]);
+    const github = fakeOctokit({ issueListing: [] });
+
+    await sync(github);
+
+    const [edit] = editsOf(gitea, 21);
+    expect(pullRequestBodyKind(edit.body)).toBe("full");
+    expect(edit.body).toContain("**Original PR:** https://github.com/acme/demo/pull/5");
+  });
+
+  it("keeps a partial issue when GitHub would not give the pull request itself (#628)", async () => {
+    const partial =
+      "## 📋 Pull Request Information\n\n**Original Pull Request:** https://github.com/acme/demo/pull/5\n\n---\n\nrest";
+    const gitea = fakeGitea([{ number: 21, title: "[PR #5] PR 5", body: partial }]);
+    const github = fakeOctokit({ issueListing: [{ ...ghIssue(5), title: "PR 5", pull_request: {} }], failDetailFor: [5] });
+
+    await sync(github);
+
+    const edits = editsOf(gitea, 21);
+    expect(edits).toHaveLength(1);
+    expect(edits[0].body).toBeUndefined();
+  });
+
+  it("a rate limit on the commits stops the pass instead of writing a partial issue", async () => {
+    const gitea = fakeGitea([]);
+    const github = fakeOctokit({ issueListing: [], pullListing: [ghPull(5)], rateLimitCommitsFor: [5] });
+
+    let caught: unknown;
+    try {
+      await sync(github, null);
+    } catch (error) {
+      caught = error;
+    }
+    expect(String(caught)).toContain("rate limit");
+    expect(gitea.createdTitles()).toEqual([]);
   });
 });
 

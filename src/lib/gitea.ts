@@ -2966,18 +2966,135 @@ export function buildGiteaIssueEditPayload(opts: {
   return payload;
 }
 
-/** How the body of a basic pull request issue starts. The full one starts with a heading. */
+/**
+ * How the body of a basic pull request issue starts. The full one starts with
+ * a heading and links the pull request as `**Original PR:**`; a version that
+ * misses a section keeps this wording on its link line instead (#629).
+ */
 const BASIC_PULL_REQUEST_BODY_START = "**Original Pull Request:**";
 
+export type PullRequestBodyKind = "full" | "partial" | "basic" | "empty";
+
 /**
- * Whether a mirrored pull request issue holds the full version: author,
- * branches, commits and changed files. The basic version is written when
- * GitHub would not give the details, and an empty body counts as basic.
+ * What a mirrored pull request issue holds.
+ *
+ * - "full": author, branches, commits and changed files.
+ * - "partial": the same, except the commits or the changed files, which
+ *   GitHub did not give; that section says so.
+ * - "basic": the link, state and description only, written when GitHub
+ *   would not give the pull request's details.
+ * - "empty": no body, so nothing worth keeping.
+ *
+ * Partial and basic issues are tried again on every sync until they are full.
  */
-export function hasFullPullRequestBody(body: unknown): boolean {
-  if (typeof body !== "string") return false;
-  const text = body.trimStart();
-  return text.length > 0 && !text.startsWith(BASIC_PULL_REQUEST_BODY_START);
+export function pullRequestBodyKind(body: unknown): PullRequestBodyKind {
+  const text = typeof body === "string" ? body.trimStart() : "";
+  if (!text) return "empty";
+  if (text.startsWith(BASIC_PULL_REQUEST_BODY_START)) return "basic";
+  // Only the information block, so a description quoting the marker does not count.
+  const info = text.split("\n---")[0];
+  return info.split("\n").some((line) => line.startsWith(BASIC_PULL_REQUEST_BODY_START))
+    ? "partial"
+    : "full";
+}
+
+interface PullRequestBodyParts {
+  pr: {
+    html_url: string;
+    user?: { login?: string; html_url?: string } | null;
+    created_at: string;
+    state: string;
+    merged_at: string | null;
+    base: { ref: string };
+    head: { ref: string };
+    body?: string | null;
+  };
+  detail: {
+    merged_by?: { login?: string; html_url?: string } | null;
+    additions?: number;
+    deletions?: number;
+    changed_files?: number;
+  };
+  /** Null when GitHub did not give them. */
+  commits: Array<{ sha: string; html_url: string; commit: { message: string } }> | null;
+  /** Null when GitHub did not give them. */
+  files: Array<{ filename: string; status?: string; additions: number; deletions: number }> | null;
+}
+
+/**
+ * The body of a mirrored pull request issue. A section GitHub did not give
+ * says so, and the link line then marks the issue as partial so the next
+ * sync tries again (#629).
+ */
+export function buildPullRequestIssueBody({ pr, detail, commits, files }: PullRequestBodyParts): {
+  body: string;
+  kind: "full" | "partial";
+} {
+  const kind = commits && files ? "full" : "partial";
+  let body = `## 📋 Pull Request Information\n\n`;
+  body += `${kind === "full" ? "**Original PR:**" : BASIC_PULL_REQUEST_BODY_START} ${pr.html_url}\n`;
+  body += `**Author:** [@${pr.user?.login}](${pr.user?.html_url})\n`;
+  body += `**Created:** ${new Date(pr.created_at).toLocaleDateString()}\n`;
+  body += `**Status:** ${pr.state === 'closed' ? (pr.merged_at ? '✅ Merged' : '❌ Closed') : '🔄 Open'}\n`;
+
+  if (pr.merged_at) {
+    body += `**Merged:** ${new Date(pr.merged_at).toLocaleDateString()}\n`;
+    body += `**Merged by:** [@${detail.merged_by?.login}](${detail.merged_by?.html_url})\n`;
+  }
+
+  body += `\n**Base:** \`${pr.base.ref}\` ← **Head:** \`${pr.head.ref}\`\n`;
+  body += `\n---\n\n`;
+
+  // Commit history (up to 10 commits)
+  if (!commits) {
+    body += `### 📝 Commits\n\n_GitHub did not return the commits this time. The next sync tries again._\n\n`;
+  } else if (commits.length > 0) {
+    body += `### 📝 Commits (${commits.length}${commits.length >= 10 ? '+' : ''})\n\n`;
+    commits.slice(0, 10).forEach(commit => {
+      const shortSha = commit.sha.substring(0, 7);
+      body += `- [\`${shortSha}\`](${commit.html_url}) ${commit.commit.message.split('\n')[0]}\n`;
+    });
+    if (commits.length > 10) {
+      body += `\n_...and ${commits.length - 10} more commits_\n`;
+    }
+    body += `\n`;
+  }
+
+  // File changes summary
+  if (!files || files.length > 0) {
+    const additions = detail.additions || 0;
+    const deletions = detail.deletions || 0;
+    const changedFiles = detail.changed_files || files?.length || 0;
+
+    body += `### 📊 Changes\n\n`;
+    body += `**${changedFiles} file${changedFiles !== 1 ? 's' : ''} changed** `;
+    body += `(+${additions} additions, -${deletions} deletions)\n\n`;
+
+    if (!files) {
+      body += `_GitHub did not return the list of changed files this time. The next sync tries again._\n\n`;
+    } else {
+      // List changed files (up to 20)
+      body += `<details>\n<summary>View changed files</summary>\n\n`;
+      files.slice(0, 20).forEach(file => {
+        const changeIndicator = file.status === 'added' ? '➕' :
+                               file.status === 'removed' ? '➖' : '📝';
+        body += `${changeIndicator} \`${file.filename}\` (+${file.additions} -${file.deletions})\n`;
+      });
+      if (files.length > 20) {
+        body += `\n_...and ${files.length - 20} more files_\n`;
+      }
+      body += `\n</details>\n\n`;
+    }
+  }
+
+  // Original PR description
+  body += `### 📄 Description\n\n`;
+  body += pr.body || '_No description provided_';
+  body += `\n\n---\n`;
+  body += `\n<sub>🔄 This issue represents a GitHub Pull Request. `;
+  body += `It cannot be merged through Gitea due to API limitations.</sub>`;
+
+  return { body, kind };
 }
 
 /**
@@ -5631,7 +5748,26 @@ export async function mirrorGitRepoPullRequestsToGitea({
     );
   }
 
-  if (pullRequests.length === 0) {
+  // Issues that hold less than the full version are tried again on every
+  // sync, not only when the pull request changes (#629). A full pass lists
+  // them anyway; an incremental one adds the ones it did not list.
+  const incompleteNumbers = new Set<number>();
+  for (const [number, issue] of existingPrIssuesByNumber) {
+    const kind = pullRequestBodyKind(issue?.body);
+    if (kind === "basic" || kind === "partial") incompleteNumbers.add(number);
+  }
+  type PullRequestWorkItem = ListedPullRequest & { retryOnly?: boolean };
+  const workItems: PullRequestWorkItem[] = [...pullRequests];
+  if (plan.mode === "incremental") {
+    const listedNumbers = new Set(pullRequests.map((entry) => entry.number));
+    for (const number of [...incompleteNumbers].sort((a, b) => a - b)) {
+      if (!listedNumbers.has(number)) {
+        workItems.push({ number, retryOnly: true } as PullRequestWorkItem);
+      }
+    }
+  }
+
+  if (workItems.length === 0) {
     console.debug(`No pull requests to mirror for ${repository.fullName}`);
     return finishPass(plan.mode === "full" ? false : undefined);
   }
@@ -5649,25 +5785,35 @@ export async function mirrorGitRepoPullRequestsToGitea({
   let successCount = 0;
   let failedCount = 0;
   let unchangedCount = 0;
+  // Incomplete issues tried again in this pass: made full, or still not (#629).
+  let retriedCount = 0;
+  let completedRetryCount = 0;
 
   let processedPullRequests: unknown[];
   try {
   processedPullRequests = await processWithRetry(
-    pullRequests,
+    workItems,
     async (listedPr) => {
-      let pr = listedPr;
+      let pr: ListedPullRequest = listedPr;
+      const retryOnly = listedPr.retryOnly === true;
+      const wasIncomplete = incompleteNumbers.has(listedPr.number);
       // Already finished by this pass, or a full pass revisiting a pull
       // request that is in Gitea and has not changed since the last
       // completed pass: its detail, commits and files are the same, so
-      // skip the three GitHub calls (#449 follow-up).
-      const itemClass = classifyPassItem({
-        number: listedPr.number,
-        updatedAt: (listedPr as { updated_at?: string | null }).updated_at,
-        plan,
-        cursor: syncCursor,
-        resume,
-        existsInDestination: existingPrIssuesByNumber.has(listedPr.number),
-      });
+      // skip the three GitHub calls (#449 follow-up). An issue that is not
+      // complete yet gets them anyway (#629).
+      let itemClass = retryOnly
+        ? "sync"
+        : classifyPassItem({
+            number: listedPr.number,
+            updatedAt: (listedPr as { updated_at?: string | null }).updated_at,
+            plan,
+            cursor: syncCursor,
+            resume,
+            existsInDestination: existingPrIssuesByNumber.has(listedPr.number),
+          });
+      if (itemClass === "unchanged" && wasIncomplete) itemClass = "sync";
+      if (wasIncomplete && itemClass === "sync") retriedCount++;
       if (itemClass !== "sync") {
         if (itemClass === "unchanged") {
           unchangedCount++;
@@ -5700,77 +5846,51 @@ export async function mirrorGitRepoPullRequestsToGitea({
         completedNumbers.add(listedPr.number);
         return;
       }
-      const wantedMilestoneId = resolveGiteaMilestoneId(milestoneIds, listedPr.milestone);
+      let wantedMilestoneId = retryOnly
+        ? undefined
+        : resolveGiteaMilestoneId(milestoneIds, listedPr.milestone);
       try {
-        // Fetch additional PR data for rich metadata
-        const [prDetail, commits, files] = await Promise.all([
+        // Fetch additional PR data for rich metadata. Only the pull request
+        // itself is needed; without the commits or the files the issue is
+        // written without that section and tried again next sync (#629).
+        const [detailResult, commitsResult, filesResult] = await Promise.allSettled([
           octokit.rest.pulls.get({ owner, repo, pull_number: pr.number }),
           octokit.rest.pulls.listCommits({ owner, repo, pull_number: pr.number, per_page: 10 }),
           octokit.rest.pulls.listFiles({ owner, repo, pull_number: pr.number, per_page: 100 })
         ]);
-        // An incremental listing came from the issues endpoint; the
-        // detail response has every field the pulls.list entry has.
-        if (listedFromIssues) {
+        for (const result of [detailResult, commitsResult, filesResult]) {
+          if (result.status === "rejected" && isRateLimitError(result.reason)) throw result.reason;
+        }
+        if (detailResult.status === "rejected") throw detailResult.reason;
+        const prDetail = detailResult.value;
+        const missing: string[] = [];
+        for (const [what, result] of [["commits", commitsResult], ["changed files", filesResult]] as const) {
+          if (result.status === "rejected") {
+            missing.push(`${what} (${result.reason instanceof Error ? result.reason.message : String(result.reason)})`);
+          }
+        }
+        // An incremental listing came from the issues endpoint, and a
+        // retry has no listing at all; the detail response has every field
+        // the pulls.list entry has.
+        if (listedFromIssues || retryOnly) {
           pr = prDetail.data as unknown as ListedPullRequest;
         }
-
-        // Build rich PR body with metadata
-        let richBody = `## 📋 Pull Request Information\n\n`;
-        richBody += `**Original PR:** ${pr.html_url}\n`;
-        richBody += `**Author:** [@${pr.user?.login}](${pr.user?.html_url})\n`;
-        richBody += `**Created:** ${new Date(pr.created_at).toLocaleDateString()}\n`;
-        richBody += `**Status:** ${pr.state === 'closed' ? (pr.merged_at ? '✅ Merged' : '❌ Closed') : '🔄 Open'}\n`;
-        
-        if (pr.merged_at) {
-          richBody += `**Merged:** ${new Date(pr.merged_at).toLocaleDateString()}\n`;
-          richBody += `**Merged by:** [@${prDetail.data.merged_by?.login}](${prDetail.data.merged_by?.html_url})\n`;
+        if (retryOnly) {
+          wantedMilestoneId = resolveGiteaMilestoneId(milestoneIds, pr.milestone);
         }
 
-        richBody += `\n**Base:** \`${pr.base.ref}\` ← **Head:** \`${pr.head.ref}\`\n`;
-        richBody += `\n---\n\n`;
-
-        // Add commit history (up to 10 commits)
-        if (commits.data.length > 0) {
-          richBody += `### 📝 Commits (${commits.data.length}${commits.data.length >= 10 ? '+' : ''})\n\n`;
-          commits.data.slice(0, 10).forEach(commit => {
-            const shortSha = commit.sha.substring(0, 7);
-            richBody += `- [\`${shortSha}\`](${commit.html_url}) ${commit.commit.message.split('\n')[0]}\n`;
-          });
-          if (commits.data.length > 10) {
-            richBody += `\n_...and ${commits.data.length - 10} more commits_\n`;
-          }
-          richBody += `\n`;
+        const { body: richBody, kind: bodyKind } = buildPullRequestIssueBody({
+          pr: pr as unknown as PullRequestBodyParts["pr"],
+          detail: prDetail.data,
+          commits: commitsResult.status === "fulfilled" ? commitsResult.value.data : null,
+          files: filesResult.status === "fulfilled" ? filesResult.value.data : null,
+        });
+        if (missing.length > 0) {
+          console.warn(
+            `[Pull Requests] GitHub did not return the ${missing.join(" or the ")} for PR #${pr.number}; ` +
+              `wrote the rest, the next sync tries again`
+          );
         }
-
-        // Add file changes summary
-        if (files.data.length > 0) {
-          const additions = prDetail.data.additions || 0;
-          const deletions = prDetail.data.deletions || 0;
-          const changedFiles = prDetail.data.changed_files || files.data.length;
-          
-          richBody += `### 📊 Changes\n\n`;
-          richBody += `**${changedFiles} file${changedFiles !== 1 ? 's' : ''} changed** `;
-          richBody += `(+${additions} additions, -${deletions} deletions)\n\n`;
-          
-          // List changed files (up to 20)
-          richBody += `<details>\n<summary>View changed files</summary>\n\n`;
-          files.data.slice(0, 20).forEach(file => {
-            const changeIndicator = file.status === 'added' ? '➕' : 
-                                   file.status === 'removed' ? '➖' : '📝';
-            richBody += `${changeIndicator} \`${file.filename}\` (+${file.additions} -${file.deletions})\n`;
-          });
-          if (files.data.length > 20) {
-            richBody += `\n_...and ${files.data.length - 20} more files_\n`;
-          }
-          richBody += `\n</details>\n\n`;
-        }
-
-        // Add original PR description
-        richBody += `### 📄 Description\n\n`;
-        richBody += pr.body || '_No description provided_';
-        richBody += `\n\n---\n`;
-        richBody += `\n<sub>🔄 This issue represents a GitHub Pull Request. `;
-        richBody += `It cannot be merged through Gitea due to API limitations.</sub>`;
 
         // Prepare issue title with status indicator
         const statusPrefix = pr.merged_at ? '[MERGED] ' : (pr.state === 'closed' ? '[CLOSED] ' : '');
@@ -5815,7 +5935,11 @@ export async function mirrorGitRepoPullRequestsToGitea({
           }
         }
         if (existingPrIssue) {
-          const milestoneChange = giteaMilestoneEdit(existingPrIssue, milestoneIds, listedPr.milestone);
+          const milestoneChange = giteaMilestoneEdit(
+            existingPrIssue,
+            milestoneIds,
+            retryOnly ? pr.milestone : listedPr.milestone
+          );
           await httpPatch(
             `${config.giteaConfig!.url}/api/v1/repos/${giteaOwner}/${repoName}/issues/${existingPrIssue.number}`,
             buildGiteaIssueEditPayload({
@@ -5878,12 +6002,21 @@ export async function mirrorGitRepoPullRequestsToGitea({
         }
 
         successCount++;
-        completedNumbers.add(pr.number);
+        if (wasIncomplete && bodyKind === "full") completedRetryCount++;
+        if (!retryOnly) completedNumbers.add(pr.number);
         console.debug(`[Pull Requests] ✅ Successfully created issue for PR #${pr.number}`);
       } catch (apiError) {
         // A rate limit refusal is not a reason to write a stripped down
         // issue; let it end the pass so the next run redoes this PR (#437).
         if (isRateLimitError(apiError)) throw apiError;
+        // A retry has nothing better to write than what Gitea holds; leave
+        // it for the next sync (#629).
+        if (retryOnly) {
+          console.debug(
+            `[Pull Requests] PR #${pr.number} is still incomplete: ${apiError instanceof Error ? apiError.message : String(apiError)}`
+          );
+          return;
+        }
         // If the detailed fetch fails, fall back to basic PR info. The
         // title carries the status like the full one does, so a later
         // full sync does not rename the issue.
@@ -5925,14 +6058,15 @@ export async function mirrorGitRepoPullRequestsToGitea({
               // Best-effort; fall through to create.
             }
           }
-          // The copy in Gitea already has the full version, from a sync
+          // The copy in Gitea has more than the basic version, from a sync
           // where GitHub answered. Keep that body and only bring the
           // title, state and milestone up to date (#628).
           const keepFullBody =
-            !!existingPrIssue && hasFullPullRequestBody(existingPrIssue.body);
+            !!existingPrIssue &&
+            ["full", "partial"].includes(pullRequestBodyKind(existingPrIssue.body));
           console.warn(
             keepFullBody
-              ? `[Pull Requests] Could not sync PR #${pr.number} in full (${apiError}); keeping the full description already in Gitea`
+              ? `[Pull Requests] Could not sync PR #${pr.number} in full (${apiError}); keeping the description already in Gitea`
               : `[Pull Requests] Falling back to basic info for PR #${pr.number} due to error: ${apiError}`
           );
           if (existingPrIssue) {
@@ -6023,7 +6157,7 @@ export async function mirrorGitRepoPullRequestsToGitea({
     if (isRateLimitError(error)) {
       await keepPassProgress();
       console.warn(
-        `[Pull Requests] Pass for ${repository.fullName} stopped by the rate limit after ${completedNumbers.size} of ${pullRequests.length} pull request(s); the next run continues from there`
+        `[Pull Requests] Pass for ${repository.fullName} stopped by the rate limit after ${completedNumbers.size} of ${workItems.length} pull request(s); the next run continues from there`
       );
     }
     throw error;
@@ -6031,16 +6165,23 @@ export async function mirrorGitRepoPullRequestsToGitea({
 
   // Shown at info only when a pull request was synced or failed (#603).
   (successCount > 0 || failedCount > 0 ? console.log : console.debug)(
-    `✅ Mirrored ${successCount}/${pullRequests.length} pull requests to Gitea as enriched issues (${failedCount} failed` +
+    `✅ Mirrored ${successCount}/${workItems.length} pull requests to Gitea as enriched issues (${failedCount} failed` +
       (unchangedCount > 0 ? `, ${unchangedCount} unchanged since the last pass` : "") +
       `)`
   );
+  if (retriedCount > 0) {
+    const stillIncomplete = retriedCount - completedRetryCount;
+    console.log(
+      `[Pull Requests] ${repository.fullName}: ${completedRetryCount} of ${retriedCount} incomplete pull request issue(s) now complete` +
+        (stillIncomplete > 0 ? `, ${stillIncomplete} still incomplete and tried again next sync` : "")
+    );
+  }
 
   // Keep the old watermark when any pull request failed so the next
   // pass lists it again.
   const unfinishedPullRequests = Math.max(
     failedCount,
-    pullRequests.length - processedPullRequests.length
+    workItems.length - processedPullRequests.length
   );
   if (unfinishedPullRequests > 0) {
     console.warn(
