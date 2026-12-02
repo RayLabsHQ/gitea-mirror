@@ -15,6 +15,7 @@ import {
   markRateLimited,
   rateLimitGateKey,
   rateLimitedUntil,
+  shortenGitHubMessage,
 } from "@/lib/rate-limit-gate";
 import { formatLogTime } from "@/lib/log-time";
 // Conditionally import rate limit manager (not available in test environment)
@@ -306,7 +307,7 @@ export function createGitHubClient(
     octokit.hook.error("request", async (error: any, options: any) => {
       // Handle rate limit errors
       if (error.status === 403 || error.status === 429) {
-        const message = error.message || "";
+        const message = shortenGitHubMessage(error.message || "");
 
         if (
           message.includes("rate limit") ||
