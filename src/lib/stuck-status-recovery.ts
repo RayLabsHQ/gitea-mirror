@@ -36,6 +36,7 @@ import { repoStatusEnum } from "@/types/Repository";
 import { createMirrorJob } from "@/lib/helpers";
 import { getProcessStart } from "@/lib/process-start";
 import { buildInterruptedJobsCondition, hasExhaustedResumes } from "@/lib/interrupted-job-detection";
+import { formatLogTime } from "@/lib/log-time";
 
 export { getProcessStart };
 
@@ -243,7 +244,7 @@ export async function resetStuckMirrorStatuses(options: {
         message: `Reset stuck repository status: ${repo.fullName ?? repo.name}`,
         details:
           `Repository was stuck at "${repo.status}" since ` +
-          `${repo.updatedAt ? new Date(repo.updatedAt).toISOString() : "an unknown time"} ` +
+          `${repo.updatedAt ? formatLogTime(new Date(repo.updatedAt)) : "an unknown time"} ` +
           `with no active job — most likely an application restart or crash interrupted it. ` +
           `Status was reset to "failed" so it can be retried.`,
         status: "failed",
@@ -305,7 +306,7 @@ export async function resetStuckMirrorStatuses(options: {
         message: `Reset stuck organization status: ${org.name}`,
         details:
           `Organization was stuck at "${org.status}" since ` +
-          `${org.updatedAt ? new Date(org.updatedAt).toISOString() : "an unknown time"} ` +
+          `${org.updatedAt ? formatLogTime(new Date(org.updatedAt)) : "an unknown time"} ` +
           `with no active job — most likely an application restart or crash interrupted it. ` +
           `Status was reset to "failed" so it can be retried.`,
         status: "failed",

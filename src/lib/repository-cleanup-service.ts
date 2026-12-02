@@ -23,6 +23,7 @@ import { publishEvent } from '@/lib/events';
 import { triggerRepositoryCleanupNotification, triggerSourceMissingNotification } from '@/lib/notification-service';
 import { isMirrorableGitHubRepo } from '@/lib/repo-eligibility';
 import type { GitRepo } from '@/types/Repository';
+import { formatLogTime } from "@/lib/log-time";
 
 let cleanupInterval: NodeJS.Timeout | null = null;
 let isCleanupRunning = false;
@@ -901,7 +902,7 @@ async function runRepositoryCleanupUnlocked(config: any): Promise<RepositoryClea
         continue;
       }
       console.log(
-        `[Repository Cleanup] The source of ${repo.fullName} is gone since ${missingSince.toISOString()}; waiting until ${actOn.toISOString()} (${graceDays} day wait) before the '${action}' action`
+        `[Repository Cleanup] The source of ${repo.fullName} is gone since ${formatLogTime(missingSince)}; waiting until ${formatLogTime(actOn)} (${graceDays} day wait) before the '${action}' action`
       );
       const entry = { fullName: repo.fullName, actOn: actOn.toISOString() };
       results.waiting.push(entry);

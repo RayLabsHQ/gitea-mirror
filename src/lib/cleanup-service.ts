@@ -7,6 +7,7 @@
 import { db, configs, events, mirrorJobs } from "@/lib/db";
 import { eq, lt, and } from "drizzle-orm";
 import { cleanupIntervalHours } from "@/lib/utils/cleanup-schedule";
+import { formatLogTime } from "@/lib/log-time";
 
 interface CleanupResult {
   userId: string;
@@ -99,7 +100,7 @@ async function updateCleanupConfig(configId: string, userId: string, cleanupConf
       .where(eq(configs.id, configId));
 
     const retentionDays = retentionSeconds / (24 * 60 * 60);
-    console.log(`Updated cleanup config for user ${userId}, next run: ${nextRun.toISOString()} (${intervalHours}h interval for ${retentionDays}d retention)`);
+    console.log(`Updated cleanup config for user ${userId}, next run: ${formatLogTime(nextRun)} (${intervalHours}h interval for ${retentionDays}d retention)`);
   } catch (error) {
     console.error(`Error updating cleanup config for user ${userId}:`, error);
   }
@@ -167,7 +168,7 @@ export async function runAutomaticCleanup(): Promise<CleanupResult[]> {
           // Update the cleanup config with new run times
           await updateCleanupConfig(config.id, config.userId, cleanupConfig);
         } else {
-          console.debug(`Skipping cleanup for user ${config.userId}, next run: ${nextRun.toISOString()}`);
+          console.debug(`Skipping cleanup for user ${config.userId}, next run: ${formatLogTime(nextRun)}`);
         }
       } catch (error) {
         console.error(`Error processing cleanup for user ${config.userId}:`, error);

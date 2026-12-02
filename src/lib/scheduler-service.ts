@@ -33,6 +33,7 @@ import { isRateLimitError, rateLimitGateKey, rateLimitedUntil } from '@/lib/rate
 import type { SourceRecord } from '@/lib/sources';
 import { refreshVisibilityFromSources, reportListedRepositories, visibilityListener } from '@/lib/source-visibility';
 import { exceedsStarredSizeLimit, partitionStarredBySizeLimit, starredMaxSizeMbOf } from '@/lib/utils/starred-size-limit';
+import { formatLogTime } from "@/lib/log-time";
 
 let schedulerInterval: NodeJS.Timeout | null = null;
 let isSchedulerRunning = false;
@@ -68,7 +69,7 @@ function logNextRun(userId: string, source: string | number, timezone: string, c
   const deltaMs = Math.max(0, nextRun.getTime() - currentTime.getTime());
   const scheduleKind = isCronExpression(source) ? 'cron' : 'interval';
   console.log(
-    `[Scheduler] Next sync for user ${userId} scheduled for: ${nextRun.toISOString()} ` +
+    `[Scheduler] Next sync for user ${userId} scheduled for: ${formatLogTime(nextRun)} ` +
     `(in ${formatDuration(deltaMs)}) using ${scheduleKind} "${String(source)}" [timezone=${timezone}]`
   );
 }
@@ -145,7 +146,7 @@ function createRateLimitWatcher(userId: string) {
       if (!logged) {
         logged = true;
         console.warn(
-          `[Scheduler] Source is rate limited until ${until.toISOString()} for user ${userId}, ${describeEffect()}`
+          `[Scheduler] Source is rate limited until ${formatLogTime(until)} for user ${userId}, ${describeEffect()}`
         );
       }
 
@@ -179,7 +180,7 @@ async function persistRateLimitedNextRun(config: any, currentTime: Date, resetAt
   }).where(eq(configs.id, config.id));
 
   console.log(
-    `[Scheduler] Next sync for user ${config.userId} moved to ${nextRun.toISOString()} to resume after the rate limit reset`
+    `[Scheduler] Next sync for user ${config.userId} moved to ${formatLogTime(nextRun)} to resume after the rate limit reset`
   );
 
   return nextRun;
@@ -1070,7 +1071,7 @@ async function performInitialAutoStart(): Promise<void> {
           console.log(`[Scheduler] User ${config.userId} already has mirrored repositories, skipping initial mirror (let regular sync handle updates)`);
           
           const nextRun = await planScheduleAtBoot(config, new Date());
-          console.log(`[Scheduler] Scheduling enabled for user ${config.userId}, next sync at ${nextRun.toISOString()}`);
+          console.log(`[Scheduler] Scheduling enabled for user ${config.userId}, next sync at ${formatLogTime(nextRun)}`);
           continue;
         }
         
@@ -1084,7 +1085,7 @@ async function performInitialAutoStart(): Promise<void> {
 
           const nextRun2 = await planScheduleAtBoot(config, new Date());
 
-          console.log(`[Scheduler] Scheduling enabled for user ${config.userId}, next sync at ${nextRun2.toISOString()}`);
+          console.log(`[Scheduler] Scheduling enabled for user ${config.userId}, next sync at ${formatLogTime(nextRun2)}`);
           continue;
         }
 
@@ -1217,7 +1218,7 @@ async function performInitialAutoStart(): Promise<void> {
           nextRun = await persistRateLimitedNextRun(config, currentTime, pausedUntil);
         }
 
-        console.log(`[Scheduler] Auto-start completed for user ${config.userId}, next sync at ${nextRun.toISOString()}`);
+        console.log(`[Scheduler] Auto-start completed for user ${config.userId}, next sync at ${formatLogTime(nextRun)}`);
         
       } catch (error) {
         console.error(`[Scheduler] Failed to auto-start for user ${config.userId}:`, error);
@@ -1320,7 +1321,7 @@ export async function schedulerLoop(): Promise<void> {
         }).where(eq(configs.id, config.id));
 
         console.log(
-          `[Scheduler] Initialized next run for user ${config.userId}: ${initializedNextRun.toISOString()} ` +
+          `[Scheduler] Initialized next run for user ${config.userId}: ${formatLogTime(initializedNextRun)} ` +
           `from cron "${source}" [timezone=${timezone}]`
         );
         continue;

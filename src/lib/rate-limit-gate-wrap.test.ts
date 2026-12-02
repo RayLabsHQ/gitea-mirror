@@ -11,6 +11,7 @@ import {
   installRateLimitGate,
   isRateLimitError,
   markRateLimited,
+  shortenGitHubMessage,
 } from "@/lib/rate-limit-gate";
 
 type Wrapper = (request: (o: any) => Promise<any>, options: any) => Promise<any>;
@@ -121,5 +122,45 @@ describe("installRateLimitGate", () => {
   test("a client without a hook system is left alone", () => {
     expect(() => installRateLimitGate({}, { key, maxWaitMs: 1 })).not.toThrow();
     expect(() => installRateLimitGate(undefined, { key, maxWaitMs: 1 })).not.toThrow();
+  });
+});
+
+describe("GitHub's long rate limit message (#646)", () => {
+  const primary =
+    "API rate limit exceeded for user ID 123. If you reach out to GitHub Support for help, please include the request ID " +
+    "ABCD:1234 and timestamp 2026-12-02 00:44:53 UTC. For more on scraping GitHub and how it may affect your rights, please " +
+    "review our Terms of Service (https://docs.github.com/en/site-policy/github-terms/github-terms-of-service) - " +
+    "https://docs.github.com/en/rest/using-the-rest-api/getting-started-with-the-rest-api#rate-limiting";
+  const secondary =
+    "You have exceeded a secondary rate limit. Please wait a few minutes before you try again. If you reach out to GitHub " +
+    "Support for help, please include the request ID ABCD:1234. - https://docs.github.com/rest";
+
+  test("keeps what happened and drops the support note and links", () => {
+    expect(shortenGitHubMessage(primary)).toBe("API rate limit exceeded for user ID 123.");
+    expect(shortenGitHubMessage(secondary)).toBe(
+      "You have exceeded a secondary rate limit. Please wait a few minutes before you try again."
+    );
+  });
+
+  test("other messages are left alone", () => {
+    const notFound = "Not Found - https://docs.github.com/rest/repos/repos#get-a-repository";
+    expect(shortenGitHubMessage(notFound)).toBe(notFound);
+  });
+
+  test("the request wrap shortens the error it rethrows, which still counts as a rate limit", async () => {
+    clearAllRateLimits();
+    const { octokit, holder } = fakeOctokit();
+    installRateLimitGate(octokit, { key: "user-short", maxWaitMs: 120_000, sleep: async () => {}, now: () => new Date() });
+
+    const refusal = Object.assign(new Error(primary), { status: 403 });
+    let caught: unknown;
+    try {
+      await holder.wrapper!(async () => { throw refusal; }, { method: "GET", url: "/repos/a/b/pulls/1/files" });
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBe(refusal);
+    expect((caught as Error).message).toBe("API rate limit exceeded for user ID 123.");
+    expect(isRateLimitError(caught)).toBe(true);
   });
 });

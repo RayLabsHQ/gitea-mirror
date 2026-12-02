@@ -16,6 +16,8 @@
  * (src/lib/rate-limit-manager.ts) still persists the per-user numbers.
  */
 
+import { formatLogTime } from "@/lib/log-time";
+
 /**
  * Longest wait a request may sleep through inside the throttling plugin.
  * A primary rate limit resets at a fixed time that is often tens of minutes
@@ -133,7 +135,7 @@ export class RateLimitPausedError extends Error {
 
   constructor(resetAt: Date, endpoint?: string) {
     super(
-      `GitHub API rate limit exceeded; requests are paused until ${resetAt.toISOString()}` +
+      `GitHub API rate limit exceeded; requests are paused until ${formatLogTime(resetAt)}` +
         (endpoint ? ` (not sent: ${endpoint})` : "")
     );
     this.name = "RateLimitPausedError";
@@ -216,6 +218,29 @@ export function rateLimitResetFromResponse(
 }
 
 /**
+ * GitHub's rate limit refusals go on after the first sentence with a support
+ * note, the request ID, a terms of service paragraph and two links (#646).
+ * Only the start says what happened, so cut the message there. Other messages
+ * are returned as they are.
+ */
+export function shortenGitHubMessage(message: string): string {
+  const cut = message.search(/\s+If you reach out to GitHub Support|\s+For more on scraping GitHub/);
+  return cut === -1 ? message : message.slice(0, cut);
+}
+
+/** Shorten a GitHub error's message in place (see shortenGitHubMessage). */
+function shortenErrorMessage(error: unknown): void {
+  if (!(error instanceof Error)) return;
+  const short = shortenGitHubMessage(error.message);
+  if (short === error.message) return;
+  try {
+    error.message = short;
+  } catch {
+    // A frozen error keeps its message.
+  }
+}
+
+/**
  * Hold every request of an Octokit client while its gate is closed
  * (issue #437, second report).
  *
@@ -241,7 +266,12 @@ export function installRateLimitGate(octokit: unknown, options: RateLimitGateOpt
 
       await waitForRateLimitGate(options, `${requestOptions?.method ?? "GET"} ${url}`);
 
-      return request(requestOptions);
+      try {
+        return await request(requestOptions);
+      } catch (error) {
+        shortenErrorMessage(error);
+        throw error;
+      }
     }
   );
 }

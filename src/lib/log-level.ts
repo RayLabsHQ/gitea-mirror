@@ -9,13 +9,17 @@
  * The level filters the console itself: `console.debug` is detail,
  * `console.log` and `console.info` say what happened, then `console.warn` and
  * `console.error`. The rest of the code keeps calling the console as before.
- * Every line that is written starts with the time (UTC) and its level:
+ * Every line that is written starts with the time and its level:
  *
  *   2026-11-28T17:58:36.123Z INFO  [Scheduler] Starting scheduler service
+ *
+ * The time is UTC, or local to TZ when it is set (see log-time.ts).
  *
  * LOG_LEVEL is read from the environment when the process starts and never
  * stored, so environment seeding does not apply to it.
  */
+
+import { formatLogTime, logTimeZoneProblem } from "./log-time";
 
 export type LogLevel = "debug" | "info" | "warn" | "error";
 export type LogMode = LogLevel | "auto";
@@ -54,6 +58,9 @@ const COLOR_RESET = "\x1b[0m";
 /** A line that already starts with a timestamp, as Better Auth's do. */
 const ALREADY_STAMPED = /^(?:\x1b\[\d+m)*\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d/;
 
+/** The UTC stamp such a line starts with, after any color codes. */
+const UTC_STAMP = /^((?:\x1b\[\d+m)*)(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z)/;
+
 /**
  * Whether the level label is colored. FORCE_COLOR and NO_COLOR are the usual
  * switches; without them, only when the log goes to a terminal, since a file
@@ -69,7 +76,7 @@ export function colorEnabled(env: Record<string, string | undefined>, isTerminal
 /** What goes in front of a line: when it was written and how serious it is. */
 export function linePrefix(level: LogLevel, at: Date, color: boolean): string {
   const label = LEVEL_LABEL[level];
-  return `${at.toISOString()} ${color ? `${LEVEL_COLOR[level]}${label}${COLOR_RESET}` : label}`;
+  return `${formatLogTime(at)} ${color ? `${LEVEL_COLOR[level]}${label}${COLOR_RESET}` : label}`;
 }
 
 /** Read LOG_LEVEL. Unset or `auto` means auto; anything unknown is returned as `invalid`. */
@@ -95,12 +102,15 @@ export function writesAt(method: ConsoleMethod, level: LogLevel): boolean {
 /**
  * Wrap a console's methods so each one only writes when `currentLevel()`
  * allows it. The level is read on every call, so it can change later. With
- * `prefix`, every line written starts with it.
+ * `prefix`, every line written starts with it. A line that comes with its
+ * own UTC stamp keeps it, rewritten by `restamp` when given, so one log does
+ * not mix two time zones.
  */
 export function filterConsole(
   target: Pick<Console, ConsoleMethod>,
   currentLevel: () => LogLevel,
-  prefix?: (level: LogLevel) => string
+  prefix?: (level: LogLevel) => string,
+  restamp?: (stamp: string) => string
 ): void {
   for (const method of Object.keys(METHOD_LEVEL) as ConsoleMethod[]) {
     const original = target[method].bind(target);
@@ -114,8 +124,15 @@ export function filterConsole(
 
       // Blank lines a message starts with stay above its prefix.
       const text = first.replace(/^\n+/, "");
-      if (text === "" || ALREADY_STAMPED.test(text)) return original(...args);
-      original(`${first.slice(0, first.length - text.length)}${prefix(level)} ${text}`, ...rest);
+      const blankLines = first.slice(0, first.length - text.length);
+      if (text === "") return original(...args);
+      if (ALREADY_STAMPED.test(text)) {
+        const stamp = restamp ? UTC_STAMP.exec(text) : null;
+        if (!stamp) return original(...args);
+        const [whole, colors, utc] = stamp;
+        return original(`${blankLines}${colors}${restamp!(utc)}${text.slice(whole.length)}`, ...rest);
+      }
+      original(`${blankLines}${prefix(level)} ${text}`, ...rest);
     };
   }
 }
@@ -159,12 +176,15 @@ export function installLogLevel(rawLevel: string | undefined = process.env.LOG_L
   filterConsole(
     console,
     () => state().level,
-    (level) => linePrefix(level, new Date(), color)
+    (level) => linePrefix(level, new Date(), color),
+    (stamp) => formatLogTime(new Date(stamp))
   );
 
   if (invalid !== undefined) {
     console.warn(`[Logs] Unknown LOG_LEVEL "${invalid}", using auto. Use debug, info, warn or error.`);
   }
+  const zoneProblem = logTimeZoneProblem();
+  if (zoneProblem) console.warn(`[Logs] ${zoneProblem}`);
 }
 
 /**
@@ -215,7 +235,7 @@ export function startAutoLogLevel(
     if (!announced) {
       announced = true;
       console.log(
-        `[Logs] Showing full detail until ${new Date(until).toISOString()}, a day after setup, then less. Set LOG_LEVEL to choose a level.`
+        `[Logs] Showing full detail until ${formatLogTime(new Date(until))}, a day after setup, then less. Set LOG_LEVEL to choose a level.`
       );
     }
     setTimer(() => void check(), Math.max(1000, until - now().getTime()));

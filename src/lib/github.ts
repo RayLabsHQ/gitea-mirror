@@ -16,6 +16,7 @@ import {
   rateLimitGateKey,
   rateLimitedUntil,
 } from "@/lib/rate-limit-gate";
+import { formatLogTime } from "@/lib/log-time";
 // Conditionally import rate limit manager (not available in test environment)
 let RateLimitManager: any = null;
 let publishEvent: any = null;
@@ -145,7 +146,7 @@ export function githubThrottleOptions(userId?: string) {
         (alreadyReported ? console.debug : console.warn)(
           `[GitHub] Rate limit hit for ${options.method} ${path}. ` +
             `The limit resets in ${retryAfter}s, over the ${RATE_LIMIT_FAST_FAIL_THRESHOLD_SECONDS}s a request may wait, ` +
-            `so this request fails now and GitHub work pauses until ${resetAt.toISOString()}.`,
+            `so this request fails now and GitHub work pauses until ${formatLogTime(resetAt)}.`,
         );
       } else {
         console.warn(
@@ -176,7 +177,7 @@ export function githubThrottleOptions(userId?: string) {
             willRetry: action === "retry",
             message:
               action === "fail-fast"
-                ? `Rate limit exceeded. GitHub work is paused until ${resetAt.toISOString()} and resumes automatically.`
+                ? `Rate limit exceeded. GitHub work is paused until ${formatLogTime(resetAt)} and resumes automatically.`
                 : `Rate limit hit. Waiting ${retryAfter}s before retry ${retryCount + 1}/${maxRetries}...`,
           },
         });
