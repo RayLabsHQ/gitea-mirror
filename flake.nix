@@ -232,14 +232,6 @@ if [ -f "scripts/startup-recovery.ts" ]; then
     echo "⚠️  Startup recovery completed with warnings"
 fi
 
-# Run repository status repair
-echo "Running repository status repair..."
-if [ -f "scripts/repair-mirrored-repos.ts" ]; then
-  ${bun}/bin/bun scripts/repair-mirrored-repos.ts --startup && \
-    echo "✅ Repository status repair completed successfully" || \
-    echo "⚠️  Repository status repair completed with warnings"
-fi
-
 # === SIGNAL HANDLING ===
 shutdown_handler() {
   echo "🛑 Received shutdown signal, forwarding to application..."

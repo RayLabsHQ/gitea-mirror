@@ -13,7 +13,7 @@ Maintainer notes for the Nix flake. The user guide is the [Nix and NixOS section
 | `overlays.default` | Adds `pkgs.gitea-mirror` |
 | `devShells.default` | Bun (the pinned version below), SQLite, OpenSSL and bun2nix for development (`nix develop`, or direnv with `.envrc`) |
 
-The wrapper keeps its data in `DATA_DIR` (default `~/.local/share/gitea-mirror`), generates the two secrets there on first start, and runs the env config loader, startup recovery and the repository repair before starting the server. Because the store is read-only, it runs from `$DATA_DIR/.workdir`, a folder of symlinks into the store that is rebuilt on every start.
+The wrapper keeps its data in `DATA_DIR` (default `~/.local/share/gitea-mirror`), generates the two secrets there on first start, and runs the env config loader and startup recovery before starting the server. Because the store is read-only, it runs from `$DATA_DIR/.workdir`, a folder of symlinks into the store that is rebuilt on every start.
 
 There is no binary cache of our own: users build locally, and `flake.lock` keeps the build reproducible.
 

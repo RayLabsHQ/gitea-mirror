@@ -147,8 +147,6 @@ In Docker, the entrypoint first runs a startup pass that resets repositories lef
 bun run startup-recovery
 ```
 
-The entrypoint also runs a repository status repair pass, which reconciles repositories whose recorded state disagrees with what actually exists in Gitea.
-
 To exercise the recovery path without waiting for a real crash:
 
 ```bash

@@ -12,7 +12,7 @@ What happens to running mirror jobs when the app stops, crashes or restarts. Thi
 
 ## Startup order
 
-- **Docker:** the entrypoint runs the env config loader, then `scripts/startup-recovery.ts`, then `scripts/repair-mirrored-repos.ts --startup`, then starts the server.
+- **Docker:** the entrypoint runs the env config loader, then `scripts/startup-recovery.ts`, then starts the server.
 - **Nix:** the wrapper runs the same three steps before the server.
 - **`bun run start` and `bun run dev`:** none of that runs up front. The middleware starts the shutdown manager, the env config loader, recovery, the scheduler and the cleanup services on the first HTTP request. In Docker, the health check makes that request within seconds.
 
