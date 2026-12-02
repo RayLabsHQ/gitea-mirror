@@ -150,7 +150,7 @@ Throughout, job status updates are published as server-sent events so the dashbo
 
 ### Pull requests become issues
 
-Gitea's API cannot create a pull request through the migration path, so mirrored pull requests are created as issues instead. Each one is tagged with a `pull-request` label, its title is prefixed with the original number and status, and its body includes the commit history, changed files, and merge outcome. This is a deliberate workaround for an API limitation, not a temporary gap.
+Gitea's API cannot create a pull request through the migration path, so mirrored pull requests are created as issues instead. Each one is tagged with a `pull-request` label and the labels it has on GitHub, its title is prefixed with the original number and status, and its body includes the commit history, changed files, and merge outcome. This is a deliberate workaround for an API limitation, not a temporary gap.
 
 When GitHub does not return the details of a pull request, its issue gets a short version instead: a link to the original, the state and the description. When only its commits or its changed files are missing, the issue gets everything else and that section says it is missing. A copy that already has more than the short version keeps it, and only its title, state and milestone are updated.
 

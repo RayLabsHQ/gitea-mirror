@@ -89,10 +89,13 @@ function fakeGitea(
     title: string;
     body?: string;
     milestone?: { id: number } | null;
-  }>
+    labels?: Array<{ id: number; name?: string }>;
+  }>,
+  existingLabels: Array<{ id: number; name: string }> = []
 ) {
   const requests: Recorded[] = [];
   let nextNumber = 1000;
+  let nextLabelId = 100;
 
   globalThis.fetch = (async (input: any, init?: any) => {
     const url = typeof input === "string" ? input : String(input);
@@ -107,8 +110,12 @@ function fakeGitea(
       });
 
     if (method === "GET" && url === DEST_API) return json({ id: 1, name: DEST_REPO });
-    if (method === "GET" && url === `${DEST_API}/labels`) return json([]);
-    if (method === "POST" && url === `${DEST_API}/labels`) return json({ id: 7 }, 201);
+    if (method === "GET" && url === `${DEST_API}/labels`) return json(existingLabels);
+    if (method === "POST" && url === `${DEST_API}/labels`) {
+      // "pull-request" keeps the id the older tests expect.
+      const name = JSON.parse(body ?? "{}").name;
+      return json({ id: name === "pull-request" ? 7 : ++nextLabelId, name }, 201);
+    }
     if (method === "GET" && url.startsWith(`${DEST_API}/issues?`)) {
       // The defensive recheck searches by marker; nothing to recover.
       if (url.includes("&q=")) return json([]);
@@ -141,6 +148,18 @@ function fakeGitea(
       requests
         .filter((r) => r.method === "POST" && r.url === `${DEST_API}/issues`)
         .map((r) => JSON.parse(r.body!).body as string),
+    createdIssues: () =>
+      requests
+        .filter((r) => r.method === "POST" && r.url === `${DEST_API}/issues`)
+        .map((r) => JSON.parse(r.body!)),
+    createdLabels: () =>
+      requests
+        .filter((r) => r.method === "POST" && r.url === `${DEST_API}/labels`)
+        .map((r) => JSON.parse(r.body!)),
+    labelSets: (issueNumber: number) =>
+      requests
+        .filter((r) => r.method === "PUT" && r.url === `${DEST_API}/issues/${issueNumber}/labels`)
+        .map((r) => JSON.parse(r.body!).labels as number[]),
   };
 }
 
@@ -1170,6 +1189,118 @@ describe.skipIf(!isChild)("pull request issues that are not complete (#629)", ()
     }
     expect(String(caught)).toContain("rate limit");
     expect(gitea.createdTitles()).toEqual([]);
+  });
+});
+
+describe.skipIf(!isChild)("labels on pull request issues (#631)", () => {
+  const existing = [
+    { id: 7, name: "pull-request" },
+    { id: 8, name: "bug" },
+  ];
+  const run = (github: ReturnType<typeof fakeOctokit>, syncCursor?: MetadataSyncCursor, cfg = config) =>
+    mirrorGitRepoPullRequestsToGitea({
+      config: cfg,
+      octokit: github.octokit,
+      repository,
+      giteaOwner: DEST_OWNER,
+      giteaRepoName: DEST_REPO,
+      syncCursor,
+    });
+
+  it("puts the pull request's labels next to pull-request, creating the missing ones with their color", async () => {
+    const gitea = fakeGitea([], existing);
+    const github = fakeOctokit({
+      issueListing: [],
+      pullListing: [ghPull(5, { labels: [{ name: "bug", color: "d73a4a" }, { name: "ui", color: "0e8a16" }] })],
+    });
+
+    await run(github);
+
+    expect(gitea.createdLabels()).toEqual([{ name: "ui", color: "#0e8a16" }]);
+    expect(gitea.createdIssues()[0].labels).toEqual([7, 8, 101]);
+  });
+
+  it("creates a missing label once when several pull requests carry it at the same time", async () => {
+    const gitea = fakeGitea([], existing);
+    const label = { name: "ui", color: "0e8a16" };
+    const github = fakeOctokit({
+      issueListing: [],
+      pullListing: [ghPull(5, { labels: [label] }), ghPull(6, { labels: [label] }), ghPull(7, { labels: [label] })],
+    });
+    const parallel = {
+      ...config,
+      giteaConfig: { ...config.giteaConfig, pullRequestConcurrency: 5 },
+    } as unknown as Partial<Config>;
+
+    await run(github, undefined, parallel);
+
+    expect(gitea.createdLabels()).toEqual([{ name: "ui", color: "#0e8a16" }]);
+    expect(gitea.createdIssues().map((issue) => issue.labels)).toEqual([[7, 101], [7, 101], [7, 101]]);
+  });
+
+  it("takes the labels from an incremental listing and sets them on an existing issue", async () => {
+    const gitea = fakeGitea([{ number: 21, title: "[PR #5] PR 5", labels: [{ id: 7 }] }], existing);
+    const github = fakeOctokit({
+      issueListing: [{ ...ghIssue(5), title: "PR 5", pull_request: {}, labels: [{ name: "bug" }] }],
+    });
+
+    await run(github, recentCursor());
+
+    expect(gitea.labelSets(21)).toEqual([[7, 8]]);
+  });
+
+  it("a full pass adds the labels to an unchanged issue without asking GitHub for details", async () => {
+    const old = "2026-01-02T00:00:00Z";
+    const gitea = fakeGitea(
+      [
+        { number: 21, title: "[PR #5] PR 5", labels: [{ id: 7 }] },
+        { number: 22, title: "[PR #6] PR 6", labels: [{ id: 7 }, { id: 8 }] },
+      ],
+      existing
+    );
+    const github = fakeOctokit({
+      issueListing: [],
+      pullListing: [
+        ghPull(5, { updated_at: old, labels: [{ name: "bug" }] }),
+        ghPull(6, { updated_at: old, labels: [{ name: "bug" }] }),
+      ],
+    });
+    const weekOld: MetadataSyncCursor = {
+      lastPassStartedAt: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
+      lastFullPassStartedAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString(),
+    };
+
+    await run(github, weekOld);
+
+    expect(github.callsTo("pulls.get")).toEqual([]);
+    expect(gitea.labelSets(21)).toEqual([[7, 8]]);
+    // Already right: nothing sent.
+    expect(gitea.labelSets(22)).toEqual([]);
+  });
+
+  it("the basic version gets the labels too", async () => {
+    const gitea = fakeGitea([], existing);
+    const github = fakeOctokit({
+      issueListing: [],
+      pullListing: [ghPull(5, { labels: [{ name: "bug" }] })],
+      failDetailFor: [5],
+    });
+
+    await run(github);
+
+    expect(gitea.createdIssues()[0].labels).toEqual([7, 8]);
+  });
+
+  it("a GitHub label named pull-request is not added twice", async () => {
+    const gitea = fakeGitea([], existing);
+    const github = fakeOctokit({
+      issueListing: [],
+      pullListing: [ghPull(5, { labels: [{ name: "pull-request" }, "bug"] })],
+    });
+
+    await run(github);
+
+    expect(gitea.createdIssues()[0].labels).toEqual([7, 8]);
   });
 });
 
