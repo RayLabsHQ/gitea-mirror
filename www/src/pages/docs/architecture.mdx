@@ -101,7 +101,7 @@ src/
 Outside `src/`:
 
 - `drizzle/` holds the generated SQL migrations and their journal. Migrations run automatically on startup. Recent ones: 0018 added the destination host columns on repositories with a backfill from each account's destination settings, 0019 added the `sources` table for several sources per account, 0020 pinned organizations to a source, and 0021 added the storage size columns on repositories.
-- `scripts/` holds the runtime server, database management CLI, recovery and repair scripts, and the environment configuration loader entry point.
+- `scripts/` holds the runtime server, database management CLI, recovery scripts, and the environment configuration loader entry point.
 - `helm/gitea-mirror/` is the Kubernetes Helm chart.
 - `www/` is the marketing and documentation site, a separate Astro project with its own dependencies.
 - `flake.nix` and `bun.nix` define the Nix package and NixOS module.

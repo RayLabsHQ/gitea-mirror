@@ -30,8 +30,6 @@ const NOT_DOCUMENTED: Record<string, string> = {
   DEPLOYMENT_MODE: "internal",
   JWT_SECRET: "pre-v3 name of BETTER_AUTH_SECRET, still read as a fallback",
   DATABASE_PATH: "only read in src/lib/db/adapter.ts, which nothing imports",
-  GITEA_REPAIR_PROGRESS_INTERVAL: "tuning for scripts/repair-mirrored-repos.ts",
-  GITEA_REPAIR_REQUEST_TIMEOUT_MS: "tuning for scripts/repair-mirrored-repos.ts",
   // Stored by the env loader, but no code acts on the value.
   GITHUB_TYPE: "stored, never used",
   GITEA_CREATE_ORG: "stored, never used",

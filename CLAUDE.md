@@ -80,7 +80,7 @@ Mirror strategies: `preserve` (keep the source's owners), `single-org`, `flat-us
 
 ### Startup and background services
 
-The middleware starts the shutdown manager, the env config loader, recovery, the scheduler and the cleanup services on the first HTTP request. The Docker entrypoint and the Nix service also run startup recovery and the repository repair script before the server starts. See `docs/SHUTDOWN_AND_RECOVERY.md`.
+The middleware starts the shutdown manager, the env config loader, recovery, the scheduler and the cleanup services on the first HTTP request. The Docker entrypoint and the Nix service also run startup recovery before the server starts. See `docs/SHUTDOWN_AND_RECOVERY.md`.
 
 ### Real-time updates
 
@@ -106,7 +106,7 @@ Server-Sent Events at `/api/sse`, fed from the `events` table (`src/lib/events.t
 ## Deployment
 
 - `Dockerfile`: stages base, builder, pruner, git-lfs-builder and runner. The image runs as user `gitea-mirror` (uid 1001).
-- `docker-entrypoint.sh`: bundles CA certificates from `/app/certs`, generates the two secrets into `/app/data` if missing, runs the env config loader, startup recovery and the repository repair, then starts the server and forwards SIGTERM.
+- `docker-entrypoint.sh`: bundles CA certificates from `/app/certs`, generates the two secrets into `/app/data` if missing, runs the env config loader and startup recovery, then starts the server and forwards SIGTERM.
 - `docker-compose.alt.yml`: quick start with the published image. `docker-compose.yml`: builds or pulls, with every variable. `docker-compose.dev.yml`: a local Gitea on port 3001 plus the app built from the Dockerfile.
 - `helm/gitea-mirror/`: the Helm chart. `flake.nix`: the Nix package and NixOS module.
 
