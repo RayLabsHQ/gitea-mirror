@@ -3178,6 +3178,23 @@ export function buildGiteaIssueLabelsPayload(labelIds: number[]): { labels: numb
  * logged and left to self-heal on the next sync rather than failing (and
  * retrying) the entire issue + comment mirror.
  */
+/** The labels of a GitHub issue or pull request, as names with their color. */
+function githubLabelsOf(labels: unknown): Array<{ name: string; color?: string | null }> {
+  if (!Array.isArray(labels)) return [];
+  return labels
+    .map((label) => (typeof label === "string" ? { name: label } : label))
+    .filter((label): label is { name: string; color?: string | null } => typeof label?.name === "string" && label.name !== "");
+}
+
+/** Whether a Gitea issue already carries exactly these label ids. */
+function sameLabelIds(current: unknown, wanted: number[]): boolean {
+  const have = (Array.isArray(current) ? current : [])
+    .map((label: any) => Number(label?.id))
+    .sort((a, b) => a - b);
+  const want = [...wanted].sort((a, b) => a - b);
+  return have.join(",") === want.join(",");
+}
+
 async function reconcileGiteaIssueLabels({
   config,
   decryptedConfig,
@@ -5605,6 +5622,7 @@ export async function mirrorGitRepoPullRequestsToGitea({
             updated_at: entry.updated_at,
             merged_at: (entry as any).pull_request?.merged_at ?? null,
             milestone: entry.milestone ?? null,
+            labels: entry.labels ?? [],
           }) as unknown as ListedPullRequest
       );
   };
@@ -5693,6 +5711,47 @@ export async function mirrorGitRepoPullRequestsToGitea({
       // Continue without labels if creation fails
     }
   }
+
+  // The pull request's own GitHub labels go on its issue next to
+  // "pull-request", as on mirrored issues (#631). A label Gitea does not
+  // have yet is created once per pass, even when several pull requests
+  // carrying it are processed at the same time.
+  const pendingLabelIds = new Map<string, Promise<number | null>>();
+  const giteaLabelIdFor = (label: { name: string; color?: string | null }): Promise<number | null> => {
+    const known = labelMap.get(label.name);
+    if (known !== undefined) return Promise.resolve(known);
+    let pending = pendingLabelIds.get(label.name);
+    if (!pending) {
+      pending = httpPost(
+        `${config.giteaConfig!.url}/api/v1/repos/${giteaOwner}/${repoName}/labels`,
+        { name: label.name, color: label.color ? `#${label.color.replace(/^#/, "")}` : "#ededed" },
+        { Authorization: `token ${decryptedConfig.giteaConfig!.token}` }
+      )
+        .then((created) => {
+          labelMap.set(label.name, created.data.id);
+          return created.data.id as number;
+        })
+        .catch((error) => {
+          console.error(
+            `[Pull Requests] Failed to create label "${label.name}" in Gitea: ${
+              error instanceof Error ? error.message : String(error)
+            }`
+          );
+          return null;
+        });
+      pendingLabelIds.set(label.name, pending);
+    }
+    return pending;
+  };
+  const labelIdsFor = async (source: { labels?: unknown } | undefined): Promise<number[]> => {
+    const ids = new Set<number>();
+    if (pullRequestLabelId) ids.add(pullRequestLabelId);
+    for (const label of githubLabelsOf(source?.labels)) {
+      const id = await giteaLabelIdFor(label);
+      if (id) ids.add(id);
+    }
+    return [...ids];
+  };
 
   const existingPrIssuesByNumber = new Map<number, any>();
   let prIssuesPage = 1;
@@ -5842,6 +5901,20 @@ export async function mirrorGitRepoPullRequestsToGitea({
               );
             }
           }
+          // Labels too, which also brings issues mirrored before #631 up to date.
+          if (existing) {
+            const wantedLabelIds = await labelIdsFor(listedPr);
+            if (!sameLabelIds(existing.labels, wantedLabelIds)) {
+              await reconcileGiteaIssueLabels({
+                config,
+                decryptedConfig,
+                giteaOwner,
+                repoName,
+                issueNumber: existing.number,
+                labelIds: wantedLabelIds,
+              });
+            }
+          }
         }
         completedNumbers.add(listedPr.number);
         return;
@@ -5899,7 +5972,7 @@ export async function mirrorGitRepoPullRequestsToGitea({
         const issueData = {
           title: issueTitle,
           body: richBody,
-          labels: pullRequestLabelId ? [pullRequestLabelId] : [],
+          labels: await labelIdsFor(retryOnly ? pr : listedPr),
           closed: pr.state === "closed" || pr.merged_at !== null,
           ...(wantedMilestoneId ? { milestone: wantedMilestoneId } : {}),
         };
@@ -6024,7 +6097,7 @@ export async function mirrorGitRepoPullRequestsToGitea({
         const basicIssueData = {
           title: `[PR #${pr.number}] ${basicStatusPrefix}${pr.title}`,
           body: `${BASIC_PULL_REQUEST_BODY_START} ${pr.html_url}\n\n**State:** ${pr.state}\n**Merged:** ${pr.merged_at ? 'Yes' : 'No'}\n\n---\n\n${pr.body || 'No description provided'}`,
-          labels: pullRequestLabelId ? [pullRequestLabelId] : [],
+          labels: await labelIdsFor(listedPr),
           closed: pr.state === "closed" || pr.merged_at !== null,
           ...(wantedMilestoneId ? { milestone: wantedMilestoneId } : {}),
         };

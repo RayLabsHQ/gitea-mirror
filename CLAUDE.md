@@ -72,7 +72,7 @@ Tokens are encrypted at rest with AES-256-GCM. Use the helpers in `src/lib/utils
 1. Repositories are imported from a source (status `imported`), by the user or by the scheduler.
 2. Mirroring creates a pull mirror on Gitea or Forgejo, or a push target on GitHub or GitLab. Jobs are recorded in `mirror_jobs` and finish as `mirrored`, `synced` or `failed`.
 3. Metadata (issues, pull requests, labels, milestones, releases) is copied through the Gitea API after the git mirror exists. Issues and pull requests run in parallel by default (3 and 5 at a time); a concurrency of 1 keeps strict order.
-4. Pull requests become issues tagged `pull-request`, titled `[PR #n]`, with `[MERGED]` or `[CLOSED]` added for those states.
+4. Pull requests become issues tagged `pull-request` and their own labels, titled `[PR #n]`, with `[MERGED]` or `[CLOSED]` added for those states.
 
 Each mirror's interval comes from the config and falls back to 8h, which is also Gitea's default.
 
