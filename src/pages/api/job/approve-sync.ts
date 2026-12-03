@@ -3,6 +3,7 @@ import { db, configs, repositories } from "@/lib/db";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { repositoryVisibilityEnum, repoStatusEnum } from "@/types/Repository";
 import { syncGiteaRepoEnhanced } from "@/lib/gitea-enhanced";
+import { withRepositoryLog } from "@/lib/log-context";
 import { createSecureErrorResponse } from "@/lib/utils";
 import { requireAuthenticatedUserId } from "@/lib/auth-guards";
 import { createPreSyncBundleBackup } from "@/lib/repo-backup";
@@ -200,13 +201,15 @@ export const POST: APIRoute = async ({ request, locals }) => {
             mirroredLocation: repo.mirroredLocation || "",
           };
 
-          await syncGiteaRepoEnhanced({
-            config,
-            repository: repoData,
-            skipForcePushDetection: true,
-            // The row was claimed above, before this background task started.
-            alreadyClaimed: true,
-          });
+          await withRepositoryLog(repo.fullName, () =>
+            syncGiteaRepoEnhanced({
+              config,
+              repository: repoData,
+              skipForcePushDetection: true,
+              // The row was claimed above, before this background task started.
+              alreadyClaimed: true,
+            })
+          );
           console.log(`[ApproveSync] Sync completed for approved repository: ${repo.name}`);
         } catch (error) {
           console.error(

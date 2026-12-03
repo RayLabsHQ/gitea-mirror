@@ -20,6 +20,7 @@ import {
   rateLimitGateKey,
   rateLimitedUntil,
 } from "@/lib/rate-limit-gate";
+import { currentLogRepository, withRepositoryLog } from "@/lib/log-context";
 
 const realFetch = globalThis.fetch;
 
@@ -198,5 +199,68 @@ describe("GraphQL has its own limit (#632)", () => {
 
   test("the error the throttling plugin throws for it counts as a rate limit", () => {
     expect(isRateLimitError(new Error("GraphQL Rate Limit Exceeded"))).toBe(true);
+  });
+});
+
+describe("Octokit's lines name no repository (#652)", () => {
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+    clearAllRateLimits();
+  });
+
+  test("its throttling queue runs requests from inside each other, so its lines stay out of the context", async () => {
+    globalThis.fetch = (async () => {
+      await new Promise((resolve) => setTimeout(resolve, 1));
+      return new Response(JSON.stringify({ id: 1 }), {
+        status: 200,
+        headers: { "content-type": "application/json", "x-ratelimit-remaining": "4000", "x-ratelimit-resource": "core" },
+      });
+    }) as unknown as typeof fetch;
+    const lines: Array<{ text: string; repository: string | undefined }> = [];
+    const saved = { debug: console.debug, log: console.log, warn: console.warn, error: console.error };
+    const record = (...args: unknown[]) => lines.push({ text: String(args[0]), repository: currentLogRepository() });
+    Object.assign(console, { debug: record, log: record, warn: record, error: record });
+    try {
+      const octokit = createGitHubClient("ghp_test", "user-log-context");
+      await Promise.all(
+        ["alpha", "beta", "gamma"].map((owner) =>
+          withRepositoryLog(`${owner}/tool`, async () => {
+            for (let i = 0; i < 3; i++) {
+              await Promise.all([
+                octokit.rest.repos.get({ owner, repo: "tool" }),
+                octokit.rest.issues.create({ owner, repo: "tool", title: "t" }),
+              ]);
+              // The caller's own lines after a request keep its repository.
+              console.log(`[Test] after request ${i}`);
+            }
+          })
+        )
+      );
+    } finally {
+      Object.assign(console, saved);
+    }
+
+    const requestLines = lines.filter((line) => / \/repos\//.test(line.text));
+    expect(requestLines.length).toBe(18);
+    expect(requestLines.every((line) => line.repository === undefined)).toBe(true);
+    const ownLines = lines.filter((line) => line.text.startsWith("[Test]"));
+    expect(ownLines.length).toBe(9);
+    expect(ownLines.every((line) => line.repository !== undefined)).toBe(true);
+  });
+
+  test("the rate limit handlers log outside it too", async () => {
+    let seen: string | undefined = "unset";
+    const saved = console.warn;
+    console.warn = () => {
+      seen = currentLogRepository();
+    };
+    try {
+      await withRepositoryLog("alpha/tool", () =>
+        githubThrottleOptions("user-log-context-2").onSecondaryRateLimit(10, { method: "GET", url: "/x" }, {}, 0)
+      );
+    } finally {
+      console.warn = saved;
+    }
+    expect(seen).toBeUndefined();
   });
 });

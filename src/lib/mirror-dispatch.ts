@@ -10,6 +10,7 @@
 import type { Octokit } from "@octokit/rest";
 import type { Config, Repository } from "@/lib/db/schema";
 import { usesPushEngine } from "@/lib/destination-connection";
+import { withRepositoryLog } from "@/lib/log-context";
 
 export interface MirrorRepositoryArgs {
   config: Partial<Config>;
@@ -46,22 +47,27 @@ export function resolveMirrorTransport(config: Partial<Config> | null | undefine
   return usesPushEngine(config) ? "push" : "pull";
 }
 
+// Every line written while one repository is mirrored or synced names it (#652).
 export function createMirrorDispatcher(deps: MirrorDispatchDeps) {
   return {
     async mirror({ config, octokit, repository, orgName, giteaOrgId }: MirrorRepositoryArgs): Promise<unknown> {
-      if (resolveMirrorTransport(config) === "push") {
-        return deps.push({ config, repository, mode: "mirror" });
-      }
-      if (orgName) {
-        return deps.giteaOrgMirror({ config, octokit, repository, orgName, giteaOrgId });
-      }
-      return deps.giteaMirror({ config, octokit, repository });
+      return withRepositoryLog(repository.fullName, () => {
+        if (resolveMirrorTransport(config) === "push") {
+          return deps.push({ config, repository, mode: "mirror" });
+        }
+        if (orgName) {
+          return deps.giteaOrgMirror({ config, octokit, repository, orgName, giteaOrgId });
+        }
+        return deps.giteaMirror({ config, octokit, repository });
+      });
     },
     async sync({ config, repository }: SyncRepositoryArgs): Promise<unknown> {
-      if (resolveMirrorTransport(config) === "push") {
-        return deps.push({ config, repository, mode: "sync" });
-      }
-      return deps.giteaSync({ config, repository });
+      return withRepositoryLog(repository.fullName, () => {
+        if (resolveMirrorTransport(config) === "push") {
+          return deps.push({ config, repository, mode: "sync" });
+        }
+        return deps.giteaSync({ config, repository });
+      });
     },
   };
 }

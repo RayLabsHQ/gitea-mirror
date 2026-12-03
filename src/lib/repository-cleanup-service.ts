@@ -24,6 +24,7 @@ import { triggerRepositoryCleanupNotification, triggerSourceMissingNotification 
 import { isMirrorableGitHubRepo } from '@/lib/repo-eligibility';
 import type { GitRepo } from '@/types/Repository';
 import { formatLogTime } from "@/lib/log-time";
+import { withRepositoryLog } from '@/lib/log-context';
 
 let cleanupInterval: NodeJS.Timeout | null = null;
 let isCleanupRunning = false;
@@ -920,7 +921,9 @@ async function runRepositoryCleanupUnlocked(config: any): Promise<RepositoryClea
       
       for (const repo of batch) {
         try {
-          const outcome = await handleOrphanedRepository(config, repo, action, dryRun, (note) => results.leftAlone.push(note));
+          const outcome = await withRepositoryLog(repo.fullName, () =>
+            handleOrphanedRepository(config, repo, action, dryRun, (note) => results.leftAlone.push(note))
+          );
           results.processedCount++;
           if (outcome !== 'none') {
             results.handled.push(repo.fullName);

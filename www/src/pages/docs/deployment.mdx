@@ -131,7 +131,17 @@ The server's log is what `docker logs gitea-mirror` shows. Each line starts with
 2026-11-28T18:02:11.042Z WARN  [Scheduler] Source is rate limited until 2026-11-28T18:40:00.000Z for user ...
 ```
 
-The time and the level never contain a space, so they are always the first two fields of a line, and `docker logs gitea-mirror 2>&1 | grep -E ' (WARN|ERROR) '` lists the problems. `LOG_LEVEL` sets how much goes into the log:
+The time and the level never contain a space, so they are always the first two fields of a line, and `docker logs gitea-mirror 2>&1 | grep -E ' (WARN|ERROR) '` lists the problems.
+
+Lines written while a repository is mirrored or synced name it after the level, unless the message already does, so lines from repositories synced at the same time can be told apart:
+
+```text
+2026-12-02T23:27:41.521Z WARN  [bar/foo] [Pull Requests] Could not sync PR #18174 in full (HttpError: Not Found)
+```
+
+GitHub request lines name the request path instead, such as `GET /repos/bar/foo/pulls/18174`, so `docker logs gitea-mirror 2>&1 | grep -F 'bar/foo'` shows everything about that repository.
+
+`LOG_LEVEL` sets how much goes into the log:
 
 | Level | Shows |
 | --- | --- |
