@@ -20,6 +20,7 @@ import {
   shortenGitHubMessage,
 } from "@/lib/rate-limit-gate";
 import { formatLogTime } from "@/lib/log-time";
+import { outsideRepositoryLog } from "@/lib/log-context";
 // Conditionally import rate limit manager (not available in test environment)
 let RateLimitManager: any = null;
 let publishEvent: any = null;
@@ -117,15 +118,20 @@ const REQUEST_LOG_STATUS = /^[A-Z]+ \S+ - (\d{3}) with id /;
  * code that made the request, or by the rate limit handlers below, so the
  * request log is detail at every status (#606, #608, #612). Called through
  * the console at call time so the LOG_LEVEL filter applies.
+ *
+ * Octokit's throttling queue runs a request from inside whichever request
+ * came before it, so its lines would name the wrong repository (#652). They
+ * are written outside the repository log context and name the request path.
  */
 export const octokitLog = {
   debug: () => {},
-  info: (...args: unknown[]) => console.debug(...args),
-  warn: (...args: unknown[]) => console.warn(...args),
-  error: (...args: unknown[]) => {
-    const isRequestLine = typeof args[0] === "string" && REQUEST_LOG_STATUS.test(args[0]);
-    return isRequestLine ? console.debug(...args) : console.error(...args);
-  },
+  info: (...args: unknown[]) => outsideRepositoryLog(() => console.debug(...args)),
+  warn: (...args: unknown[]) => outsideRepositoryLog(() => console.warn(...args)),
+  error: (...args: unknown[]) =>
+    outsideRepositoryLog(() => {
+      const isRequestLine = typeof args[0] === "string" && REQUEST_LOG_STATUS.test(args[0]);
+      return isRequestLine ? console.debug(...args) : console.error(...args);
+    }),
 };
 
 /**
@@ -135,7 +141,7 @@ export const octokitLog = {
  * rate-limit state or UI event to update for a tokenless source.
  */
 export function githubThrottleOptions(userId?: string) {
-  return {
+  const handlers = {
     onRateLimit: async (
       retryAfter: number,
       options: any,
@@ -265,6 +271,15 @@ export function githubThrottleOptions(userId?: string) {
     fallbackSecondaryRateRetryAfter: 60, // Wait 60s on secondary rate limit
     minimumSecondaryRateRetryAfter: 5, // Min 5s wait
     retryAfterBaseValue: 1000, // Base retry in ms
+  };
+  // The throttling queue calls these from inside other requests, so their
+  // lines name no repository; they name the request instead (#652).
+  return {
+    ...handlers,
+    onRateLimit: (...args: Parameters<typeof handlers.onRateLimit>) =>
+      outsideRepositoryLog(() => handlers.onRateLimit(...args)),
+    onSecondaryRateLimit: (...args: Parameters<typeof handlers.onSecondaryRateLimit>) =>
+      outsideRepositoryLog(() => handlers.onSecondaryRateLimit(...args)),
   };
 }
 

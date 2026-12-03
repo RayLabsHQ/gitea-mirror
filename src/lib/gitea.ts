@@ -55,6 +55,7 @@ import {
 } from "./utils/bounded-download";
 import { multipartFileBody, type MultipartFileBody } from "./utils/multipart-file-body";
 import { createReleaseAssetDir } from "./utils/release-asset-files";
+import { withRepositoryLog } from "./log-context";
 import { rm } from "node:fs/promises";
 import path from "node:path";
 import { persistMetadataPassProgress } from "./metadata-progress-store";
@@ -2810,7 +2811,8 @@ export async function mirrorGitHubOrgToGitea({
       // Process repositories in parallel with concurrency control
       await processWithRetry(
         mirrorableOrgRepos,
-        async (repo) => {
+        // Each repository's lines name it (#652).
+        (repo) => withRepositoryLog(repo.fullName, async () => {
           // Prepare repository data
           const repoData = {
             ...repo,
@@ -2873,7 +2875,7 @@ export async function mirrorGitHubOrgToGitea({
           }
 
           return repo;
-        },
+        }),
         {
           concurrencyLimit: 3, // Process 3 repositories at a time
           maxRetries: 2,

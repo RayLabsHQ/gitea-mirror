@@ -4,6 +4,7 @@
  */
 import { describe, expect, mock, test } from "bun:test";
 import { createMirrorDispatcher, resolveMirrorTransport, type MirrorDispatchDeps } from "./mirror-dispatch";
+import { currentLogRepository } from "./log-context";
 
 function deps() {
   return {
@@ -68,5 +69,25 @@ describe("mirror dispatcher", () => {
     expect(d.push).toHaveBeenCalledTimes(1);
     expect(d.push.mock.calls[0][0]).toMatchObject({ mode: "sync" });
     expect(d.giteaSync).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("log lines name the repository (#652)", () => {
+  test("every path runs inside the repository's log context", async () => {
+    const seen: Array<string | undefined> = [];
+    const record = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 1));
+      seen.push(currentLogRepository());
+    };
+    const dispatcher = createMirrorDispatcher({ push: record, giteaMirror: record, giteaOrgMirror: record, giteaSync: record });
+
+    await dispatcher.mirror({ config: configFor("gitea"), octokit: null, repository });
+    await dispatcher.mirror({ config: configFor("gitea"), octokit: null, repository, orgName: "org" });
+    await dispatcher.sync({ config: configFor("gitea"), repository });
+    await dispatcher.mirror({ config: configFor("github"), octokit: null, repository });
+    await dispatcher.sync({ config: configFor("gitlab"), repository });
+
+    expect(seen).toEqual(Array(5).fill("acme/tool"));
+    expect(currentLogRepository()).toBeUndefined();
   });
 });

@@ -20,6 +20,7 @@
  */
 
 import { formatLogTime, logTimeZoneProblem } from "./log-time";
+import { repositoryTag } from "./log-context";
 
 export type LogLevel = "debug" | "info" | "warn" | "error";
 export type LogMode = LogLevel | "auto";
@@ -102,9 +103,10 @@ export function writesAt(method: ConsoleMethod, level: LogLevel): boolean {
 /**
  * Wrap a console's methods so each one only writes when `currentLevel()`
  * allows it. The level is read on every call, so it can change later. With
- * `prefix`, every line written starts with it. A line that comes with its
- * own UTC stamp keeps it, rewritten by `restamp` when given, so one log does
- * not mix two time zones.
+ * `prefix`, every line written starts with it, followed by the repository
+ * the line is about when it is written during a repository's work (#652). A
+ * line that comes with its own UTC stamp keeps it, rewritten by `restamp`
+ * when given, so one log does not mix two time zones.
  */
 export function filterConsole(
   target: Pick<Console, ConsoleMethod>,
@@ -120,7 +122,10 @@ export function filterConsole(
       if (!prefix || args.length === 0) return original(...args);
 
       const [first, ...rest] = args;
-      if (typeof first !== "string") return original(prefix(level), ...args);
+      if (typeof first !== "string") {
+        const tag = repositoryTag(args.map(String).join(" ")).trimEnd();
+        return original(tag ? `${prefix(level)} ${tag}` : prefix(level), ...args);
+      }
 
       // Blank lines a message starts with stay above its prefix.
       const text = first.replace(/^\n+/, "");
@@ -132,7 +137,7 @@ export function filterConsole(
         const [whole, colors, utc] = stamp;
         return original(`${blankLines}${colors}${restamp!(utc)}${text.slice(whole.length)}`, ...rest);
       }
-      original(`${blankLines}${prefix(level)} ${text}`, ...rest);
+      original(`${blankLines}${prefix(level)} ${repositoryTag(text)}${text}`, ...rest);
     };
   }
 }

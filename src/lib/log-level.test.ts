@@ -12,6 +12,7 @@ import {
   writesAt,
   type ConsoleMethod,
 } from "./log-level";
+import { withRepositoryLog } from "./log-context";
 
 describe("parseLogLevel (#603)", () => {
   test("unset, empty and auto mean auto", () => {
@@ -168,6 +169,26 @@ describe("filterConsole with a prefix", () => {
       ["<error> Sync failed:", failure],
       ["<debug> detail"],
       ["<warn> careful"],
+    ]);
+  });
+
+  test("during a repository's work the repository follows the level, unless the line names it (#652)", () => {
+    const { target, written } = prefixed();
+    const failure = new Error("Not Found");
+    withRepositoryLog("bar/foo", () => {
+      target.warn("[Pull Requests] Could not sync PR #18174 in full");
+      target.log("[Discussions] bar/foo: 3 listed");
+      target.error(failure);
+      target.debug("\n[Metadata] detail");
+    });
+    target.log("[Scheduler] started");
+
+    expect(written).toEqual([
+      ["<warn> [bar/foo] [Pull Requests] Could not sync PR #18174 in full"],
+      ["<info> [Discussions] bar/foo: 3 listed"],
+      ["<error> [bar/foo]", failure],
+      ["\n<debug> [bar/foo] [Metadata] detail"],
+      ["<info> [Scheduler] started"],
     ]);
   });
 
