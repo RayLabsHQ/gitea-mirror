@@ -103,6 +103,7 @@ export function ConfigTabs() {
       issueState: "all",
       issueComments: true,
       issueMedia: true,
+      pullRequestComments: true,
     },
     advancedOptions: {
       skipForks: false,

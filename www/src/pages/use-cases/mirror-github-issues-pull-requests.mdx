@@ -38,8 +38,9 @@ Gitea Mirror converts each pull request into a Gitea issue with a consistent, se
 - Tagged with a `pull-request` label, so they are one filter away and never mixed into your real issue list by accident, plus the labels the pull request has on GitHub.
 - Title prefixed with the PR number and status: `[PR #482] [MERGED] Add retry logic to sync jobs`.
 - Body carries the PR description, the commit list, file change summary, and merge status.
+- The conversation follows as comments: comments, reviews, and comments on lines of code with the file, the line linked in the mirror, and the lines of the diff they were made on.
 
-What you get is a record of each pull request, searchable next to the code it describes. Its comments and review comments are not mirrored. What you do not get is a clickable diff or a mergeable object, and no mirroring tool can honestly give you that. During a [migration to Gitea](/use-cases/migrate-github-to-gitea/), merge or close active PRs on GitHub before switching; the converted record is for history, not for continuing the review.
+What you get is the review history, searchable next to the code it describes. What you do not get is a clickable diff or a mergeable object, and no mirroring tool can honestly give you that. During a [migration to Gitea](/use-cases/migrate-github-to-gitea/), merge or close active PRs on GitHub before switching; the converted record is for history, not for continuing the review.
 
 ## Releases and wikis round it out
 

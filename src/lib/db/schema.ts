@@ -111,8 +111,9 @@ export type IssueStateFilter = z.infer<typeof issueStateFilterEnum>;
  *
  * `mirrorIssueState` follows the same lenient-string rule as `releaseType`
  * (`normalizeIssueState` sanitizes it). `mirrorIssueComments` and
- * `mirrorIssueMedia` narrow what an issue pass copies; both default to on when
- * no tier pins them.
+ * `mirrorIssueMedia` narrow what an issue pass copies, and
+ * `mirrorPullRequestComments` what a pull request pass copies (#630); all
+ * default to on when no tier pins them.
  *
  * `skipForks` is organization-tier only: it opts an organization out of
  * importing and mirroring forked repositories without touching the global
@@ -131,6 +132,7 @@ export const mirrorOverridesSchema = z.object({
   mirrorIssueMedia: z.boolean().nullable().optional(),
   mirrorIssueState: z.string().nullable().optional(),
   mirrorPullRequests: z.boolean().nullable().optional(),
+  mirrorPullRequestComments: z.boolean().nullable().optional(),
   mirrorLabels: z.boolean().nullable().optional(),
   mirrorMilestones: z.boolean().nullable().optional(),
   mirrorSecurityAdvisories: z.boolean().nullable().optional(),
@@ -211,6 +213,8 @@ export const giteaConfigSchema = z.object({
   mirrorIssueComments: z.boolean().default(true),
   mirrorIssueMedia: z.boolean().default(true),
   mirrorPullRequests: z.boolean().default(false),
+  // Comments, reviews and review comments of mirrored pull requests (#630).
+  mirrorPullRequestComments: z.boolean().default(true),
   mirrorLabels: z.boolean().default(false),
   mirrorMilestones: z.boolean().default(false),
   // Published GitHub security advisories as issues (#561).
