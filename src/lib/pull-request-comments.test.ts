@@ -172,6 +172,14 @@ describe("mirroredCommentKeys", () => {
     ]);
     expect([...keys].sort()).toEqual(["comment:1", "review-comment:3", "review:2"]);
   });
+
+  it("only reads the marker that opens a comment, not one quoted in its text", () => {
+    const keys = mirroredCommentKeys([
+      { body: "<!-- gh-comment-id:1 -->\n@a commented on GitHub:\n\nsee <!-- gh-review-id:99 --> and <!-- gh-comment-id:98 -->" },
+      { body: "Written in Gitea: <!-- gh-review-comment-id:97 -->" },
+    ]);
+    expect([...keys]).toEqual(["comment:1"]);
+  });
 });
 
 describe("reviewCommentPullNumber", () => {

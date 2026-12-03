@@ -79,20 +79,19 @@ const DIFF_LINES_KEPT = 6;
 /** The most diff lines any comment keeps, for one on a long range. */
 const DIFF_LINES_MAX = 20;
 
-const MARKERS = [
-  { kind: "comment", pattern: /<!--\s*gh-comment-id:(\d+)\s*-->/gi },
-  { kind: "review", pattern: /<!--\s*gh-review-id:(\d+)\s*-->/gi },
-  { kind: "review-comment", pattern: /<!--\s*gh-review-comment-id:(\d+)\s*-->/gi },
-] as const;
+/**
+ * The marker this module writes, which always opens the comment. Only that
+ * one counts: a copied comment whose GitHub text quotes another comment's
+ * marker must not make that other comment look copied already.
+ */
+const LEADING_MARKER = /^<!--\s*gh-(comment|review|review-comment)-id:(\d+)\s*-->/i;
 
 /** The keys of the GitHub comments a list of Gitea comments already holds. */
 export function mirroredCommentKeys(giteaComments: Array<{ body?: string | null }>): Set<string> {
   const keys = new Set<string>();
   for (const comment of giteaComments) {
-    const body = String(comment?.body ?? "");
-    for (const { kind, pattern } of MARKERS) {
-      for (const match of body.matchAll(pattern)) keys.add(`${kind}:${match[1]}`);
-    }
+    const match = String(comment?.body ?? "").match(LEADING_MARKER);
+    if (match) keys.add(`${match[1].toLowerCase()}:${match[2]}`);
   }
   return keys;
 }
