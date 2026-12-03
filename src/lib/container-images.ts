@@ -425,10 +425,13 @@ export async function mirrorContainerImagesToGitea({
             tag: copied[0],
             repositoryName: giteaRepoName,
           });
+          const already = upToDate > 0 ? `, ${upToDate} tag${upToDate === 1 ? "" : "s"} already there` : "";
           console.log(
-            `[Container images] ${packageName}: copied ${copied.join(", ")} (${layers} new layer${layers === 1 ? "" : "s"}, ${formatSize(bytes)}), ${upToDate} tag${upToDate === 1 ? "" : "s"} already there`
+            `[Container images] ${packageName}: copied ${copied.join(", ")} (${layers} new layer${layers === 1 ? "" : "s"}, ${formatSize(bytes)})${already}`
           );
-        } else {
+        } else if (selection.tags.size === 0) {
+          console.debug(`[Container images] ${packageName}: no tag to copy with these settings`);
+        } else if (upToDate > 0) {
           console.debug(`[Container images] ${packageName}: ${upToDate} tag${upToDate === 1 ? "" : "s"} already there`);
         }
         result.copied += copied.length;
