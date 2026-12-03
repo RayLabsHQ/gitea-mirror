@@ -458,6 +458,7 @@ describe("UI_MIRROR_OVERRIDE_KEYS", () => {
       "mirrorLabels",
       "mirrorMilestones",
       "mirrorSecurityAdvisories",
+      "mirrorDiscussions",
     ]);
   });
 

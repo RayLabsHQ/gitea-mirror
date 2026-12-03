@@ -68,6 +68,7 @@ interface EnvConfig {
     mirrorLabels?: boolean;
     mirrorMilestones?: boolean;
     mirrorSecurityAdvisories?: boolean;
+    mirrorDiscussions?: boolean;
     mirrorMetadata?: boolean;
     releaseLimit?: number;
     releaseAssetLimit?: number;
@@ -272,6 +273,7 @@ function parseEnvConfig(): EnvConfig {
       mirrorLabels: envFlag('MIRROR_LABELS'),
       mirrorMilestones: envFlag('MIRROR_MILESTONES'),
       mirrorSecurityAdvisories: envFlag('MIRROR_SECURITY_ADVISORIES'),
+      mirrorDiscussions: envFlag('MIRROR_DISCUSSIONS'),
       mirrorMetadata: envFlag('MIRROR_METADATA'),
       releaseLimit: process.env.RELEASE_LIMIT ? parseInt(process.env.RELEASE_LIMIT, 10) : undefined,
       releaseAssetLimit: process.env.RELEASE_ASSET_LIMIT ? parseInt(process.env.RELEASE_ASSET_LIMIT, 10) : undefined,
@@ -545,7 +547,7 @@ export async function initializeConfigFromEnv(): Promise<void> {
       // Turning on any metadata kind turns on the metadata switch too.
       mirrorMetadata:
         envConfig.mirror.mirrorMetadata ??
-        ([envConfig.mirror.mirrorIssues, envConfig.mirror.mirrorPullRequests, envConfig.mirror.mirrorLabels, envConfig.mirror.mirrorMilestones, envConfig.mirror.mirrorSecurityAdvisories].includes(true)
+        ([envConfig.mirror.mirrorIssues, envConfig.mirror.mirrorPullRequests, envConfig.mirror.mirrorLabels, envConfig.mirror.mirrorMilestones, envConfig.mirror.mirrorSecurityAdvisories, envConfig.mirror.mirrorDiscussions].includes(true)
           ? true
           : undefined) ??
         existingConfig?.[0]?.giteaConfig?.mirrorMetadata ??
@@ -560,6 +562,7 @@ export async function initializeConfigFromEnv(): Promise<void> {
       mirrorLabels: envConfig.mirror.mirrorLabels ?? existingConfig?.[0]?.giteaConfig?.mirrorLabels ?? false,
       mirrorMilestones: envConfig.mirror.mirrorMilestones ?? existingConfig?.[0]?.giteaConfig?.mirrorMilestones ?? false,
       mirrorSecurityAdvisories: envConfig.mirror.mirrorSecurityAdvisories ?? existingConfig?.[0]?.giteaConfig?.mirrorSecurityAdvisories ?? false,
+      mirrorDiscussions: envConfig.mirror.mirrorDiscussions ?? existingConfig?.[0]?.giteaConfig?.mirrorDiscussions ?? false,
       // Backup options: keep what is stored so UI-configured settings survive a
       // restart, and start from PRE_SYNC_BACKUP_* when nothing is (#503).
       backupStrategy,

@@ -13,6 +13,8 @@ import {
   clearRateLimit,
   installRateLimitGate,
   markRateLimited,
+  graphqlRateLimitKey,
+  isGraphqlRoute,
   rateLimitGateKey,
   rateLimitedUntil,
   shortenGitHubMessage,
@@ -38,6 +40,17 @@ if (process.env.NODE_ENV !== "test") {
 const MyOctokit: any = (Octokit as any)?.plugin?.call
   ? (Octokit as any).plugin(throttling)
   : (Octokit as any);
+
+
+/**
+ * Whether a response's rate limit headers are about the REST budget, the one
+ * the gate and the dashboard track. GraphQL, used for discussions (#632),
+ * has a budget of its own and says so in x-ratelimit-resource.
+ */
+function isRestBudget(headers: Record<string, unknown> | undefined): boolean {
+  const resource = headers?.["x-ratelimit-resource"];
+  return resource === undefined || resource === "core";
+}
 
 export { RATE_LIMIT_FAST_FAIL_THRESHOLD_SECONDS };
 
@@ -134,12 +147,16 @@ export function githubThrottleOptions(userId?: string) {
       const action = decideRateLimitRetry({ retryAfter, retryCount, maxRetries });
       const resetAt = new Date(Date.now() + retryAfter * 1000);
       const path = requestPathForLog(options, octokit);
+      // GraphQL has a budget of its own (#632): running out of it pauses only
+      // GraphQL work, and says nothing about the REST budget the
+      // dashboard shows.
+      const graphql = isGraphqlRoute(String(options.url ?? ""));
 
       if (action === "fail-fast") {
         // Record the reset for the whole source, not just this request: every
         // other call on the same token would run into the same wall. Requests
         // already in flight hit it too; the first one says so (#612).
-        const gateKey = rateLimitGateKey(userId);
+        const gateKey = graphql ? graphqlRateLimitKey(rateLimitGateKey(userId)) : rateLimitGateKey(userId);
         const alreadyClosedUntil = rateLimitedUntil(gateKey);
         const alreadyReported =
           alreadyClosedUntil !== null && alreadyClosedUntil.getTime() >= resetAt.getTime() - 5000;
@@ -147,13 +164,17 @@ export function githubThrottleOptions(userId?: string) {
         (alreadyReported ? console.debug : console.warn)(
           `[GitHub] Rate limit hit for ${options.method} ${path}. ` +
             `The limit resets in ${retryAfter}s, over the ${RATE_LIMIT_FAST_FAIL_THRESHOLD_SECONDS}s a request may wait, ` +
-            `so this request fails now and GitHub work pauses until ${formatLogTime(resetAt)}.`,
+            (graphql
+              ? `so this request fails now and discussions, which use GitHub's separate GraphQL limit, wait until ${formatLogTime(resetAt)}.`
+              : `so this request fails now and GitHub work pauses until ${formatLogTime(resetAt)}.`),
         );
       } else {
         console.warn(
           `[GitHub] Rate limit hit for ${options.method} ${path}. Retry ${retryCount + 1}/${maxRetries}`,
         );
       }
+
+      if (graphql) return action === "retry";
 
       // Update rate limit status and notify UI (if available)
       if (userId && RateLimitManager) {
@@ -289,6 +310,7 @@ export function createGitHubClient(
   // without the hook system; skip wiring in that case.
   if (typeof (octokit as any)?.hook?.after === "function") {
     octokit.hook.after("request", async (response: any) => {
+      if (!isRestBudget(response?.headers)) return;
       const remaining = Number(response?.headers?.["x-ratelimit-remaining"]);
       if (Number.isFinite(remaining) && remaining > 0) {
         clearRateLimit(rateLimitGateKey(userId));
@@ -299,7 +321,7 @@ export function createGitHubClient(
   // Add rate limit tracking hooks if userId is provided and RateLimitManager is available
   if (userId && RateLimitManager) {
     octokit.hook.after("request", async (response: any, _options: any) => {
-      if (response.headers) {
+      if (response.headers && isRestBudget(response.headers)) {
         await RateLimitManager.updateFromResponse(userId, response.headers);
       }
     });

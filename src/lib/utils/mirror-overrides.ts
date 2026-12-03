@@ -30,6 +30,7 @@ export const MIRROR_OVERRIDE_KEYS = [
   "mirrorLabels",
   "mirrorMilestones",
   "mirrorSecurityAdvisories",
+  "mirrorDiscussions",
 ] as const;
 
 export type MirrorOverrideKey = (typeof MIRROR_OVERRIDE_KEYS)[number];
@@ -604,6 +605,7 @@ export const STARRED_CLAMPED_KEYS = [
   "mirrorLabels",
   "mirrorMilestones",
   "mirrorSecurityAdvisories",
+  "mirrorDiscussions",
 ] as const satisfies readonly MirrorOverrideKey[];
 
 /**
@@ -628,6 +630,7 @@ export const GITHUB_ONLY_METADATA_KEYS = [
   "mirrorLabels",
   "mirrorMilestones",
   "mirrorSecurityAdvisories",
+  "mirrorDiscussions",
 ] as const satisfies readonly MirrorOverrideKey[];
 
 /**
@@ -650,6 +653,7 @@ export const PUSH_TARGET_CLAMPED_KEYS = [
   "mirrorLabels",
   "mirrorMilestones",
   "mirrorSecurityAdvisories",
+  "mirrorDiscussions",
 ] as const satisfies readonly MirrorOverrideKey[];
 
 /** True when a config's destination is served by the push engine. */
@@ -679,6 +683,7 @@ export const UI_MIRROR_OVERRIDE_KEYS: MirrorOverrideKey[] = [
   "mirrorLabels",
   "mirrorMilestones",
   "mirrorSecurityAdvisories",
+  "mirrorDiscussions",
 ];
 
 /**
@@ -729,6 +734,7 @@ export function mirrorOptionsToFlags(
           labels?: boolean;
           milestones?: boolean;
           securityAdvisories?: boolean;
+          discussions?: boolean;
           wiki?: boolean;
         };
       }
@@ -752,6 +758,7 @@ export function mirrorOptionsToFlags(
     mirrorLabels: !!components?.labels,
     mirrorMilestones: !!components?.milestones,
     mirrorSecurityAdvisories: !!components?.securityAdvisories,
+    mirrorDiscussions: !!components?.discussions,
     releaseLimit:
       normalizeReleaseLimit(mirrorOptions?.releaseLimit) ?? DEFAULT_RELEASE_LIMIT,
     releaseAssetLimit:
@@ -921,6 +928,7 @@ export const MIRROR_OVERRIDE_LABELS: Record<
   mirrorLabels: "Labels",
   mirrorMilestones: "Milestones",
   mirrorSecurityAdvisories: "Security advisories",
+  mirrorDiscussions: "Discussions",
   // Same words as the release table on the Configuration page.
   releaseLimit: "Releases to keep",
   releaseAssetLimit: "Releases with assets",

@@ -43,6 +43,19 @@ export function rateLimitGateKey(userId?: string | null): string {
 }
 
 /**
+ * GraphQL, used for discussions (#632), has a budget of its own. When it runs
+ * out only GraphQL requests wait, on this key; REST work goes on.
+ */
+export function graphqlRateLimitKey(key: string): string {
+  return `${key}:graphql`;
+}
+
+/** Whether a request goes to GitHub's GraphQL endpoint. */
+export function isGraphqlRoute(url: string): boolean {
+  return /(^|\/)graphql(\?|$)/.test(url);
+}
+
+/**
  * Record that this key is rate limited until `resetAt`. A reset that is
  * further out than the one already recorded wins: two endpoints can report
  * different windows and the work has to wait for the later one.
@@ -264,7 +277,12 @@ export function installRateLimitGate(octokit: unknown, options: RateLimitGateOpt
         return request(requestOptions);
       }
 
-      await waitForRateLimitGate(options, `${requestOptions?.method ?? "GET"} ${url}`);
+      const endpoint = `${requestOptions?.method ?? "GET"} ${url}`;
+      await waitForRateLimitGate(options, endpoint);
+      // A GraphQL request also waits for its own budget; REST never does.
+      if (isGraphqlRoute(url)) {
+        await waitForRateLimitGate({ ...options, key: graphqlRateLimitKey(options.key) }, endpoint);
+      }
 
       try {
         return await request(requestOptions);

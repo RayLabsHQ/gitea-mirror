@@ -98,6 +98,7 @@ export function ConfigTabs() {
         labels: false,
         milestones: false,
         securityAdvisories: false,
+        discussions: false,
         wiki: false,
       },
       issueState: "all",

@@ -603,6 +603,30 @@ describe("security advisories component (#561)", () => {
   });
 });
 
+describe("discussions component (#632)", () => {
+  const roundTrip = (discussions: boolean | undefined, mirrorMetadata = true) => {
+    const ui = buildMinimalUiConfigs();
+    const db = mapUiToDbConfig(
+      ui.githubConfig,
+      ui.giteaConfig,
+      { ...ui.mirrorOptions, mirrorMetadata, metadataComponents: { ...ui.mirrorOptions.metadataComponents, discussions } },
+      ui.advancedOptions,
+    );
+    return {
+      stored: db.giteaConfig.mirrorDiscussions,
+      read: mapDbToUiConfig({ githubConfig: db.githubConfig, giteaConfig: db.giteaConfig }).mirrorOptions
+        .metadataComponents.discussions,
+    };
+  };
+
+  test("round-trips UI -> DB -> UI, and the metadata switch turns it off", () => {
+    expect(roundTrip(true)).toEqual({ stored: true, read: true });
+    expect(roundTrip(false)).toEqual({ stored: false, read: false });
+    expect(roundTrip(true, false)).toEqual({ stored: false, read: false });
+    expect(roundTrip(undefined)).toEqual({ stored: false, read: false });
+  });
+});
+
 test("starredMaxSizeMb round-trips UI -> DB -> UI (#637)", () => {
   const ui = buildMinimalUiConfigs();
   ui.githubConfig.starredMaxSizeMb = 500;

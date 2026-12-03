@@ -1243,6 +1243,86 @@ describe("Enhanced Gitea Operations", () => {
       });
     });
 
+    describe("discussions (#632)", () => {
+      const discussionConfig = (mirrorDiscussions: boolean) => ({
+        userId: "user123",
+        githubConfig: { username: "testuser", token: "github-token", privateRepositories: false, mirrorStarred: true },
+        giteaConfig: {
+          url: "https://gitea.example.com", token: "encrypted-token", defaultOwner: "testuser",
+          mirrorReleases: false, mirrorDiscussions,
+        },
+      }) as unknown as Partial<Config>;
+      const cursor = { lastPassStartedAt: "2026-12-01T00:00:00.000Z", lastFullPassStartedAt: "2026-11-30T00:00:00.000Z" };
+      const discussionRepository = (): Repository => ({
+        id: "repo-discussions", name: "test-repo", fullName: "ceph/test-repo", owner: "ceph",
+        cloneUrl: "https://github.com/ceph/test-repo.git", isPrivate: false, isStarred: true,
+        status: repoStatusEnum.parse("mirrored"), visibility: "public", userId: "user123",
+        mirroredLocation: "starred/test-repo", createdAt: new Date(), updatedAt: new Date(),
+        metadata: JSON.stringify({ syncCursors: { discussions: cursor } }),
+      } as unknown as Repository);
+      const dependencies = (mirrorDiscussionsToGitea: any) => ({
+        getGiteaRepoOwnerAsync: mockGetGiteaRepoOwnerAsync,
+        mirrorGitHubReleasesToGitea: mockMirrorGitHubReleasesToGitea,
+        mirrorGitRepoIssuesToGitea: mockMirrorGitRepoIssuesToGitea,
+        mirrorGitRepoPullRequestsToGitea: mockMirrorGitRepoPullRequestsToGitea,
+        mirrorGitRepoLabelsToGitea: mockMirrorGitRepoLabelsToGitea,
+        mirrorGitRepoMilestonesToGitea: mockMirrorGitRepoMilestonesToGitea,
+        syncRepositoryMetadataToGitea: mockSyncRepositoryMetadataToGitea,
+        mirrorDiscussionsToGitea,
+      });
+      const storedMetadata = () =>
+        dbUpdateSetCalls
+          .map((call) => call?.metadata)
+          .filter((value): value is string => typeof value === "string")
+          .map((value) => JSON.parse(value))
+          .pop();
+
+      test("a sync mirrors them with the stored cursor and keeps the new one", async () => {
+        const next = { lastPassStartedAt: "2026-12-03T00:00:00.000Z", lastFullPassStartedAt: "2026-11-30T00:00:00.000Z" };
+        const mirrorDiscussions = mock(async () => ({ listed: 1, created: 1, updated: 0, comments: 0, cursor: next }));
+        dbUpdateSetCalls.length = 0;
+
+        const result = await syncGiteaRepoEnhanced(
+          { config: discussionConfig(true), repository: discussionRepository() },
+          dependencies(mirrorDiscussions)
+        );
+
+        expect(result).toEqual({ success: true });
+        expect(mirrorDiscussions).toHaveBeenCalledTimes(1);
+        expect((mirrorDiscussions.mock.calls[0] as any[])[0]).toMatchObject({
+          giteaOwner: "starred",
+          giteaRepoName: "test-repo",
+          syncCursor: cursor,
+        });
+        expect(storedMetadata()).toMatchObject({ components: { discussions: true }, syncCursors: { discussions: next } });
+      });
+
+      test("nothing is read with the switch off", async () => {
+        const mirrorDiscussions = mock(async () => ({ listed: 0, created: 0, updated: 0, comments: 0 }));
+
+        await syncGiteaRepoEnhanced(
+          { config: discussionConfig(false), repository: discussionRepository() },
+          dependencies(mirrorDiscussions)
+        );
+
+        expect(mirrorDiscussions).not.toHaveBeenCalled();
+      });
+
+      test("a failure is logged and the sync still succeeds", async () => {
+        const mirrorDiscussions = mock(async () => {
+          throw new Error("Gitea said no");
+        });
+
+        const result = await syncGiteaRepoEnhanced(
+          { config: discussionConfig(true), repository: discussionRepository() },
+          dependencies(mirrorDiscussions)
+        );
+
+        expect(result).toEqual({ success: true });
+        expect(mirrorDiscussions).toHaveBeenCalledTimes(1);
+      });
+    });
+
     describe("destination size (#479)", () => {
       const sizeConfig = {
         userId: "user123",
