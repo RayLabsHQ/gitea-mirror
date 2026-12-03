@@ -59,8 +59,9 @@ import { rm } from "node:fs/promises";
 import path from "node:path";
 import { persistMetadataPassProgress } from "./metadata-progress-store";
 import { mirrorSecurityAdvisoriesToGitea } from "./security-advisories";
+import { mirrorDiscussionsToGitea } from "./discussions";
 // Re-exported so the sync path's dependency bag can carry it like the other metadata steps.
-export { mirrorSecurityAdvisoriesToGitea };
+export { mirrorSecurityAdvisoriesToGitea, mirrorDiscussionsToGitea };
 import { summarizeReleaseAssets } from "./repository-storage";
 import { recordReleaseAssetStorage } from "./repository-storage-store";
 import { listDestinationPages, listDestinationReleases } from "./destination-listing";
@@ -1591,6 +1592,30 @@ export const mirrorGithubRepoToGitea = async ({
       }
     }
 
+    // GitHub discussions, as issues (#632).
+    if (mirrorOptions.mirrorDiscussions && octokit !== null) {
+      try {
+        const discussions = await mirrorDiscussionsToGitea({
+          config,
+          octokit,
+          repository,
+          giteaOwner: repoOwner,
+          giteaRepoName: targetRepoName,
+          syncCursor: metadataState.syncCursors.discussions,
+        });
+        if (discussions.cursor) metadataState.syncCursors.discussions = discussions.cursor;
+        metadataState.components.discussions = true;
+        metadataUpdated = true;
+      } catch (error) {
+        if (isRateLimitError(error)) throw error;
+        console.error(
+          `[Metadata] Failed to mirror discussions for ${repository.fullName}: ${
+            error instanceof Error ? error.message : String(error)
+          }`
+        );
+      }
+    }
+
     // Labels-only path; issues run above already creates/reconciles labels.
     const shouldMirrorLabels =
       mirrorOptions.mirrorLabels && !shouldMirrorIssuesThisRun && octokit !== null;
@@ -2446,6 +2471,30 @@ export async function mirrorGitHubRepoToGiteaOrg({
           }`
         );
         // Continue with other metadata operations even if advisories fail
+      }
+    }
+
+    // GitHub discussions, as issues (#632).
+    if (mirrorOptions.mirrorDiscussions && octokit !== null) {
+      try {
+        const discussions = await mirrorDiscussionsToGitea({
+          config,
+          octokit,
+          repository,
+          giteaOwner: orgName,
+          giteaRepoName: targetRepoName,
+          syncCursor: metadataState.syncCursors.discussions,
+        });
+        if (discussions.cursor) metadataState.syncCursors.discussions = discussions.cursor;
+        metadataState.components.discussions = true;
+        metadataUpdated = true;
+      } catch (error) {
+        if (isRateLimitError(error)) throw error;
+        console.error(
+          `[Metadata] Failed to mirror discussions for ${repository.fullName}: ${
+            error instanceof Error ? error.message : String(error)
+          }`
+        );
       }
     }
 

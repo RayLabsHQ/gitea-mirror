@@ -168,6 +168,7 @@ Only used when `DESTINATION_PROVIDER` is `github` or `gitlab`.
 | `MIRROR_LABELS` | `false` | Mirror repository labels. |
 | `MIRROR_MILESTONES` | `false` | Mirror milestones. |
 | `MIRROR_SECURITY_ADVISORIES` | `false` | Mirror published GitHub security advisories as issues labeled `security-advisory`. Drafts are never mirrored. |
+| `MIRROR_DISCUSSIONS` | `false` | Mirror GitHub discussions as issues titled `[GH-DISCUSSION #n]` and labeled `discussion` and `category: <name>`, with their comments and replies. |
 | `MIRROR_RELEASES` | `false` | Mirror GitHub releases along with their assets. |
 | `RELEASE_LIMIT` | `10` | Maximum releases mirrored per repository, newest first. |
 | `RELEASE_TYPE` | `all` | Which releases are candidates: `all` or `stable` (skip what the source marks as a pre-release). With a filter active the limit counts the releases that match, and releases of the other kind are removed from Gitea on the next sync. |

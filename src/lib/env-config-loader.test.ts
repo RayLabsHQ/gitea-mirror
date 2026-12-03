@@ -70,6 +70,7 @@ const TOUCHED = [
   "RELEASE_PRERELEASE_ASSET_LIMIT",
   "STARRED_REPOS_MODE",
   "MIRROR_SECURITY_ADVISORIES",
+  "MIRROR_DISCUSSIONS",
 ];
 
 if (isolated) {
@@ -332,6 +333,19 @@ if (isolated) {
       delete process.env.MIRROR_SECURITY_ADVISORIES;
       await initializeConfigFromEnv!();
       expect((await stored()).giteaConfig.mirrorSecurityAdvisories).toBe(true);
+    });
+
+    test("MIRROR_DISCUSSIONS turns discussions and the metadata switch on, and unset keeps what is stored (#632)", async () => {
+      await initializeConfigFromEnv!();
+      expect((await stored()).giteaConfig.mirrorDiscussions).toBe(false);
+
+      process.env.MIRROR_DISCUSSIONS = "true";
+      await initializeConfigFromEnv!();
+      expect((await stored()).giteaConfig).toMatchObject({ mirrorDiscussions: true, mirrorMetadata: true });
+
+      delete process.env.MIRROR_DISCUSSIONS;
+      await initializeConfigFromEnv!();
+      expect((await stored()).giteaConfig.mirrorDiscussions).toBe(true);
     });
   });
 

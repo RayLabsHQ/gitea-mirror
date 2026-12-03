@@ -208,6 +208,7 @@ export function mapUiToDbConfig(
     mirrorLabels: mirrorOptions.mirrorMetadata && mirrorOptions.metadataComponents.labels,
     mirrorMilestones: mirrorOptions.mirrorMetadata && mirrorOptions.metadataComponents.milestones,
     mirrorSecurityAdvisories: mirrorOptions.mirrorMetadata && (mirrorOptions.metadataComponents.securityAdvisories ?? false),
+    mirrorDiscussions: mirrorOptions.mirrorMetadata && (mirrorOptions.metadataComponents.discussions ?? false),
     backupStrategy: giteaConfig.backupStrategy || "on-force-push",
     backupBeforeSync: giteaConfig.backupBeforeSync ?? true,
     backupRetentionCount: giteaConfig.backupRetentionCount ?? 5,
@@ -291,6 +292,7 @@ export function mapDbToUiConfig(dbConfig: any): {
       labels: dbConfig.giteaConfig?.mirrorLabels || false,
       milestones: dbConfig.giteaConfig?.mirrorMilestones || false,
       securityAdvisories: dbConfig.giteaConfig?.mirrorSecurityAdvisories || false,
+      discussions: dbConfig.giteaConfig?.mirrorDiscussions || false,
       wiki: dbConfig.giteaConfig?.wiki || false,
     },
     issueState:

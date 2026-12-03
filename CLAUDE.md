@@ -73,6 +73,7 @@ Tokens are encrypted at rest with AES-256-GCM. Use the helpers in `src/lib/utils
 2. Mirroring creates a pull mirror on Gitea or Forgejo, or a push target on GitHub or GitLab. Jobs are recorded in `mirror_jobs` and finish as `mirrored`, `synced` or `failed`.
 3. Metadata (issues, pull requests, labels, milestones, releases) is copied through the Gitea API after the git mirror exists. Issues and pull requests run in parallel by default (3 and 5 at a time); a concurrency of 1 keeps strict order.
 4. Pull requests become issues tagged `pull-request` and their own labels, titled `[PR #n]`, with `[MERGED]` or `[CLOSED]` added for those states. Their comments, reviews and line comments follow as comments (`src/lib/pull-request-comments.ts`).
+5. Discussions become issues labeled `discussion`, titled `[GH-DISCUSSION #n]`, with their comments and replies (`src/lib/discussions.ts`). They come from GitHub's GraphQL API, whose budget has its own gate key (`graphqlRateLimitKey`), so running out of it never pauses REST work. A hidden marker in each issue holds the discussion version its comments were copied from.
 
 Each mirror's interval comes from the config and falls back to 8h, which is also Gitea's default.
 

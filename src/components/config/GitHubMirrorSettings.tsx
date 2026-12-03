@@ -27,6 +27,7 @@ import {
   Tag,
   FileText,
   MessageSquare,
+  MessagesSquare,
   Target,
   ShieldAlert,
   BookOpen,
@@ -518,6 +519,7 @@ export function GitHubMirrorSettings({
                     labels: newValue,
                     milestones: newValue,
                     securityAdvisories: newValue,
+                    discussions: newValue,
                     wiki: newValue,
                   },
                 });
@@ -722,6 +724,40 @@ export function GitHubMirrorSettings({
                           advisory becomes an issue labeled security-advisory, titled with its
                           GHSA id. It is updated when the advisory changes and closed if the
                           advisory is withdrawn. Drafts are never mirrored.
+                        </p>
+                      </div>
+                    </TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
+              </Label>
+            </div>
+
+            <div className="flex items-center space-x-3 py-1 px-1 rounded hover:bg-accent">
+              <Checkbox
+                id="metadata-discussions-popup"
+                disabled={!isGithubSource}
+                checked={mirrorOptions.metadataComponents.discussions ?? false}
+                onCheckedChange={(checked) => handleMetadataComponentChange('discussions', !!checked)}
+              />
+              <Label
+                htmlFor="metadata-discussions-popup"
+                className="text-sm font-normal cursor-pointer flex items-center gap-2 flex-1"
+              >
+                <MessagesSquare className="h-3.5 w-3.5 text-muted-foreground" />
+                Discussions
+                <TooltipProvider>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Info className="h-3 w-3 text-muted-foreground" />
+                    </TooltipTrigger>
+                    <TooltipContent side="right" className="max-w-sm">
+                      <div className="space-y-2">
+                        <p className="font-semibold">Discussions are mirrored as issues</p>
+                        <p className="text-xs">
+                          Gitea has no discussions, so each GitHub discussion becomes an issue
+                          titled [GH-DISCUSSION #number], labeled discussion and with its
+                          category, with its comments and replies. Closed discussions close
+                          their issue.
                         </p>
                       </div>
                     </TooltipContent>

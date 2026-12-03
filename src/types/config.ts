@@ -119,6 +119,8 @@ export interface MirrorOptions {
     milestones: boolean;
     /** Published GitHub security advisories, mirrored as issues (#561). */
     securityAdvisories?: boolean;
+    /** GitHub discussions, mirrored as issues (#632). */
+    discussions?: boolean;
     wiki: boolean;
   };
   /** Which source issues are listed: all, open only, or closed only. */

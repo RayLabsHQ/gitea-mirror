@@ -5,6 +5,7 @@ interface MetadataComponentsState {
   labels: boolean;
   milestones: boolean;
   securityAdvisories: boolean;
+  discussions: boolean;
 }
 
 /**
@@ -55,6 +56,8 @@ export interface MetadataSyncCursor {
 export interface MetadataSyncCursors {
   issues?: MetadataSyncCursor;
   pullRequests?: MetadataSyncCursor;
+  /** GitHub discussions (#632). */
+  discussions?: MetadataSyncCursor;
 }
 
 /**
@@ -161,6 +164,7 @@ const defaultComponents: MetadataComponentsState = {
   labels: false,
   milestones: false,
   securityAdvisories: false,
+  discussions: false,
 };
 
 export function createDefaultMetadataState(): RepositoryMetadataState {
@@ -444,6 +448,7 @@ export function parseRepositoryMetadataState(
       labels: Boolean(parsed.components.labels),
       milestones: Boolean(parsed.components.milestones),
       securityAdvisories: Boolean(parsed.components.securityAdvisories),
+      discussions: Boolean(parsed.components.discussions),
     };
   }
 
@@ -470,8 +475,10 @@ export function parseRepositoryMetadataState(
   if (parsed.syncCursors && typeof parsed.syncCursors === "object") {
     const issues = parseSyncCursor(parsed.syncCursors.issues);
     const pullRequests = parseSyncCursor(parsed.syncCursors.pullRequests);
+    const discussions = parseSyncCursor(parsed.syncCursors.discussions);
     if (issues) base.syncCursors.issues = issues;
     if (pullRequests) base.syncCursors.pullRequests = pullRequests;
+    if (discussions) base.syncCursors.discussions = discussions;
   }
 
   if (parsed.passProgress && typeof parsed.passProgress === "object") {

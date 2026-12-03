@@ -142,6 +142,8 @@ type SyncDependencies = {
   checkSourcePrivacy?: typeof checkSourcePrivacy;
   /** Optional for the same reason as mirrorGiteaSourceReleasesToGitea. */
   mirrorSecurityAdvisoriesToGitea?: typeof import("./security-advisories")["mirrorSecurityAdvisoriesToGitea"];
+  /** Optional for the same reason as mirrorGiteaSourceReleasesToGitea. */
+  mirrorDiscussionsToGitea?: typeof import("./discussions")["mirrorDiscussionsToGitea"];
   /** Optional for the same reason as mirrorGiteaSourceReleasesToGitea; tests pass one that does not sleep. */
   waitForGiteaImport?: typeof waitForGiteaImport;
 };
@@ -1537,6 +1539,40 @@ export async function syncGiteaRepoEnhanced({
             console.error(
               `[Sync] Failed to mirror security advisories for ${repository.name}: ${
                 advisoryError instanceof Error ? advisoryError.message : String(advisoryError)
+              }`
+            );
+          }
+        }
+      }
+
+      // GitHub discussions, as issues (#632).
+      if (mirrorOptions.mirrorDiscussions && withSource) {
+        const octokit = ensureOctokit();
+        if (!octokit) {
+          console.warn(
+            `[Sync] Skipping discussion mirroring for ${repository.fullName}: Missing GitHub token`
+          );
+        } else {
+          try {
+            const mirrorDiscussions =
+              dependencies.mirrorDiscussionsToGitea ??
+              (await import("./discussions")).mirrorDiscussionsToGitea;
+            const discussions = await mirrorDiscussions({
+              config,
+              octokit,
+              repository,
+              giteaOwner: repoOwner,
+              giteaRepoName: repoName,
+              syncCursor: metadataState.syncCursors.discussions,
+            });
+            if (discussions.cursor) metadataState.syncCursors.discussions = discussions.cursor;
+            metadataState.components.discussions = true;
+            metadataUpdated = true;
+          } catch (discussionError) {
+            if (isRateLimitError(discussionError)) throw discussionError;
+            console.error(
+              `[Sync] Failed to mirror discussions for ${repository.fullName}: ${
+                discussionError instanceof Error ? discussionError.message : String(discussionError)
               }`
             );
           }

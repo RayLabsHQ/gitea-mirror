@@ -14,6 +14,7 @@ import {
 import {
   RateLimitPausedError,
   clearAllRateLimits,
+  graphqlRateLimitKey,
   isRateLimitError,
   markRateLimited,
   rateLimitGateKey,
@@ -137,5 +138,65 @@ describe("secondary rate limit handler", () => {
     const options = githubThrottleOptions();
     await options.onSecondaryRateLimit(10, { method: "GET", url: "/x" }, {}, 0);
     expect(rateLimitedUntil(rateLimitGateKey(undefined))).not.toBeNull();
+  });
+});
+
+describe("GraphQL has its own limit (#632)", () => {
+  let sent: string[] = [];
+
+  beforeEach(() => {
+    clearAllRateLimits();
+    sent = [];
+    globalThis.fetch = (async (input: any) => {
+      const url = typeof input === "string" ? input : input.url;
+      sent.push(url);
+      const graphql = /\/graphql$/.test(url);
+      return new Response(JSON.stringify(graphql ? { data: { viewer: { login: "x" } } } : { id: 1 }), {
+        status: 200,
+        headers: {
+          "content-type": "application/json",
+          "x-ratelimit-resource": graphql ? "graphql" : "core",
+          "x-ratelimit-remaining": "4999",
+          "x-ratelimit-reset": String(Math.floor(Date.now() / 1000) + 3600),
+        },
+      });
+    }) as unknown as typeof fetch;
+  });
+
+  afterEach(() => {
+    globalThis.fetch = realFetch;
+    clearAllRateLimits();
+  });
+
+  test("a used-up GraphQL budget holds GraphQL requests and nothing else", async () => {
+    const octokit = createGitHubClient("ghp_test", "user-gql");
+    markRateLimited(graphqlRateLimitKey(rateLimitGateKey("user-gql")), Date.now() + 3_600_000);
+
+    await expect(octokit.graphql("query { viewer { login } }")).rejects.toBeInstanceOf(RateLimitPausedError);
+    expect(sent).toEqual([]);
+
+    await octokit.rest.repos.get({ owner: "a", repo: "b" });
+    expect(sent).toHaveLength(1);
+  });
+
+  test("a closed REST gate holds GraphQL requests too", async () => {
+    const octokit = createGitHubClient("ghp_test", "user-gql-rest");
+    markRateLimited(rateLimitGateKey("user-gql-rest"), Date.now() + 3_600_000);
+
+    await expect(octokit.graphql("query { viewer { login } }")).rejects.toBeInstanceOf(RateLimitPausedError);
+    expect(sent).toEqual([]);
+  });
+
+  test("the handler files a GraphQL limit under its own key and leaves REST open", async () => {
+    const options = githubThrottleOptions("user-gql-handler");
+
+    expect(await options.onRateLimit(3600, { method: "POST", url: "/graphql" }, {}, 0)).toBe(false);
+
+    expect(rateLimitedUntil(graphqlRateLimitKey(rateLimitGateKey("user-gql-handler")))).not.toBeNull();
+    expect(rateLimitedUntil(rateLimitGateKey("user-gql-handler"))).toBeNull();
+  });
+
+  test("the error the throttling plugin throws for it counts as a rate limit", () => {
+    expect(isRateLimitError(new Error("GraphQL Rate Limit Exceeded"))).toBe(true);
   });
 });
