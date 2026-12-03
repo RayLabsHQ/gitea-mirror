@@ -35,6 +35,16 @@ const MAX_MANIFEST_BYTES = 4 * 1024 * 1024;
 const REQUEST_TIMEOUT_MS = 60_000;
 const DIGEST = /^sha256:[a-f0-9]{64}$/;
 
+/**
+ * Limits on what one image may ask for, checked before anything is copied.
+ * The sizes in a manifest come from whoever pushed the image. GitHub's
+ * registry takes no layer over 10 GB, and images past 127 layers do not run
+ * on overlayfs, so no real image comes near these.
+ */
+export const MAX_BLOB_BYTES = 10 * 1024 ** 3;
+export const MAX_IMAGE_LAYERS = 256;
+export const MAX_INDEX_MANIFESTS = 128;
+
 /** Two minutes without a byte is a dead connection, as for release assets. */
 export const LAYER_DOWNLOAD_LIMITS: Omit<DownloadLimits, "maxBytes"> = { stallTimeoutMs: 2 * 60_000 };
 
@@ -376,11 +386,31 @@ export async function copyImage({
   tempDir: string;
 }): Promise<CopyImageResult> {
   const result: CopyImageResult = { blobs: 0, bytes: 0 };
+  const refuse = (message: string, status = 0) => new RegistryError(message, status, source.origin);
+
+  /** The config and layers of a platform manifest, checked against the limits. */
+  const blobsOf = (manifest: RegistryManifest): BlobDescriptor[] => {
+    if (INDEX_TYPES.has(manifest.mediaType)) {
+      throw refuse(`${sourceName}@${manifest.digest} nests one index inside another`);
+    }
+    const document = parseManifest(manifest, source.origin);
+    const layers = Array.isArray(document.layers) ? document.layers : [];
+    if (layers.length > MAX_IMAGE_LAYERS) {
+      throw refuse(`${sourceName}@${manifest.digest} has ${layers.length} layers, more than the ${MAX_IMAGE_LAYERS} copied`);
+    }
+    const blobs = document.config ? [document.config, ...layers] : layers;
+    for (const blob of blobs) {
+      if (!blob || !DIGEST.test(String(blob.digest)) || !Number.isSafeInteger(blob.size) || blob.size < 0) {
+        throw refuse(`${sourceName}@${manifest.digest} names a blob without a usable digest or size`);
+      }
+      if (blob.size > MAX_BLOB_BYTES) {
+        throw refuse(`${sourceName}@${manifest.digest} has a layer of ${blob.size} bytes, over the 10 GiB limit`);
+      }
+    }
+    return blobs;
+  };
 
   const copyBlob = async (blob: BlobDescriptor) => {
-    if (!blob || !DIGEST.test(String(blob.digest)) || !Number.isSafeInteger(blob.size) || blob.size < 0) {
-      throw new RegistryError(`${sourceName}@${digest} names a blob without a usable digest or size`, 0, source.origin);
-    }
     if (await destination.hasBlob(destinationName, blob.digest)) return;
     const filePath = path.join(tempDir, blob.digest.slice("sha256:".length));
     try {
@@ -393,37 +423,56 @@ export async function copyImage({
     }
   };
 
-  const copyContents = async (manifest: RegistryManifest, depth: number) => {
-    const document = JSON.parse(new TextDecoder().decode(manifest.bytes)) as {
-      manifests?: BlobDescriptor[];
-      config?: BlobDescriptor;
-      layers?: BlobDescriptor[];
-    };
-    if (INDEX_TYPES.has(manifest.mediaType)) {
-      if (depth > 0) {
-        throw new RegistryError(`${sourceName}@${manifest.digest} nests one index inside another`, 0, source.origin);
-      }
-      for (const child of document.manifests ?? []) {
-        if (!DIGEST.test(String(child?.digest))) {
-          throw new RegistryError(`${sourceName}@${manifest.digest} lists a manifest without a usable digest`, 0, source.origin);
-        }
-        if ((await destination.manifestDigest(destinationName, child.digest)) === child.digest) continue;
-        const childManifest = await source.getManifest(sourceName, child.digest);
-        if (!childManifest) {
-          throw new RegistryError(`${sourceName}@${child.digest} is listed in its index but missing`, 404, source.origin);
-        }
-        await copyContents(childManifest, depth + 1);
-        await destination.putManifest(destinationName, child.digest, childManifest);
-      }
-      return;
-    }
-    if (document.config) await copyBlob(document.config);
-    for (const layer of document.layers ?? []) await copyBlob(layer);
-  };
-
+  // Read and check the whole image before writing anything, so an image past
+  // the limits leaves nothing behind on the destination.
   const manifest = await source.getManifest(sourceName, digest);
-  if (!manifest) throw new RegistryError(`${sourceName}@${digest} is not in the registry`, 404, source.origin);
-  await copyContents(manifest, 0);
+  if (!manifest) throw refuse(`${sourceName}@${digest} is not in the registry`, 404);
+  const children: Array<{ digest: string; blobs: BlobDescriptor[] }> = [];
+  let blobs: BlobDescriptor[] = [];
+  if (INDEX_TYPES.has(manifest.mediaType)) {
+    const listed = parseManifest(manifest, source.origin).manifests;
+    const entries = Array.isArray(listed) ? listed : [];
+    if (entries.length > MAX_INDEX_MANIFESTS) {
+      throw refuse(`${sourceName}@${digest} lists ${entries.length} manifests, more than the ${MAX_INDEX_MANIFESTS} copied`);
+    }
+    for (const child of entries) {
+      if (!DIGEST.test(String(child?.digest))) {
+        throw refuse(`${sourceName}@${digest} lists a manifest without a usable digest`);
+      }
+      if ((await destination.manifestDigest(destinationName, child.digest)) === child.digest) continue;
+      const childManifest = await source.getManifest(sourceName, child.digest);
+      if (!childManifest) throw refuse(`${sourceName}@${child.digest} is listed in its index but missing`, 404);
+      // Only the blob list is kept: the manifest is read again when it is
+      // stored, so a long index never holds all its manifests in memory.
+      children.push({ digest: child.digest, blobs: blobsOf(childManifest) });
+    }
+  } else {
+    blobs = blobsOf(manifest);
+  }
+
+  for (const child of children) {
+    for (const blob of child.blobs) await copyBlob(blob);
+    const childManifest = await source.getManifest(sourceName, child.digest);
+    if (!childManifest) throw refuse(`${sourceName}@${child.digest} is listed in its index but missing`, 404);
+    await destination.putManifest(destinationName, child.digest, childManifest);
+  }
+  for (const blob of blobs) await copyBlob(blob);
   for (const tag of tags) await destination.putManifest(destinationName, tag, manifest);
   return result;
+}
+
+interface ManifestDocument {
+  manifests?: BlobDescriptor[];
+  config?: BlobDescriptor;
+  layers?: BlobDescriptor[];
+}
+
+function parseManifest(manifest: RegistryManifest, registry: string): ManifestDocument {
+  try {
+    const document = JSON.parse(new TextDecoder().decode(manifest.bytes));
+    if (document && typeof document === "object") return document as ManifestDocument;
+  } catch {
+    // Reported below.
+  }
+  throw new RegistryError(`The manifest ${manifest.digest} is not valid JSON`, 0, registry);
 }

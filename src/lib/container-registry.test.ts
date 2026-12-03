@@ -171,6 +171,77 @@ describe.skipIf(!isolated)("container registry copy (#633)", async () => {
     expect(await to.manifestDigest("mirror/tool", "v1")).toBeNull();
   });
 
+  describe("an image past the limits is refused before anything is written", () => {
+    const writes = (fake: FakeRegistry) => fake.requests.filter((r) => r.method === "PUT" || r.method === "POST");
+    const ociManifest = (layers: Array<{ digest: string; size: number }>) => ({
+      bytes: bytesOf(
+        JSON.stringify({
+          schemaVersion: 2,
+          mediaType: "application/vnd.oci.image.manifest.v1+json",
+          layers: layers.map((layer) => ({ mediaType: "application/vnd.oci.image.layer.v1.tar+gzip", ...layer })),
+        })
+      ),
+      mediaType: "application/vnd.oci.image.manifest.v1+json",
+    });
+    const ociIndex = (children: string[]) => ({
+      bytes: bytesOf(
+        JSON.stringify({
+          schemaVersion: 2,
+          mediaType: "application/vnd.oci.image.index.v1+json",
+          manifests: children.map((digest) => ({ mediaType: "application/vnd.oci.image.manifest.v1+json", digest, size: 1 })),
+        })
+      ),
+      mediaType: "application/vnd.oci.image.index.v1+json",
+    });
+    const attempt = async (source: FakeRegistry, destination: FakeRegistry, digest: string) => {
+      const { source: from, destination: to } = clients(source, destination);
+      return copyImage({
+        source: from,
+        destination: to,
+        sourceName: "acme/tool",
+        destinationName: "mirror/tool",
+        digest,
+        tags: ["v1"],
+        tempDir: await tempDir(),
+      }).catch((caught) => caught);
+    };
+
+    test("a layer over 10 GiB, even in the last platform of an index", async () => {
+      const source = registry();
+      const destination = registry();
+      const fine = source.addManifest("acme/tool", [], ociManifest([source.addBlob(bytesOf("small layer"))]));
+      const huge = source.addManifest("acme/tool", [], ociManifest([{ digest: `sha256:${"a".repeat(64)}`, size: 11 * 1024 ** 3 }]));
+      const index = source.addManifest("acme/tool", ["v1"], ociIndex([fine, huge]));
+
+      const error = await attempt(source, destination, index);
+      expect(error).toBeInstanceOf(RegistryError);
+      expect(error.message).toContain("over the 10 GiB limit");
+      expect(writes(destination)).toEqual([]);
+    });
+
+    test("more layers than any image that runs", async () => {
+      const source = registry();
+      const destination = registry();
+      const layer = source.addBlob(bytesOf("layer"));
+      const digest = source.addManifest("acme/tool", ["v1"], ociManifest(Array.from({ length: 257 }, () => layer)));
+
+      const error = await attempt(source, destination, digest);
+      expect(error.message).toContain("has 257 layers, more than the 256 copied");
+      expect(writes(destination)).toEqual([]);
+    });
+
+    test("an index listing more manifests than any real image", async () => {
+      const source = registry();
+      const destination = registry();
+      const children = Array.from({ length: 129 }, (_, i) => `sha256:${i.toString(16).padStart(64, "0")}`);
+      const index = source.addManifest("acme/tool", ["v1"], ociIndex(children));
+
+      const error = await attempt(source, destination, index);
+      expect(error.message).toContain("lists 129 manifests, more than the 128 copied");
+      expect(destination.requests).toEqual([]);
+    });
+  });
+
   test("a manifest that does not match the digest asked for is refused", async () => {
     const source = registry();
     const name = "acme/tool";
