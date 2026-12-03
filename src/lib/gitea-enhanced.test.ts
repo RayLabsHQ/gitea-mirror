@@ -1323,6 +1323,68 @@ describe("Enhanced Gitea Operations", () => {
       });
     });
 
+    describe("container images (#633)", () => {
+      const imageConfig = (mirrorContainerImages: boolean) => ({
+        userId: "user123",
+        githubConfig: { username: "testuser", token: "github-token", privateRepositories: false, mirrorStarred: true },
+        giteaConfig: {
+          url: "https://gitea.example.com", token: "encrypted-token", defaultOwner: "testuser",
+          mirrorReleases: false, mirrorContainerImages,
+        },
+      }) as unknown as Partial<Config>;
+      const imageRepository = (): Repository => ({
+        id: "repo-images", name: "test-repo", fullName: "ceph/test-repo", owner: "ceph",
+        cloneUrl: "https://github.com/ceph/test-repo.git", isPrivate: false, isStarred: true,
+        status: repoStatusEnum.parse("mirrored"), visibility: "public", userId: "user123",
+        mirroredLocation: "starred/test-repo", createdAt: new Date(), updatedAt: new Date(),
+      } as unknown as Repository);
+      const dependencies = (mirrorContainerImagesToGitea: any) => ({
+        getGiteaRepoOwnerAsync: mockGetGiteaRepoOwnerAsync,
+        mirrorGitHubReleasesToGitea: mockMirrorGitHubReleasesToGitea,
+        mirrorGitRepoIssuesToGitea: mockMirrorGitRepoIssuesToGitea,
+        mirrorGitRepoPullRequestsToGitea: mockMirrorGitRepoPullRequestsToGitea,
+        mirrorGitRepoLabelsToGitea: mockMirrorGitRepoLabelsToGitea,
+        mirrorGitRepoMilestonesToGitea: mockMirrorGitRepoMilestonesToGitea,
+        syncRepositoryMetadataToGitea: mockSyncRepositoryMetadataToGitea,
+        mirrorContainerImagesToGitea,
+      });
+
+      test("a sync copies them into the mirror's owner", async () => {
+        const copyImages = mock(async () => ({ packages: 1, copied: 2, upToDate: 0, failed: 0 }));
+
+        const result = await syncGiteaRepoEnhanced(
+          { config: imageConfig(true), repository: imageRepository() },
+          dependencies(copyImages)
+        );
+
+        expect(result).toEqual({ success: true });
+        expect(copyImages).toHaveBeenCalledTimes(1);
+        expect((copyImages.mock.calls[0] as any[])[0]).toMatchObject({ giteaOwner: "starred", giteaRepoName: "test-repo" });
+      });
+
+      test("nothing is copied with the switch off", async () => {
+        const copyImages = mock(async () => ({ packages: 0, copied: 0, upToDate: 0, failed: 0 }));
+
+        await syncGiteaRepoEnhanced({ config: imageConfig(false), repository: imageRepository() }, dependencies(copyImages));
+
+        expect(copyImages).not.toHaveBeenCalled();
+      });
+
+      test("a failure is logged and the sync still succeeds", async () => {
+        const copyImages = mock(async () => {
+          throw new Error("registry said no");
+        });
+
+        const result = await syncGiteaRepoEnhanced(
+          { config: imageConfig(true), repository: imageRepository() },
+          dependencies(copyImages)
+        );
+
+        expect(result).toEqual({ success: true });
+        expect(copyImages).toHaveBeenCalledTimes(1);
+      });
+    });
+
     describe("destination size (#479)", () => {
       const sizeConfig = {
         userId: "user123",

@@ -1,0 +1,332 @@
+/**
+ * Container images from GitHub Packages (#633): which tags are picked, and the
+ * whole pass against a fake GitHub API, a fake ghcr.io and a fake Gitea.
+ * Runs in its own process: other files mock http-client, outbound-url and
+ * config-encryption, which the pass uses.
+ */
+import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { runsIsolated } from "@/tests/isolated";
+import { addMultiPlatformImage, createFakeRegistry, type FakeRegistry } from "@/tests/fake-registry";
+
+const isolated = runsIsolated(import.meta.path);
+
+describe.skipIf(!isolated)("container images (#633)", async () => {
+  const {
+    containerImageRules,
+    githubContainerRegistryUrl,
+    mirrorContainerImagesToGitea,
+    resetContainerImageWarningsForTests,
+    selectContainerImageTags,
+  } = await import("./container-images");
+  const { compileReleaseTagPatterns } = await import("./utils/mirror-overrides");
+
+  let dataDir: string;
+  beforeAll(async () => {
+    dataDir = await mkdtemp(path.join(tmpdir(), "images-test-"));
+    process.env.DATABASE_URL = `sqlite://${path.join(dataDir, "gitea-mirror.db")}`;
+  });
+  afterAll(async () => {
+    await rm(dataDir, { recursive: true, force: true });
+  });
+
+  describe("which tags are copied", () => {
+    const versions = [
+      { digest: "sha256:e", tags: ["edge", "5f4b990"] },
+      { digest: "sha256:p", tags: ["pr-655"] },
+      { digest: "sha256:d", tags: ["3fb79a3"] },
+      { digest: "sha256:r", tags: ["v3.62.2", "latest"] },
+      { digest: "sha256:o", tags: ["v3.62.1"] },
+    ];
+    const rules = (limit: number, skip: string[] = [], keep: string[] = []) => ({
+      limit,
+      skip: compileReleaseTagPatterns(skip),
+      keep,
+    });
+
+    test("the newest images with all their tags, up to the number", () => {
+      const picked = selectContainerImageTags(versions, rules(2));
+      expect([...picked.tags]).toEqual([
+        ["edge", "sha256:e"],
+        ["5f4b990", "sha256:e"],
+        ["pr-655", "sha256:p"],
+      ]);
+      expect(picked.images).toBe(2);
+    });
+
+    test("skipped tags are left out, and an image with only skipped tags does not count", () => {
+      const picked = selectContainerImageTags(versions, rules(2, ["pr-*", "/^[0-9a-f]{7}$/"]));
+      expect([...picked.tags]).toEqual([
+        ["edge", "sha256:e"],
+        ["v3.62.2", "sha256:r"],
+        ["latest", "sha256:r"],
+      ]);
+    });
+
+    test("keep tags come along wherever they are, even when a skip pattern matches them", () => {
+      const picked = selectContainerImageTags(versions, rules(1, ["latest", "pr-*"], ["latest", "stable"]));
+      expect([...picked.tags]).toEqual([
+        ["edge", "sha256:e"],
+        ["5f4b990", "sha256:e"],
+        ["latest", "sha256:r"],
+      ]);
+      expect(picked.missingKeepTags).toEqual(["stable"]);
+    });
+
+    test("0 copies only the keep tags", () => {
+      const picked = selectContainerImageTags(versions, rules(0, [], ["latest"]));
+      expect([...picked.tags]).toEqual([["latest", "sha256:r"]]);
+      expect(picked.images).toBe(0);
+    });
+
+    test("the settings fall back to 3 images and latest", () => {
+      expect(containerImageRules({ giteaConfig: {} as any })).toEqual({ limit: 3, skip: [], keep: ["latest"] });
+      const set = containerImageRules({
+        giteaConfig: { containerImageLimit: 0, containerImageSkipTags: ["pr-*"], containerImageKeepTags: [] } as any,
+      });
+      expect(set.limit).toBe(0);
+      expect(set.keep).toEqual([]);
+      expect(set.skip.map(String)).toEqual(["/^(?:pr-.*)$/i"]);
+    });
+
+    test("the registry follows the GitHub host", () => {
+      expect(githubContainerRegistryUrl("https://api.github.com")).toBe("https://ghcr.io");
+      expect(githubContainerRegistryUrl("https://api.acme.ghe.com")).toBe("https://containers.acme.ghe.com");
+      expect(githubContainerRegistryUrl("https://ghe.example.com/api/v3")).toBe("https://containers.ghe.example.com");
+      expect(githubContainerRegistryUrl("http://127.0.0.1:3996")).toBe("https://ghcr.io");
+    });
+  });
+
+  describe("the pass", () => {
+    const running: FakeRegistry[] = [];
+    const warnings: string[] = [];
+    const logs: string[] = [];
+    const saved = { warn: console.warn, log: console.log };
+    afterEach(() => {
+      for (const server of running.splice(0)) server.stop();
+      Object.assign(console, saved);
+      warnings.length = 0;
+      logs.length = 0;
+      resetContainerImageWarningsForTests();
+    });
+
+    const capture = () => {
+      console.warn = (...args: unknown[]) => warnings.push(args.map(String).join(" "));
+      console.log = (...args: unknown[]) => logs.push(args.map(String).join(" "));
+    };
+
+    interface Version {
+      digest: string;
+      tags: string[];
+    }
+
+    /** The REST routes the pass uses, answered from memory. */
+    const fakeOctokit = ({
+      packages = [{ name: "tool", repository: { full_name: "Acme/Tool" } }],
+      versions = {} as Record<string, Version[]>,
+      tokenless = false,
+      error,
+    }: {
+      packages?: Array<{ name: string; repository: { full_name: string } | null }>;
+      versions?: Record<string, Version[]>;
+      tokenless?: boolean;
+      error?: Error;
+    } = {}) => {
+      const requests: string[] = [];
+      const request: any = async (route: string, params: { page?: number; per_page?: number }) => {
+        requests.push(`${route} page=${params.page}`);
+        if (error) throw error;
+        const perPage = params.per_page ?? 30;
+        const page = (list: unknown[]) => list.slice(((params.page ?? 1) - 1) * perPage, (params.page ?? 1) * perPage);
+        const versionRoute = /^GET \/(orgs|users)\/[^/]+\/packages\/container\/([^/]+)\/versions$/.exec(route);
+        if (versionRoute) {
+          const list = versions[decodeURIComponent(versionRoute[2])] ?? [];
+          return { data: page(list.map((v) => ({ name: v.digest, metadata: { container: { tags: v.tags } } }))) };
+        }
+        if (/^GET \/(orgs|users)\/[^/]+\/packages$/.test(route)) return { data: page(packages) };
+        throw new Error(`unexpected ${route}`);
+      };
+      request.endpoint = { DEFAULTS: { baseUrl: "https://api.github.com" } };
+      const octokit = {
+        request,
+        auth: async () => (tokenless ? { type: "unauthenticated" } : { type: "token", token: "ghp_source" }),
+      };
+      return { octokit: octokit as any, requests };
+    };
+
+    const repository = (overrides: Record<string, unknown> = {}) =>
+      ({ id: "r1", name: "Tool", fullName: "Acme/Tool", owner: "Acme", organization: "Acme", ...overrides }) as any;
+
+    const setup = (gitea: Record<string, unknown> = {}, destinationOptions: Parameters<typeof createFakeRegistry>[0] = {}) => {
+      const source = createFakeRegistry({ credentials: { password: "ghp_source" } });
+      const destination = createFakeRegistry({ credentials: { password: "gitea_token" }, ...destinationOptions });
+      running.push(source, destination);
+      const config = {
+        userId: "user-1",
+        githubConfig: { owner: "someone" },
+        giteaConfig: { url: destination.url, token: "gitea_token", defaultOwner: "mirror", ...gitea },
+      } as any;
+      const run = (octokit: unknown, repo = repository()) =>
+        mirrorContainerImagesToGitea({
+          config,
+          octokit: octokit as any,
+          repository: repo,
+          giteaOwner: "Mirror",
+          giteaRepoName: "Tool",
+          sourceRegistryUrl: source.url,
+        });
+      return { source, destination, run };
+    };
+
+    test("copies the picked tags, attaches the package to the mirror, and a second pass copies nothing", async () => {
+      capture();
+      const { source, destination, run } = setup({ containerImageLimit: 1, containerImageSkipTags: ["pr-*"] });
+      const edge = addMultiPlatformImage(source, "acme/tool", ["edge"], "e", "base");
+      const pr = addMultiPlatformImage(source, "acme/tool", ["pr-9"], "p", "base");
+      const release = addMultiPlatformImage(source, "acme/tool", ["v1.0", "latest"], "r", "base");
+      const { octokit, requests } = fakeOctokit({
+        versions: {
+          tool: [
+            { digest: pr.digest, tags: ["pr-9"] },
+            { digest: edge.digest, tags: ["edge"] },
+            { digest: release.digest, tags: ["v1.0", "latest"] },
+          ],
+        },
+      });
+
+      expect(await run(octokit)).toEqual({ packages: 1, copied: 2, upToDate: 0, failed: 0 });
+      const stored = destination.manifests.get("mirror/tool")!;
+      expect(digestOf(stored.get("edge"))).toBe(edge.digest);
+      expect(digestOf(stored.get("latest"))).toBe(release.digest);
+      expect(stored.has("pr-9")).toBe(false);
+      expect(stored.has("v1.0")).toBe(false);
+      expect(destination.links.get("Mirror/tool")).toBe("Tool");
+      expect(requests).toEqual([
+        "GET /orgs/Acme/packages page=1",
+        "GET /orgs/Acme/packages/container/tool/versions page=1",
+      ]);
+      expect(logs.find((line) => line.startsWith("[Container images] tool: copied edge, latest"))).toBeDefined();
+      expect(warnings).toEqual([]);
+      // Nothing left in the temp directory.
+      expect(await readdir(path.join(dataDir, "tmp", "release-assets"))).toEqual([]);
+
+      const blobUploads = () => destination.requests.filter((r) => r.method === "PUT" && r.path.includes("/uploads/")).length;
+      const manifestPuts = () => destination.requests.filter((r) => r.method === "PUT" && r.path.includes("/manifests/")).length;
+      const uploads = blobUploads();
+      const puts = manifestPuts();
+      const linkPosts = destination.requests.filter((r) => r.method === "POST" && r.path.includes("/-/link/")).length;
+      expect(await run(octokit)).toEqual({ packages: 1, copied: 0, upToDate: 2, failed: 0 });
+      expect(blobUploads()).toBe(uploads);
+      expect(manifestPuts()).toBe(puts);
+      expect(destination.requests.filter((r) => r.method === "POST" && r.path.includes("/-/link/")).length).toBe(linkPosts);
+      expect(source.requests.filter((r) => r.path.includes("/blobs/"))).toHaveLength(edge.blobCount + release.blobCount - 1);
+    });
+
+    test("a keep tag the listing did not reach is looked up in the registry", async () => {
+      const { source, destination, run } = setup({ containerImageLimit: 1, containerImageKeepTags: ["stable", "gone"] });
+      const newest = addMultiPlatformImage(source, "acme/tool", ["edge"], "e");
+      const stable = addMultiPlatformImage(source, "acme/tool", ["stable"], "s");
+      const { octokit } = fakeOctokit({ versions: { tool: [{ digest: newest.digest, tags: ["edge"] }] } });
+
+      expect(await run(octokit)).toMatchObject({ copied: 2, failed: 0 });
+      expect(digestOf(destination.manifests.get("mirror/tool")!.get("stable"))).toBe(stable.digest);
+    });
+
+    test("stops listing versions once it has enough", async () => {
+      const { source, run } = setup({ containerImageLimit: 2, containerImageKeepTags: [] });
+      const image = addMultiPlatformImage(source, "acme/tool", ["a"], "a");
+      const many = Array.from({ length: 250 }, (_, i) => ({ digest: image.digest, tags: [`t${i}`] }));
+      const { octokit, requests } = fakeOctokit({ versions: { tool: many } });
+
+      expect(await run(octokit)).toMatchObject({ copied: 2 });
+      expect(requests.filter((r) => r.includes("/versions"))).toEqual([
+        "GET /orgs/Acme/packages/container/tool/versions page=1",
+      ]);
+    });
+
+    test("only packages linked to this repository, through the user routes for a personal repository", async () => {
+      const { source, destination, run } = setup();
+      const image = addMultiPlatformImage(source, "someone/tool", ["latest"], "a");
+      const { octokit, requests } = fakeOctokit({
+        packages: [
+          { name: "tool", repository: { full_name: "someone/tool" } },
+          { name: "other", repository: { full_name: "someone/other" } },
+          { name: "loose", repository: null },
+        ],
+        versions: { tool: [{ digest: image.digest, tags: ["latest"] }] },
+      });
+
+      const result = await run(octokit, repository({ fullName: "someone/tool", owner: "someone", organization: null }));
+      expect(result).toMatchObject({ packages: 1, copied: 1 });
+      expect(requests[0]).toBe("GET /users/someone/packages page=1");
+      expect([...destination.manifests.keys()]).toEqual(["mirror/tool"]);
+    });
+
+    test("a source without a token is skipped with one warning", async () => {
+      capture();
+      const { destination, run } = setup();
+      const { octokit, requests } = fakeOctokit({ tokenless: true });
+
+      expect(await run(octokit)).toEqual({ packages: 0, copied: 0, upToDate: 0, failed: 0 });
+      await run(octokit);
+      expect(requests).toEqual([]);
+      expect(destination.requests).toEqual([]);
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toContain("read:packages");
+    });
+
+    test("a token GitHub will not list packages for gets one warning naming the scope", async () => {
+      capture();
+      const { run } = setup();
+      const refused = Object.assign(new Error("You need at least read:packages scope to list packages."), { status: 403 });
+      const { octokit } = fakeOctokit({ error: refused });
+
+      await run(octokit);
+      await run(octokit);
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toContain("classic personal access token with the read:packages scope");
+    });
+
+    test("a rate limit is passed on, so the sync is retried after the reset", async () => {
+      const { run } = setup();
+      const { octokit } = fakeOctokit({ error: Object.assign(new Error("API rate limit exceeded"), { status: 403, response: { headers: { "x-ratelimit-remaining": "0" } } }) });
+      await expect(run(octokit)).rejects.toThrow("rate limit");
+    });
+
+    test("a destination without a registry gets one warning", async () => {
+      capture();
+      const { source, run } = setup({}, { noRegistry: true });
+      const image = addMultiPlatformImage(source, "acme/tool", ["latest"], "a");
+      const { octokit } = fakeOctokit({ versions: { tool: [{ digest: image.digest, tags: ["latest"] }] } });
+
+      await run(octokit);
+      await run(octokit);
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toContain("No container registry at");
+      expect(warnings[0]).toContain("[packages] ENABLED");
+    });
+
+    test("a destination token without write:package stops the pass with a warning that says so", async () => {
+      capture();
+      const { source, run } = setup({}, { refuseTokens: true });
+      const image = addMultiPlatformImage(source, "acme/tool", ["latest"], "a");
+      const { octokit } = fakeOctokit({
+        packages: [
+          { name: "tool", repository: { full_name: "Acme/Tool" } },
+          { name: "tool-cli", repository: { full_name: "Acme/Tool" } },
+        ],
+        versions: { tool: [{ digest: image.digest, tags: ["latest"] }] },
+      });
+
+      expect(await run(octokit)).toMatchObject({ packages: 1, copied: 0, failed: 1 });
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toContain("needs the write:package scope");
+    });
+  });
+
+  function digestOf(manifest: { bytes: Uint8Array } | undefined): string | undefined {
+    return manifest ? `sha256:${new Bun.CryptoHasher("sha256").update(manifest.bytes).digest("hex")}` : undefined;
+  }
+});

@@ -14,6 +14,13 @@ import type { SourceUpdateInput } from '@/lib/sources';
 import { backupDefaultsFromEnv, storedBackupStrategy } from '@/lib/utils/backup-defaults';
 import { normalizeStarredMaxSizeMb } from '@/lib/utils/starred-size-limit';
 import { normalizePrereleaseAssetLimit, normalizePrereleaseLimit, normalizeReleaseAssetLimit, normalizeReleaseTagPatterns, normalizeReleaseType, splitReleaseTagEntries } from '@/lib/utils/mirror-overrides';
+import {
+  DEFAULT_CONTAINER_IMAGE_KEEP_TAGS,
+  DEFAULT_CONTAINER_IMAGE_LIMIT,
+  normalizeContainerImageLimit,
+  normalizeContainerImageTags,
+  splitContainerImageTags,
+} from '@/lib/utils/container-image-settings';
 import { STARRED_REPOS_MODES } from '@/lib/utils/starred-destination';
 
 interface EnvConfig {
@@ -78,6 +85,10 @@ interface EnvConfig {
     releaseType?: string;
     releaseIncludeTags?: string[];
     releaseExcludeTags?: string[];
+    mirrorContainerImages?: boolean;
+    containerImageLimit?: string;
+    containerImageSkipTags?: string[];
+    containerImageKeepTags?: string[];
     issueConcurrency?: number;
     pullRequestConcurrency?: number;
   };
@@ -208,6 +219,13 @@ function parseEnvConfig(): EnvConfig {
   const releaseExcludeTags = process.env.RELEASE_EXCLUDE_TAGS
     ? splitReleaseTagEntries(process.env.RELEASE_EXCLUDE_TAGS)
     : undefined;
+  // Skip rules use the release tag pattern syntax; keep tags are plain names.
+  const containerImageSkipTags = process.env.CONTAINER_IMAGE_SKIP_TAGS
+    ? splitReleaseTagEntries(process.env.CONTAINER_IMAGE_SKIP_TAGS)
+    : undefined;
+  const containerImageKeepTags = process.env.CONTAINER_IMAGE_KEEP_TAGS
+    ? splitContainerImageTags(process.env.CONTAINER_IMAGE_KEEP_TAGS)
+    : undefined;
 
   return {
     github: {
@@ -283,6 +301,10 @@ function parseEnvConfig(): EnvConfig {
       releaseType: process.env.RELEASE_TYPE,
       releaseIncludeTags,
       releaseExcludeTags,
+      mirrorContainerImages: envFlag('MIRROR_CONTAINER_IMAGES'),
+      containerImageLimit: process.env.CONTAINER_IMAGE_LIMIT,
+      containerImageSkipTags,
+      containerImageKeepTags,
       issueConcurrency: process.env.MIRROR_ISSUE_CONCURRENCY ? parseInt(process.env.MIRROR_ISSUE_CONCURRENCY, 10) : undefined,
       pullRequestConcurrency: process.env.MIRROR_PULL_REQUEST_CONCURRENCY ? parseInt(process.env.MIRROR_PULL_REQUEST_CONCURRENCY, 10) : undefined,
     },
@@ -538,6 +560,24 @@ export async function initializeConfigFromEnv(): Promise<void> {
         normalizeReleaseTagPatterns(envConfig.mirror.releaseExcludeTags) ??
         existingConfig?.[0]?.giteaConfig?.releaseExcludeTags ??
         [],
+      // Container images (#633). An unset or unusable variable keeps what the
+      // UI stored.
+      mirrorContainerImages:
+        envConfig.mirror.mirrorContainerImages ?? existingConfig?.[0]?.giteaConfig?.mirrorContainerImages ?? false,
+      containerImageLimit:
+        normalizeContainerImageLimit(envConfig.mirror.containerImageLimit) ??
+        existingConfig?.[0]?.giteaConfig?.containerImageLimit ??
+        DEFAULT_CONTAINER_IMAGE_LIMIT,
+      containerImageSkipTags:
+        normalizeReleaseTagPatterns(envConfig.mirror.containerImageSkipTags) ??
+        existingConfig?.[0]?.giteaConfig?.containerImageSkipTags ??
+        [],
+      containerImageKeepTags:
+        (envConfig.mirror.containerImageKeepTags?.length
+          ? normalizeContainerImageTags(envConfig.mirror.containerImageKeepTags)
+          : undefined) ??
+        existingConfig?.[0]?.giteaConfig?.containerImageKeepTags ??
+        DEFAULT_CONTAINER_IMAGE_KEEP_TAGS,
       issueConcurrency: envConfig.mirror.issueConcurrency && envConfig.mirror.issueConcurrency > 0
         ? envConfig.mirror.issueConcurrency
         : existingConfig?.[0]?.giteaConfig?.issueConcurrency ?? 3,

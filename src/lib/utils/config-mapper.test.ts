@@ -627,6 +627,40 @@ describe("discussions component (#632)", () => {
   });
 });
 
+describe("container images (#633)", () => {
+  const roundTrip = (options: Record<string, unknown>) => {
+    const ui = buildMinimalUiConfigs();
+    const db = mapUiToDbConfig(ui.githubConfig, ui.giteaConfig, { ...ui.mirrorOptions, ...options }, ui.advancedOptions);
+    const read = mapDbToUiConfig({ githubConfig: db.githubConfig, giteaConfig: db.giteaConfig }).mirrorOptions;
+    const pick = (o: any) => ({
+      mirrorContainerImages: o.mirrorContainerImages,
+      containerImageLimit: o.containerImageLimit,
+      containerImageSkipTags: o.containerImageSkipTags,
+      containerImageKeepTags: o.containerImageKeepTags,
+    });
+    return { stored: pick(db.giteaConfig), read: pick(read) };
+  };
+
+  test("round-trips UI -> DB -> UI", () => {
+    const set = {
+      mirrorContainerImages: true,
+      containerImageLimit: 0,
+      containerImageSkipTags: ["pr-*", "/^sha-/"],
+      containerImageKeepTags: ["latest", "stable"],
+    };
+    expect(roundTrip(set)).toEqual({ stored: set, read: set });
+  });
+
+  test("a config without the settings gets the defaults, and junk is cleaned up", () => {
+    const defaults = { mirrorContainerImages: false, containerImageLimit: 3, containerImageSkipTags: [], containerImageKeepTags: ["latest"] };
+    expect(roundTrip({})).toEqual({ stored: defaults, read: defaults });
+    expect(
+      roundTrip({ containerImageLimit: -2, containerImageKeepTags: ["latest", "no spaces allowed", "latest", 3] }).stored
+    ).toMatchObject({ containerImageLimit: 3, containerImageKeepTags: ["latest"] });
+    expect(roundTrip({ containerImageKeepTags: [] }).read.containerImageKeepTags).toEqual([]);
+  });
+});
+
 test("starredMaxSizeMb round-trips UI -> DB -> UI (#637)", () => {
   const ui = buildMinimalUiConfigs();
   ui.githubConfig.starredMaxSizeMb = 500;

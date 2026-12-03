@@ -1,0 +1,215 @@
+/**
+ * Copying images between registries (#633), against fake registries on local
+ * ports. Runs in its own process: other files mock outbound-url, which every
+ * request here goes through.
+ */
+import { afterEach, describe, expect, test } from "bun:test";
+import { mkdtemp, readdir, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { runsIsolated } from "@/tests/isolated";
+import {
+  addMultiPlatformImage,
+  bytesOf,
+  createFakeRegistry,
+  createFakeStorage,
+  type FakeRegistry,
+  type FakeStorage,
+} from "@/tests/fake-registry";
+
+const isolated = runsIsolated(import.meta.path);
+
+describe.skipIf(!isolated)("container registry copy (#633)", async () => {
+  const { RegistryClient, RegistryError, copyImage } = await import("./container-registry");
+  const running: Array<FakeRegistry | FakeStorage> = [];
+  const dirs: string[] = [];
+  const registry = (options: Parameters<typeof createFakeRegistry>[0] = {}) => {
+    const fake = createFakeRegistry(options);
+    running.push(fake);
+    return fake;
+  };
+  const tempDir = async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "registry-test-"));
+    dirs.push(dir);
+    return dir;
+  };
+  afterEach(async () => {
+    for (const server of running.splice(0)) server.stop();
+    for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true });
+  });
+
+  const clients = (source: FakeRegistry, destination: FakeRegistry, destinationOptions: { password?: string } = {}) => ({
+    source: new RegistryClient({ url: source.url, username: "someone", password: "ghp_source", actions: "pull" }),
+    destination: new RegistryClient({
+      url: destination.url,
+      username: "anybody",
+      password: destinationOptions.password ?? "gitea_token",
+      actions: "pull,push",
+      pinToOrigin: true,
+    }),
+  });
+
+  test("copies an index, its platform manifests and their layers byte for byte, and the tags point at it", async () => {
+    const source = registry({ credentials: { password: "ghp_source" } });
+    const destination = registry({ credentials: { password: "gitea_token" } });
+    const image = addMultiPlatformImage(source, "acme/tool", ["v1", "latest"], "a");
+    const { source: from, destination: to } = clients(source, destination);
+    const dir = await tempDir();
+
+    const result = await copyImage({
+      source: from,
+      destination: to,
+      sourceName: "acme/tool",
+      destinationName: "mirror/tool",
+      digest: image.digest,
+      tags: ["v1", "latest"],
+      tempDir: dir,
+    });
+
+    expect(result.blobs).toBe(image.blobCount);
+    expect(await to.manifestDigest("mirror/tool", "v1")).toBe(image.digest);
+    expect(await to.manifestDigest("mirror/tool", "latest")).toBe(image.digest);
+    for (const child of image.children) expect(await to.manifestDigest("mirror/tool", child)).toBe(child);
+    // The layer both platforms share went over once.
+    expect(source.requests.filter((r) => r.method === "GET" && r.path.includes("/blobs/"))).toHaveLength(image.blobCount);
+    // Nothing is left behind in the temp directory.
+    expect(await readdir(dir)).toEqual([]);
+  });
+
+  test("a second copy sends nothing, and a new build sends only what changed", async () => {
+    const source = registry();
+    const destination = registry();
+    const first = addMultiPlatformImage(source, "acme/tool", ["v1"], "a");
+    const { source: from, destination: to } = clients(source, destination);
+    const dir = await tempDir();
+    const copy = (digest: string, tag: string) =>
+      copyImage({ source: from, destination: to, sourceName: "acme/tool", destinationName: "mirror/tool", digest, tags: [tag], tempDir: dir });
+
+    await copy(first.digest, "v1");
+    const blobGets = () => source.requests.filter((r) => r.method === "GET" && r.path.includes("/blobs/")).length;
+    const before = blobGets();
+    expect((await copy(first.digest, "v1")).blobs).toBe(0);
+    expect(blobGets()).toBe(before);
+
+    // A new build on the same base: new configs and top layers, same base layer.
+    const next = addMultiPlatformImage(source, "acme/tool", ["v2"], "b", "a");
+    expect((await copy(next.digest, "v2")).blobs).toBe(next.blobCount - 1);
+    expect(await to.manifestDigest("mirror/tool", "v2")).toBe(next.digest);
+    expect(await to.manifestDigest("mirror/tool", "v1")).toBe(first.digest);
+  });
+
+  test("asks for one token per image with its credentials, and only at its own address when pinned", async () => {
+    // The destination names a public address nobody can reach, as a Gitea
+    // behind a proxy does, and hands out upload addresses on it too.
+    const destination = registry({
+      credentials: { password: "gitea_token" },
+      realmOrigin: "http://gitea.public.invalid",
+      uploadOrigin: "http://gitea.public.invalid",
+    });
+    const source = registry({ credentials: { password: "ghp_source" } });
+    const image = addMultiPlatformImage(source, "acme/tool", ["v1"], "a");
+    const { source: from, destination: to } = clients(source, destination);
+
+    await copyImage({
+      source: from,
+      destination: to,
+      sourceName: "acme/tool",
+      destinationName: "mirror/tool",
+      digest: image.digest,
+      tags: ["v1"],
+      tempDir: await tempDir(),
+    });
+
+    expect(source.tokenRequests.map((r) => r.scope)).toEqual(["repository:acme/tool:pull"]);
+    expect(destination.tokenRequests.map((r) => r.scope)).toEqual(["repository:mirror/tool:pull,push"]);
+    expect(destination.tokenRequests[0].authorization).toBe(
+      `Basic ${Buffer.from("anybody:gitea_token").toString("base64")}`
+    );
+  });
+
+  test("a blob served from storage on another host gets no token there", async () => {
+    const storage = createFakeStorage();
+    running.push(storage);
+    const source = registry({ credentials: { password: "ghp_source" }, storage });
+    const destination = registry();
+    const image = addMultiPlatformImage(source, "acme/tool", ["v1"], "a");
+    const { source: from, destination: to } = clients(source, destination);
+
+    await copyImage({
+      source: from,
+      destination: to,
+      sourceName: "acme/tool",
+      destinationName: "mirror/tool",
+      digest: image.digest,
+      tags: ["v1"],
+      tempDir: await tempDir(),
+    });
+
+    expect(storage.requests).toHaveLength(image.blobCount);
+    expect(storage.requests.every((r) => r.authorization === null)).toBe(true);
+    expect(await to.manifestDigest("mirror/tool", "v1")).toBe(image.digest);
+  });
+
+  test("a blob shorter than its manifest says fails the copy and stores no tag", async () => {
+    const source = registry();
+    const destination = registry();
+    const image = addMultiPlatformImage(source, "acme/tool", ["v1"], "a");
+    const layer = [...source.blobs.entries()].find(([, bytes]) => bytes.length === 300_000)![0];
+    source.truncate.add(layer);
+    const { source: from, destination: to } = clients(source, destination);
+
+    const copy = copyImage({
+      source: from,
+      destination: to,
+      sourceName: "acme/tool",
+      destinationName: "mirror/tool",
+      digest: image.digest,
+      tags: ["v1"],
+      tempDir: await tempDir(),
+    });
+    await expect(copy).rejects.toThrow("has 299999 bytes, its manifest says 300000");
+    expect(await to.manifestDigest("mirror/tool", "v1")).toBeNull();
+  });
+
+  test("a manifest that does not match the digest asked for is refused", async () => {
+    const source = registry();
+    const name = "acme/tool";
+    const real = bytesOf(JSON.stringify({ schemaVersion: 2, mediaType: "application/vnd.oci.image.manifest.v1+json", layers: [] }));
+    const digest = source.addManifest(name, ["v1"], { bytes: real, mediaType: "application/vnd.oci.image.manifest.v1+json" });
+    const other = `sha256:${"0".repeat(64)}`;
+    source.manifests.get(name)!.set(other, { bytes: real, mediaType: "application/vnd.oci.image.manifest.v1+json" });
+    const client = new RegistryClient({ url: source.url, actions: "pull" });
+
+    expect((await client.getManifest(name, digest))?.digest).toBe(digest);
+    await expect(client.getManifest(name, other)).rejects.toThrow(`came back as ${digest}`);
+  });
+
+  test("a destination that refuses the token says so as a refusal from that registry", async () => {
+    const source = registry();
+    const destination = registry({ credentials: { password: "gitea_token" }, refuseTokens: true });
+    const image = addMultiPlatformImage(source, "acme/tool", ["v1"], "a");
+    const { source: from, destination: to } = clients(source, destination);
+
+    const error = await copyImage({
+      source: from,
+      destination: to,
+      sourceName: "acme/tool",
+      destinationName: "mirror/tool",
+      digest: image.digest,
+      tags: ["v1"],
+      tempDir: await tempDir(),
+    }).catch((caught) => caught);
+    expect(error).toBeInstanceOf(RegistryError);
+    expect(error.refused).toBe(true);
+    expect(error.registry).toBe(destination.url);
+  });
+
+  test("a server without a registry is reported as such", async () => {
+    const destination = registry({ noRegistry: true });
+    const client = new RegistryClient({ url: `${destination.url}/gitea`, password: "t", actions: "pull,push" });
+    const error = await client.ping().catch((caught) => caught);
+    expect(error).toBeInstanceOf(RegistryError);
+    expect(error.code).toBe("NO_REGISTRY");
+    expect(error.message).toBe(`No container registry at ${destination.url}/v2/`);
+  });
+});

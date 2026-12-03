@@ -61,8 +61,9 @@ import path from "node:path";
 import { persistMetadataPassProgress } from "./metadata-progress-store";
 import { mirrorSecurityAdvisoriesToGitea } from "./security-advisories";
 import { mirrorDiscussionsToGitea } from "./discussions";
+import { mirrorContainerImagesToGitea } from "./container-images";
 // Re-exported so the sync path's dependency bag can carry it like the other metadata steps.
-export { mirrorSecurityAdvisoriesToGitea, mirrorDiscussionsToGitea };
+export { mirrorSecurityAdvisoriesToGitea, mirrorDiscussionsToGitea, mirrorContainerImagesToGitea };
 import { summarizeReleaseAssets } from "./repository-storage";
 import { recordReleaseAssetStorage } from "./repository-storage-store";
 import { listDestinationPages, listDestinationReleases } from "./destination-listing";
@@ -1617,6 +1618,26 @@ export const mirrorGithubRepoToGitea = async ({
       }
     }
 
+    // Container images from GitHub Packages (#633).
+    if (mirrorOptions.mirrorContainerImages && octokit !== null) {
+      try {
+        await mirrorContainerImagesToGitea({
+          config,
+          octokit,
+          repository,
+          giteaOwner: repoOwner,
+          giteaRepoName: targetRepoName,
+        });
+      } catch (error) {
+        if (isRateLimitError(error)) throw error;
+        console.error(
+          `[Container images] Failed to copy the container images of ${repository.fullName}: ${
+            error instanceof Error ? error.message : String(error)
+          }`
+        );
+      }
+    }
+
     // Labels-only path; issues run above already creates/reconciles labels.
     const shouldMirrorLabels =
       mirrorOptions.mirrorLabels && !shouldMirrorIssuesThisRun && octokit !== null;
@@ -2493,6 +2514,26 @@ export async function mirrorGitHubRepoToGiteaOrg({
         if (isRateLimitError(error)) throw error;
         console.error(
           `[Metadata] Failed to mirror discussions for ${repository.fullName}: ${
+            error instanceof Error ? error.message : String(error)
+          }`
+        );
+      }
+    }
+
+    // Container images from GitHub Packages (#633).
+    if (mirrorOptions.mirrorContainerImages && octokit !== null) {
+      try {
+        await mirrorContainerImagesToGitea({
+          config,
+          octokit,
+          repository,
+          giteaOwner: orgName,
+          giteaRepoName: targetRepoName,
+        });
+      } catch (error) {
+        if (isRateLimitError(error)) throw error;
+        console.error(
+          `[Container images] Failed to copy the container images of ${repository.fullName}: ${
             error instanceof Error ? error.message : String(error)
           }`
         );

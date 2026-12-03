@@ -459,6 +459,7 @@ describe("UI_MIRROR_OVERRIDE_KEYS", () => {
       "mirrorMilestones",
       "mirrorSecurityAdvisories",
       "mirrorDiscussions",
+      "mirrorContainerImages",
     ]);
   });
 
@@ -2205,5 +2206,40 @@ describe("security advisories flag (#561)", () => {
   test("the organization inheritance reads it from the API's metadata components", () => {
     expect(mirrorOptionsToFlags({ metadataComponents: { securityAdvisories: true } }).mirrorSecurityAdvisories).toBe(true);
     expect(mirrorOptionsToFlags({ metadataComponents: {} }).mirrorSecurityAdvisories).toBe(false);
+  });
+});
+
+describe("container images (#633)", () => {
+  const resolve = (gitea: Record<string, unknown>, repo: Partial<Repository> = {}, github: Record<string, unknown> = {}) =>
+    resolveMirrorOptions({ config: makeConfig({ mirrorContainerImages: true, ...gitea }, github), repository: makeRepo(repo) })
+      .mirrorContainerImages;
+
+  test("follows the global switch, an organization override and a repository override, in that order", () => {
+    expect(resolve({})).toBe(true);
+    expect(resolve({ mirrorContainerImages: false })).toBe(false);
+    expect(
+      resolveMirrorOptions({
+        config: makeConfig({ mirrorContainerImages: false }),
+        repository: makeRepo(),
+        orgOverrides: { mirrorContainerImages: true },
+      }).mirrorContainerImages
+    ).toBe(true);
+    expect(resolve({}, { mirrorOverrides: { mirrorContainerImages: false } as any })).toBe(false);
+  });
+
+  test("is off for sources other than GitHub, push targets, and starred repositories mirrored code only", () => {
+    expect(resolve({}, { sourceProvider: "gitlab" } as any)).toBe(false);
+    expect(resolve({}, { sourceProvider: "gitea" } as any)).toBe(false);
+    expect(resolve({ provider: "github" })).toBe(false);
+    expect(resolve({}, { isStarred: true }, { starredCodeOnly: true })).toBe(false);
+  });
+
+  test("is an override switch in the dialog, with its label", () => {
+    expect(UI_MIRROR_OVERRIDE_KEYS).toContain("mirrorContainerImages");
+    expect(MIRROR_OVERRIDE_LABELS.mirrorContainerImages).toBe("Container images");
+    expect(mirrorOptionsToFlags({ mirrorContainerImages: true }).mirrorContainerImages).toBe(true);
+    expect(
+      getMirrorOverrideGating({ targetKind: "repository", effective: {}, destinationProvider: "gitlab" }).mirrorContainerImages
+    ).toBe(MIRROR_GATING_REASONS.pushTarget);
   });
 });

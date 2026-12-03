@@ -1,0 +1,429 @@
+/**
+ * Just enough of the OCI distribution API (the Docker registry v2 API) to copy
+ * an image from one registry to another (#633): from GitHub's ghcr.io into the
+ * container registry built into Gitea and Forgejo.
+ *
+ * An image is a manifest that names a config blob and its layer blobs, or an
+ * index that names one such manifest per platform, plus the build attestations
+ * Docker's buildx adds. Copying one means copying every blob the destination
+ * lacks, then every manifest, children before the index, byte for byte so each
+ * keeps its digest, and the top one under its tags last. A pull from the copy
+ * then gets exactly what a pull from the source gets.
+ *
+ * Layers run to hundreds of megabytes. Each one goes to a file under data/tmp
+ * on the way and is sent from there, never held in memory as a whole, the same
+ * as release assets (#523).
+ */
+import { rm } from "node:fs/promises";
+import path from "node:path";
+import { downloadWithLimits, type DownloadLimits } from "@/lib/utils/bounded-download";
+import { fileStreamBody } from "@/lib/utils/multipart-file-body";
+import { guardedFetch } from "@/lib/utils/outbound-url";
+
+export const OCI_INDEX = "application/vnd.oci.image.index.v1+json";
+export const DOCKER_MANIFEST_LIST = "application/vnd.docker.distribution.manifest.list.v2+json";
+export const OCI_MANIFEST = "application/vnd.oci.image.manifest.v1+json";
+export const DOCKER_MANIFEST = "application/vnd.docker.distribution.manifest.v2+json";
+
+const INDEX_TYPES = new Set([OCI_INDEX, DOCKER_MANIFEST_LIST]);
+const MANIFEST_TYPES = new Set([OCI_INDEX, DOCKER_MANIFEST_LIST, OCI_MANIFEST, DOCKER_MANIFEST]);
+const MANIFEST_ACCEPT = [...MANIFEST_TYPES].join(", ");
+
+/** The distribution spec asks registries to accept manifests up to 4 MB. */
+const MAX_MANIFEST_BYTES = 4 * 1024 * 1024;
+/** Anything that is not a layer: tokens, manifests, checks, error bodies. */
+const REQUEST_TIMEOUT_MS = 60_000;
+const DIGEST = /^sha256:[a-f0-9]{64}$/;
+
+/** Two minutes without a byte is a dead connection, as for release assets. */
+export const LAYER_DOWNLOAD_LIMITS: Omit<DownloadLimits, "maxBytes"> = { stallTimeoutMs: 2 * 60_000 };
+
+export class RegistryError extends Error {
+  constructor(
+    message: string,
+    /** The HTTP status, or 0 when the problem is in what came back. */
+    readonly status: number,
+    /** The registry that answered, as an origin. */
+    readonly registry: string,
+    /** The registry's error code, such as DENIED or MANIFEST_BLOB_UNKNOWN. */
+    readonly code?: string
+  ) {
+    super(message);
+    this.name = "RegistryError";
+  }
+
+  /** The registry wants other credentials, or more rights than they carry. */
+  get refused(): boolean {
+    return this.status === 401 || this.status === 403 || this.code === "DENIED" || this.code === "UNAUTHORIZED";
+  }
+}
+
+export interface RegistryManifest {
+  bytes: Uint8Array;
+  mediaType: string;
+  digest: string;
+}
+
+export interface BlobDescriptor {
+  digest: string;
+  size: number;
+}
+
+interface Challenge {
+  scheme: "bearer" | "basic";
+  realm?: string;
+  service?: string;
+}
+
+export interface RegistryClientOptions {
+  /** The registry's address; only its origin is used, as the API lives at /v2/. */
+  url: string;
+  username?: string;
+  password?: string;
+  /** What the tokens are asked for. A destination needs push. */
+  actions: "pull" | "pull,push";
+  /**
+   * Ask for tokens at this registry's own address, whatever host the challenge
+   * names, and do the same with upload addresses. Gitea names its public
+   * ROOT_URL there, which this app may not reach: it often talks to Gitea over
+   * a Docker network or a LAN address.
+   */
+  pinToOrigin?: boolean;
+  /** Injected in tests. */
+  fetchImpl?: typeof fetch;
+}
+
+export function sha256Digest(bytes: Uint8Array): string {
+  return `sha256:${new Bun.CryptoHasher("sha256").update(bytes).digest("hex")}`;
+}
+
+function parseChallenge(header: string | null): Challenge | null {
+  if (!header) return null;
+  const scheme = header.trim().split(/\s+/, 1)[0]?.toLowerCase();
+  const params: Record<string, string> = {};
+  for (const match of header.matchAll(/(\w+)="([^"]*)"/g)) params[match[1].toLowerCase()] = match[2];
+  if (scheme === "bearer" && params.realm) return { scheme: "bearer", realm: params.realm, service: params.service };
+  if (scheme === "basic") return { scheme: "basic" };
+  return null;
+}
+
+function mediaTypeOf(bytes: Uint8Array, header: string | null): string {
+  try {
+    const declared = JSON.parse(new TextDecoder().decode(bytes))?.mediaType;
+    if (typeof declared === "string" && declared) return declared;
+  } catch {
+    // Not JSON: the type check below reports it.
+  }
+  return (header ?? "").split(";")[0].trim();
+}
+
+export class RegistryClient {
+  readonly origin: string;
+  private challenge: Challenge | null | undefined;
+  private readonly tokens = new Map<string, { value: string; expiresAt: number }>();
+
+  constructor(private readonly options: RegistryClientOptions) {
+    this.origin = new URL(options.url).origin;
+  }
+
+  private scope(name: string): string {
+    return `repository:${name}:${this.options.actions}`;
+  }
+
+  private url(name: string, kind: "manifests" | "blobs", reference: string): string {
+    return `${this.origin}/v2/${name}/${kind}/${reference}`;
+  }
+
+  private basic(): string | undefined {
+    const { username, password } = this.options;
+    if (!password) return undefined;
+    return `Basic ${Buffer.from(`${username || "gitea-mirror"}:${password}`).toString("base64")}`;
+  }
+
+  private raw(url: string, init: RequestInit, { timeout = true, redirects = true } = {}): Promise<Response> {
+    return guardedFetch(
+      url,
+      { ...init, signal: init.signal ?? (timeout ? AbortSignal.timeout(REQUEST_TIMEOUT_MS) : undefined) },
+      { fetchImpl: this.options.fetchImpl, ...(redirects ? {} : { maxRedirects: 0 }) }
+    );
+  }
+
+  private async error(response: Response, what: string): Promise<RegistryError> {
+    let code: string | undefined;
+    let detail = response.statusText;
+    try {
+      const text = await response.text();
+      const first = JSON.parse(text)?.errors?.[0];
+      if (first?.code) code = String(first.code);
+      detail = [code, first?.message].filter(Boolean).join(" ") || text.slice(0, 200) || detail;
+    } catch {
+      // No readable body; the status says enough.
+    }
+    return new RegistryError(`${what}: ${response.status} ${detail}`.trim(), response.status, this.origin, code);
+  }
+
+  /**
+   * Checks that a registry answers at /v2/ and learns how it wants to be
+   * asked. A 404 there means there is no registry at all: packages are off on
+   * a Gitea server, or Gitea runs under a sub path and the domain root does
+   * not lead to it.
+   */
+  async ping(): Promise<void> {
+    if (this.challenge !== undefined) return;
+    const response = await this.raw(`${this.origin}/v2/`, { method: "GET" });
+    await response.body?.cancel().catch(() => {});
+    if (response.status === 401) {
+      this.challenge = parseChallenge(response.headers.get("www-authenticate")) ?? { scheme: "basic" };
+    } else if (response.ok) {
+      this.challenge = null;
+    } else if (response.status === 404) {
+      throw new RegistryError(`No container registry at ${this.origin}/v2/`, 404, this.origin, "NO_REGISTRY");
+    } else {
+      throw new RegistryError(`${this.origin}/v2/ answered ${response.status}`, response.status, this.origin);
+    }
+  }
+
+  private async authorization(name: string, fresh = false): Promise<Record<string, string>> {
+    await this.ping();
+    const challenge = this.challenge;
+    if (!challenge) return {};
+    if (challenge.scheme === "basic") {
+      const basic = this.basic();
+      return basic ? { Authorization: basic } : {};
+    }
+    const scope = this.scope(name);
+    const cached = this.tokens.get(scope);
+    if (!fresh && cached && cached.expiresAt > Date.now()) return { Authorization: `Bearer ${cached.value}` };
+
+    const realm = new URL(challenge.realm!);
+    const tokenUrl = this.options.pinToOrigin ? new URL(`${realm.pathname}${realm.search}`, this.origin) : realm;
+    if (challenge.service) tokenUrl.searchParams.set("service", challenge.service);
+    tokenUrl.searchParams.set("scope", scope);
+    const basic = this.basic();
+    const response = await this.raw(tokenUrl.toString(), { headers: basic ? { Authorization: basic } : {} });
+    if (!response.ok) throw await this.error(response, `Token for ${name}`);
+    const body = (await response.json().catch(() => ({}))) as { token?: string; access_token?: string; expires_in?: number };
+    const value = body.token ?? body.access_token;
+    if (!value) throw new RegistryError(`Token for ${name}: the answer held no token`, 0, this.origin);
+    const lifetime = Number(body.expires_in) > 0 ? Number(body.expires_in) : 60;
+    this.tokens.set(scope, { value, expiresAt: Date.now() + Math.max(10, lifetime - 15) * 1000 });
+    return { Authorization: `Bearer ${value}` };
+  }
+
+  /** Sends a request whose body can be sent twice, asking for a new token once on a 401. */
+  private async send(name: string, url: string, init: RequestInit): Promise<Response> {
+    const headers = (init.headers ?? {}) as Record<string, string>;
+    const response = await this.raw(url, { ...init, headers: { ...headers, ...(await this.authorization(name)) } });
+    if (response.status !== 401 || !this.challenge || this.challenge.scheme !== "bearer") return response;
+    await response.body?.cancel().catch(() => {});
+    return this.raw(url, { ...init, headers: { ...headers, ...(await this.authorization(name, true)) } });
+  }
+
+  /** The manifest, byte for byte, or null when the registry does not have it. */
+  async getManifest(name: string, reference: string): Promise<RegistryManifest | null> {
+    const response = await this.send(name, this.url(name, "manifests", reference), {
+      headers: { Accept: MANIFEST_ACCEPT },
+    });
+    if (response.status === 404) {
+      await response.body?.cancel().catch(() => {});
+      return null;
+    }
+    if (!response.ok) throw await this.error(response, `Manifest ${name}:${reference}`);
+    if (Number(response.headers.get("content-length")) > MAX_MANIFEST_BYTES) {
+      throw new RegistryError(`Manifest ${name}:${reference} is larger than 4 MB`, 0, this.origin);
+    }
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    if (bytes.byteLength > MAX_MANIFEST_BYTES) {
+      throw new RegistryError(`Manifest ${name}:${reference} is larger than 4 MB`, 0, this.origin);
+    }
+    const digest = sha256Digest(bytes);
+    if (DIGEST.test(reference) && reference !== digest) {
+      throw new RegistryError(`Manifest ${name}@${reference} came back as ${digest}`, 0, this.origin, "DIGEST_INVALID");
+    }
+    const mediaType = mediaTypeOf(bytes, response.headers.get("content-type"));
+    if (!MANIFEST_TYPES.has(mediaType)) {
+      throw new RegistryError(`Manifest ${name}:${reference} has an unsupported type (${mediaType || "none"})`, 0, this.origin);
+    }
+    return { bytes, mediaType, digest };
+  }
+
+  /** The digest a tag or digest points at, or null when it is not there. */
+  async manifestDigest(name: string, reference: string): Promise<string | null> {
+    const response = await this.send(name, this.url(name, "manifests", reference), {
+      method: "HEAD",
+      headers: { Accept: MANIFEST_ACCEPT },
+    });
+    if (response.status === 404) return null;
+    if (!response.ok) throw await this.error(response, `Manifest ${name}:${reference}`);
+    const digest = response.headers.get("docker-content-digest");
+    if (digest && DIGEST.test(digest)) return digest;
+    return (await this.getManifest(name, reference))?.digest ?? null;
+  }
+
+  async putManifest(name: string, reference: string, manifest: RegistryManifest): Promise<void> {
+    const response = await this.send(name, this.url(name, "manifests", reference), {
+      method: "PUT",
+      headers: { "Content-Type": manifest.mediaType },
+      body: manifest.bytes as unknown as BodyInit,
+    });
+    if (!response.ok) throw await this.error(response, `Storing manifest ${name}:${reference}`);
+    await response.body?.cancel().catch(() => {});
+  }
+
+  async hasBlob(name: string, digest: string): Promise<boolean> {
+    const response = await this.send(name, this.url(name, "blobs", digest), { method: "HEAD" });
+    if (response.status === 404) return false;
+    if (!response.ok) throw await this.error(response, `Blob ${name}@${digest}`);
+    return true;
+  }
+
+  /**
+   * Writes a blob to `filePath`. ghcr.io answers with a redirect to signed
+   * storage on another host; guardedFetch leaves the token behind there.
+   */
+  async downloadBlob(name: string, blob: BlobDescriptor, filePath: string): Promise<void> {
+    const url = this.url(name, "blobs", blob.digest);
+    const limits = { ...LAYER_DOWNLOAD_LIMITS, maxBytes: blob.size };
+    const attempt = async (fresh: boolean) => {
+      const headers = await this.authorization(name, fresh);
+      return downloadWithLimits((signal) => this.raw(url, { headers, signal }), limits, filePath);
+    };
+    let result = await attempt(false);
+    if (!result.ok && result.status === 401 && this.challenge?.scheme === "bearer") result = await attempt(true);
+    if (!result.ok) {
+      throw new RegistryError(
+        `Blob ${name}@${blob.digest}: ${result.status} ${result.statusText}`.trim(),
+        result.status,
+        this.origin
+      );
+    }
+    if (result.size !== blob.size) {
+      throw new RegistryError(
+        `Blob ${name}@${blob.digest} has ${result.size} bytes, its manifest says ${blob.size}`,
+        0,
+        this.origin
+      );
+    }
+  }
+
+  /** Uploads a blob from a file in one request; the registry checks the digest. */
+  async uploadBlob(name: string, digest: string, filePath: string): Promise<void> {
+    const start = await this.send(name, `${this.origin}/v2/${name}/blobs/uploads/`, {
+      method: "POST",
+      headers: { "Content-Length": "0" },
+    });
+    if (start.status !== 202) throw await this.error(start, `Starting the upload of ${name}@${digest}`);
+    await start.body?.cancel().catch(() => {});
+    const location = start.headers.get("location");
+    if (!location) throw new RegistryError(`Starting the upload of ${name}@${digest}: no upload address`, 0, this.origin);
+    const target = new URL(location, this.origin);
+    const uploadUrl = this.options.pinToOrigin ? new URL(`${target.pathname}${target.search}`, this.origin) : target;
+    uploadUrl.searchParams.set("digest", digest);
+
+    // The body is read from the file as it goes out, so it cannot be sent a
+    // second time: the token was fetched for this name by the POST above.
+    const upload = await fileStreamBody(filePath);
+    try {
+      const response = await this.raw(
+        uploadUrl.toString(),
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/octet-stream", ...(await this.authorization(name)) },
+          body: upload.body,
+          duplex: "half",
+        } as RequestInit,
+        // A layer may take longer than a minute to send; the server's own
+        // timeouts end a dead upload.
+        { timeout: false, redirects: false }
+      );
+      if (!response.ok) throw await this.error(response, `Uploading ${name}@${digest}`);
+      await response.body?.cancel().catch(() => {});
+    } finally {
+      // A server that answers before reading the whole body leaves it unread,
+      // and only this close lets go of the file (#539).
+      await upload.close();
+    }
+  }
+}
+
+export interface CopyImageResult {
+  /** Blobs sent, and their bytes. */
+  blobs: number;
+  bytes: number;
+}
+
+/**
+ * Copies the image at `digest` and points `tags` at it on the destination.
+ * Whatever the destination already holds, matched by digest, is not sent
+ * again, so a tag that moved to a new build sends only the layers that
+ * changed. `tempDir` is the caller's to create and remove.
+ */
+export async function copyImage({
+  source,
+  destination,
+  sourceName,
+  destinationName,
+  digest,
+  tags,
+  tempDir,
+}: {
+  source: RegistryClient;
+  destination: RegistryClient;
+  sourceName: string;
+  destinationName: string;
+  digest: string;
+  tags: string[];
+  tempDir: string;
+}): Promise<CopyImageResult> {
+  const result: CopyImageResult = { blobs: 0, bytes: 0 };
+
+  const copyBlob = async (blob: BlobDescriptor) => {
+    if (!blob || !DIGEST.test(String(blob.digest)) || !Number.isSafeInteger(blob.size) || blob.size < 0) {
+      throw new RegistryError(`${sourceName}@${digest} names a blob without a usable digest or size`, 0, source.origin);
+    }
+    if (await destination.hasBlob(destinationName, blob.digest)) return;
+    const filePath = path.join(tempDir, blob.digest.slice("sha256:".length));
+    try {
+      await source.downloadBlob(sourceName, blob, filePath);
+      await destination.uploadBlob(destinationName, blob.digest, filePath);
+      result.blobs += 1;
+      result.bytes += blob.size;
+    } finally {
+      await rm(filePath, { force: true }).catch(() => {});
+    }
+  };
+
+  const copyContents = async (manifest: RegistryManifest, depth: number) => {
+    const document = JSON.parse(new TextDecoder().decode(manifest.bytes)) as {
+      manifests?: BlobDescriptor[];
+      config?: BlobDescriptor;
+      layers?: BlobDescriptor[];
+    };
+    if (INDEX_TYPES.has(manifest.mediaType)) {
+      if (depth > 0) {
+        throw new RegistryError(`${sourceName}@${manifest.digest} nests one index inside another`, 0, source.origin);
+      }
+      for (const child of document.manifests ?? []) {
+        if (!DIGEST.test(String(child?.digest))) {
+          throw new RegistryError(`${sourceName}@${manifest.digest} lists a manifest without a usable digest`, 0, source.origin);
+        }
+        if ((await destination.manifestDigest(destinationName, child.digest)) === child.digest) continue;
+        const childManifest = await source.getManifest(sourceName, child.digest);
+        if (!childManifest) {
+          throw new RegistryError(`${sourceName}@${child.digest} is listed in its index but missing`, 404, source.origin);
+        }
+        await copyContents(childManifest, depth + 1);
+        await destination.putManifest(destinationName, child.digest, childManifest);
+      }
+      return;
+    }
+    if (document.config) await copyBlob(document.config);
+    for (const layer of document.layers ?? []) await copyBlob(layer);
+  };
+
+  const manifest = await source.getManifest(sourceName, digest);
+  if (!manifest) throw new RegistryError(`${sourceName}@${digest} is not in the registry`, 404, source.origin);
+  await copyContents(manifest, 0);
+  for (const tag of tags) await destination.putManifest(destinationName, tag, manifest);
+  return result;
+}

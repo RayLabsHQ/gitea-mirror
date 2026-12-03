@@ -6,6 +6,7 @@ import {
 import type { DestinationProviderKind } from "../destination-kinds";
 import { sqliteTable, text, integer, index, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { sql } from "drizzle-orm";
+import { DEFAULT_CONTAINER_IMAGE_KEEP_TAGS, DEFAULT_CONTAINER_IMAGE_LIMIT } from "@/lib/utils/container-image-settings";
 
 // ===== Zod Validation Schemas =====
 export const userSchema = z.object({
@@ -137,6 +138,7 @@ export const mirrorOverridesSchema = z.object({
   mirrorMilestones: z.boolean().nullable().optional(),
   mirrorSecurityAdvisories: z.boolean().nullable().optional(),
   mirrorDiscussions: z.boolean().nullable().optional(),
+  mirrorContainerImages: z.boolean().nullable().optional(),
   releaseLimit: z.number().nullable().optional(),
   releaseAssetLimit: z.number().nullable().optional(),
   prereleaseLimit: z.number().nullable().optional(),
@@ -222,6 +224,14 @@ export const giteaConfigSchema = z.object({
   mirrorSecurityAdvisories: z.boolean().default(false),
   // GitHub discussions as issues (#632).
   mirrorDiscussions: z.boolean().default(false),
+  // Container images from GitHub Packages into the destination's registry
+  // (#633): the newest `containerImageLimit` images with their tags, minus
+  // tags matching `containerImageSkipTags` (glob or /regex/), plus every tag
+  // in `containerImageKeepTags` wherever it is.
+  mirrorContainerImages: z.boolean().default(false),
+  containerImageLimit: z.number().int().min(0).default(DEFAULT_CONTAINER_IMAGE_LIMIT),
+  containerImageSkipTags: z.array(z.string()).default([]),
+  containerImageKeepTags: z.array(z.string()).default(DEFAULT_CONTAINER_IMAGE_KEEP_TAGS),
   backupStrategy: backupStrategyEnum.default("on-force-push"),
   backupBeforeSync: z.boolean().default(true), // Deprecated: kept for backward compat, use backupStrategy
   backupRetentionCount: z.number().int().min(1).default(5),

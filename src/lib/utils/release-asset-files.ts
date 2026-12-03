@@ -18,15 +18,18 @@ export function releaseAssetFilesRoot(): string {
 const LEFT_BEHIND_AFTER_MS = 24 * 60 * 60 * 1000;
 let sweptRoot: string | undefined;
 
-/** A new directory for one asset. The caller removes it when done. */
-export async function createReleaseAssetDir(): Promise<string> {
+/**
+ * A new directory for one asset, or one container image layer (#633), which
+ * waits here the same way. The caller removes it when done.
+ */
+export async function createReleaseAssetDir(prefix = "asset-"): Promise<string> {
   const root = releaseAssetFilesRoot();
   await mkdir(root, { recursive: true });
   if (sweptRoot !== root) {
     sweptRoot = root;
     await removeLeftBehind(root);
   }
-  return mkdtemp(path.join(root, "asset-"));
+  return mkdtemp(path.join(root, prefix));
 }
 
 /** Directories a crash or a restart mid-download left behind. */
