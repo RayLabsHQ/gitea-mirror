@@ -26,6 +26,7 @@ export const MIRROR_OVERRIDE_KEYS = [
   "mirrorIssueComments",
   "mirrorIssueMedia",
   "mirrorPullRequests",
+  "mirrorPullRequestComments",
   "mirrorLabels",
   "mirrorMilestones",
   "mirrorSecurityAdvisories",
@@ -118,6 +119,7 @@ export const DEFAULT_ISSUE_STATE: IssueStateFilter = "all";
 const FLAG_DEFAULTS: Partial<Record<MirrorOverrideKey, boolean>> = {
   mirrorIssueComments: true,
   mirrorIssueMedia: true,
+  mirrorPullRequestComments: true,
 };
 
 /**
@@ -598,6 +600,7 @@ export const STARRED_CLAMPED_KEYS = [
   "mirrorIssueComments",
   "mirrorIssueMedia",
   "mirrorPullRequests",
+  "mirrorPullRequestComments",
   "mirrorLabels",
   "mirrorMilestones",
   "mirrorSecurityAdvisories",
@@ -621,6 +624,7 @@ export const GITHUB_ONLY_METADATA_KEYS = [
   "mirrorIssueComments",
   "mirrorIssueMedia",
   "mirrorPullRequests",
+  "mirrorPullRequestComments",
   "mirrorLabels",
   "mirrorMilestones",
   "mirrorSecurityAdvisories",
@@ -642,6 +646,7 @@ export const PUSH_TARGET_CLAMPED_KEYS = [
   "mirrorIssueComments",
   "mirrorIssueMedia",
   "mirrorPullRequests",
+  "mirrorPullRequestComments",
   "mirrorLabels",
   "mirrorMilestones",
   "mirrorSecurityAdvisories",
@@ -669,6 +674,7 @@ export const UI_MIRROR_OVERRIDE_KEYS: MirrorOverrideKey[] = [
   "mirrorIssueComments",
   "mirrorIssueMedia",
   "mirrorPullRequests",
+  "mirrorPullRequestComments",
   "mirrorReleases",
   "mirrorLabels",
   "mirrorMilestones",
@@ -716,6 +722,7 @@ export function mirrorOptionsToFlags(
         issueState?: IssueStateFilter;
         issueComments?: boolean;
         issueMedia?: boolean;
+        pullRequestComments?: boolean;
         metadataComponents?: {
           issues?: boolean;
           pullRequests?: boolean;
@@ -741,6 +748,7 @@ export function mirrorOptionsToFlags(
     mirrorIssueState:
       normalizeIssueState(mirrorOptions?.issueState) ?? DEFAULT_ISSUE_STATE,
     mirrorPullRequests: !!components?.pullRequests,
+    mirrorPullRequestComments: mirrorOptions?.pullRequestComments ?? true,
     mirrorLabels: !!components?.labels,
     mirrorMilestones: !!components?.milestones,
     mirrorSecurityAdvisories: !!components?.securityAdvisories,
@@ -766,6 +774,7 @@ export const MIRROR_GATING_REASONS = {
     "Starred repos mirror code only (Advanced Options > starred code only)",
   labelsFollowIssues: "Issues mirroring already syncs labels",
   issuesOff: "Issues are not being mirrored",
+  pullRequestsOff: "Pull requests are not being mirrored",
   releasesOff: "Releases are not being mirrored",
   stableOnly: "Only stable releases are mirrored (Release type)",
   pushTarget: "Not available for GitHub and GitLab destinations: only branches and tags are pushed",
@@ -858,6 +867,14 @@ export function getMirrorOverrideGating({
     gating.mirrorIssueState = MIRROR_GATING_REASONS.issuesOff;
   }
 
+  // Pull request comments only mean something while pull requests are
+  // mirrored (#630), same as the issue content filters above.
+  if (gating.mirrorPullRequests) {
+    gating.mirrorPullRequestComments = gating.mirrorPullRequests;
+  } else if (effective.mirrorPullRequests === false) {
+    gating.mirrorPullRequestComments = MIRROR_GATING_REASONS.pullRequestsOff;
+  }
+
   // The release limit and the release filters ride along with releases:
   // inherit the starred reason when that is what disabled releases, otherwise
   // report releases being off. Only an explicit `false` counts; an unknown
@@ -900,6 +917,7 @@ export const MIRROR_OVERRIDE_LABELS: Record<
   mirrorIssueMedia: "Issue images and attachments",
   mirrorIssueState: "Issue state",
   mirrorPullRequests: "Pull requests",
+  mirrorPullRequestComments: "Pull request comments and reviews",
   mirrorLabels: "Labels",
   mirrorMilestones: "Milestones",
   mirrorSecurityAdvisories: "Security advisories",

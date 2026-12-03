@@ -154,7 +154,15 @@ Gitea's API cannot create a pull request through the migration path, so mirrored
 
 When GitHub does not return the details of a pull request, its issue gets a short version instead: a link to the original, the state and the description. When only its commits or its changed files are missing, the issue gets everything else and that section says it is missing. A copy that already has more than the short version keeps it, and only its title, state and milestone are updated.
 
-Issues that are not complete, short or missing a section, are tried again on every sync, even when the pull request did not change, until GitHub answers. They are recognised by their link line, which reads `**Original Pull Request:**` instead of `**Original PR:**`. Each try costs up to three requests per pull request, and the log says after each pass how many were completed and how many are still incomplete. **Sync** on the repository runs a try right away.
+Issues that are not complete, short or missing a section, are tried again on every sync, even when the pull request did not change, until GitHub answers. They are recognised by their link line, which reads `**Original Pull Request:**` instead of `**Original PR:**`. Each try costs up to three requests per pull request, plus those for its comments, and the log says after each pass how many were completed and how many are still incomplete. **Sync** on the repository runs a try right away.
+
+With **Copy comments and reviews** on, which is the default, the pull request's comments follow its issue as comments, in order:
+
+- Comments on the conversation, written like mirrored issue comments: who wrote them on GitHub and when, then the text.
+- Reviews that approve, request changes or have text, for example `@carol approved these changes on GitHub (Mar 1, 2026).`
+- Comments on lines of code, after the review they belong to. Each names the file and line with a link to that line in the mirror, at the commit the comment was made on, and quotes the last lines of the diff, so it still reads well when that commit is not in the mirror. Replies follow without the diff.
+
+Each comment carries a hidden marker with its GitHub id, so a sync never posts it twice. Comments edited or deleted on GitHub after they were copied stay as they were. It costs one request per pull request that is new or changed, two when it has comments on lines of code. Pull requests mirrored before, or while the option was off, get their comments in the next sync, which goes through all pull requests once: one request each, plus one listing of every line comment in the repository. Comments are copied with the full version of an issue, so a short one gets them once it is completed.
 
 ### Incremental issue and pull request sync
 

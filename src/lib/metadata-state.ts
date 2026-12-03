@@ -43,6 +43,13 @@ export interface MetadataSyncCursor {
    * fall back to a full pass every time.
    */
   emptyAtLastFullPass?: true;
+  /**
+   * Pull requests only: a full pass with comments on has completed, and every
+   * pass since had them on too (#630). Without it the next pass is full and
+   * also copies the comments of pull requests mirrored before, which is how
+   * mirrors made before comments were copied, or while they were off, catch up.
+   */
+  comments?: true;
 }
 
 export interface MetadataSyncCursors {
@@ -70,6 +77,8 @@ export interface MetadataPassProgress {
   startedAt: string;
   /** GitHub numbers finished by this pass, as inclusive ranges. */
   done: Array<[number, number]>;
+  /** Pull requests only: the pass copies comments too (#630). */
+  comments?: true;
 }
 
 export interface MetadataPassProgressByKind {
@@ -169,11 +178,12 @@ function isValidTimestamp(value: unknown): value is string {
 
 function parseSyncCursor(raw: unknown): MetadataSyncCursor | undefined {
   if (!raw || typeof raw !== "object") return undefined;
-  const { lastPassStartedAt, lastFullPassStartedAt, issueState, emptyAtLastFullPass } = raw as {
+  const { lastPassStartedAt, lastFullPassStartedAt, issueState, emptyAtLastFullPass, comments } = raw as {
     lastPassStartedAt?: unknown;
     lastFullPassStartedAt?: unknown;
     issueState?: unknown;
     emptyAtLastFullPass?: unknown;
+    comments?: unknown;
   };
   if (!isValidTimestamp(lastPassStartedAt) || !isValidTimestamp(lastFullPassStartedAt)) {
     return undefined;
@@ -183,6 +193,7 @@ function parseSyncCursor(raw: unknown): MetadataSyncCursor | undefined {
     lastFullPassStartedAt,
     ...(typeof issueState === "string" ? { issueState } : {}),
     ...(emptyAtLastFullPass === true ? { emptyAtLastFullPass: true as const } : {}),
+    ...(comments === true ? { comments: true as const } : {}),
   };
 }
 
@@ -257,11 +268,12 @@ export function numberInRanges(n: number, ranges: Array<[number, number]>): bool
 
 function parsePassProgress(raw: unknown): MetadataPassProgress | undefined {
   if (!raw || typeof raw !== "object") return undefined;
-  const { mode, since, startedAt, done } = raw as {
+  const { mode, since, startedAt, done, comments } = raw as {
     mode?: unknown;
     since?: unknown;
     startedAt?: unknown;
     done?: unknown;
+    comments?: unknown;
   };
   if (mode !== "full" && mode !== "incremental") return undefined;
   if (!isValidTimestamp(startedAt)) return undefined;
@@ -275,9 +287,10 @@ function parsePassProgress(raw: unknown): MetadataPassProgress | undefined {
       Number.isInteger(entry[1]) &&
       entry[0] <= entry[1]
   );
+  const flags = comments === true ? { comments: true as const } : {};
   return mode === "incremental"
-    ? { mode, since: since as string, startedAt, done: ranges }
-    : { mode, startedAt, done: ranges };
+    ? { mode, since: since as string, startedAt, done: ranges, ...flags }
+    : { mode, startedAt, done: ranges, ...flags };
 }
 
 /**

@@ -453,6 +453,7 @@ describe("UI_MIRROR_OVERRIDE_KEYS", () => {
       "mirrorIssueComments",
       "mirrorIssueMedia",
       "mirrorPullRequests",
+      "mirrorPullRequestComments",
       "mirrorReleases",
       "mirrorLabels",
       "mirrorMilestones",
@@ -1884,6 +1885,29 @@ describe("issue content options", () => {
     expect(gating.mirrorIssueComments).toBe(MIRROR_GATING_REASONS.issuesOff);
     expect(gating.mirrorIssueMedia).toBe(MIRROR_GATING_REASONS.issuesOff);
     expect(gating.mirrorIssueState).toBe(MIRROR_GATING_REASONS.issuesOff);
+  });
+});
+
+describe("pull request comments (#630)", () => {
+  test("are on when no tier pins them", () => {
+    const resolved = resolveMirrorOptions({ config: makeConfig({}), repository: makeRepo() });
+    expect(resolved.mirrorPullRequestComments).toBe(true);
+  });
+
+  test("follow a repository override", () => {
+    const resolved = resolveMirrorOptions({
+      config: makeConfig({ mirrorPullRequests: true }),
+      repository: makeRepo({ mirrorOverrides: { mirrorPullRequestComments: false } }),
+    });
+    expect(resolved.mirrorPullRequestComments).toBe(false);
+  });
+
+  test("are disabled while pull requests are off", () => {
+    const gating = getMirrorOverrideGating({
+      targetKind: "repository",
+      effective: { mirrorPullRequests: false },
+    });
+    expect(gating.mirrorPullRequestComments).toBe(MIRROR_GATING_REASONS.pullRequestsOff);
   });
 });
 

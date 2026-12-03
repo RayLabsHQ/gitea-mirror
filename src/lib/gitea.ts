@@ -63,7 +63,14 @@ import { mirrorSecurityAdvisoriesToGitea } from "./security-advisories";
 export { mirrorSecurityAdvisoriesToGitea };
 import { summarizeReleaseAssets } from "./repository-storage";
 import { recordReleaseAssetStorage } from "./repository-storage-store";
-import { listDestinationReleases } from "./destination-listing";
+import { listDestinationPages, listDestinationReleases } from "./destination-listing";
+import {
+  buildPullRequestCommentEntries,
+  mirroredCommentKeys,
+  reviewCommentPullNumber,
+  type ReviewComment,
+  type TimelineEvent,
+} from "./pull-request-comments";
 import {
   advanceMetadataSyncCursor,
   buildPassProgress,
@@ -1536,6 +1543,7 @@ export const mirrorGithubRepoToGitea = async ({
             metadataUpdated = true;
             await persistMetadataPassProgress(repository.id, metadataState, "pullRequests", progress);
           },
+          includeComments: mirrorOptions.mirrorPullRequestComments,
         });
         if (pullRequestsCursor) metadataState.syncCursors.pullRequests = pullRequestsCursor;
         metadataState.components.pullRequests = true;
@@ -2393,6 +2401,7 @@ export async function mirrorGitHubRepoToGiteaOrg({
             metadataUpdated = true;
             await persistMetadataPassProgress(repository.id, metadataState, "pullRequests", progress);
           },
+          includeComments: mirrorOptions.mirrorPullRequestComments,
         });
         if (pullRequestsCursor) metadataState.syncCursors.pullRequests = pullRequestsCursor;
         metadataState.components.pullRequests = true;
@@ -5490,6 +5499,7 @@ export async function mirrorGitRepoPullRequestsToGitea({
   passProgress,
   onPassProgress,
   milestoneIds,
+  includeComments = true,
 }: {
   config: Partial<Config>;
   octokit: Octokit;
@@ -5506,6 +5516,8 @@ export async function mirrorGitRepoPullRequestsToGitea({
   /** Unfinished pass to pick up where it stopped; see the issues pass. */
   passProgress?: MetadataPassProgress;
   onPassProgress?: (progress: MetadataPassProgress | undefined) => Promise<void> | void;
+  /** Copy comments, reviews and review comments to each issue (#630). */
+  includeComments?: boolean;
 }): Promise<MetadataSyncCursor | undefined> {
   // The source client arrives as `octokit`; see mirrorGitRepoIssuesToGitea.
   if (
@@ -5548,10 +5560,22 @@ export async function mirrorGitRepoPullRequestsToGitea({
   // the pull request entries. The detail, commits and files calls below
   // then only run for those. The watermark is the time this listing
   // started.
-  const planned = planMetadataPassWithProgress(syncCursor, passProgress);
+  let planned = planMetadataPassWithProgress(syncCursor, passProgress);
+  // A pass left unfinished without comments did not copy them for the pull
+  // requests it finished, so it starts over (#630).
+  if (includeComments && planned.resume && !planned.resume.comments) {
+    planned = planMetadataPassWithProgress(syncCursor, undefined);
+  }
   let plan = planned.plan;
   let resume = planned.resume;
   const passStartedAt = planned.startedAt;
+  // Pull requests mirrored before comments were copied, or while they were
+  // off, get theirs from one full pass (#630). Without a cursor every pull
+  // request is synced in full anyway.
+  const backfillComments = includeComments && !!syncCursor && !syncCursor.comments;
+  if (backfillComments && !resume && plan.mode === "incremental") {
+    plan = { mode: "full", reason: "copying the comments of pull requests mirrored before" };
+  }
   if (resume) {
     console.log(
       `[Pull Requests] Resuming an unfinished ${resume.mode} pass for ${repository.fullName} started at ${resume.startedAt}`
@@ -5560,10 +5584,15 @@ export async function mirrorGitRepoPullRequestsToGitea({
   const completedNumbers = new Set<number>();
   const finishPass = async (foundItems?: boolean) => {
     if (resume) await onPassProgress?.(undefined);
-    return advanceMetadataSyncCursor(syncCursor, plan.mode, passStartedAt, foundItems);
+    const next = advanceMetadataSyncCursor(syncCursor, plan.mode, passStartedAt, foundItems);
+    if (includeComments && (plan.mode === "full" || syncCursor?.comments)) next.comments = true;
+    return next;
   };
   const keepPassProgress = async () => {
-    await onPassProgress?.(buildPassProgress(plan, passStartedAt, completedNumbers, resume));
+    await onPassProgress?.({
+      ...buildPassProgress(plan, passStartedAt, completedNumbers, resume),
+      ...(includeComments ? { comments: true as const } : {}),
+    });
   };
   type ListedPullRequest = Awaited<
     ReturnType<typeof octokit.rest.pulls.list>
@@ -5753,6 +5782,116 @@ export async function mirrorGitRepoPullRequestsToGitea({
     return [...ids];
   };
 
+  // Comments, reviews and review comments (#630). The timeline holds the
+  // conversation comments and the reviews in one listing; comments on lines
+  // of code need their own, skipped when the detail says there are none.
+  // Pull requests mirrored before get theirs from one listing of every
+  // review comment in the repository instead of one request each.
+  const giteaAuth = { Authorization: `token ${decryptedConfig.giteaConfig!.token}` };
+  const mirrorLocation = { giteaUrl: config.giteaConfig!.url!, owner: giteaOwner, repo: repoName };
+  let repositoryReviewComments: Promise<Map<number, ReviewComment[]>> | undefined;
+  const reviewCommentsFromRepository = async (number: number): Promise<ReviewComment[]> => {
+    repositoryReviewComments ??= octokit
+      .paginate(
+        octokit.rest.pulls.listReviewCommentsForRepo,
+        { owner, repo, sort: "created", direction: "asc", per_page: 100 },
+        (res) => res.data as unknown as ReviewComment[]
+      )
+      .then((all) => {
+        const byNumber = new Map<number, ReviewComment[]>();
+        for (const comment of all) {
+          const pullNumber = reviewCommentPullNumber(comment);
+          if (pullNumber === null) continue;
+          byNumber.set(pullNumber, [...(byNumber.get(pullNumber) ?? []), comment]);
+        }
+        return byNumber;
+      })
+      .catch((error) => {
+        // Not kept, so the next pull request asks again.
+        repositoryReviewComments = undefined;
+        throw error;
+      });
+    return (await repositoryReviewComments).get(number) ?? [];
+  };
+  let commentsPosted = 0;
+  let commentFailedCount = 0;
+  /**
+   * Post what Gitea does not have yet. `reviewComments` is the count from
+   * the detail, or "repository" for a pull request mirrored before.
+   * Throws when something could not be read or posted; what was posted
+   * stays, and the next try posts the rest.
+   */
+  const mirrorPullRequestComments = async ({
+    number,
+    giteaIssueNumber,
+    reviewComments,
+    newIssue,
+  }: {
+    number: number;
+    giteaIssueNumber: number;
+    reviewComments: number | "repository";
+    newIssue: boolean;
+  }): Promise<void> => {
+    const timeline = await octokit.paginate(
+      octokit.rest.issues.listEventsForTimeline,
+      { owner, repo, issue_number: number, per_page: 100 },
+      (res) => res.data as unknown as TimelineEvent[]
+    );
+    const lineComments =
+      reviewComments === "repository"
+        ? await reviewCommentsFromRepository(number)
+        : reviewComments > 0
+          ? await octokit.paginate(
+              octokit.rest.pulls.listReviewComments,
+              { owner, repo, pull_number: number, per_page: 100 },
+              (res) => res.data as unknown as ReviewComment[]
+            )
+          : [];
+    const entries = buildPullRequestCommentEntries({
+      timeline,
+      reviewComments: lineComments,
+      mirror: mirrorLocation,
+    });
+    if (entries.length === 0) return;
+
+    let posted = new Set<string>();
+    if (!newIssue) {
+      const listing = await listDestinationPages<{ body?: string | null }>({
+        url: `${config.giteaConfig!.url}/api/v1/repos/${giteaOwner}/${repoName}/issues/${giteaIssueNumber}/comments`,
+        token: decryptedConfig.giteaConfig!.token,
+      });
+      // Without the full list a comment already there would be posted again.
+      if (!listing.complete) throw new Error("could not list the comments already in Gitea");
+      posted = mirroredCommentKeys(listing.items);
+    }
+    for (const entry of entries) {
+      if (posted.has(entry.key)) continue;
+      await httpPost(
+        `${config.giteaConfig!.url}/api/v1/repos/${giteaOwner}/${repoName}/issues/${giteaIssueNumber}/comments`,
+        { body: entry.body },
+        giteaAuth
+      );
+      posted.add(entry.key);
+      commentsPosted++;
+    }
+  };
+  /** The comment step with its failure handled; false when it did not finish. */
+  const tryPullRequestComments = async (args: Parameters<typeof mirrorPullRequestComments>[0]): Promise<boolean> => {
+    try {
+      await mirrorPullRequestComments(args);
+      return true;
+    } catch (error) {
+      if (isRateLimitError(error)) throw error;
+      commentFailedCount++;
+      console.warn(
+        `[Pull Requests] Could not copy all comments of PR #${args.number}: ${
+          error instanceof Error ? error.message : String(error)
+        }; the next sync tries again`
+      );
+      return false;
+    }
+  };
+
   const existingPrIssuesByNumber = new Map<number, any>();
   let prIssuesPage = 1;
   const prIssuesPerPage = 100;
@@ -5915,6 +6054,16 @@ export async function mirrorGitRepoPullRequestsToGitea({
               });
             }
           }
+          // Mirrored before comments were copied: copy them now (#630).
+          if (existing && backfillComments) {
+            const copied = await tryPullRequestComments({
+              number: listedPr.number,
+              giteaIssueNumber: existing.number,
+              reviewComments: "repository",
+              newIssue: false,
+            });
+            if (!copied) return;
+          }
         }
         completedNumbers.add(listedPr.number);
         return;
@@ -6076,7 +6225,17 @@ export async function mirrorGitRepoPullRequestsToGitea({
 
         successCount++;
         if (wasIncomplete && bodyKind === "full") completedRetryCount++;
-        if (!retryOnly) completedNumbers.add(pr.number);
+        const giteaIssue = existingPrIssuesByNumber.get(pr.number);
+        const commentsCopied =
+          !includeComments ||
+          !giteaIssue?.number ||
+          (await tryPullRequestComments({
+            number: pr.number,
+            giteaIssueNumber: giteaIssue.number,
+            reviewComments: Number((prDetail.data as { review_comments?: number }).review_comments ?? 1),
+            newIssue: !existingPrIssue,
+          }));
+        if (!retryOnly && commentsCopied) completedNumbers.add(pr.number);
         console.debug(`[Pull Requests] ✅ Successfully created issue for PR #${pr.number}`);
       } catch (apiError) {
         // A rate limit refusal is not a reason to write a stripped down
@@ -6242,6 +6401,9 @@ export async function mirrorGitRepoPullRequestsToGitea({
       (unchangedCount > 0 ? `, ${unchangedCount} unchanged since the last pass` : "") +
       `)`
   );
+  if (commentsPosted > 0) {
+    console.log(`[Pull Requests] ${repository.fullName}: copied ${commentsPosted} comment(s) and review(s)`);
+  }
   if (retriedCount > 0) {
     const stillIncomplete = retriedCount - completedRetryCount;
     console.log(
@@ -6253,7 +6415,7 @@ export async function mirrorGitRepoPullRequestsToGitea({
   // Keep the old watermark when any pull request failed so the next
   // pass lists it again.
   const unfinishedPullRequests = Math.max(
-    failedCount,
+    failedCount + commentFailedCount,
     workItems.length - processedPullRequests.length
   );
   if (unfinishedPullRequests > 0) {

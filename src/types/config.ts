@@ -127,6 +127,8 @@ export interface MirrorOptions {
   issueComments: boolean;
   /** Keep images, videos and attachment links in issue bodies and comments. */
   issueMedia: boolean;
+  /** Copy comments, reviews and review comments along with each pull request (#630). */
+  pullRequestComments?: boolean;
 }
 
 export interface AdvancedOptions {

@@ -204,6 +204,7 @@ export function mapUiToDbConfig(
     mirrorIssueComments: mirrorOptions.issueComments,
     mirrorIssueMedia: mirrorOptions.issueMedia,
     mirrorPullRequests: mirrorOptions.mirrorMetadata && mirrorOptions.metadataComponents.pullRequests,
+    mirrorPullRequestComments: mirrorOptions.pullRequestComments ?? true,
     mirrorLabels: mirrorOptions.mirrorMetadata && mirrorOptions.metadataComponents.labels,
     mirrorMilestones: mirrorOptions.mirrorMetadata && mirrorOptions.metadataComponents.milestones,
     mirrorSecurityAdvisories: mirrorOptions.mirrorMetadata && (mirrorOptions.metadataComponents.securityAdvisories ?? false),
@@ -296,6 +297,7 @@ export function mapDbToUiConfig(dbConfig: any): {
       normalizeIssueState(dbConfig.giteaConfig?.mirrorIssueState) ?? DEFAULT_ISSUE_STATE,
     issueComments: dbConfig.giteaConfig?.mirrorIssueComments ?? true,
     issueMedia: dbConfig.giteaConfig?.mirrorIssueMedia ?? true,
+    pullRequestComments: dbConfig.giteaConfig?.mirrorPullRequestComments ?? true,
   };
 
   // Map advanced options

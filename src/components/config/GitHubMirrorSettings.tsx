@@ -632,9 +632,9 @@ export function GitHubMirrorSettings({
                           <li>• [PR #number] prefix in title</li>
                           <li>• Full PR description and metadata</li>
                           <li>• Commit history (up to 10 commits)</li>
-                          <li>• File changes summary</li>
-                          <li>• Diff preview (first 5 files)</li>
-                          <li>• Review comments preserved</li>
+                          <li>• Changed files (up to 20)</li>
+                          <li>• Labels and milestone</li>
+                          <li>• Comments and reviews, when copied</li>
                           <li>• Merge/close status tracking</li>
                         </ul>
                       </div>
@@ -643,6 +643,26 @@ export function GitHubMirrorSettings({
                 </TooltipProvider>
               </Label>
             </div>
+
+            {isGithubSource && mirrorOptions.metadataComponents.pullRequests && (
+              <div className="ml-8 space-y-2 border-l pl-3">
+                <div className="flex items-center space-x-2">
+                  <Checkbox
+                    id="pull-request-comments-popup"
+                    checked={mirrorOptions.pullRequestComments ?? true}
+                    onCheckedChange={(checked) =>
+                      handleMirrorChange("pullRequestComments", !!checked)
+                    }
+                  />
+                  <Label
+                    htmlFor="pull-request-comments-popup"
+                    className="text-xs font-normal cursor-pointer"
+                  >
+                    Copy comments and reviews
+                  </Label>
+                </div>
+              </div>
+            )}
 
             <div className="flex items-center space-x-3 py-1 px-1 rounded hover:bg-accent">
               <Checkbox

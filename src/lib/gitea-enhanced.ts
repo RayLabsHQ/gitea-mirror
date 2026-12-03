@@ -1488,6 +1488,7 @@ export async function syncGiteaRepoEnhanced({
                 metadataUpdated = true;
                 await persistMetadataPassProgress(repository.id, metadataState, "pullRequests", progress);
               },
+              includeComments: mirrorOptions.mirrorPullRequestComments,
             });
             if (pullRequestsCursor) metadataState.syncCursors.pullRequests = pullRequestsCursor;
             metadataState.components.pullRequests = true;

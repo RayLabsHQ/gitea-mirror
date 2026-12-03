@@ -91,7 +91,8 @@ function fakeGitea(
     milestone?: { id: number } | null;
     labels?: Array<{ id: number; name?: string }>;
   }>,
-  existingLabels: Array<{ id: number; name: string }> = []
+  existingLabels: Array<{ id: number; name: string }> = [],
+  existingComments: Record<number, Array<{ body: string }>> = {}
 ) {
   const requests: Recorded[] = [];
   let nextNumber = 1000;
@@ -132,7 +133,11 @@ function fakeGitea(
     }
     if (method === "PATCH" && /\/issues\/\d+$/.test(url)) return json({});
     if (method === "PUT" && /\/issues\/\d+\/labels$/.test(url)) return json([]);
-    if (method === "GET" && /\/issues\/\d+\/comments\?/.test(url)) return json([]);
+    if (method === "GET" && /\/issues\/\d+\/comments\?/.test(url)) {
+      const number = Number(url.match(/\/issues\/(\d+)\/comments/)![1]);
+      const page = Number(new URL(url).searchParams.get("page") ?? "1");
+      return json(page === 1 ? (existingComments[number] ?? []) : []);
+    }
     if (method === "POST" && /\/issues\/\d+\/comments$/.test(url)) return json({ id: 1 }, 201);
 
     throw new Error(`unexpected request: ${method} ${url}`);
@@ -156,6 +161,10 @@ function fakeGitea(
       requests
         .filter((r) => r.method === "POST" && r.url === `${DEST_API}/labels`)
         .map((r) => JSON.parse(r.body!)),
+    postedComments: (issueNumber: number) =>
+      requests
+        .filter((r) => r.method === "POST" && r.url === `${DEST_API}/issues/${issueNumber}/comments`)
+        .map((r) => JSON.parse(r.body!).body as string),
     labelSets: (issueNumber: number) =>
       requests
         .filter((r) => r.method === "PUT" && r.url === `${DEST_API}/issues/${issueNumber}/labels`)
@@ -214,6 +223,12 @@ interface GitHubData {
   rateLimitCommitsFor?: number[];
   /** pulls.list answers 404, as it does when pull requests are turned off. */
   pullListNotFound?: boolean;
+  /** Timeline events (comments and reviews) by pull request number. */
+  timeline?: Record<number, any[]>;
+  /** Review comments by pull request number. */
+  reviewComments?: Record<number, any[]>;
+  /** The timeline listing throws for these numbers. */
+  failTimelineFor?: number[];
   /** What repos.get returns; it throws when unset. */
   repository?: Record<string, unknown>;
 }
@@ -234,6 +249,11 @@ function fakeOctokit(data: GitHubData) {
       return {
         data: data.issueListing.filter((issue) => state === "all" || issue.state === state),
       };
+    },
+    listEventsForTimeline: async (params: any) => {
+      calls.push({ endpoint: "issues.listEventsForTimeline", params });
+      if (data.failTimelineFor?.includes(params.issue_number)) throw new Error("timeline unavailable");
+      return { data: data.timeline?.[params.issue_number] ?? [] };
     },
     listComments: async (params: any) => {
       calls.push({ endpoint: "issues.listComments", params });
@@ -262,6 +282,7 @@ function fakeOctokit(data: GitHubData) {
           deletions: 0,
           changed_files: 1,
           merged_by: null,
+          review_comments: (data.reviewComments?.[params.pull_number] ?? []).length,
         },
       };
     },
@@ -273,6 +294,21 @@ function fakeOctokit(data: GitHubData) {
         data: [
           { sha: "abcdef1234567", html_url: "https://github.com/acme/demo/commit/abcdef1", commit: { message: "Fix it" } },
         ],
+      };
+    },
+    listReviewComments: async (params: any) => {
+      calls.push({ endpoint: "pulls.listReviewComments", params });
+      return { data: data.reviewComments?.[params.pull_number] ?? [] };
+    },
+    listReviewCommentsForRepo: async (params: any) => {
+      calls.push({ endpoint: "pulls.listReviewCommentsForRepo", params });
+      return {
+        data: Object.entries(data.reviewComments ?? {}).flatMap(([number, comments]) =>
+          comments.map((comment) => ({
+            pull_request_url: `https://api.github.com/repos/acme/demo/pulls/${number}`,
+            ...comment,
+          }))
+        ),
       };
     },
     listFiles: async (params: any) => {
@@ -309,6 +345,7 @@ function recentCursor(): MetadataSyncCursor {
   return {
     lastPassStartedAt: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
     lastFullPassStartedAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(),
+    comments: true,
   };
 }
 
@@ -480,6 +517,7 @@ describe.skipIf(!isChild)("mirrorGitRepoIssuesToGitea incremental sync", () => {
       syncCursor: {
         lastPassStartedAt: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
         lastFullPassStartedAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString(),
+        comments: true,
       },
     });
 
@@ -496,6 +534,7 @@ describe.skipIf(!isChild)("full passes that revisit unchanged items (#449 follow
   const weekOldFullPass = (): MetadataSyncCursor => ({
     lastPassStartedAt: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
     lastFullPassStartedAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString(),
+    comments: true,
   });
   const recently = () => new Date(Date.now() - 5 * 60 * 1000).toISOString();
 
@@ -1113,6 +1152,7 @@ describe.skipIf(!isChild)("pull request issues that are not complete (#629)", ()
     const weekOld: MetadataSyncCursor = {
       lastPassStartedAt: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
       lastFullPassStartedAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString(),
+      comments: true,
     };
 
     await sync(github, weekOld);
@@ -1268,6 +1308,7 @@ describe.skipIf(!isChild)("labels on pull request issues (#631)", () => {
     const weekOld: MetadataSyncCursor = {
       lastPassStartedAt: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
       lastFullPassStartedAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString(),
+      comments: true,
     };
 
     await run(github, weekOld);
@@ -1304,6 +1345,172 @@ describe.skipIf(!isChild)("labels on pull request issues (#631)", () => {
   });
 });
 
+describe.skipIf(!isChild)("pull request comments and reviews (#630)", () => {
+  const flagged = (): MetadataSyncCursor => ({ ...recentCursor(), comments: true });
+  const unflagged = (): MetadataSyncCursor => {
+    const { comments: _ignored, ...rest } = recentCursor();
+    return rest;
+  };
+  const old = "2026-01-02T00:00:00Z";
+  const run = (
+    github: ReturnType<typeof fakeOctokit>,
+    syncCursor?: MetadataSyncCursor,
+    extra: Partial<Parameters<typeof mirrorGitRepoPullRequestsToGitea>[0]> = {}
+  ) =>
+    mirrorGitRepoPullRequestsToGitea({
+      config,
+      octokit: github.octokit,
+      repository,
+      giteaOwner: DEST_OWNER,
+      giteaRepoName: DEST_REPO,
+      syncCursor,
+      ...extra,
+    });
+  const timeline = [
+    { event: "commented", id: 11, user: { login: "alice" }, body: "Nice", created_at: "2026-03-01T10:00:00Z" },
+    { event: "reviewed", id: 21, user: { login: "carol" }, state: "approved", body: "", submitted_at: "2026-03-01T12:00:00Z" },
+  ];
+  const lineComment = {
+    id: 31,
+    pull_request_review_id: 21,
+    user: { login: "carol" },
+    body: "Typo",
+    created_at: "2026-03-01T11:00:00Z",
+    path: "src/a.ts",
+    diff_hunk: "@@ -1 +1 @@\n-a\n+b",
+    line: 1,
+    side: "RIGHT",
+    commit_id: "abc123",
+    subject_type: "line",
+  };
+
+  it("copies comments, reviews and line comments to a new pull request issue, in order", async () => {
+    const gitea = fakeGitea([]);
+    const github = fakeOctokit({
+      issueListing: [],
+      pullListing: [ghPull(5)],
+      timeline: { 5: timeline },
+      reviewComments: { 5: [lineComment] },
+    });
+
+    const cursor = await run(github);
+
+    const posted = gitea.postedComments(1001);
+    expect(posted.map((body) => body.split("\n")[0])).toEqual([
+      "<!-- gh-comment-id:11 -->",
+      "<!-- gh-review-id:21 -->",
+      "<!-- gh-review-comment-id:31 -->",
+    ]);
+    expect(posted[2]).toContain(`[\`src/a.ts\` line 1](${GITEA_URL}/${DEST_OWNER}/${DEST_REPO}/src/commit/abc123/src/a.ts#L1)`);
+    // A new issue has no comments yet, so Gitea is not asked for them.
+    expect(gitea.requests.some((r) => r.method === "GET" && r.url.includes("/issues/1001/comments"))).toBe(false);
+    expect(cursor?.comments).toBe(true);
+  });
+
+  it("skips the line comment listing when the pull request has none", async () => {
+    fakeGitea([]);
+    const github = fakeOctokit({ issueListing: [], pullListing: [ghPull(5)], timeline: { 5: timeline } });
+
+    await run(github);
+
+    expect(github.callsTo("issues.listEventsForTimeline")).toHaveLength(1);
+    expect(github.callsTo("pulls.listReviewComments")).toHaveLength(0);
+  });
+
+  it("posts only what Gitea does not have yet", async () => {
+    const gitea = fakeGitea([{ number: 21, title: "[PR #5] PR 5" }], [], {
+      21: [{ body: "<!-- gh-comment-id:11 -->\n@alice commented on GitHub (Mar 1, 2026):\n\nNice" }],
+    });
+    const github = fakeOctokit({
+      issueListing: [{ ...ghIssue(5), title: "PR 5", pull_request: {} }],
+      timeline: { 5: timeline },
+    });
+
+    await run(github, flagged());
+
+    expect(gitea.postedComments(21).map((body) => body.split("\n")[0])).toEqual(["<!-- gh-review-id:21 -->"]);
+  });
+
+  it("copies nothing with the option off, and the next pass with it on catches up", async () => {
+    fakeGitea([]);
+    const github = fakeOctokit({ issueListing: [], pullListing: [ghPull(5)], timeline: { 5: timeline } });
+
+    const cursor = await run(github, undefined, { includeComments: false });
+
+    expect(github.callsTo("issues.listEventsForTimeline")).toHaveLength(0);
+    expect(cursor?.comments).toBeUndefined();
+  });
+
+  it("catches up pull requests mirrored before with one full pass, without their details", async () => {
+    const gitea = fakeGitea([
+      { number: 21, title: "[PR #5] PR 5" },
+      { number: 22, title: "[PR #6] PR 6" },
+    ]);
+    const github = fakeOctokit({
+      issueListing: [],
+      pullListing: [ghPull(5, { updated_at: old }), ghPull(6, { updated_at: old })],
+      timeline: { 5: timeline },
+      reviewComments: { 5: [lineComment] },
+    });
+
+    const cursor = await run(github, unflagged());
+
+    expect(github.callsTo("pulls.list")).toHaveLength(1);
+    expect(github.callsTo("issues.listForRepo")).toHaveLength(0);
+    expect(github.callsTo("pulls.get")).toHaveLength(0);
+    expect(github.callsTo("issues.listEventsForTimeline")).toHaveLength(2);
+    // One listing for the whole repository, not one per pull request.
+    expect(github.callsTo("pulls.listReviewCommentsForRepo")).toHaveLength(1);
+    expect(github.callsTo("pulls.listReviewComments")).toHaveLength(0);
+    expect(gitea.postedComments(21)).toHaveLength(3);
+    expect(gitea.postedComments(22)).toHaveLength(0);
+    expect(cursor?.comments).toBe(true);
+    expect(cursor!.lastFullPassStartedAt).toBe(cursor!.lastPassStartedAt);
+  });
+
+  it("does not look at unchanged pull requests again once caught up", async () => {
+    fakeGitea([{ number: 21, title: "[PR #5] PR 5" }]);
+    const github = fakeOctokit({ issueListing: [], timeline: { 5: timeline } });
+
+    const cursor = await run(github, flagged());
+
+    expect(github.callsTo("pulls.list")).toHaveLength(0);
+    expect(github.callsTo("issues.listEventsForTimeline")).toHaveLength(0);
+    expect(cursor?.comments).toBe(true);
+  });
+
+  it("keeps the watermark when the comments could not be read, and the issue is still written", async () => {
+    const gitea = fakeGitea([]);
+    const github = fakeOctokit({
+      issueListing: [],
+      pullListing: [ghPull(5)],
+      failTimelineFor: [5],
+    });
+
+    const cursor = await run(github);
+
+    expect(gitea.createdTitles()).toEqual(["[PR #5] PR 5"]);
+    expect(cursor).toBeUndefined();
+  });
+
+  it("starts over an unfinished pass that did not copy comments", async () => {
+    fakeGitea([{ number: 21, title: "[PR #5] PR 5" }]);
+    const github = fakeOctokit({
+      issueListing: [],
+      pullListing: [ghPull(5, { updated_at: old })],
+      timeline: { 5: timeline },
+    });
+    const startedAt = new Date(Date.now() - 30 * 60 * 1000).toISOString();
+
+    await run(github, unflagged(), {
+      passProgress: { mode: "full", startedAt, done: [[5, 5]] },
+    });
+
+    // Not skipped as done: its comments are copied.
+    expect(github.callsTo("issues.listEventsForTimeline")).toHaveLength(1);
+  });
+});
+
 describe.skipIf(!isChild)("milestone assignment (#460)", () => {
   const milestoneIds = new Map<string, number>([
     ["v1.0", 7],
@@ -1312,6 +1519,7 @@ describe.skipIf(!isChild)("milestone assignment (#460)", () => {
   const weekOldFullPass = (): MetadataSyncCursor => ({
     lastPassStartedAt: new Date(Date.now() - 60 * 60 * 1000).toISOString(),
     lastFullPassStartedAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString(),
+    comments: true,
   });
   const patchesTo = (gitea: ReturnType<typeof fakeGitea>, number: number) =>
     gitea.requests
