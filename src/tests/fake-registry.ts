@@ -23,6 +23,15 @@ export interface FakeRegistryOptions {
   noRegistry?: boolean;
   /** Refuse tokens with 403, as for a token without write:package. */
   refuseTokens?: boolean;
+  /**
+   * Hand out tokens without credentials for images that exist and are not
+   * private, and refuse the rest with 403 DENIED, as ghcr.io does.
+   */
+  anonymousPull?: boolean;
+  /** Images an anonymous token is refused for. */
+  privateNames?: Set<string>;
+  /** Tags per page of the tag list, at most; ghcr.io stops at 1000. */
+  tagPageSize?: number;
 }
 
 export interface FakeRequest {
@@ -117,6 +126,11 @@ export function createFakeRegistry(options: FakeRegistryOptions = {}): FakeRegis
       if (path === "/v2/token" || path === "/token") {
         tokenRequests.push({ scope: url.searchParams.get("scope"), authorization });
         if (options.refuseTokens) return registryError(403, "DENIED");
+        if (options.anonymousPull && !authorization) {
+          const scopeName = url.searchParams.get("scope")?.split(":")[1] ?? "";
+          if (!manifests.has(scopeName) || options.privateNames?.has(scopeName)) return registryError(403, "DENIED");
+          return json({ token: `token-for:${url.searchParams.get("scope")}`, expires_in: 300 });
+        }
         const expected = options.credentials
           ? `Basic ${Buffer.from(`${options.credentials.username ?? ""}:${options.credentials.password}`).toString("base64")}`
           : null;
@@ -157,6 +171,23 @@ export function createFakeRegistry(options: FakeRegistryOptions = {}): FakeRegis
             "www-authenticate": `Bearer realm="${options.realmOrigin ?? origin}/v2/token",service="fake-registry"`,
           });
         }
+      }
+
+      // Tags in the order they were first stored, as ghcr.io lists them.
+      const tagList = /^\/v2\/(.+)\/tags\/list$/.exec(path);
+      if (tagList) {
+        const byRef = manifests.get(tagList[1]);
+        if (!byRef) return registryError(404, "NAME_UNKNOWN");
+        const all = [...byRef.keys()].filter((reference) => !reference.startsWith("sha256:"));
+        const size = Math.min(Number(url.searchParams.get("n")) || 100, options.tagPageSize ?? 1000);
+        const last = url.searchParams.get("last");
+        const start = last ? all.indexOf(last) + 1 : 0;
+        const page = all.slice(start, start + size);
+        const headers: Record<string, string> =
+          start + size < all.length
+            ? { link: `</v2/${tagList[1]}/tags/list?last=${encodeURIComponent(page[page.length - 1])}&n=${size}>; rel="next"` }
+            : {};
+        return json({ name: tagList[1], tags: page }, 200, headers);
       }
 
       const upload = /^\/v2\/(.+)\/blobs\/uploads\/([^/]*)$/.exec(path);

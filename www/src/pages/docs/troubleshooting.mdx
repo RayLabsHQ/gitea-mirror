@@ -67,11 +67,11 @@ Issues, pull requests, labels, milestones, security advisories and discussions n
 
 The log says why, once, in a line starting with `[Container images]`:
 
-- **GitHub refused to list the packages**: the source token is fine-grained, a GitHub App, or a classic token without the `read:packages` scope. Only a classic token with that scope can list packages. A source without a token cannot either.
+- **... only public images named after their repository are copied**: the source token is fine-grained, a GitHub App, or a classic token without the `read:packages` scope, or there is none. GitHub lists a repository's packages only for a classic token with that scope, so the app looks for the public image `ghcr.io/<owner>/<repository>` instead. A private image, or one with another name, needs such a token.
 - **No container registry at ...**: the destination answered 404 at `/v2/`. Packages are turned off in its `app.ini` (`[packages] ENABLED = false`), or it runs under a sub path, such as `https://example.com/git/`. The registry always lives at the domain root, so the proxy has to send `/v2/` to Gitea or Forgejo too.
 - **... refused to store ...**: the destination token lacks the `write:package` scope.
 
-Nothing in the log means GitHub links no images to the repository. A package belongs to a repository when it was pushed with the `org.opencontainers.image.source` label pointing at it, or connected to it in the package's settings on GitHub.
+Nothing in the log at the default level means there was nothing to copy: GitHub links no images to the repository, or, without a `read:packages` token, there is no public image named after it. A package belongs to a repository when it was pushed with the `org.opencontainers.image.source` label pointing at it, or connected to it in the package's settings on GitHub. With `LOG_LEVEL=debug` the log names the image it looked for.
 
 ## Pushing to a mirror fails with "mirror repository is read-only"
 

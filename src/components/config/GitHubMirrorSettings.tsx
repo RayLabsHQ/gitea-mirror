@@ -1313,7 +1313,7 @@ export function GitHubMirrorSettings({
               isPushTarget
                 ? pushTargetReason
                 : !isGithubSource
-                  ? "Needs a GitHub source: only GitHub says which images belong to a repository"
+                  ? "Needs a GitHub source: images are copied from GitHub Packages"
                   : mirrorOptions.mirrorContainerImages
                     ? `Images from the repository's GitHub Packages, copied into ${destinationLabel}'s container registry`
                     : "Copies the repository's images from GitHub Packages (ghcr.io)"
@@ -1380,7 +1380,7 @@ export function GitHubMirrorSettings({
                     />
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    Keep latest counts images, newest first, each with all of its tags except the skipped ones. Skip tags takes patterns such as nightly-* or /regex/. Tags under Always copy are copied wherever they are. Nothing is deleted from {destinationLabel}. Needs a classic GitHub token with read:packages, and a {destinationLabel} token with write:package.
+                    Keep latest counts images, newest first, each with all of its tags except the skipped ones. Skip tags takes patterns such as nightly-* or /regex/. Tags under Always copy are copied wherever they are. Nothing is deleted from {destinationLabel}. A public image named after the repository needs no GitHub token; private images and other names need a classic token with read:packages. The {destinationLabel} token needs write:package.
                   </p>
                 </div>
               ) : undefined

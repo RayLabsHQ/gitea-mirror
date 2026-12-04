@@ -275,6 +275,59 @@ describe.skipIf(!isolated)("container registry copy (#633)", async () => {
     expect(error.registry).toBe(destination.url);
   });
 
+  describe("tag lists", () => {
+    test("every page in the order the registry gives, anonymously for a public image", async () => {
+      const source = registry({ credentials: { password: "ghp_source" }, anonymousPull: true, tagPageSize: 2 });
+      addMultiPlatformImage(source, "acme/tool", ["v1", "latest"], "a");
+      addMultiPlatformImage(source, "acme/tool", ["v2", "edge", "v3"], "b");
+      const client = new RegistryClient({ url: source.url, actions: "pull" });
+
+      expect(await client.listTags("acme/tool", 10)).toEqual({ tags: ["v1", "latest", "v2", "edge", "v3"], complete: true });
+      expect(await client.listTags("acme/tool", 2)).toEqual({ tags: ["v1", "latest", "v2", "edge"], complete: false });
+      expect(source.tokenRequests.every((r) => r.authorization === null)).toBe(true);
+    });
+
+    test("a private or missing image is refused at the token, as ghcr.io does", async () => {
+      const source = registry({ credentials: { password: "ghp_source" }, anonymousPull: true, privateNames: new Set(["acme/secret"]) });
+      addMultiPlatformImage(source, "acme/secret", ["latest"], "a");
+      const client = new RegistryClient({ url: source.url, actions: "pull" });
+
+      for (const name of ["acme/secret", "acme/missing"]) {
+        const error = await client.listTags(name, 10).catch((caught) => caught);
+        expect(error).toBeInstanceOf(RegistryError);
+        expect(error.refused).toBe(true);
+      }
+    });
+
+    test("a page that never ends is cut off instead of filling memory", async () => {
+      const chunk = new TextEncoder().encode(`"${"x".repeat(1022)}",`);
+      const endless = Bun.serve({
+        port: 0,
+        hostname: "127.0.0.1",
+        fetch(req) {
+          if (new URL(req.url).pathname === "/v2/") return new Response("{}");
+          let sent = 0;
+          return new Response(
+            new ReadableStream({
+              pull(controller) {
+                // Stops on its own past 8 MB so a failing test still ends.
+                if (sent++ > 8192) return controller.close();
+                controller.enqueue(chunk);
+              },
+            }),
+            { headers: { "content-type": "application/json" } }
+          );
+        },
+      });
+      try {
+        const client = new RegistryClient({ url: `http://127.0.0.1:${endless.port}`, actions: "pull" });
+        await expect(client.listTags("acme/tool", 1)).rejects.toThrow("larger than 1024 KB");
+      } finally {
+        endless.stop(true);
+      }
+    });
+  });
+
   test("a server without a registry is reported as such", async () => {
     const destination = registry({ noRegistry: true });
     const client = new RegistryClient({ url: `${destination.url}/gitea`, password: "t", actions: "pull,push" });
