@@ -301,6 +301,7 @@ export const notificationConfigSchema = z.object({
   notifyOnNewOwnRepo: z.boolean().default(true),
   notifyOnNewOrgRepo: z.boolean().default(true),
   notifyOnNewStarredRepo: z.boolean().default(true),
+  notifyOnNewWatchedRepo: z.boolean().default(true),
   notifyOnCleanup: z.boolean().default(false),
   ntfy: ntfyConfigSchema.optional(),
   apprise: appriseConfigSchema.optional(),
@@ -366,6 +367,8 @@ export const repositorySchema = z.object({
   destinationUrl: z.string().optional(),
   organization: z.string().optional().nullable(),
   mirroredLocation: z.string().default(""),
+  sourceRepoId: z.string().optional().nullable(),
+  watchedUserId: z.string().optional().nullable(),
   isPrivate: z.boolean().default(false),
   isForked: z.boolean().default(false),
   forkedFrom: z.string().optional().nullable(),
@@ -486,6 +489,39 @@ export const organizationSchema = z.object({
   publicRepositoryCount: z.number().optional(),
   privateRepositoryCount: z.number().optional(),
   forkRepositoryCount: z.number().optional(),
+  createdAt: z.coerce.date(),
+  updatedAt: z.coerce.date(),
+});
+
+// A public account whose repositories are subscribed to, the user-account
+// counterpart of the organizations table. Adding one is not a connection: the
+// credentials come from a sources row (pinned or the primary one), and a watch
+// with no source at all is read anonymously.
+export const watchedUserSchema = z.object({
+  id: z.string(),
+  userId: z.string(),
+  configId: z.string(),
+  login: z.string().min(1).max(39),
+  normalizedLogin: z.string(),
+  // The upstream account id as text (GitHub's numeric user id). It survives a
+  // login rename, so the watch keeps pointing at the same account.
+  sourceAccountId: z.string().optional().nullable(),
+  avatarUrl: z.string().default(""),
+  profileUrl: z.string().default(""),
+  sourceId: z.string().optional().nullable(),
+  // A deactivated watch keeps its repositories but discovers and mirrors none.
+  enabled: z.boolean().default(true),
+  // Per-watch discovery period ("30m", "8h", cron or milliseconds, see
+  // parseInterval). NULL inherits the scheduler's own interval.
+  discoveryInterval: z.string().optional().nullable(),
+  lastDiscoveredAt: z.coerce.date().optional().nullable(),
+  errorMessage: z.string().optional().nullable(),
+  repositoryCount: z.number().default(0),
+  mirroredRepositoryCount: z.number().default(0),
+  destinationOrg: z.string().optional().nullable(),
+  mirrorOverrides: mirrorOverridesSchema.optional().nullable(),
+  // NULL inherits scheduleConfig.autoMirror.
+  autoMirror: z.boolean().optional().nullable(),
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
 });
@@ -667,6 +703,15 @@ export const repositories = sqliteTable("repositories", {
   organization: text("organization"),
   mirroredLocation: text("mirrored_location").default(""),
 
+  // The upstream repository id as text (GitHub's numeric id). Unlike the full
+  // name it survives a rename or a transfer to another owner, which is what
+  // lets a discovery pass recognise a repository it has seen before
+  // (src/lib/user-discovery.ts). NULL means "not recorded (yet)".
+  sourceRepoId: text("source_repo_id"),
+  // The watched_users row that brought this repository in. Nullable and
+  // deliberately without a foreign key, same reasoning as sourceId above.
+  watchedUserId: text("watched_user_id"),
+
   isPrivate: integer("is_private", { mode: "boolean" })
     .notNull()
     .default(false),
@@ -749,6 +794,9 @@ export const repositories = sqliteTable("repositories", {
   uniqueIndex("uniq_repositories_user_full_name").on(table.userId, table.sourceId, table.fullName),
   uniqueIndex("uniq_repositories_user_normalized_full_name").on(table.userId, table.sourceId, table.normalizedFullName),
   index("idx_repositories_mirrored_location").on(table.userId, table.mirroredLocation),
+  // Rename and transfer detection looks a repository up by its upstream id.
+  index("idx_repositories_source_repo_id").on(table.userId, table.sourceRepoId),
+  index("idx_repositories_watched_user_id").on(table.watchedUserId),
 ]);
 
 export const mirrorJobs = sqliteTable("mirror_jobs", {
@@ -846,6 +894,75 @@ export const organizations = sqliteTable("organizations", {
   index("idx_organizations_status").on(table.status),
   index("idx_organizations_is_included").on(table.isIncluded),
   uniqueIndex("uniq_organizations_user_normalized_name").on(table.userId, table.normalizedName),
+]);
+
+// A subscribed public account: every repository it owns is discovered and
+// mirrored, and the list is refreshed on an interval. This is the user-account
+// counterpart of `organizations` and deliberately a separate table, because a
+// user's repositories carry no `organization` and must never be placed as if
+// the account were a Gitea organization.
+export const watchedUsers = sqliteTable("watched_users", {
+  id: text("id").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id),
+  configId: text("config_id")
+    .notNull()
+    .references(() => configs.id),
+
+  // The login as the source spells it, plus the lower-cased form used for
+  // lookups and the unique index below.
+  login: text("login").notNull(),
+  normalizedLogin: text("normalized_login").notNull(),
+
+  // The upstream account id as text (GitHub's numeric user id). It survives a
+  // login rename, so the watch keeps pointing at the same account.
+  sourceAccountId: text("source_account_id"),
+  avatarUrl: text("avatar_url").notNull().default(""),
+  profileUrl: text("profile_url").notNull().default(""),
+
+  // The sources row whose credentials discovery uses, matching
+  // repositories.sourceId: NULL means "not pinned" (the primary source, or
+  // anonymous access when there is none), a dangling id falls back the same
+  // way, and no foreign key is deliberate.
+  sourceId: text("source_id"),
+
+  // A deactivated watch keeps its repositories but discovers and mirrors none.
+  enabled: integer("enabled", { mode: "boolean" })
+    .notNull()
+    .default(true),
+
+  // Per-watch discovery period ("30m", "8h", cron or milliseconds, see
+  // parseInterval). NULL inherits the scheduler's own interval.
+  discoveryInterval: text("discovery_interval"),
+  lastDiscoveredAt: integer("last_discovered_at", { mode: "timestamp" }),
+  errorMessage: text("error_message"),
+
+  repositoryCount: integer("repository_count").notNull().default(0),
+  mirroredRepositoryCount: integer("mirrored_repository_count").notNull().default(0),
+
+  // Destination organization for this account's repositories. Written onto
+  // the imported rows, because the placement lookup resolves an organization
+  // override through repositories.organization, which a user's repos have not.
+  destinationOrg: text("destination_org"),
+
+  // Per-watch mirror option overrides (fork policy lives here). NULL means
+  // "inherit" from the global config; repository-level overrides win.
+  mirrorOverrides: text("mirror_overrides", { mode: "json" }).$type<MirrorOverrides>(),
+
+  // NULL inherits scheduleConfig.autoMirror.
+  autoMirror: integer("auto_mirror", { mode: "boolean" }),
+
+  createdAt: integer("created_at", { mode: "timestamp" })
+    .notNull()
+    .default(sql`(unixepoch())`),
+  updatedAt: integer("updated_at", { mode: "timestamp" })
+    .notNull()
+    .default(sql`(unixepoch())`),
+}, (table) => [
+  index("idx_watched_users_user_id").on(table.userId),
+  index("idx_watched_users_enabled").on(table.enabled),
+  uniqueIndex("uniq_watched_users_user_normalized_login").on(table.userId, table.normalizedLogin),
 ]);
 
 // ===== Better Auth Tables =====
@@ -1262,5 +1379,6 @@ export type Source = z.infer<typeof sourceSchema>;
 export type Repository = z.infer<typeof repositorySchema>;
 export type MirrorJob = z.infer<typeof mirrorJobSchema>;
 export type Organization = z.infer<typeof organizationSchema>;
+export type WatchedUser = z.infer<typeof watchedUserSchema>;
 export type Event = z.infer<typeof eventSchema>;
 export type RateLimit = z.infer<typeof rateLimitSchema>;

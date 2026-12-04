@@ -32,6 +32,7 @@ describe("sendNotification", () => {
       notifyOnNewOwnRepo: false,
       notifyOnNewOrgRepo: false,
       notifyOnNewStarredRepo: false,
+      notifyOnNewWatchedRepo: false,
       ntfy: {
         url: "https://ntfy.sh",
         topic: "test-topic",
@@ -60,6 +61,7 @@ describe("sendNotification", () => {
       notifyOnNewOwnRepo: false,
       notifyOnNewOrgRepo: false,
       notifyOnNewStarredRepo: false,
+      notifyOnNewWatchedRepo: false,
       apprise: {
         url: "http://apprise:8000",
         token: "my-token",
@@ -87,6 +89,7 @@ describe("sendNotification", () => {
       notifyOnNewOwnRepo: false,
       notifyOnNewOrgRepo: false,
       notifyOnNewStarredRepo: false,
+      notifyOnNewWatchedRepo: false,
       gotify: {
         url: "https://gotify.example.com",
         token: "my-app-token",
@@ -116,6 +119,7 @@ describe("sendNotification", () => {
       notifyOnNewOwnRepo: false,
       notifyOnNewOrgRepo: false,
       notifyOnNewStarredRepo: false,
+      notifyOnNewWatchedRepo: false,
       webhook: {
         url: "https://example.com/hooks/gitea-mirror",
       },
@@ -148,6 +152,7 @@ describe("sendNotification", () => {
       notifyOnNewOwnRepo: false,
       notifyOnNewOrgRepo: false,
       notifyOnNewStarredRepo: false,
+      notifyOnNewWatchedRepo: false,
       ntfy: {
         url: "https://ntfy.sh",
         topic: "test-topic",
@@ -173,6 +178,7 @@ describe("sendNotification", () => {
       notifyOnNewOwnRepo: false,
       notifyOnNewOrgRepo: false,
       notifyOnNewStarredRepo: false,
+      notifyOnNewWatchedRepo: false,
       ntfy: {
         url: "https://ntfy.sh",
         topic: "",
@@ -199,6 +205,7 @@ describe("sendNotification", () => {
       notifyOnNewOwnRepo: false,
       notifyOnNewOrgRepo: false,
       notifyOnNewStarredRepo: false,
+      notifyOnNewWatchedRepo: false,
       apprise: {
         url: "",
         token: "my-token",
@@ -224,6 +231,7 @@ describe("sendNotification", () => {
       notifyOnNewOwnRepo: false,
       notifyOnNewOrgRepo: false,
       notifyOnNewStarredRepo: false,
+      notifyOnNewWatchedRepo: false,
       gotify: {
         url: "https://gotify.example.com",
         token: "",
@@ -250,6 +258,7 @@ describe("sendNotification", () => {
       notifyOnNewOwnRepo: false,
       notifyOnNewOrgRepo: false,
       notifyOnNewStarredRepo: false,
+      notifyOnNewWatchedRepo: false,
       webhook: {
         url: "",
       },
@@ -276,6 +285,7 @@ describe("testNotification", () => {
       notifyOnNewOwnRepo: false,
       notifyOnNewOrgRepo: false,
       notifyOnNewStarredRepo: false,
+      notifyOnNewWatchedRepo: false,
       webhook: {
         url: "",
       },
@@ -296,6 +306,7 @@ describe("testNotification", () => {
       notifyOnNewOwnRepo: false,
       notifyOnNewOrgRepo: false,
       notifyOnNewStarredRepo: false,
+      notifyOnNewWatchedRepo: false,
       ntfy: {
         url: "https://ntfy.sh",
         topic: "test-topic",
@@ -318,6 +329,7 @@ describe("testNotification", () => {
       notifyOnNewOwnRepo: false,
       notifyOnNewOrgRepo: false,
       notifyOnNewStarredRepo: false,
+      notifyOnNewWatchedRepo: false,
       ntfy: {
         url: "https://ntfy.sh",
         topic: "",
@@ -345,6 +357,7 @@ describe("testNotification", () => {
       notifyOnNewOwnRepo: false,
       notifyOnNewOrgRepo: false,
       notifyOnNewStarredRepo: false,
+      notifyOnNewWatchedRepo: false,
       ntfy: {
         url: "https://ntfy.sh",
         topic: "test-topic",
@@ -367,6 +380,7 @@ describe("testNotification", () => {
       notifyOnNewOwnRepo: false,
       notifyOnNewOrgRepo: false,
       notifyOnNewStarredRepo: false,
+      notifyOnNewWatchedRepo: false,
     };
 
     const result = await testNotification(config);
@@ -449,6 +463,7 @@ describe("isNewRepositoryGroupEnabled", () => {
     notifyOnNewOwnRepo: false,
     notifyOnNewOrgRepo: false,
     notifyOnNewStarredRepo: false,
+    notifyOnNewWatchedRepo: false,
   };
 
   test("each group switch enables only its own kind", () => {
@@ -467,6 +482,11 @@ describe("isNewRepositoryGroupEnabled", () => {
     expect(isNewRepositoryGroupEnabled({ ...baseConfig, notifyOnNewStarredRepo: true }, "starred")).toBe(true);
     expect(isNewRepositoryGroupEnabled({ ...baseConfig, notifyOnNewStarredRepo: true }, "own")).toBe(false);
     expect(isNewRepositoryGroupEnabled({ ...baseConfig, notifyOnNewStarredRepo: true }, "organization")).toBe(false);
+
+    expect(isNewRepositoryGroupEnabled(baseConfig, "watched")).toBe(false);
+    expect(isNewRepositoryGroupEnabled({ ...baseConfig, notifyOnNewWatchedRepo: true }, "watched")).toBe(true);
+    expect(isNewRepositoryGroupEnabled({ ...baseConfig, notifyOnNewWatchedRepo: true }, "organization")).toBe(false);
+    expect(isNewRepositoryGroupEnabled({ ...baseConfig, notifyOnNewOrgRepo: true }, "watched")).toBe(false);
   });
 
   test("the master switch gates every group", () => {
@@ -476,16 +496,19 @@ describe("isNewRepositoryGroupEnabled", () => {
       notifyOnNewOwnRepo: true,
       notifyOnNewOrgRepo: true,
       notifyOnNewStarredRepo: true,
+      notifyOnNewWatchedRepo: true,
     };
 
     expect(isNewRepositoryGroupEnabled(allGroupsOn, "own")).toBe(false);
     expect(isNewRepositoryGroupEnabled(allGroupsOn, "organization")).toBe(false);
     expect(isNewRepositoryGroupEnabled(allGroupsOn, "starred")).toBe(false);
+    expect(isNewRepositoryGroupEnabled(allGroupsOn, "watched")).toBe(false);
 
     const masterOn = { ...allGroupsOn, notifyOnNewRepo: true };
     expect(isNewRepositoryGroupEnabled(masterOn, "own")).toBe(true);
     expect(isNewRepositoryGroupEnabled(masterOn, "organization")).toBe(true);
     expect(isNewRepositoryGroupEnabled(masterOn, "starred")).toBe(true);
+    expect(isNewRepositoryGroupEnabled(masterOn, "watched")).toBe(true);
 
     // The provider-wide switch still wins over both discovery switches.
     expect(isNewRepositoryGroupEnabled({ ...masterOn, enabled: false }, "own")).toBe(false);
@@ -506,6 +529,7 @@ describe("isNewRepositoryGroupEnabled", () => {
     expect(isNewRepositoryGroupEnabled(legacyRow, "own")).toBe(true);
     expect(isNewRepositoryGroupEnabled(legacyRow, "organization")).toBe(true);
     expect(isNewRepositoryGroupEnabled(legacyRow, "starred")).toBe(true);
+    expect(isNewRepositoryGroupEnabled(legacyRow, "watched")).toBe(true);
   });
 });
 

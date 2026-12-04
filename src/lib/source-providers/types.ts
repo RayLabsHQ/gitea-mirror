@@ -53,6 +53,20 @@ export interface SourceAccount {
   avatarUrl?: string | null;
 }
 
+/**
+ * An account on the host that the token does not belong to, as far as its
+ * public profile shows it. `id` is the stable upstream account id, which
+ * survives a login rename.
+ */
+export interface SourceUserAccount {
+  login: string;
+  id: string;
+  avatarUrl?: string | null;
+  profileUrl?: string | null;
+  /** True when the login belongs to an organization rather than a user. */
+  isOrganization?: boolean;
+}
+
 export interface SourceRepositoryPath {
   owner: string;
   repo: string;
@@ -127,6 +141,23 @@ export interface SourceProvider {
 
   /** Every repository in an organization the token can see. */
   listOrganizationRepositories(name: string): Promise<GitRepo[]>;
+
+  /**
+   * The public repositories owned by an arbitrary account on the host, whether
+   * or not the token can reach it. Forks are part of the answer, so the fork
+   * policy stays with the caller.
+   *
+   * Optional: GitHub has the endpoint, the other hosts do not yet, and
+   * `sourceKindSupportsUserListings` keeps watched users off them.
+   */
+  listUserRepositories?(login: string): Promise<GitRepo[]>;
+
+  /**
+   * What one account on the host looks like from the outside, or null when no
+   * such account exists. Used to check a login before subscribing to it and to
+   * record the stable account id.
+   */
+  getUserAccount?(login: string): Promise<SourceUserAccount | null>;
 
   /**
    * One repository, or null on a clean 404. Any other failure throws, so

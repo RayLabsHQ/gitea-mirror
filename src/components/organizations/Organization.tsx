@@ -4,6 +4,8 @@ import { Search, RefreshCw, FlipHorizontal, Filter, LoaderCircle, Trash2, Downlo
 import type { MirrorJob, Organization } from "@/lib/db/schema";
 import { OrganizationList } from "./OrganizationsList";
 import AddOrganizationDialog from "./AddOrganizationDialog";
+import { AddTargetFab } from "./AddTargetFab";
+import { useWatchedUsers } from "./WatchedUsers";
 import { useAuth } from "@/hooks/useAuth";
 import { apiRequest, showErrorToast } from "@/lib/utils";
 import { readPageCache, writePageCache } from "@/lib/page-cache";
@@ -24,6 +26,7 @@ import {
 import type { MirrorOrgRequest, MirrorOrgResponse } from "@/types/mirror";
 import type { SyncOrgRequest, SyncOrgResponse } from "@/types/sync";
 import type { SourceProviderKind } from "@/lib/source-providers/kinds";
+import { SOURCE_PROVIDER_ORG_NOUNS } from "@/lib/source-providers/kinds";
 import { useSSE } from "@/hooks/useSEE";
 import { useFilterParams } from "@/hooks/useFilterParams";
 import { toast } from "sonner";
@@ -62,11 +65,26 @@ export function Organization() {
   // True once there are organizations to show, from the cache or a fetch.
   const hasLoadedRef = useRef(!!cached);
   const [isDialogOpen, setIsDialogOpen] = useState<boolean>(false);
+  // The watched-user add dialog lives here so the floating add menu can open it.
+  const [isAddUserOpen, setIsAddUserOpen] = useState<boolean>(false);
   // Cards or the compact list (#428); remembered per browser.
   const { view, setView } = useOrganizationsView();
   const { sourceProvider, sourceUrl, sources } = useConfigStatus();
   const { navigationKey } = useNavigation();
   const { registerRefreshCallback } = useLiveRefresh();
+  // Watched public accounts: the list shows them with the organizations, and
+  // this page owns only the dialogs that belong to them.
+  const {
+    watchedUsers,
+    isLoading: isWatchedUsersLoading,
+    refresh: refreshWatchedUsers,
+    actions: watchedUserActions,
+    dialogs: watchedUserDialogs,
+  } = useWatchedUsers({
+    sources,
+    isAddOpen: isAddUserOpen,
+    setIsAddOpen: setIsAddUserOpen,
+  });
   const { filter, setFilter } = useFilterParams({
     searchTerm: "",
     membershipRole: "",
@@ -162,13 +180,17 @@ export function Organization() {
   useEffect(() => {
     const unregister = registerRefreshCallback(() => {
       fetchOrganizations(true); // Live refresh
+      void refreshWatchedUsers();
     });
 
     return unregister;
-  }, [registerRefreshCallback, fetchOrganizations]);
+  }, [registerRefreshCallback, fetchOrganizations, refreshWatchedUsers]);
 
   const handleRefresh = async () => {
-    const success = await fetchOrganizations(false);
+    const [success] = await Promise.all([
+      fetchOrganizations(false),
+      refreshWatchedUsers(),
+    ]);
     if (success) {
       toast.success("Organizations refreshed successfully.");
     }
@@ -963,7 +985,7 @@ export function Organization() {
               variant="outline"
               size="icon"
               onClick={handleRefresh}
-              title="Refresh organizations"
+              title="Refresh organizations and watched users"
               className="h-10 w-10"
             >
               <RefreshCw className="h-4 w-4" />
@@ -1013,6 +1035,17 @@ export function Organization() {
         sourceUrl={sourceUrl}
         sources={sources}
         view={view}
+        watchedUsers={watchedUsers}
+        watchedUserActions={watchedUserActions}
+        isWatchedUsersLoading={isWatchedUsersLoading}
+      />
+
+      {watchedUserDialogs}
+
+      <AddTargetFab
+        orgNoun={SOURCE_PROVIDER_ORG_NOUNS[sourceProvider]}
+        onAddOrganization={() => setIsDialogOpen(true)}
+        onWatchUser={() => setIsAddUserOpen(true)}
       />
 
       <AddOrganizationDialog

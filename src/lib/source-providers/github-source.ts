@@ -30,6 +30,7 @@ import type {
   SourceOrganizationResult,
   SourceProvider,
   SourceRepositoryPath,
+  SourceUserAccount,
 } from "./types";
 
 /** The REST API base, honoring GH_API_URL / GITHUB_API_URL for GHES and GHEC. */
@@ -38,6 +39,7 @@ export function githubApiBaseUrl(): string {
 }
 
 export interface GithubRestRepository {
+  id?: number;
   name: string;
   full_name: string;
   html_url: string;
@@ -74,6 +76,9 @@ export function mapGithubRestRepository(
     organization: isOrganization ? repo.owner.login : undefined,
     mirroredLocation: "",
     destinationOrg: null,
+    // GitHub's numeric id, kept as text: the one field that survives a rename
+    // or a transfer to another owner.
+    sourceRepoId: typeof repo.id === "number" ? String(repo.id) : null,
 
     isPrivate: Boolean(repo.private),
     isForked: Boolean(repo.fork),
@@ -261,6 +266,45 @@ export class GitHubSourceProvider implements SourceProvider {
     return collected
       .filter((repo) => !repo.disabled)
       .map((repo) => mapGithubRestRepository(repo, this.connection));
+  }
+
+  async listUserRepositories(login: string): Promise<GitRepo[]> {
+    // `type=owner` keeps out the repositories the account only collaborates on,
+    // and this route answers for users and organizations alike (the org route
+    // 404s for a user). Forks are in the listing, so the caller decides.
+    const page = await this.octokit.paginate(this.octokit.repos.listForUser, {
+      username: login,
+      type: "owner",
+      per_page: 100,
+    });
+    // GitHub can hand the same repository back on two pages when the account
+    // pushes while the pages are being read.
+    const seen = new Set<number>();
+    const collected: GithubRestRepository[] = [];
+    for (const repo of page) {
+      if (seen.has(repo.id)) continue;
+      seen.add(repo.id);
+      collected.push(repo as GithubRestRepository);
+    }
+    return collected
+      .filter((repo) => !repo.disabled)
+      .map((repo) => mapGithubRestRepository(repo, this.connection));
+  }
+
+  async getUserAccount(login: string): Promise<SourceUserAccount | null> {
+    try {
+      const { data } = await this.octokit.users.getByUsername({ username: login });
+      return {
+        login: data.login,
+        id: String(data.id),
+        avatarUrl: data.avatar_url ?? null,
+        profileUrl: data.html_url ?? null,
+        isOrganization: data.type === "Organization",
+      };
+    } catch (error) {
+      if (statusOf(error) === 404) return null;
+      throw error;
+    }
   }
 
   async getRepository(owner: string, name: string): Promise<GitRepo | null> {

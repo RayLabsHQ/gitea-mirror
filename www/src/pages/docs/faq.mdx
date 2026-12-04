@@ -46,6 +46,10 @@ As issues. Gitea's API can open new pull requests but can't import existing ones
 
 Yes. Turn on starred repositories in **Repository Selection**. By default they go into one organization named `starred`; **Starred repository destination** can keep each under its owner instead, or place them like any other repository. See [Mirror strategies](/docs/configuration/#mirror-strategies).
 
+### Can it mirror all the repositories of another person?
+
+Yes. Add the account as a watched user on the Users & Organizations page. Gitea Mirror lists its public repositories on an interval, registers them, and mirrors them, and it picks up repositories that account publishes later. No access to the account is needed, and nothing is asked of its owner. See [Watched users](/docs/repositories-and-organizations/#watched-users).
+
 ### What if I have several organizations?
 
 Choose a mirror strategy: keep the source's owners, put everything in one organization, put everything under your user, or mix, with personal repositories in one organization and organizations kept as they are. An organization or a single repository can also get its own destination on the Organizations and Repositories pages.

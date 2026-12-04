@@ -32,6 +32,28 @@ export interface ApiOrganization {
   errorMessage?: string | null;
 }
 
+/** A watched public account (GET /api/watched-users). */
+export interface ApiWatchedUser {
+  id: string;
+  login: string;
+  enabled?: boolean;
+  autoMirror?: boolean;
+  discoveryInterval?: string | null;
+  destinationOrg?: string | null;
+  lastDiscoveredAt?: string | null;
+  errorMessage?: string | null;
+  repositoryCount?: number;
+  mirroredRepositoryCount?: number;
+}
+
+interface DiscoverySummary {
+  ran?: boolean;
+  listed?: number;
+  imported?: number;
+  alreadyTracked?: number;
+  renamed?: number;
+}
+
 interface ApiActivity {
   repositoryId?: string;
   status: string;
@@ -142,6 +164,45 @@ function summarizeOrganization(org: ApiOrganization) {
     lastMirrored: org.lastMirrored ?? null,
     ...(org.status === "failed" && org.errorMessage ? { errorMessage: clip(org.errorMessage) } : {}),
   };
+}
+
+function summarizeWatchedUser(watch: ApiWatchedUser) {
+  return {
+    id: watch.id,
+    login: watch.login,
+    enabled: watch.enabled ?? true,
+    autoMirror: watch.autoMirror ?? null,
+    repositoryCount: watch.repositoryCount ?? 0,
+    mirroredRepositoryCount: watch.mirroredRepositoryCount ?? 0,
+    lastDiscoveredAt: watch.lastDiscoveredAt ?? null,
+    ...(watch.errorMessage ? { errorMessage: clip(watch.errorMessage) } : {}),
+  };
+}
+
+function summarizeDiscovery(discovery: DiscoverySummary | undefined) {
+  if (!discovery) return null;
+  return {
+    listed: discovery.listed ?? 0,
+    imported: discovery.imported ?? 0,
+    alreadyTracked: discovery.alreadyTracked ?? 0,
+    renamed: discovery.renamed ?? 0,
+  };
+}
+
+async function listWatchedUsers(client: RestClient): Promise<ApiWatchedUser[]> {
+  const body = await client.get<{ watchedUsers?: ApiWatchedUser[] }>("/api/watched-users");
+  return Array.isArray(body.watchedUsers) ? body.watchedUsers : [];
+}
+
+/** Find a watched account by id, or by login when the value is a name. */
+async function findWatchedUser(client: RestClient, value: string): Promise<ApiWatchedUser> {
+  const matches = (await listWatchedUsers(client)).filter(
+    (watch) => watch.id === value || watch.login.toLowerCase() === value.toLowerCase()
+  );
+  if (matches.length === 0) {
+    throw new ToolInputError(`No watched account named ${value}. list_watched_users shows the ids.`);
+  }
+  return matches[0];
 }
 
 function summarizeJob(body: JobResponse) {
@@ -290,6 +351,19 @@ export const MCP_TOOLS: McpTool[] = [
   }),
 
   defineTool({
+    name: "list_watched_users",
+    title: "List watched accounts",
+    description:
+      "List the public user accounts whose repositories Gitea Mirror discovers, with how many of them it found and mirrored. Use add_watched_user for a user account instead of add_organization.",
+    input: {},
+    annotations: READ,
+    async run(client) {
+      const watches = await listWatchedUsers(client);
+      return { total: watches.length, watchedUsers: watches.map(summarizeWatchedUser) };
+    },
+  }),
+
+  defineTool({
     name: "add_repository",
     title: "Add a repository",
     description:
@@ -369,7 +443,7 @@ export const MCP_TOOLS: McpTool[] = [
     name: "add_organization",
     title: "Add an organization",
     description:
-      "Start tracking an organization from the first connected source, with every repository in it, and unless mirror is false start mirroring them. A user account is not an organization: add its repositories one at a time.",
+      "Start tracking an organization from the first connected source, with every repository in it, and unless mirror is false start mirroring them. A user account is not an organization: watch it with add_watched_user instead.",
     input: {
       organization: z
         .string()
@@ -410,6 +484,87 @@ export const MCP_TOOLS: McpTool[] = [
         mirrorStarted,
         organization: summarizeOrganization(org),
         note,
+      };
+    },
+  }),
+
+  defineTool({
+    name: "add_watched_user",
+    title: "Watch a user account",
+    description:
+      "Start watching a public user account on a connected source. Its repositories are listed right away and, unless mirror is false, registered for mirroring; new repositories are picked up on later discovery passes. Takes a username or the profile URL.",
+    input: {
+      user: z
+        .string()
+        .trim()
+        .min(1)
+        .max(300)
+        .describe("The account name, or its profile URL, for example torvalds"),
+      destinationOrg: z
+        .string()
+        .trim()
+        .min(1)
+        .max(100)
+        .optional()
+        .describe("Mirror this account's repositories into this Gitea organization"),
+      mirror: z
+        .boolean()
+        .default(true)
+        .describe("Mirror the repositories that discovery finds, now and on later passes"),
+    },
+    annotations: WRITE,
+    async run(client, { user, destinationOrg, mirror }) {
+      const login = parseGitHubOwnerReference(user) ?? user.trim();
+      const added = await client.post<{ watchedUser?: ApiWatchedUser; discovery?: DiscoverySummary }>(
+        "/api/watched-users",
+        {
+          user: login,
+          autoMirror: mirror,
+          ...(destinationOrg ? { destinationOrg } : {}),
+        },
+        [409]
+      );
+      const watch = added.body.watchedUser;
+      if (!watch?.id) throw new Error("Gitea Mirror did not return the account it started watching.");
+      const alreadyTracked = added.status === 409;
+
+      return {
+        added: !alreadyTracked,
+        watchedUser: summarizeWatchedUser(watch),
+        discovery: summarizeDiscovery(added.body.discovery),
+        note: alreadyTracked
+          ? "Already watched. Run discover_watched_user to look for new repositories now."
+          : mirror
+            ? "Its repositories are registered and mirroring runs in the background. Check them with list_repositories."
+            : "Its repositories are registered but not mirrored. Turn mirroring on in the app, or let the scheduler pick them up.",
+      };
+    },
+  }),
+
+  defineTool({
+    name: "discover_watched_user",
+    title: "Discover watched account repositories",
+    description:
+      "List one watched account's repositories again and register any that are new. Runs now instead of waiting for the next discovery pass; the mirroring itself is left to the scheduler.",
+    input: {
+      user: z
+        .string()
+        .trim()
+        .min(1)
+        .max(300)
+        .describe("The watched account name, or its id as list_watched_users shows it"),
+    },
+    annotations: WRITE,
+    async run(client, { user }) {
+      const watch = await findWatchedUser(client, user);
+      const { body } = await client.post<{ watchedUser?: ApiWatchedUser; discovery?: DiscoverySummary }>(
+        `/api/watched-users/${encodeURIComponent(watch.id)}/discover`,
+        {}
+      );
+      return {
+        watchedUser: summarizeWatchedUser(body.watchedUser ?? watch),
+        discovery: summarizeDiscovery(body.discovery),
+        note: "New repositories are registered as imported. list_repositories shows their status.",
       };
     },
   }),

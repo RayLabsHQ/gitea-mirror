@@ -1031,7 +1031,84 @@ const latestUpgradeFixtures: Record<string, UpgradeFixture> = {
     seed: seedPre0026Database,
     verify: verify0026Migration,
   },
+  "0027_watched_users": {
+    seed: seedPre0027Database,
+    verify: verify0027Migration,
+  },
 };
+
+function seedPre0027Database(db: any) {
+  // A mirrored repository from before watched users: it has no upstream id and
+  // belongs to no watch, and the upgrade must leave both of that.
+  db.run("INSERT INTO users (id, email, username, name) VALUES ('u-wu27', 'wu27@example.com', 'wu27', 'Watched Users Twenty-Seven')");
+  db.run(
+    "INSERT INTO configs (id, user_id, name, is_active, github_config, gitea_config, schedule_config, cleanup_config) " +
+      "VALUES ('cfg-wu27', 'u-wu27', 'Default', 1, '{\"provider\":\"github\",\"owner\":\"octocat\",\"token\":\"gh-token\",\"type\":\"personal\"}', '{}', '{}', '{}')",
+  );
+  db.run(
+    "INSERT INTO repositories (id, user_id, config_id, name, full_name, normalized_full_name, url, clone_url, owner, default_branch, status, mirrored_location) " +
+      "VALUES ('repo-wu27', 'u-wu27', 'cfg-wu27', 'app', 'octocat/app', 'octocat/app', 'https://github.com/octocat/app', 'https://github.com/octocat/app.git', 'octocat', 'main', 'mirrored', 'mirror/app')",
+  );
+}
+
+function verify0027Migration(db: any) {
+  const tables = db.query("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[];
+  assert(
+    tables.some((table) => table.name === "watched_users"),
+    "Expected watched_users to exist after migration",
+  );
+
+  for (const [table, name] of [
+    ["repositories", "source_repo_id"],
+    ["repositories", "watched_user_id"],
+  ] as const) {
+    const column = (db.query(`PRAGMA table_info(${table})`).all() as TableInfoRow[]).find((c) => c.name === name);
+    assert(column, `Expected ${table}.${name} to exist after migration`);
+    assert(column.notnull === 0, `Expected ${table}.${name} to be nullable`);
+  }
+
+  for (const name of ["login", "normalized_login", "user_id", "config_id"] as const) {
+    const column = (db.query("PRAGMA table_info(watched_users)").all() as TableInfoRow[]).find((c) => c.name === name);
+    assert(column, `Expected watched_users.${name} to exist after migration`);
+    assert(column.notnull === 1, `Expected watched_users.${name} to be NOT NULL`);
+  }
+
+  const indexes = db.query("PRAGMA index_list(watched_users)").all() as { name: string; unique: number }[];
+  assert(
+    indexes.some((row) => row.name === "uniq_watched_users_user_normalized_login" && row.unique === 1),
+    `Expected the unique watch index to exist, got ${JSON.stringify(indexes)}`,
+  );
+
+  const repo = db.query("SELECT source_repo_id, watched_user_id, status FROM repositories WHERE id = 'repo-wu27'").get() as
+    | { source_repo_id: string | null; watched_user_id: string | null; status: string }
+    | null;
+  assert(
+    repo?.source_repo_id === null && repo.watched_user_id === null && repo.status === "mirrored",
+    `Expected the existing repository to keep its status with no upstream id, got ${JSON.stringify(repo)}`,
+  );
+
+  // A fresh watch carries the defaults the discovery service relies on.
+  db.run(
+    "INSERT INTO watched_users (id, user_id, config_id, login, normalized_login) VALUES ('wu-27', 'u-wu27', 'cfg-wu27', 'torvalds', 'torvalds')",
+  );
+  const watch = db.query("SELECT enabled, repository_count, auto_mirror FROM watched_users WHERE id = 'wu-27'").get() as
+    | { enabled: number; repository_count: number; auto_mirror: number | null }
+    | null;
+  assert(
+    watch?.enabled === 1 && watch.repository_count === 0 && watch.auto_mirror === null,
+    `Expected a new watch to be enabled with no counts and no auto-mirror pin, got ${JSON.stringify(watch)}`,
+  );
+
+  let rejected = false;
+  try {
+    db.run(
+      "INSERT INTO watched_users (id, user_id, config_id, login, normalized_login) VALUES ('wu-27b', 'u-wu27', 'cfg-wu27', 'Torvalds', 'torvalds')",
+    );
+  } catch {
+    rejected = true;
+  }
+  assert(rejected, "Expected the unique index to reject a second watch for the same account");
+}
 
 function seedPre0026Database(db: any) {
   // A source and a mirrored repository from before the token tracking: no

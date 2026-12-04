@@ -43,6 +43,8 @@ export function normalizeGitRepoToInsert(
     owner: repo.owner,
     organization: repo.organization ?? null,
     mirroredLocation: repo.mirroredLocation || '',
+    sourceRepoId: repo.sourceRepoId ?? null,
+    watchedUserId: repo.watchedUserId ?? null,
     ...repositorySourceColumns(repo),
     destinationOrg: repo.destinationOrg || null,
     isPrivate: repo.isPrivate,

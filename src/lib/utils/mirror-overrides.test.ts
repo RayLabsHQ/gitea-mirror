@@ -7,6 +7,7 @@ import {
   getMirrorOverrideGating,
   hasMirrorOverrides,
   listOverriddenKeys,
+  loadWatchedUserMirrorOverrides,
   MAX_RELEASE_TAG_PATTERNS,
   MAX_RELEASE_TAG_PATTERN_LENGTH,
   MIRROR_GATING_REASONS,
@@ -15,6 +16,7 @@ import {
   MIRROR_OVERRIDE_LABELS,
   MIRROR_OVERRIDE_LIMIT_KEYS,
   MIRROR_OVERRIDE_PATTERN_KEYS,
+  mergeCollectionOverrides,
   mirrorOptionsToFlags,
   normalizeIssueState,
   normalizeMirrorOverrides,
@@ -2180,5 +2182,57 @@ describe("security advisories flag (#561)", () => {
   test("the organization inheritance reads it from the API's metadata components", () => {
     expect(mirrorOptionsToFlags({ metadataComponents: { securityAdvisories: true } }).mirrorSecurityAdvisories).toBe(true);
     expect(mirrorOptionsToFlags({ metadataComponents: {} }).mirrorSecurityAdvisories).toBe(false);
+  });
+});
+
+describe("watched account tier", () => {
+  test("the watch wins over the organization, key by key", () => {
+    const merged = mergeCollectionOverrides(
+      { mirrorIssues: true, mirrorReleases: true },
+      { mirrorReleases: false, skipForks: true }
+    );
+    expect(merged).toEqual({
+      mirrorIssues: true,
+      mirrorReleases: false,
+      skipForks: true,
+    });
+  });
+
+  test("a missing tier leaves the other one alone", () => {
+    const org = { mirrorIssues: true };
+    const watch = { skipForks: true };
+    expect(mergeCollectionOverrides(org, null)).toBe(org);
+    expect(mergeCollectionOverrides(null, watch)).toBe(watch);
+    expect(mergeCollectionOverrides(null, null)).toBeNull();
+  });
+
+  test("the merged tier reaches the resolver", () => {
+    const merged = mergeCollectionOverrides(
+      { mirrorIssues: true },
+      { mirrorReleases: false }
+    )!;
+    const options = resolveMirrorOptions({
+      config: makeConfig({ mirrorIssues: false, mirrorReleases: true }),
+      repository: makeRepo({ watchedUserId: "watch-1" }),
+      orgOverrides: merged,
+    });
+    expect(options.mirrorIssues).toBe(true);
+    expect(options.mirrorReleases).toBe(false);
+  });
+
+  test("the fork switch of a watch decides what discovery registers", () => {
+    const merged = mergeCollectionOverrides({ skipForks: false }, { skipForks: true })!;
+    expect(resolveOrganizationSkipForks({ orgOverrides: merged, config: makeConfig() })).toBe(true);
+    expect(
+      resolveOrganizationSkipForks({
+        orgOverrides: mergeCollectionOverrides({ skipForks: true }, null),
+        config: makeConfig(),
+      })
+    ).toBe(true);
+  });
+
+  test("a repository that came from no watch never reads the tier", async () => {
+    expect(await loadWatchedUserMirrorOverrides({ watchedUserId: null, userId: "user-1" })).toBeNull();
+    expect(await loadWatchedUserMirrorOverrides({ watchedUserId: "watch-1" })).toBeNull();
   });
 });

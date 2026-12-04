@@ -26,6 +26,8 @@ Stars are a personal library—but they vanish when creators delete repos or you
 2. Enable **Mirror starred repositories** and set the **Starred repos organization** to a dedicated space such as `stars-jamie`.
 3. Use the starred content selector to choose whether you want full metadata (issues, releases, PRs, wiki) or the lightweight code-only mode. Code-only is usually right for stars: [you rarely need a private copy of someone else's issue tracker](/use-cases/mirror-github-issues-pull-requests/), and it saves a lot of [API budget](/use-cases/github-api-rate-limits/).
 
+Stars follow your own list. If you want everything one person publishes instead, add them as a [watched user](/docs/repositories-and-organizations/#watched-users): Gitea Mirror lists that account's public repositories on an interval and registers new ones as they appear.
+
 ### 2. Categorize the collection
 
 - Create sub-organizations in Gitea (e.g. `stars-iot`, `stars-ai`) if you want separate spaces you can curate manually.

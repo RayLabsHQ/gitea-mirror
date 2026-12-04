@@ -78,6 +78,7 @@ The code itself is copied by the destination: Gitea and Forgejo pull from the so
 | Auto import of new repositories | yes | yes | yes | no |
 | Cleanup of repositories deleted upstream | yes | yes | yes | no |
 | Entire organizations (GitLab: top level groups) | yes | yes | yes | no |
+| Watch a public account for new repositories | yes | no | no | no |
 | Starred repositories | yes | yes | yes | no |
 | Private repositories | yes | yes | yes | yes, with a login |
 | Add a single repository by URL | yes | yes | yes | yes |
@@ -95,6 +96,8 @@ Repositories reach the database in two ways.
 **Import** discovers what the token can see on the source: the account's own repositories, the organizations or groups it belongs to, and its starred repositories, filtered by the selection options on the card (private, public, archived, forks, collaborator repositories, starred). Scheduled syncing can repeat the discovery so new repositories are picked up on their own.
 
 **Add by URL** takes a single repository from the Repositories page. The dialog accepts what you are likely to have on the clipboard: a browser URL, a clone URL, an SSH remote, the `owner/repo` shorthand, or a deep link into the repository such as a file or an issue. Nested GitLab groups are fine, so `https://gitlab.com/group/subgroup/project` resolves to the project in the subgroup. The Organizations page accepts a profile URL or a bare name the same way. The server picks the connected source with the URL's host and resolves the reference there; a URL for a host with no connected source is refused.
+
+**Watch an account** is the third way, and the only one that keeps running. A [watched account](/docs/repositories-and-organizations/#watched-users) is a public GitHub user whose repository list Gitea Mirror reads on an interval and registers in full, so repositories published later are picked up without anyone visiting the page. It needs no access to that account; with no GitHub source pinned to the watch, the listing is anonymous.
 
 ## Behaviour to know about
 

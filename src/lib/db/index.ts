@@ -134,6 +134,7 @@ export {
   repositories,
   mirrorJobs,
   organizations,
+  watchedUsers,
   sessions,
   accounts,
   verificationTokens,

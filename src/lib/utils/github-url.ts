@@ -129,7 +129,12 @@ function splitNonGithubPath(segments: string[]): { owner: string; repo: string }
   return { owner, repo };
 }
 
-function isUsableAccount(segment: string | undefined): segment is string {
+/**
+ * Whether a path segment can be a GitHub account name at all. Exported because
+ * a watched user is typed in directly rather than parsed out of a URL, and the
+ * same rule decides whether it is worth asking GitHub about it.
+ */
+export function isUsableAccount(segment: string | undefined): segment is string {
   if (!segment) return false;
   if (RESERVED_ROOT_SEGMENTS.has(segment.toLowerCase())) return false;
   // GitHub account names: alphanumerics and hyphens.

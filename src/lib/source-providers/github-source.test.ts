@@ -248,3 +248,141 @@ describe("GitHubSourceProvider.listOrganizationRepositories", () => {
     expect(paginate).toHaveBeenCalledTimes(2);
   });
 });
+
+type ListForUserParams = { username: string; type: string; per_page: number };
+
+function userRepo(id: number, name: string, owner = "torvalds"): GithubRestRepository {
+  return { ...repo(id, name, owner), owner: { login: owner, type: "User" } };
+}
+
+describe("GitHubSourceProvider.listUserRepositories", () => {
+  function installUserDouble(
+    provider: GitHubSourceProvider,
+    paginate: (fn: unknown, params: ListForUserParams) => Promise<GithubRestRepository[]>
+  ) {
+    Object.defineProperty(provider, "octokit", { value: { repos: { listForUser: {} }, paginate } });
+  }
+
+  test("asks for the owned repositories only, so collaborators' repositories stay out", async () => {
+    const paginate = mock(async (_fn: unknown, params: ListForUserParams) => {
+      expect(params.username).toBe("torvalds");
+      expect(params.type).toBe("owner");
+      expect(params.per_page).toBe(100);
+      return [userRepo(2325298, "linux")];
+    });
+    const provider = new GitHubSourceProvider({ ...connection, token: "" });
+    installUserDouble(provider, paginate);
+
+    const repos = await provider.listUserRepositories("torvalds");
+
+    expect(paginate).toHaveBeenCalledTimes(1);
+    expect(repos.map((r) => r.fullName)).toEqual(["torvalds/linux"]);
+    // A user is not an organization, so placement must not treat it as one.
+    expect(repos[0].organization).toBeUndefined();
+    expect(repos[0].sourceProvider).toBe("github");
+    expect(repos[0].sourceUrl).toBe("https://github.com");
+  });
+
+  test("keeps the numeric upstream id, which survives a rename or a transfer", async () => {
+    const paginate = mock(async (): Promise<GithubRestRepository[]> => [
+      userRepo(2325298, "linux"),
+      { ...userRepo(10, "no-id") , id: undefined },
+    ]);
+    const provider = new GitHubSourceProvider(connection);
+    installUserDouble(provider, paginate);
+
+    const repos = await provider.listUserRepositories("torvalds");
+
+    expect(repos[0].sourceRepoId).toBe("2325298");
+    expect(repos[1].sourceRepoId).toBeNull();
+  });
+
+  test("forks stay in the listing, because the watch decides whether to mirror them", async () => {
+    const paginate = mock(async (): Promise<GithubRestRepository[]> => [
+      userRepo(1, "own"),
+      { ...userRepo(2, "copied"), fork: true, parent: { full_name: "other/copied" } },
+    ]);
+    const provider = new GitHubSourceProvider(connection);
+    installUserDouble(provider, paginate);
+
+    const repos = await provider.listUserRepositories("torvalds");
+
+    expect(repos.map((r) => r.fullName)).toEqual(["torvalds/own", "torvalds/copied"]);
+    expect(repos[1].isForked).toBe(true);
+    expect(repos[1].forkedFrom).toBe("other/copied");
+  });
+
+  test("drops archived and disabled repositories differently: only disabled ones disappear", async () => {
+    const paginate = mock(async (): Promise<GithubRestRepository[]> => [
+      { ...userRepo(1, "archived"), archived: true },
+      { ...userRepo(2, "disabled"), disabled: true },
+    ]);
+    const provider = new GitHubSourceProvider(connection);
+    installUserDouble(provider, paginate);
+
+    const repos = await provider.listUserRepositories("torvalds");
+
+    expect(repos.map((r) => r.fullName)).toEqual(["torvalds/archived"]);
+    expect(repos[0].isArchived).toBe(true);
+  });
+
+  test("keeps one row when GitHub repeats a repository across pages", async () => {
+    const paginate = mock(async (): Promise<GithubRestRepository[]> => [
+      userRepo(1, "linux"),
+      userRepo(2, "klib"),
+      userRepo(1, "linux"),
+    ]);
+    const provider = new GitHubSourceProvider(connection);
+    installUserDouble(provider, paginate);
+
+    const repos = await provider.listUserRepositories("torvalds");
+
+    expect(repos.map((r) => r.fullName)).toEqual(["torvalds/linux", "torvalds/klib"]);
+  });
+});
+
+describe("GitHubSourceProvider.getUserAccount", () => {
+  function installUserDouble(provider: GitHubSourceProvider, getByUsername: (params: { username: string }) => Promise<any>) {
+    Object.defineProperty(provider, "octokit", { value: { users: { getByUsername } } });
+  }
+
+  test("reads the login, id and avatar of a public user", async () => {
+    const provider = new GitHubSourceProvider({ ...connection, token: "" });
+    installUserDouble(provider, async ({ username }) => ({
+      data: { login: username, id: 1024025, avatar_url: "https://avatars.githubusercontent.com/u/1024025", html_url: "https://github.com/torvalds", type: "User" },
+    }));
+
+    expect(await provider.getUserAccount!("torvalds")).toEqual({
+      login: "torvalds",
+      id: "1024025",
+      avatarUrl: "https://avatars.githubusercontent.com/u/1024025",
+      profileUrl: "https://github.com/torvalds",
+      isOrganization: false,
+    });
+  });
+
+  test("marks organizations, which have their own flow", async () => {
+    const provider = new GitHubSourceProvider(connection);
+    installUserDouble(provider, async () => ({ data: { login: "torvalds", id: 1, type: "Organization" } }));
+
+    expect((await provider.getUserAccount!("torvalds"))?.isOrganization).toBe(true);
+  });
+
+  test("an unknown login answers null", async () => {
+    const provider = new GitHubSourceProvider(connection);
+    installUserDouble(provider, async () => {
+      throw apiError(404, "Not Found");
+    });
+
+    expect(await provider.getUserAccount!("no-such-account")).toBeNull();
+  });
+
+  test("a rate limit is reported instead of looking like a missing account", async () => {
+    const provider = new GitHubSourceProvider(connection);
+    installUserDouble(provider, async () => {
+      throw apiError(403, "API rate limit exceeded");
+    });
+
+    await expect(provider.getUserAccount!("torvalds")).rejects.toThrow("API rate limit exceeded");
+  });
+});

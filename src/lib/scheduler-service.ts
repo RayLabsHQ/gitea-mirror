@@ -4,12 +4,12 @@
  * based on the configured schedule
  */
 
-import { db, configs, repositories, organizations } from '@/lib/db';
+import { db, configs, repositories, organizations, watchedUsers } from '@/lib/db';
 import { eq, and, or, ne } from 'drizzle-orm';
 import { mirrorRepositoryToDestination, syncRepositoryOnDestination } from '@/lib/mirror-dispatch';
 import { usesPushEngine } from '@/lib/destination-connection';
 import { getDecryptedGitHubToken } from '@/lib/utils/config-encryption';
-import { formatDuration } from '@/lib/utils/duration-parser';
+import { formatDuration, parseInterval } from '@/lib/utils/duration-parser';
 import type { Repository } from '@/lib/db/schema';
 import type { Octokit } from '@octokit/rest';
 import { repoStatusEnum, repositoryVisibilityEnum } from '@/types/Repository';
@@ -26,6 +26,11 @@ import { loadOrganizationForkPolicies, orgForkSkipDecision } from '@/lib/utils/m
 import { createMirrorJob } from '@/lib/helpers';
 import { startResumableRun, type ResumableRun } from '@/lib/resumable-run';
 import { rediscoverRepositoriesForOrganization } from '@/lib/organization-discovery';
+import {
+  discoverWatchedUser,
+  isWatchedUserDue,
+  recordWatchedUserError,
+} from '@/lib/user-discovery';
 import { triggerNewRepositoriesNotification } from '@/lib/notification-service';
 import { getNextScheduledRun, isCronExpression, normalizeTimezone } from '@/lib/utils/schedule-utils';
 import { resetStuckMirrorStatuses } from '@/lib/stuck-status-recovery';
@@ -441,6 +446,106 @@ async function rediscoverOrganizationRepositories(
 }
 
 /**
+ * Re-list the watched public accounts and register what they published since
+ * the last pass. Watching an account is an explicit subscription, so this runs
+ * whether or not the global auto-import switch is on; a watch that is turned
+ * off is skipped, and one with its own interval only runs when it is due.
+ * The per-account work lives in discoverWatchedUser, which the manual
+ * discovery route shares.
+ */
+async function discoverWatchedUserRepositories(
+  config: any,
+  userId: string,
+  phase: 'scheduled sync' | 'auto-start'
+): Promise<void> {
+  const watches = await db
+    .select()
+    .from(watchedUsers)
+    .where(
+      and(
+        eq(watchedUsers.userId, userId),
+        eq(watchedUsers.enabled, true)
+      )
+    );
+  if (watches.length === 0) return;
+
+  const { listSources } = await import('@/lib/sources');
+  const sources = (await listSources(userId)).filter(source => source.enabled);
+
+  // One identity set for the whole pass, so two watches of the same host can
+  // never insert the same upstream repository twice.
+  const existingRepos = await db
+    .select({
+      normalizedFullName: repositories.normalizedFullName,
+      sourceProvider: repositories.sourceProvider,
+      sourceUrl: repositories.sourceUrl,
+    })
+    .from(repositories)
+    .where(eq(repositories.userId, userId));
+  const existingRepoKeys = repositoryIdentityKeys(existingRepos);
+
+  // A watch's own interval falls back to how often the scheduler runs.
+  const fallbackMs = schedulePeriodMs(config);
+
+  for (const watch of watches) {
+    if (!isWatchedUserDue(watch, fallbackMs)) {
+      console.debug(`[Scheduler] Watched user ${watch.login} is not due again yet for user ${userId}, skipping this ${phase}`);
+      continue;
+    }
+    try {
+      await discoverWatchedUser({
+        config,
+        userId,
+        watch,
+        sources,
+        existingRepoKeys,
+        phase,
+      });
+    } catch (watchError) {
+      const message = watchError instanceof Error ? watchError.message : String(watchError);
+      console.error(`[Scheduler] Failed to discover repositories for watched user ${watch.login} for user ${userId} during ${phase}:`, watchError);
+      // The reason stays on the row so the UI can show it without failing the
+      // whole pass; the next tick clears it when discovery works again.
+      await recordWatchedUserError(watch.id, message).catch(() => {});
+    }
+  }
+}
+
+/**
+ * How often this account's scheduler runs, in milliseconds. A watch without
+ * its own interval is re-listed once per run, so this is the fallback.
+ */
+function schedulePeriodMs(config: any): number {
+  const raw = config?.scheduleConfig?.syncInterval;
+  try {
+    const ms = parseInterval(raw ?? '8h');
+    return Number.isFinite(ms) && ms > 0 ? ms : 8 * 60 * 60 * 1000;
+  } catch {
+    return 8 * 60 * 60 * 1000;
+  }
+}
+
+/**
+ * The per-watch auto-mirror overrides, keyed by watch id. Only a watch that
+ * says yes or no is in the map; the rest follow the global autoMirror switch.
+ */
+async function loadWatchAutoMirrorPolicies({
+  userId,
+}: {
+  userId: string;
+}): Promise<Map<string, boolean>> {
+  const rows = await db
+    .select({ id: watchedUsers.id, autoMirror: watchedUsers.autoMirror })
+    .from(watchedUsers)
+    .where(eq(watchedUsers.userId, userId));
+  return new Map(
+    rows
+      .filter(row => row.autoMirror !== null && row.autoMirror !== undefined)
+      .map(row => [row.id, row.autoMirror as boolean])
+  );
+}
+
+/**
  * Resolve the GitHub API client for a repository's own source. Only GitHub
  * sources need a client while mirroring (metadata); other hosts get
  * code-only mirrors. Repositories whose source row no longer resolves keep
@@ -587,6 +692,14 @@ async function runScheduledSync(config: any): Promise<void> {
       }
     }
 
+    // Watched public accounts are a subscription the user set up on purpose,
+    // so they are re-listed even with the global auto-import switch off.
+    try {
+      await discoverWatchedUserRepositories(config, userId, 'scheduled sync');
+    } catch (error) {
+      console.error(`[Scheduler] Failed to discover repositories for watched users for user ${userId}:`, error);
+    }
+
     // Repositories that turned private since they were imported: sources the
     // import above did not list in full (auto import off, a failed listing)
     // are listed here. A mirror whose repository turned private is made
@@ -635,7 +748,11 @@ async function runScheduledSync(config: any): Promise<void> {
     const autoMirrorOwned = !!scheduleConfig.autoMirror;
     const autoMirrorStarred = !!config.githubConfig?.autoMirrorStarred;
     const starredMaxSizeMb = starredMaxSizeMbOf(config.githubConfig);
-    if (autoMirrorOwned || autoMirrorStarred) {
+    // A watched account can opt in or out on its own, so one watch saying yes
+    // is enough to run the phase even when the global switch is off.
+    const watchAutoMirrorPolicies = await loadWatchAutoMirrorPolicies({ userId });
+    const anyWatchForcesMirror = Array.from(watchAutoMirrorPolicies.values()).some(value => value);
+    if (autoMirrorOwned || autoMirrorStarred || anyWatchForcesMirror) {
       try {
         console.debug(`[Scheduler] Auto-mirror enabled (owned=${autoMirrorOwned}, starred=${autoMirrorStarred}) - checking for repositories to mirror for user ${userId}...`);
         let reposNeedingMirror = await db
@@ -667,6 +784,11 @@ async function runScheduledSync(config: any): Promise<void> {
             findSourceForRepository(repo, userSources)?.username.toLowerCase() ??
             configOwner;
           const isStarredFromOther = repo.isStarred && repo.owner.toLowerCase() !== sourceOwner;
+          // A watched account decides for itself; its repositories belong to
+          // neither the account's own repos nor the starred ones.
+          if (repo.watchedUserId && watchAutoMirrorPolicies.has(repo.watchedUserId)) {
+            return watchAutoMirrorPolicies.get(repo.watchedUserId) === true;
+          }
           // Rows imported before the size limit was set are held back too (#637).
           return isStarredFromOther
             ? autoMirrorStarred && !exceedsStarredSizeLimit(repo, starredMaxSizeMb)
@@ -1079,7 +1201,9 @@ async function performInitialAutoStart(): Promise<void> {
         const autoMirrorOwned = !!config.scheduleConfig?.autoMirror;
         const autoMirrorStarred = !!config.githubConfig?.autoMirrorStarred;
         const starredMaxSizeMb = starredMaxSizeMbOf(config.githubConfig);
-        if (!autoMirrorOwned && !autoMirrorStarred) {
+        const watchAutoMirrorPolicies = await loadWatchAutoMirrorPolicies({ userId: config.userId });
+        const anyWatchForcesMirror = Array.from(watchAutoMirrorPolicies.values()).some(value => value);
+        if (!autoMirrorOwned && !autoMirrorStarred && !anyWatchForcesMirror) {
           console.log(`[Scheduler] Step 2: Skipping initial mirror - autoMirror and autoMirrorStarred are both disabled for user ${config.userId}`);
 
           const nextRun2 = await planScheduleAtBoot(config, new Date());
@@ -1118,6 +1242,11 @@ async function performInitialAutoStart(): Promise<void> {
             findSourceForRepository(repo, userSources)?.username.toLowerCase() ??
             configOwner;
           const isStarredFromOther = repo.isStarred && repo.owner.toLowerCase() !== sourceOwner;
+          // A watched account decides for itself; its repositories belong to
+          // neither the account's own repos nor the starred ones.
+          if (repo.watchedUserId && watchAutoMirrorPolicies.has(repo.watchedUserId)) {
+            return watchAutoMirrorPolicies.get(repo.watchedUserId) === true;
+          }
           // Rows imported before the size limit was set are held back too (#637).
           return isStarredFromOther
             ? autoMirrorStarred && !exceedsStarredSizeLimit(repo, starredMaxSizeMb)

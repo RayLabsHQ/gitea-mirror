@@ -30,6 +30,8 @@ import { OrganizationSourceEditor } from "./OrganizationSourceEditor";
 import { OrganizationActionsMenu } from "./OrganizationActionsMenu";
 import { OrganizationsTable } from "./OrganizationsTable";
 import { getOrganizationStatusBadge, resolveOrganizationSource } from "./organization-presentation";
+import { WatchedUserCard, type WatchedUserActions } from "./WatchedUsers";
+import type { WatchedUserRecord } from "@/types/watched-users";
 
 interface OrganizationListProps {
   organizations: Organization[];
@@ -55,6 +57,14 @@ interface OrganizationListProps {
   sources?: SourceApiRecord[];
   /** Cards (default) or the compact list (#428). */
   view?: OrganizationsViewMode;
+  /**
+   * Watched public accounts. They are listed with the organizations rather
+   * than in a block of their own, so one grid holds everything that feeds
+   * repositories in.
+   */
+  watchedUsers?: WatchedUserRecord[];
+  watchedUserActions?: WatchedUserActions;
+  isWatchedUsersLoading?: boolean;
 }
 
 const STATUS_ICONS = { check: Check, alert: AlertCircle, clock: Clock, ban: Ban } as const;
@@ -81,6 +91,9 @@ export function OrganizationList({
   sourceUrl: sourceUrlProp,
   sources,
   view = "cards",
+  watchedUsers = [],
+  watchedUserActions,
+  isWatchedUsersLoading = false,
 }: OrganizationListProps) {
   const { giteaConfig, mirrorOptions, advancedOptions } = useGiteaConfig();
   const [overridesTarget, setOverridesTarget] = useState<Organization | null>(null);
@@ -125,6 +138,27 @@ export function OrganizationList({
     }
 
     return buildGiteaWebUrl(giteaConfig, orgName);
+  };
+
+  // A watched account has no organization row, so its destination link is
+  // built from where its repositories land. Nothing to link to while the
+  // account has brought in no repository yet.
+  const getWatchDestinationUrl = (watch: WatchedUserRecord): string | null => {
+    if (watch.mirroredRepositoryCount === 0) return null;
+    const owner = watch.destinationOrg?.trim() || defaultDestinationFor(watch.login);
+    return owner ? buildGiteaWebUrl(giteaConfig, owner) : null;
+  };
+
+  const watchDestinationTooltip = (
+    watch: WatchedUserRecord,
+    url: string | null
+  ): string => {
+    if (!giteaConfig?.url) return `${destination.label} not configured`;
+    if (watch.mirroredRepositoryCount === 0) {
+      return `No repository of ${watch.login} mirrored yet`;
+    }
+    if (url) return `View on ${destination.label}`;
+    return `${destination.label} destination not available`;
   };
 
   const handleUpdateDestination = async (orgId: string, newDestination: string | null) => {
@@ -231,6 +265,12 @@ export function OrganizationList({
     (val) => val?.toString().trim() !== ""
   );
 
+  // What the host calls a group of repositories, capitalized for the badge.
+  const typeLabel = (provider: SourceProviderKind) => {
+    const noun = SOURCE_PROVIDER_ORG_NOUNS[provider] ?? "organization";
+    return noun.charAt(0).toUpperCase() + noun.slice(1);
+  };
+
   const filteredOrganizations = useMemo(() => {
     let result = organizations;
 
@@ -260,6 +300,29 @@ export function OrganizationList({
     return result;
   }, [organizations, filter]);
 
+  // The same filters over the watched accounts. The role and status filters
+  // describe a membership, which an account you only watch does not have, so
+  // as soon as one of them is set the accounts drop out of the list.
+  const filteredWatchedUsers = useMemo(() => {
+    if (filter.membershipRole || filter.status) return [];
+
+    let result = watchedUsers;
+
+    if (filter.hasOverrides) {
+      const wantOverridden = filter.hasOverrides === "overridden";
+      result = result.filter(
+        (watch) => hasMirrorOverrides(watch.mirrorOverrides) === wantOverridden
+      );
+    }
+
+    if (filter.searchTerm) {
+      const fuse = new Fuse(result, { keys: ["login"], threshold: 0.3 });
+      result = fuse.search(filter.searchTerm).map((res) => res.item);
+    }
+
+    return result;
+  }, [watchedUsers, filter]);
+
   const overridesDialog = (
     <MirrorOverridesDialog
       open={!!overridesTarget}
@@ -284,7 +347,7 @@ export function OrganizationList({
     />
   );
 
-  return isLoading ? (
+  return isLoading || isWatchedUsersLoading ? (
     view === "list" ? (
       <div className="flex flex-col gap-2">
         {Array.from({ length: 6 }).map((_, i) => (
@@ -298,14 +361,14 @@ export function OrganizationList({
         ))}
       </div>
     )
-  ) : filteredOrganizations.length === 0 ? (
+  ) : filteredOrganizations.length === 0 && filteredWatchedUsers.length === 0 ? (
     <div className="flex flex-col items-center justify-center py-12 text-center">
       <Building2 className="h-12 w-12 text-muted-foreground mb-4" />
-      <h3 className="text-lg font-medium">No organizations found</h3>
+      <h3 className="text-lg font-medium">Nothing to mirror yet</h3>
       <p className="text-sm text-muted-foreground mt-1 mb-4 max-w-md">
         {hasAnyFilter
           ? "Try adjusting your search or filter criteria."
-          : `Add ${SOURCE_PROVIDER_LABELS[sourceProvider]} ${SOURCE_PROVIDER_ORG_NOUNS[sourceProvider]}s to mirror their repositories.`}
+          : `Add ${SOURCE_PROVIDER_LABELS[sourceProvider]} ${SOURCE_PROVIDER_ORG_NOUNS[sourceProvider]}s, or watch a public account, to mirror their repositories.`}
       </p>
       {hasAnyFilter ? (
         <Button
@@ -346,11 +409,16 @@ export function OrganizationList({
         onIgnore={onIgnore}
         onDelete={onDelete}
         onEditMirrorOptions={setOverridesTarget}
+        watchedUsers={filteredWatchedUsers}
+        watchedUserActions={watchedUserActions}
+        typeLabel={typeLabel}
+        getWatchDestinationUrl={getWatchDestinationUrl}
+        watchDestinationTooltip={watchDestinationTooltip}
       />
       {overridesDialog}
     </>
   ) : (
-    <div className="grid grid-cols-1 sm:grid-cols-[repeat(auto-fill,minmax(30rem,1fr))] gap-4 pb-20 sm:pb-0">
+    <div className="grid grid-cols-1 sm:grid-cols-[repeat(auto-fill,minmax(30rem,1fr))] gap-4">
       {filteredOrganizations.map((org, index) => {
         const isLoading = loadingOrgIds.has(org.id ?? "");
         const statusBadge = getStatusBadge(org.status);
@@ -396,13 +464,10 @@ export function OrganizationList({
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <span
-                      className={`text-xs px-2 py-0.5 rounded-full capitalize ${
-                        org.membershipRole === "member"
-                          ? "bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200"
-                          : "bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-200"
-                      }`}
+                      className="text-xs px-2 py-0.5 rounded-full capitalize bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200"
+                      title={`You are a ${org.membershipRole.replace(/_/g, " ")}`}
                     >
-                      {org.membershipRole}
+                      {typeLabel(orgSource.provider)}
                     </span>
                     {hasMultipleSources && (
                       <Badge
@@ -497,11 +562,12 @@ export function OrganizationList({
                       >
                         {org.name}
                       </a>
-                      <Badge 
-                        variant={org.membershipRole === "member" ? "secondary" : "default"}
+                      <Badge
+                        variant="secondary"
                         className="capitalize"
+                        title={`You are a ${org.membershipRole.replace(/_/g, " ")}`}
                       >
-                        {org.membershipRole}
+                        {typeLabel(orgSource.provider)}
                       </Badge>
                     </div>
                   </div>
@@ -887,6 +953,23 @@ export function OrganizationList({
           </Card>
         );
       })}
+
+      {/* The watched accounts sit in the same grid as the organizations. */}
+      {watchedUserActions &&
+        filteredWatchedUsers.map((watch) => {
+          const destinationUrl = getWatchDestinationUrl(watch);
+          return (
+            <WatchedUserCard
+              key={watch.id}
+              watch={watch}
+              sources={sources}
+              actions={watchedUserActions}
+              destination={destination}
+              destinationUrl={destinationUrl}
+              destinationTooltip={watchDestinationTooltip(watch, destinationUrl)}
+            />
+          );
+        })}
 
       {overridesDialog}
     </div>

@@ -6,6 +6,8 @@
  *   - GET  /user/repos                     (user repositories)
  *   - GET  /user/starred                   (starred repositories)
  *   - GET  /user/orgs                      (user organizations)
+ *   - GET  /users/:login                   (public account details)
+ *   - GET  /users/:login/repos             (public account repositories)
  *   - GET  /repos/:owner/:repo             (single repo)
  *   - GET  /repos/:owner/:repo/branches    (branches)
  *   - GET  /repos/:owner/:repo/git/refs    (git refs)
@@ -24,6 +26,7 @@
  *   - POST /___mgmt/seed          (replace entire store)
  *   - POST /___mgmt/add-repo      (add a single repo)
  *   - POST /___mgmt/add-org       (add an organization)
+ *   - POST /___mgmt/add-user      (add a public user)
  *   - POST /___mgmt/reset         (reset to defaults)
  *   - GET  /___mgmt/health        (liveness check)
  *
@@ -183,6 +186,7 @@ interface Store {
   starredRepoKeys: Set<string>;
   orgs: Map<string, FakeOrg>;
   orgRepoKeys: Map<string, string[]>; // org login -> repo keys
+  users: Map<string, FakeUser>; // public accounts addressable as /users/:login
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -277,6 +281,8 @@ function defaultStore(): Store {
   const starredRepoKeys = new Set<string>();
   const orgs = new Map<string, FakeOrg>();
   const orgRepoKeys = new Map<string, string[]>();
+  const users = new Map<string, FakeUser>();
+  users.set(user.login, user);
 
   // Create a few personal repos
   for (const repoName of ["my-project", "dotfiles", "notes"]) {
@@ -349,6 +355,40 @@ function defaultStore(): Store {
   const starredKey = "other-user/popular-lib";
   repos.set(starredKey, makeRepoData(starredRepo));
   starredRepoKeys.add(starredKey);
+  users.set("other-user", {
+    login: "other-user",
+    id: genId(),
+    avatar_url: "https://fake-github.test/avatars/other-user",
+    type: "User",
+    name: "Other User",
+    email: "other@fake-github.test",
+  });
+
+  // A public account nobody owns, for watching all of their repositories
+  const watchedLogin = "watched-user";
+  users.set(watchedLogin, {
+    login: watchedLogin,
+    id: genId(),
+    avatar_url: `https://fake-github.test/avatars/${watchedLogin}`,
+    type: "User",
+    name: "Watched User",
+    email: "watched@fake-github.test",
+  });
+  for (const repoName of ["watched-alpha", "watched-beta"]) {
+    const repo = makeRepo({
+      name: repoName,
+      owner_login: watchedLogin,
+      description: `Public repository of ${watchedLogin}`,
+    });
+    repos.set(`${watchedLogin}/${repoName}`, makeRepoData(repo));
+  }
+  // Forks are in the listing and the caller decides whether to keep them
+  const watchedFork = makeRepo({
+    name: "watched-fork",
+    owner_login: watchedLogin,
+    fork: true,
+  });
+  repos.set(`${watchedLogin}/watched-fork`, makeRepoData(watchedFork));
 
   // Create an organization with a repo
   const orgLogin = "test-org";
@@ -374,7 +414,7 @@ function defaultStore(): Store {
   repos.set(orgRepoKey, makeRepoData(orgRepo));
   orgRepoKeys.set(orgLogin, [orgRepoKey]);
 
-  return { user, repos, starredRepoKeys, orgs, orgRepoKeys };
+  return { user, repos, starredRepoKeys, orgs, orgRepoKeys, users };
 }
 
 // ─── Routing ─────────────────────────────────────────────────────────────────
@@ -469,6 +509,46 @@ const routes: Route[] = [
     return {
       status: 200,
       body: paginate(orgList, query),
+      headers: rateLimitHeaders(),
+    };
+  }),
+
+  // ── Public account details ────────────────────────────────────
+  route("GET", "/users/:login", (params) => {
+    const account = store.users.get(params.login);
+    if (account) {
+      return {
+        status: 200,
+        body: { ...account, html_url: `${HTML_BASE_URL}/${account.login}` },
+        headers: rateLimitHeaders(),
+      };
+    }
+    // The same route answers for organizations, which is how the app tells a
+    // user from an organization before it starts watching one.
+    const org = store.orgs.get(params.login);
+    if (org) {
+      return {
+        status: 200,
+        body: { ...org, type: "Organization", html_url: `${HTML_BASE_URL}/${org.login}` },
+        headers: rateLimitHeaders(),
+      };
+    }
+    return { status: 404, body: { message: "Not Found" } };
+  }),
+
+  // ── Public account repositories ────────────────────────────────
+  route("GET", "/users/:login/repos", (params, query) => {
+    const known =
+      store.users.has(params.login) || store.orgs.has(params.login);
+    const owned = Array.from(store.repos.values())
+      .filter((rd) => rd.repo.owner.login === params.login)
+      .map((rd) => rd.repo);
+    if (!known && owned.length === 0) {
+      return { status: 404, body: { message: "Not Found" } };
+    }
+    return {
+      status: 200,
+      body: paginate(owned, query),
       headers: rateLimitHeaders(),
     };
   }),
@@ -686,6 +766,7 @@ const routes: Route[] = [
       status: "ok",
       repos: store.repos.size,
       orgs: store.orgs.size,
+      users: store.users.size,
       starredCount: store.starredRepoKeys.size,
       gitCloneBaseUrl: GIT_CLONE_BASE_URL,
     },
@@ -797,6 +878,23 @@ const routes: Route[] = [
       store.orgRepoKeys.set(org.login, []);
     }
     return { status: 201, body: { message: "Org added", login: org.login } };
+  }),
+
+  route("POST", "/___mgmt/add-user", (_p, _q, body) => {
+    if (!body || !body.login) {
+      return { status: 400, body: { message: "login required" } };
+    }
+    const user: FakeUser = {
+      login: body.login,
+      id: body.id ?? genId(),
+      avatar_url:
+        body.avatar_url ?? `https://fake-github.test/avatars/${body.login}`,
+      type: "User",
+      name: body.name ?? body.login,
+      email: body.email ?? `${body.login}@fake-github.test`,
+    };
+    store.users.set(user.login, user);
+    return { status: 201, body: { message: "User added", login: user.login } };
   }),
 
   route("POST", "/___mgmt/seed", (_p, _q, body) => {
@@ -997,7 +1095,7 @@ server.listen(PORT, "0.0.0.0", () => {
     `[FakeGitHub] Fake GitHub API server running on http://0.0.0.0:${PORT}`,
   );
   console.log(
-    `[FakeGitHub] Management API: POST http://localhost:${PORT}/___mgmt/{seed,add-repo,add-org,reset}`,
+    `[FakeGitHub] Management API: POST http://localhost:${PORT}/___mgmt/{seed,add-repo,add-org,add-user,reset}`,
   );
   console.log(
     `[FakeGitHub] Health check:   GET  http://localhost:${PORT}/___mgmt/health`,
@@ -1005,6 +1103,9 @@ server.listen(PORT, "0.0.0.0", () => {
   console.log(`[FakeGitHub] Default user: ${store.user.login}`);
   console.log(
     `[FakeGitHub] Default repos: ${Array.from(store.repos.keys()).join(", ")}`,
+  );
+  console.log(
+    `[FakeGitHub] Default users: ${Array.from(store.users.keys()).join(", ")}`,
   );
   console.log(
     `[FakeGitHub] Default starred: ${Array.from(store.starredRepoKeys).join(", ") || "(none)"}`,

@@ -1,20 +1,21 @@
 ---
 layout: '../../layouts/DocsLayout.astro'
 title: Repositories and organizations
-description: Day to day use of the Repositories, Organizations, Storage and Activity Log pages, including moving mirrors, per repository options and CSV export.
+description: Day to day use of the Repositories, Organizations, watched users, Storage and Activity Log pages, including moving mirrors, per repository options and CSV export.
 ---
 
 # Repositories and organizations
 
-Once a source and a destination are connected on the [Configuration page](/docs/configuration/), most of the work happens on four pages: **Repositories**, **Organizations**, **Storage** and **Activity Log**. This page walks through each.
+Once a source and a destination are connected on the [Configuration page](/docs/configuration/), most of the work happens on four pages: **Repositories**, **Users & Organizations**, **Storage** and **Activity Log**. This page walks through each.
 
 ## Getting repositories in
 
-There are three ways a repository ends up in the list:
+There are four ways a repository ends up in the list:
 
 - **Import.** **Import repositories** on the Sources card of the Configuration page reads everything the connected sources can list: your repositories, your organizations, and your starred repositories if that option is on. With automatic syncing on, the scheduler also picks up new repositories on each run.
 - **Add one by hand.** The round **+** button at the bottom right of the Repositories page opens **Add Repository**. Paste a repository URL, or type the owner and name, and optionally a target organization on the destination. The URL's host has to match a connected source, so add the source first. This also works for public repositories of other people.
 - **Add an organization.** See [Organizations](#organizations) below.
+- **Watch a public user.** Add an account such as `torvalds` and Gitea Mirror lists its public repositories on an interval and registers every one of them, including repositories published later. See [Watched users](#watched-users) below.
 
 An added repository starts as `imported`. Nothing is created on the destination until you mirror it, or until the scheduler does if automatic mirroring is on.
 
@@ -103,18 +104,22 @@ Text that starts with `=`, `+`, `-` or `@` gets a leading `'`, so spreadsheet ap
 
 ## Organizations
 
+The menu entry for this page is **Users & Organizations**, because the [watched accounts](#watched-users) described below live on it as well.
+
 ### Adding an organization
 
-Click the round **+** button on the Organizations page (GitLab calls them groups). **Add from** offers two modes:
+Hover or click the round **+** button in the corner and pick **Add organization** (GitLab calls them groups). **Add from** offers two modes:
 
-- **Connected source.** Paste the organization's URL or type its name. With more than one source, pick which one. **Membership Role** is only a label on the card; Gitea Mirror does not check it.
+- **Connected source.** Paste the organization's URL or type its name. With more than one source, pick which one. **Membership Role** is only a label, and Gitea Mirror does not check it.
 - **Public only.** Mirror a public organization without connecting an account. Pick the provider (GitHub, GitLab or Gitea / Forgejo) and, for a self-hosted instance, its URL. Only public repositories are imported. The card shows a **Public only** badge.
 
-Every repository the source lists in the organization is added as `imported`. A user account cannot be added as an organization; add its repositories one at a time. GitLab subgroups cannot be added on their own: add the top level group.
+Every repository the source lists in the organization is added as `imported`. A user account cannot be added as an organization; watch it instead, see [Watched users](#watched-users). GitLab subgroups cannot be added on their own: add the top level group.
 
 ### Cards or list
 
-The toggle above the organizations switches between cards and a compact list. The choice is remembered in your browser.
+The toggle at the top of the page switches between cards and a compact list, and it applies to the organizations and the [watched accounts](#watched-users) alike. The choice is remembered in your browser.
+
+Every entry carries a badge saying what it is: **Organization** (or **Group** on GitLab) for an organization, **User** for a watched account.
 
 ### Mirroring and syncing an organization
 
@@ -143,6 +148,54 @@ With more than one source connected, an organization card has a **Source** setti
 - **Delete from Mirror** removes the organization and its repositories from Gitea Mirror. Nothing is removed from the destination.
 
 **Export CSV** on this page downloads the organizations with name, membershipRole, isIncluded, destinationOrg, status, repositoryCount, publicRepositoryCount, privateRepositoryCount, forkRepositoryCount, lastMirrored, errorMessage, createdAt and updatedAt.
+
+## Watched users
+
+A watched user is a subscription to one public account. Gitea Mirror lists the account's public repositories on an interval, registers the ones it has not seen, and mirrors them like any other repository. The account belongs to someone else and you have no access to it; everything comes from the public API. This is how you mirror, for example, every repository of [`torvalds`](https://github.com/torvalds) and keep up with what they publish later.
+
+Watched accounts sit in the same list as the organizations on the **Users & Organizations** page, with a **User** badge instead of the **Organization** one, and the profile picture in place of the group icon. GitHub is the only provider that can be watched at the moment.
+
+### Adding a user
+
+Use **Add user** in the round **+** menu. It asks for:
+
+- **GitHub user.** The username, or the profile URL. Organizations are rejected here; add those as an [organization](#adding-an-organization).
+- **Source.** Which connection lists the repositories. Left empty, the primary source is used, and with no GitHub source at all GitHub is read anonymously, which is limited to about 60 requests an hour.
+- **Discovery interval.** How often the account is listed again, for example `30m` or `8h`. Empty follows the sync interval.
+- **Automatic mirroring.** **Follow the global setting**, **Always mirror new repositories**, or **Only register them**.
+- **Destination organization.** Where the mirrors are created. Empty follows the [mirror strategy](/docs/configuration/#mirror-strategies).
+
+The account is looked up before the watch is created, so a misspelled name is reported instead of leaving a watch that lists nothing. The first discovery runs straight away and the result is shown.
+
+### What discovery does
+
+Discovery and mirroring are separate steps. A pass lists the account, adds every repository that is not tracked yet as `imported`, and mirrors it only if automatic mirroring is on for the watch. Registering is quick even for an account with hundreds of repositories; the mirroring itself is left to the scheduler, or started with **Mirror User** on the card, or **Mirror** on the Repositories page.
+
+The scheduler runs a pass for each watch once its interval has passed, on top of the normal repository syncs. The refresh button in the toolbar lists every watched account again.
+
+An entry shows how many of the account's repositories are mirrored, when they were last listed, and the interval. A failed pass leaves the error there and is tried again on the next run. **Check now** on a card, or **Check** in the list view, runs a pass immediately.
+
+A card looks like an organization card: **Mirror User** and the **⋮** menu on the left, and links to the account and to its organization on the destination at the bottom right. **Mirror User** lists the account once and then mirrors every repository of that watch that has no mirror yet, which is also **Mirror now** in the **⋮** menu of the list view. Repositories that already have a mirror are left to the normal sync.
+
+### Mirror options per account
+
+**Mirror options** in the **⋮** menu, on a card as well as in the list view, opens the same dialog as the mirror options of an organization, and everything it sets applies to every repository the watch brings in: LFS, wiki, releases, metadata, issues, issue comments and media, pull requests, labels, milestones, security advisories, the release limits and the release tag rules. The first row is **Skip forks**, which decides what discovery registers at all: with it on, forks are never added by this watch.
+
+These settings sit between the global configuration and the options of a single repository, so a repository can still differ from its watch. A watch whose settings differ from the global ones shows a **Custom options** badge, and the dialog shows what each row currently comes from. **Reset all** sets every row back to inherit; save, and the account follows the global settings again.
+
+The account's own settings are separate: **Settings** in the **⋮** menu of a card edits the source, interval, automatic mirroring and destination organization of the watch itself.
+
+### Renames, transfers and deletions
+
+Repositories are tracked by their GitHub id rather than their name, so a rename is noticed and the entry follows the new name; the mirror on the destination is left where it is. A repository transferred to another account leaves this watch, since it no longer belongs to the watched user.
+
+A repository that is deleted, made private, or otherwise disappears from the listing is never removed. It stays in Gitea Mirror with whatever was already fetched, and [cleanup](/docs/cleanup-and-reconcile/) can archive the mirror if that is configured.
+
+### Pausing and removing
+
+**Pause watching** stops the discovery passes; the repositories already registered keep syncing normally. **Resume watching** starts them again.
+
+**Stop watching** removes the watch and the repositories it brought in from Gitea Mirror. Nothing is deleted on the destination, so the mirrors keep the data already fetched.
 
 ## Storage
 

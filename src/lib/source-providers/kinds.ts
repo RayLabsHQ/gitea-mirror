@@ -45,6 +45,23 @@ export function sourceKindSupportsReleases(kind: unknown): boolean {
 }
 
 /**
+ * Sources whose API lists the repositories of an arbitrary public account that
+ * the token does not belong to (GitHub: `GET /users/{login}/repos`). Gitea and
+ * Forgejo expose the same route, but it is not wired up yet, so only GitHub is
+ * listed; the watched-user UI and API follow this list.
+ */
+export const USER_LISTING_CAPABLE_SOURCE_KINDS = [
+  "github",
+] as const satisfies readonly SourceProviderKind[];
+
+/** True when a source kind can list another account's public repositories. */
+export function sourceKindSupportsUserListings(kind: unknown): boolean {
+  return (USER_LISTING_CAPABLE_SOURCE_KINDS as readonly string[]).includes(
+    normalizeSourceProviderKind(kind)
+  );
+}
+
+/**
  * Sources with an account to list: repositories, organizations and stars can
  * be discovered, and a repository missing from the listing may have been
  * deleted upstream. A plain git host has none of that.

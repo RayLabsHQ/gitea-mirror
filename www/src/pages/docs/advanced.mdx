@@ -185,9 +185,9 @@ Recognized duration units are `ms`, `s`, `m`, `h`, `d`, and `w`, in both short a
 
 ### What a scheduled run does
 
-A run proceeds in stages, each gated by its own setting. First, if auto-import is enabled, it queries GitHub for repositories that are not yet tracked and adds them. Then, if auto-mirror is enabled, it mirrors repositories that need mirroring.
+A run proceeds in stages, each gated by its own setting. First, if auto-import is enabled, it queries GitHub for repositories that are not yet tracked and adds them. [Watched accounts](/docs/repositories-and-organizations/#watched-users) are listed in the same stage, but on their own interval: an account whose interval has passed is listed and its new repositories registered, and an account that is not due yet is left alone. Then, if auto-mirror is enabled, it mirrors repositories that need mirroring.
 
-Auto-mirroring of starred repositories is governed separately from auto-mirroring of your own repositories, by the `AUTO_MIRROR_STARRED` setting. This exists because starred repositories are often imported purely for browsing, and mirroring hundreds of other people's projects is usually not what you want by default.
+Auto-mirroring of starred repositories is governed separately from auto-mirroring of your own repositories, by the `AUTO_MIRROR_STARRED` setting. This exists because starred repositories are often imported purely for browsing, and mirroring hundreds of other people's projects is usually not what you want by default. A watched account can override the global setting on its own card, either always mirroring what it discovers or only registering it.
 
 A size limit (`STARRED_MAX_SIZE_MB`, or **Size limit** under starred repositories on the Configuration page) keeps large starred projects out. Starred repositories above it are not imported. Ones imported before the limit was set stay in the list but are left out of auto-mirroring and **Mirror All**, and can still be mirrored one at a time. The size is the packed git size GitHub reports, recorded when the repository was imported. The limit only applies to starred repositories from other owners, and mirrors that already exist keep syncing.
 
@@ -212,5 +212,7 @@ You generally want the scheduler interval to be no shorter than the mirror inter
 ## Rate limits
 
 GitHub allows 5,000 authenticated API requests per hour on a personal access token. Gitea Mirror tracks the remaining quota from every response and shows it on the dashboard. Unchanged answers come back as free `304` responses, and after the first full pass issues and pull requests are fetched only when they changed. When the limit is hit, nothing more is sent until the reset: a reset within two minutes is waited out, and a longer one ends the run so the next one starts after the reset. [Working within GitHub API rate limits](/use-cases/github-api-rate-limits/) explains it in full.
+
+A watched account with no source pinned to it is read anonymously, which GitHub allows at about 60 requests an hour across everything else. Pin a connected GitHub source on the watch to use its token instead.
 
 Metadata mirroring is by far the most request-hungry operation. If you still hit limits, lower `SCHEDULE_BATCH_SIZE`, `MIRROR_ISSUE_CONCURRENCY` and `MIRROR_PULL_REQUEST_CONCURRENCY`, or raise `SCHEDULE_PAUSE_BETWEEN_BATCHES`.

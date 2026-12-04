@@ -260,7 +260,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       return jsonResponse({
         data: {
           success: false,
-          error: `Organization ${trimmedOrg} was not found on the configured source. A user account cannot be added as an organization; add its repositories one at a time instead.`,
+          error: `Organization ${trimmedOrg} was not found on the configured source. A user account cannot be added as an organization; watch it under Watched users on the Organizations page instead.`,
         },
         status: 404,
       });

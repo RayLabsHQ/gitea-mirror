@@ -188,6 +188,7 @@ describe("Scheduler Service - Ignored Repository Handling", () => {
 
 const repositoriesTable = { __table: "repositories" } as any;
 const organizationsTable = { __table: "organizations" } as any;
+const watchedUsersTable = { __table: "watched_users" } as any;
 const configsTable = { __table: "configs" } as any;
 
 let configRows: any[] = [];
@@ -327,6 +328,7 @@ if (isChild) {
       configs: configsTable,
       repositories: repositoriesTable,
       organizations: organizationsTable,
+      watchedUsers: watchedUsersTable,
       users: {},
       events: {},
       mirrorJobs: {},

@@ -118,6 +118,7 @@ export function ConfigTabs() {
       notifyOnNewOwnRepo: true,
       notifyOnNewOrgRepo: true,
       notifyOnNewStarredRepo: true,
+      notifyOnNewWatchedRepo: true,
       notifyOnCleanup: false,
     },
   });

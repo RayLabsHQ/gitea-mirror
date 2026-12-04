@@ -233,6 +233,8 @@ export interface NotificationConfig {
   notifyOnNewOwnRepo: boolean;
   notifyOnNewOrgRepo: boolean;
   notifyOnNewStarredRepo: boolean;
+  /** A watched public GitHub user published a new repository. */
+  notifyOnNewWatchedRepo: boolean;
   /** Repository cleanup archived or removed a repository whose source is gone (#554). */
   notifyOnCleanup?: boolean;
   ntfy?: NtfyConfig;

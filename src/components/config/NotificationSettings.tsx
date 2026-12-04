@@ -613,6 +613,18 @@ export function NotificationSettings({
                   })
                 }
               />
+              <SwitchRow
+                label="Watched users"
+                description="Repositories published by a watched GitHub user"
+                checked={notificationConfig.notifyOnNewWatchedRepo !== false}
+                disabled={!notificationConfig.notifyOnNewRepo}
+                onCheckedChange={(checked) =>
+                  onNotificationChange({
+                    ...notificationConfig,
+                    notifyOnNewWatchedRepo: checked,
+                  })
+                }
+              />
             </div>
           </CardSection>
           <CardDivider />

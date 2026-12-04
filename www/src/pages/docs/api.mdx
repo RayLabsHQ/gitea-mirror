@@ -144,7 +144,7 @@ Starts mirroring in the background and returns straight away. Poll `GET /api/rep
 | --- | --- |
 | `200` | Added, with every repository the source lists in it. `organization.id` is what the mirror call needs. |
 | `400` | `org` missing or containing `/` (add the top level group), an unknown `role` or `provider`, a `sourceId` that is not this account's, or no source is connected. |
-| `404` | No configuration for this account, or the source has no organization of that name. A user account is not an organization: add its repositories one at a time with `POST /api/sync/repository`. |
+| `404` | No configuration for this account, or the source has no organization of that name. A user account is not an organization: watch it with `POST /api/watched-users` instead, see [Watched users](#watched-users). |
 | `409` | Already tracked. `organization` is the stored record. |
 
 `force: true` on an organization that is already tracked answers `200` and only updates its stored `role` and source pin; it does not import anything. To pick up repositories added to the organization since, use `POST /api/job/sync-org` (below).
@@ -164,6 +164,35 @@ When several sources are connected, an optional `sourceId` picks which one the o
 ```
 
 `PATCH /api/organizations/:id` with `{ "sourceId": "…" }` re-pins an existing organization to another source, and `{ "sourceId": null }` clears the pin so the organization follows every source's repositories of the same name again. A pin whose source was removed falls back the same way.
+
+### Watched users
+
+A watched user is a public account whose repositories are discovered on an interval, without connecting that account. `POST /api/watched-users` starts one:
+
+```json
+{ "user": "torvalds" }
+```
+
+`user` is the account name or its profile URL. The account is looked up on the source first, so a typo is reported instead of leaving a watch that lists nothing.
+
+| Status | Meaning |
+| --- | --- |
+| `201` | The account is watched and the first discovery has already run. `watchedUser.id` is what the other calls need, and `discovery` says what the first pass found (`listed`, `imported`, `alreadyTracked`, `renamed`). |
+| `400` | `user` is not an account name, `discoveryInterval` is not a duration the scheduler can use, the `sourceId` is not this account's, no configuration is set up, or the pinned source cannot list another account's repositories. |
+| `404` | The source has no account of that name, or the account is an organization: add it with `POST /api/sync/organization`. |
+| `409` | Already watched. `watchedUser` is the stored record. |
+
+Everything except `user` is optional: `sourceId` picks which connected source reads the account (without one the first GitHub source is used, and with no GitHub source the account is read anonymously, which GitHub allows at 60 requests an hour), `discoveryInterval` is `"30m"`, `"8h"`, a cron expression or milliseconds and follows the scheduler's own interval when left out, `autoMirror` decides whether what discovery finds is mirrored or only registered, and `destinationOrg` and `mirrorOverrides` work as they do for an organization.
+
+`GET /api/watched-users` lists every watched account, with `repositoryCount` and `mirroredRepositoryCount` as the last discovery saw them and `errorMessage` when the last pass failed. `GET /api/watched-users/{id}` returns one, or `404` when the id is not this account's.
+
+`PATCH /api/watched-users/{id}` takes any of `enabled`, `discoveryInterval`, `autoMirror`, `destinationOrg`, `mirrorOverrides` and `sourceId`. A field is only written when the body carries it, so changing the destination leaves the interval alone, and `null` returns a value to the global setting.
+
+`POST /api/watched-users/{id}/discover` lists the account again now instead of waiting for the next pass, and answers with the same `discovery` summary. Registering is quick even for an account with hundreds of repositories; the mirroring itself is left to the scheduler, or started with `POST /api/job/mirror-repo`.
+
+`POST /api/watched-users/{id}/mirror` is **Mirror User** on the card. It lists the account once, then hands every repository of that watch without a mirror (`imported` or `failed`) to the same background pass as `POST /api/job/mirror-repo`. It answers right away with `queued` and the `discovery` summary, and `queued` is `0` when everything already has a mirror. A listing that fails is kept on the watch's `errorMessage` and the repositories already registered are mirrored anyway. It answers `400` when the configuration has no destination token.
+
+`DELETE /api/watched-users/{id}` stops watching. The repositories it brought in are removed from Gitea Mirror, as with an organization, and nothing is removed from the destination.
 
 ### Move a mirror to another owner
 
@@ -382,6 +411,18 @@ Every endpoint below takes the key the same way. Ids are the ones the list endpo
 | `POST /api/organizations/{id}/move-mirrors` | Body: `destinationOrg`, `dryRun`. Moves the organization's mirrors, see [above](#move-a-mirror-to-another-owner). |
 | `DELETE /api/organizations/{id}` | Removes the organization and its repositories from Gitea Mirror. Nothing is removed from the destination. |
 | `GET /api/organizations/export` | CSV of every tracked organization. |
+
+### Watched users
+
+| Call | What it does |
+| --- | --- |
+| `GET /api/watched-users` | Every watched account, with the counts from the last discovery. |
+| `POST /api/watched-users` | Body: `user`. Watches a public account and runs the first discovery, see [above](#watched-users). |
+| `GET /api/watched-users/{id}` | One watched account. |
+| `PATCH /api/watched-users/{id}` | Body: `enabled`, `discoveryInterval`, `autoMirror`, `destinationOrg`, `mirrorOverrides`, `sourceId`. `null` clears each. |
+| `POST /api/watched-users/{id}/discover` | Lists the account again now. |
+| `POST /api/watched-users/{id}/mirror` | Lists the account once, then mirrors what this watch has without a mirror. |
+| `DELETE /api/watched-users/{id}` | Stops watching and removes its repositories from Gitea Mirror. Nothing is removed from the destination. |
 
 ### Activity, status and storage
 

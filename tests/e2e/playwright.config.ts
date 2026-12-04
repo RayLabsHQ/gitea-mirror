@@ -17,6 +17,9 @@ import { defineConfig, devices } from "@playwright/test";
  *   04-force-push.spec.ts      – force-push simulation & backup verification
  *   05-sync-verification.spec.ts – dynamic repos, content integrity, reset
  *   06-api-keys.spec.ts        – API key creation, header auth, revocation
+ *   07-reconcile.spec.ts       – release asset reconcile
+ *   08-mcp.spec.ts             – MCP server over HTTP
+ *   09-watched-users.spec.ts   – watching a public user and discovery
  */
 export default defineConfig({
   testDir: ".",

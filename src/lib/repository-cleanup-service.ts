@@ -4,13 +4,14 @@
  * but are no longer present in GitHub (e.g., unstarred repositories)
  */
 
-import { db, configs, organizations, repositories } from '@/lib/db';
+import { db, configs, organizations, repositories, watchedUsers } from '@/lib/db';
 import { eq, and, or, sql, not, inArray } from 'drizzle-orm';
 import {
   describeSource,
   getRepositorySource,
   isRepositoryFromConfiguredSource,
   sourceKindListsRepositories,
+  sourceKindSupportsUserListings,
 } from '@/lib/source-providers';
 import { createGiteaClient, deleteGiteaRepo, archiveGiteaRepo, getGiteaRepoOwnerAsync } from '@/lib/gitea';
 import { HttpError, httpGet } from '@/lib/http-client';
@@ -141,6 +142,62 @@ export async function listPublicOnlySourceRepositories(
 }
 
 /**
+ * The watched accounts a cleanup pass lists in one request each. A watched
+ * account's repositories carry no organization, so the listings above never
+ * vouch for them: left alone, every one of them is confirmed with its own
+ * request. Only an enabled watch that still holds a live repository of this
+ * source is worth listing. A watch pinned to another source is not listed here
+ * (that source vouches for it), and an unpinned watch follows the first source
+ * that can list accounts, as discovery does.
+ */
+export function watchedUsersToListForSource(
+  sourceId: string,
+  isPrimaryForUnpinned: boolean,
+  sourceRepos: Array<{ sourceId?: string | null; watchedUserId?: string | null }>,
+  watchRows: Array<{ id: string; login: string; sourceId?: string | null; enabled?: boolean | null }>
+): string[] {
+  const held = new Set(
+    sourceRepos
+      .filter(repo => repo.sourceId === sourceId && repo.watchedUserId)
+      .map(repo => repo.watchedUserId as string)
+  );
+  const logins = new Map<string, string>();
+  for (const watch of watchRows) {
+    if (watch.enabled === false || !held.has(watch.id)) continue;
+    const readHere = watch.sourceId ? watch.sourceId === sourceId : isPrimaryForUnpinned;
+    if (!readHere) continue;
+    const key = watch.login.toLowerCase();
+    if (!logins.has(key)) logins.set(key, watch.login);
+  }
+  return [...logins.values()];
+}
+
+/**
+ * The repositories of the watched accounts, listed once per account. A failed
+ * account is logged and left to the direct checks, like a failed organization.
+ */
+export async function listWatchedUserRepositories(
+  provider: { listUserRepositories?(login: string): Promise<GitRepo[]> },
+  logins: string[],
+  sourceName: string
+): Promise<GitRepo[]> {
+  if (!provider.listUserRepositories) return [];
+  const repos: GitRepo[] = [];
+  for (const login of logins) {
+    try {
+      repos.push(...(await provider.listUserRepositories(login)));
+    } catch (error) {
+      console.warn(
+        `[Repository Cleanup] Could not list watched account ${login} on source ${sourceName}, checking its repositories one by one instead: ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      );
+    }
+  }
+  return repos;
+}
+
+/**
  * The config with the GitHub star list filter removed, for reading the stars
  * of rows flagged starred while starred import is off (#600). Lists saved from
  * an earlier setup would narrow the listing, or fail it when a list was
@@ -240,6 +297,20 @@ async function scanForOrphanedRepositories(config: any): Promise<OrphanScan> {
       .from(organizations)
       .where(eq(organizations.userId, userId));
 
+    // Watched accounts are listed as a group as well, and an unpinned watch is
+    // read through the first source that can list accounts.
+    const watchRows = await db
+      .select({
+        id: watchedUsers.id,
+        login: watchedUsers.login,
+        sourceId: watchedUsers.sourceId,
+        enabled: watchedUsers.enabled,
+      })
+      .from(watchedUsers)
+      .where(eq(watchedUsers.userId, userId));
+    const primaryUserSourceId =
+      sources.find(source => sourceKindSupportsUserListings(source.provider))?.id ?? null;
+
     const orphanedById = new Map<string, any>();
     // Only a clean sighting clears the wait (#549); an error proves nothing.
     const seenAgainById = new Map<string, any>();
@@ -278,22 +349,30 @@ async function scanForOrphanedRepositories(config: any): Promise<OrphanScan> {
           !repo.isArchived
       );
 
+      // Watched accounts of this source, listed once each rather than checked
+      // repository by repository.
+      const watchedLogins = watchedUsersToListForSource(
+        source.id,
+        source.id === primaryUserSourceId,
+        sourceOwnedRepos.filter(repo => repo.status !== 'archived' && !repo.isArchived),
+        watchRows
+      );
+
       try {
         if (publicOnly) {
-          const organizationNames = organizationsToListForPublicSource(
-            source.id,
-            sourceOwnedRepos.filter(repo => repo.status !== 'archived' && !repo.isArchived),
-            organizationRows
-          );
-          console.log(
-            `[Repository Cleanup] Source ${source.name} is public only: listing ${organizationNames.length} organization(s) added to it and checking its other repositories one by one`
-          );
-          allGithubRepos = await listPublicOnlySourceRepositories(
-            sourceProvider,
-            organizationNames,
-            source.name
-          );
-        } else {
+            const organizationNames = organizationsToListForPublicSource(
+              source.id,
+              sourceOwnedRepos.filter(repo => repo.status !== 'archived' && !repo.isArchived),
+              organizationRows
+            );
+            console.log(
+              `[Repository Cleanup] Source ${source.name} is public only: listing ${organizationNames.length} organization(s) and ${watchedLogins.length} watched account(s) added to it, checking its other repositories one by one`
+            );
+            allGithubRepos = [
+              ...(await listPublicOnlySourceRepositories(sourceProvider, organizationNames, source.name)),
+              ...(await listWatchedUserRepositories(sourceProvider, watchedLogins, source.name)),
+            ];
+          } else {
           // Fetch source data. Always include collaborator repos and bypass the
           // organization allowlist here regardless of the user's import filters,
           // otherwise repos previously mirrored as a collaborator or from an org the
@@ -311,7 +390,13 @@ async function scanForOrphanedRepositories(config: any): Promise<OrphanScan> {
                 : Promise.resolve([]),
           ]);
 
-          allGithubRepos = [...basicAndForkedRepos, ...starredRepos];
+          // The connected account never lists a third party's repositories, so
+          // the watched accounts are listed on top of its own.
+          allGithubRepos = [
+            ...basicAndForkedRepos,
+            ...starredRepos,
+            ...(await listWatchedUserRepositories(sourceProvider, watchedLogins, source.name)),
+          ];
         }
       } catch (githubError: any) {
         // Handle source API errors gracefully

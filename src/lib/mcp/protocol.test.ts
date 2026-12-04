@@ -36,12 +36,12 @@ describe("lifecycle", () => {
   test("tools work without an initialize first, since no session is kept", async () => {
     const response = await handleMcpMessage({ jsonrpc: "2.0", id: "a", method: "tools/list" }, client, "t");
     expect(response?.id).toBe("a");
-    expect((response?.result as { tools: unknown[] }).tools).toHaveLength(8);
+    expect((response?.result as { tools: unknown[] }).tools).toHaveLength(11);
   });
 });
 
 describe("tools/list", () => {
-  test("offers the eight tools, reads marked read only and nothing destructive", async () => {
+  test("offers the eleven tools, reads marked read only and nothing destructive", async () => {
     const response = await rpc(client, "tools/list");
     const tools = (response?.result as { tools: any[] }).tools;
     const byName = Object.fromEntries(tools.map((tool) => [tool.name, tool]));
@@ -49,17 +49,33 @@ describe("tools/list", () => {
     expect(Object.keys(byName).sort()).toEqual([
       "add_organization",
       "add_repository",
+      "add_watched_user",
+      "discover_watched_user",
       "get_repository",
       "list_failures",
       "list_organizations",
       "list_repositories",
+      "list_watched_users",
       "retry_repositories",
       "sync_repositories",
     ]);
-    for (const name of ["list_repositories", "get_repository", "list_failures", "list_organizations"]) {
+    for (const name of [
+      "list_repositories",
+      "get_repository",
+      "list_failures",
+      "list_organizations",
+      "list_watched_users",
+    ]) {
       expect(byName[name].annotations.readOnlyHint).toBe(true);
     }
-    for (const name of ["add_repository", "add_organization", "sync_repositories", "retry_repositories"]) {
+    for (const name of [
+      "add_repository",
+      "add_organization",
+      "add_watched_user",
+      "discover_watched_user",
+      "sync_repositories",
+      "retry_repositories",
+    ]) {
       expect(byName[name].annotations.readOnlyHint).toBe(false);
       expect(byName[name].annotations.destructiveHint).toBe(false);
     }

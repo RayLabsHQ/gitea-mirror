@@ -76,6 +76,14 @@ export interface GitRepo {
   sourceUrl?: string;
   /** Source row this repository belongs to; dangling (or null) after the source was removed. */
   sourceId?: string | null;
+  /**
+   * The repository's id on the host, as text. It survives a rename or a
+   * transfer, which is what lets a discovery pass recognise a repository whose
+   * full name changed. Absent for hosts that do not report one.
+   */
+  sourceRepoId?: string | null;
+  /** Watched-user row that brought this repository in. */
+  watchedUserId?: string | null;
   destinationOrg?: string | null;
 
   isPrivate: boolean;

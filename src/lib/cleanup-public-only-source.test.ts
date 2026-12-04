@@ -36,8 +36,10 @@ function applyMigrations(): void {
 }
 
 const listedOrganizations: string[] = [];
+const listedUsers: string[] = [];
 const checkedRepositories: string[] = [];
 let organizationListing: (name: string) => Promise<any[]> = async () => [];
+let userListing: (login: string) => Promise<any[]> = async () => [];
 let stillThere = new Set<string>();
 
 const gitRepo = (fullName: string) => ({ fullName, name: fullName.split("/")[1], owner: fullName.split("/")[0] });
@@ -54,6 +56,10 @@ const provider = {
   listOrganizationRepositories: async (name: string) => {
     listedOrganizations.push(name);
     return organizationListing(name);
+  },
+  listUserRepositories: async (login: string) => {
+    listedUsers.push(login);
+    return userListing(login);
   },
   getRepository: async (owner: string, name: string) => {
     checkedRepositories.push(`${owner}/${name}`);
@@ -119,12 +125,14 @@ function repoRow(fullName: string, extra: Record<string, unknown> = {}) {
 if (isolated) {
   describe("repository cleanup on a public only source (#589)", () => {
     beforeEach(async () => {
-      for (const table of ["repositories", "organizations", "configs", "users"]) {
+      for (const table of ["repositories", "organizations", "watched_users", "configs", "users"]) {
         sqlite.run(`DELETE FROM ${table}`);
       }
       listedOrganizations.length = 0;
+      listedUsers.length = 0;
       checkedRepositories.length = 0;
       organizationListing = async (name) => (name === "acme" ? [gitRepo("acme/kept")] : []);
+      userListing = async (login) => [gitRepo(`${login}/watched`)];
       stillThere = new Set(["someone/single", "other-org/tool"]);
 
       sqlite.run(`INSERT INTO users (id, email) VALUES ('user-1', 'user-1@example.com')`);
@@ -144,6 +152,15 @@ if (isolated) {
         // Added to the source, but nothing of it is tracked: not worth a listing.
         { id: "org-empty", userId: "user-1", configId: "config-1", sourceId: "src-pub", name: "empty", normalizedName: "empty", avatarUrl: "" },
       ] as any);
+      await db.insert(schema.watchedUsers).values({
+        id: "watch-torvalds",
+        userId: "user-1",
+        configId: "config-1",
+        sourceId: "src-pub",
+        login: "torvalds",
+        normalizedLogin: "torvalds",
+        avatarUrl: "",
+      } as any);
       await db.insert(schema.repositories).values([
         repoRow("acme/kept", { organization: "acme" }),
         repoRow("acme/gone", { organization: "acme" }),
@@ -152,6 +169,8 @@ if (isolated) {
         repoRow("other-org/tool", { organization: "other-org" }),
         // A star cannot be checked without an account.
         repoRow("starred/thing", { isStarred: true }),
+        // Imported through a watched account: no organization behind it.
+        repoRow("torvalds/watched", { watchedUserId: "watch-torvalds" }),
       ]);
     });
 
@@ -173,6 +192,28 @@ if (isolated) {
 
       expect(orphaned.map((repo: any) => repo.fullName)).toEqual(["acme/gone"]);
       expect(checkedRepositories.sort()).toEqual(["acme/gone", "acme/kept", "other-org/tool", "someone/single"]);
+    });
+
+    test("a watched account is listed once instead of checking each of its repositories", async () => {
+      const orphaned = await identifyOrphanedRepositories!(CONFIG);
+
+      expect(orphaned.map((repo: any) => repo.fullName)).toEqual(["acme/gone"]);
+      expect(listedUsers).toEqual(["torvalds"]);
+      // The listing vouched for the watched repository, so it was never checked
+      // on its own, and it is not orphaned.
+      expect(checkedRepositories).not.toContain("torvalds/watched");
+    });
+
+    test("a watched account that cannot be listed falls back to checking its repositories", async () => {
+      userListing = async () => {
+        throw new Error("403 rate limit exceeded");
+      };
+      stillThere.add("torvalds/watched");
+
+      const orphaned = await identifyOrphanedRepositories!(CONFIG);
+
+      expect(orphaned.map((repo: any) => repo.fullName)).toEqual(["acme/gone"]);
+      expect(checkedRepositories).toContain("torvalds/watched");
     });
   });
 }

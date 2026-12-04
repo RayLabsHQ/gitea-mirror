@@ -1299,8 +1299,62 @@ export async function loadOrganizationMirrorOverrides({
 }
 
 /**
- * Convenience wrapper: load the org tier then resolve. This is what the mirror
- * paths in gitea.ts call.
+ * Fetch the watched-user tier for a repository that a watched account brought
+ * in, if it came from one. Same contract as `loadOrganizationMirrorOverrides`:
+ * null when there is no watch or nothing is pinned, and a read failure is
+ * swallowed so an optional override can never fail the mirror.
+ */
+export async function loadWatchedUserMirrorOverrides({
+  watchedUserId,
+  userId,
+}: {
+  watchedUserId?: string | null;
+  userId?: string;
+}): Promise<MirrorOverrides | null> {
+  if (!watchedUserId || !userId) return null;
+
+  try {
+    const { db, watchedUsers } = await import("@/lib/db");
+    const { and, eq } = await import("drizzle-orm");
+
+    const [watch] = await db
+      .select({ mirrorOverrides: watchedUsers.mirrorOverrides })
+      .from(watchedUsers)
+      .where(and(eq(watchedUsers.userId, userId), eq(watchedUsers.id, watchedUserId)))
+      .limit(1);
+
+    return parseMirrorOverrides(watch?.mirrorOverrides);
+  } catch (error) {
+    console.error(
+      `[MirrorOverrides] Failed to load watched user overrides for ${watchedUserId}: ${
+        error instanceof Error ? error.message : String(error)
+      }`
+    );
+    return null;
+  }
+}
+
+/**
+ * The collection tiers (organization and watched account) as one object. A
+ * watch never has an organization row of its own, but if both somehow apply the
+ * watch wins because it is the more specific subscription.
+ */
+export function mergeCollectionOverrides(
+  orgOverrides: MirrorOverrides | null,
+  watchedUserOverrides: MirrorOverrides | null
+): MirrorOverrides | null {
+  if (!watchedUserOverrides) return orgOverrides;
+  if (!orgOverrides) return watchedUserOverrides;
+  return { ...orgOverrides, ...watchedUserOverrides };
+}
+
+/**
+ * Convenience wrapper: load the collection tiers then resolve. This is what
+ * the mirror paths in gitea.ts call.
+ *
+ * A watched account is a collection tier next to the organization: a watch
+ * never has an organization row of its own, and when both somehow apply the
+ * watch wins because it is the more specific subscription.
  */
 export async function resolveMirrorOptionsForRepository({
   config,
@@ -1309,10 +1363,20 @@ export async function resolveMirrorOptionsForRepository({
   config: Partial<Config>;
   repository: Repository;
 }): Promise<ResolvedMirrorOptions> {
-  const orgOverrides = await loadOrganizationMirrorOverrides({
-    organizationName: repository.organization,
-    userId: config.userId,
-  });
+  const [orgOverrides, watchedUserOverrides] = await Promise.all([
+    loadOrganizationMirrorOverrides({
+      organizationName: repository.organization,
+      userId: config.userId,
+    }),
+    loadWatchedUserMirrorOverrides({
+      watchedUserId: repository.watchedUserId,
+      userId: config.userId,
+    }),
+  ]);
 
-  return resolveMirrorOptions({ config, repository, orgOverrides });
+  return resolveMirrorOptions({
+    config,
+    repository,
+    orgOverrides: mergeCollectionOverrides(orgOverrides, watchedUserOverrides),
+  });
 }

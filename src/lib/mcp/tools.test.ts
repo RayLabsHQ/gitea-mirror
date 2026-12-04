@@ -243,6 +243,128 @@ describe("add_organization", () => {
   });
 });
 
+describe("watched user tools", () => {
+  const watch = (id: string, login: string, extra: Record<string, unknown> = {}) => ({
+    id,
+    login,
+    enabled: true,
+    autoMirror: true,
+    discoveryInterval: null,
+    destinationOrg: null,
+    lastDiscoveredAt: "2026-10-01T00:00:00.000Z",
+    repositoryCount: 42,
+    mirroredRepositoryCount: 40,
+    ...extra,
+  });
+
+  test("list_watched_users summarizes each account", async () => {
+    const { call } = toolSession({
+      "GET /api/watched-users": () => ({
+        body: { watchedUsers: [watch("w1", "torvalds"), watch("w2", "someone", { errorMessage: "y".repeat(2000) })] },
+      }),
+    });
+    const result = await call("list_watched_users");
+    expect(result.data.total).toBe(2);
+    expect(result.data.watchedUsers[0]).toEqual({
+      id: "w1",
+      login: "torvalds",
+      enabled: true,
+      autoMirror: true,
+      repositoryCount: 42,
+      mirroredRepositoryCount: 40,
+      lastDiscoveredAt: "2026-10-01T00:00:00.000Z",
+    });
+    expect(result.data.watchedUsers[1].errorMessage.length).toBe(501);
+  });
+
+  test("add_watched_user takes the name from a profile URL and reports the first discovery", async () => {
+    const { call, calls } = toolSession({
+      "POST /api/watched-users": () => ({
+        status: 201,
+        body: {
+          watchedUser: watch("w1", "torvalds"),
+          discovery: { ran: true, listed: 42, imported: 42, alreadyTracked: 0, renamed: 0 },
+        },
+      }),
+    });
+    const result = await call("add_watched_user", {
+      user: "https://github.com/torvalds?tab=repositories",
+      destinationOrg: "archive",
+    });
+    expect(calls[0]).toMatchObject({
+      method: "POST",
+      path: "/api/watched-users",
+      body: { user: "torvalds", autoMirror: true, destinationOrg: "archive" },
+    });
+    expect(result.data).toMatchObject({
+      added: true,
+      watchedUser: { id: "w1", login: "torvalds" },
+      discovery: { listed: 42, imported: 42, alreadyTracked: 0, renamed: 0 },
+    });
+    expect(result.data.note).toContain("list_repositories");
+  });
+
+  test("mirror false registers the repositories without mirroring them", async () => {
+    const { call, calls } = toolSession({
+      "POST /api/watched-users": () => ({
+        status: 201,
+        body: {
+          watchedUser: watch("w1", "torvalds", { autoMirror: false }),
+          discovery: { ran: true, listed: 3, imported: 3, alreadyTracked: 0, renamed: 0 },
+        },
+      }),
+    });
+    const result = await call("add_watched_user", { user: "torvalds", mirror: false });
+    expect(calls[0].body).toEqual({ user: "torvalds", autoMirror: false });
+    expect(result.data.note).toContain("not mirrored");
+  });
+
+  test("an account that is already watched points at discover_watched_user", async () => {
+    const { call, calls } = toolSession({
+      "POST /api/watched-users": () => ({
+        status: 409,
+        body: { watchedUser: watch("w1", "torvalds") },
+      }),
+    });
+    const result = await call("add_watched_user", { user: "torvalds" });
+    expect(result.data).toMatchObject({ added: false, watchedUser: { id: "w1" }, discovery: null });
+    expect(result.data.note).toContain("discover_watched_user");
+    expect(calls).toHaveLength(1);
+  });
+
+  test("discover_watched_user resolves the login and re-lists it", async () => {
+    const { call, calls } = toolSession({
+      "GET /api/watched-users": () => ({ body: { watchedUsers: [watch("w1", "Torvalds")] } }),
+      "POST /api/watched-users/w1/discover": () => ({
+        body: {
+          watchedUser: watch("w1", "Torvalds", { repositoryCount: 44 }),
+          discovery: { ran: true, listed: 44, imported: 2, alreadyTracked: 42, renamed: 1 },
+        },
+      }),
+    });
+    const result = await call("discover_watched_user", { user: "torvalds" });
+    expect(calls.map((call) => [call.method, call.path])).toEqual([
+      ["GET", "/api/watched-users"],
+      ["POST", "/api/watched-users/w1/discover"],
+    ]);
+    expect(calls[1].body).toEqual({});
+    expect(result.data).toMatchObject({
+      watchedUser: { repositoryCount: 44 },
+      discovery: { listed: 44, imported: 2, alreadyTracked: 42, renamed: 1 },
+    });
+  });
+
+  test("an account that is not watched is refused before the discover call", async () => {
+    const { call, calls } = toolSession({
+      "GET /api/watched-users": () => ({ body: { watchedUsers: [watch("w1", "torvalds")] } }),
+    });
+    const result = await call("discover_watched_user", { user: "nobody" });
+    expect(result.isError).toBe(true);
+    expect(result.text).toContain("list_watched_users");
+    expect(calls.map((call) => call.path)).toEqual(["/api/watched-users"]);
+  });
+});
+
 describe("sync and retry", () => {
   test("pass the ids to the job endpoints and summarize what was queued", async () => {
     const { call, calls } = toolSession({

@@ -61,6 +61,7 @@ mock.module("@/lib/db", () => {
     repositories: {},
     mirrorJobs: {},
     organizations: {},
+    watchedUsers: {},
     sessions: {},
     accounts: {},
     verificationTokens: {},

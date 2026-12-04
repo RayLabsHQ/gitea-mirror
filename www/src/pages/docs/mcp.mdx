@@ -78,17 +78,21 @@ A client that supports remote servers with custom headers can skip the package a
 | `get_repository` | One repository by id or owner/name: status, where it is mirrored to, the last error and its recent activity. |
 | `list_failures` | Repositories whose last mirror or sync failed, with the error. |
 | `list_organizations` | Tracked organizations with their status and repository count. |
+| `list_watched_users` | The public accounts being watched, with how many repositories were found and mirrored. |
 | `add_repository` | Track a repository from a browser, clone or SSH URL (or `owner/name` for the default source) and start mirroring it. Optional `destinationOrg`; `mirror: false` only tracks it. Adding one that is already tracked returns it. |
 | `add_organization` | Track an organization and its repositories and start mirroring them. `mirror: false` only tracks it. |
+| `add_watched_user` | Watch a public user account by name or profile URL, and list its repositories right away. `mirror: false` only tracks them. A user account is watched, not added as an organization. |
+| `discover_watched_user` | List one watched account again and register whatever is new, instead of waiting for the next pass. |
 | `sync_repositories` | Pull the latest changes into repositories that are already mirrored (up to 50 ids). |
 | `retry_repositories` | Retry failed repositories, or start ones that were added but never mirrored (up to 50 ids). |
 
-The first four only read. Mirrors, syncs and retries run in the background in Gitea Mirror; the tool returns once the job has started, so ask the assistant to check `get_repository` or `list_failures` afterwards.
+The first five only read. Mirrors, syncs and retries run in the background in Gitea Mirror; the tool returns once the job has started, so ask the assistant to check `get_repository` or `list_failures` afterwards.
 
 Things you might ask:
 
 - "Which of my mirrors are failing, and why?"
 - "Mirror https://github.com/octocat/hello-world into the archive org."
+- "Watch torvalds and mirror everything he publishes."
 - "Retry everything that failed with a timeout."
 - "When did octocat/hello-world last sync?"
 

@@ -265,7 +265,7 @@ export const STARRED_GROUP_LABEL = "Starred";
  * Which group of discovered repositories a notification belongs to. Stars come
  * from any number of owners, so they form one group of their own.
  */
-export type NewRepositoryGroupKind = "own" | "organization" | "starred";
+export type NewRepositoryGroupKind = "own" | "organization" | "starred" | "watched";
 
 /**
  * Whether one group reports. The group switches are sub-options of
@@ -280,6 +280,7 @@ export function isNewRepositoryGroupEnabled(
     | "notifyOnNewOwnRepo"
     | "notifyOnNewOrgRepo"
     | "notifyOnNewStarredRepo"
+    | "notifyOnNewWatchedRepo"
   >,
   kind: NewRepositoryGroupKind,
 ): boolean {
@@ -288,6 +289,9 @@ export function isNewRepositoryGroupEnabled(
   }
   if (kind === "starred") {
     return config.notifyOnNewStarredRepo !== false;
+  }
+  if (kind === "watched") {
+    return config.notifyOnNewWatchedRepo !== false;
   }
   if (kind === "organization") {
     return config.notifyOnNewOrgRepo !== false;

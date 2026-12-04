@@ -24,6 +24,9 @@ import {
   getOrganizationStatusBadge,
   resolveOrganizationSource,
 } from "./organization-presentation";
+import { WatchedUserRow } from "./WatchedUserRow";
+import type { WatchedUserActions } from "./WatchedUsers";
+import type { WatchedUserRecord } from "@/types/watched-users";
 
 const STATUS_ICONS = {
   check: Check,
@@ -54,6 +57,14 @@ export interface OrganizationsTableProps {
   onIgnore?: ({ orgId, ignore }: { orgId: string; ignore: boolean }) => Promise<void>;
   onDelete?: (orgId: string) => void;
   onEditMirrorOptions: (org: Organization) => void;
+  /** Watched public accounts, listed after the organizations. */
+  watchedUsers?: WatchedUserRecord[];
+  watchedUserActions?: WatchedUserActions;
+  /** Capitalized "organization" or "group", depending on the source host. */
+  typeLabel: (provider: SourceProviderKind) => string;
+  /** Destination link for a watched account, or null while it is not mirrored. */
+  getWatchDestinationUrl?: (watch: WatchedUserRecord) => string | null;
+  watchDestinationTooltip?: (watch: WatchedUserRecord, url: string | null) => string;
 }
 
 /**
@@ -79,16 +90,21 @@ export function OrganizationsTable({
   onIgnore,
   onDelete,
   onEditMirrorOptions,
+  watchedUsers = [],
+  watchedUserActions,
+  typeLabel,
+  getWatchDestinationUrl,
+  watchDestinationTooltip,
 }: OrganizationsTableProps) {
   const hasMultipleSources = !!sources && sources.length > 1;
 
   return (
-    <div className="overflow-x-auto pb-20 sm:pb-0" data-testid="organizations-table">
+    <div className="overflow-x-auto" data-testid="organizations-table">
       <div className="min-w-[64rem] border rounded-md">
         {/* Header */}
         <div className="h-[45px] flex items-center border-b bg-muted/50 text-sm font-medium">
           <div className="h-full p-3 flex items-center flex-[2.2] sticky left-0 z-10 bg-background before:absolute before:inset-0 before:-z-10 before:bg-muted/50">
-            Organization
+            {watchedUsers.length > 0 ? "Organization / User" : "Organization"}
           </div>
           {hasMultipleSources && (
             <div className="h-full p-3 flex items-center flex-[1.1]">Source</div>
@@ -134,10 +150,11 @@ export function OrganizationsTable({
                       {org.name}
                     </a>
                     <Badge
-                      variant={org.membershipRole === "member" ? "secondary" : "default"}
+                      variant="secondary"
                       className="capitalize shrink-0 px-1.5 text-[11px] font-normal"
+                      title={`You are a ${org.membershipRole.replace(/_/g, " ")}`}
                     >
-                      {org.membershipRole.replace(/_/g, " ")}
+                      {typeLabel(source.provider)}
                     </Badge>
                     {source.isPublicOnlySource && (
                       <Badge
@@ -342,6 +359,30 @@ export function OrganizationsTable({
             </div>
           );
         })}
+
+        {/* Watched accounts follow the organizations in the same columns. */}
+        {watchedUserActions &&
+          watchedUsers.map((watch) => {
+            const destinationUrl = getWatchDestinationUrl?.(watch) ?? null;
+            return (
+              <WatchedUserRow
+                key={watch.id}
+                watch={watch}
+                actions={watchedUserActions}
+                sources={sources}
+                hasMultipleSources={hasMultipleSources}
+                destination={destination}
+                destinationUrl={destinationUrl}
+                destinationTooltip={
+                  watchDestinationTooltip?.(watch, destinationUrl) ??
+                  (destinationUrl
+                    ? `View on ${destination.label}`
+                    : `${destination.label} not available`)
+                }
+                defaultDestination={defaultDestinationFor(watch.login)}
+              />
+            );
+          })}
       </div>
     </div>
   );

@@ -28,12 +28,12 @@ The **Notification Events** card controls which events produce a notification.
 |---|---|---|
 | Sync errors | A mirror job ends with status `failed`, the release filters remove every release of a destination, or Gitea has not run a sync it accepted for over an hour (at most one such alert every six hours) | On |
 | Sync success | A mirror job ends with status `mirrored` or `synced` | Off |
-| New repositories discovered | New repositories are found and imported, by the scheduled auto import, the import that runs at startup when scheduling is on, or a sync of an organization. Three switches below it pick which ones count: in your account, in an organization, and starred. All three are on by default | Off |
+| New repositories discovered | New repositories are found and imported, by the scheduled auto import, the import that runs at startup when scheduling is on, a sync of an organization, or a [watched account](/docs/repositories-and-organizations/#watched-users) listing its repositories. Four switches below it pick which ones count: in your account, in an organization, starred, and watched users. All four are on by default | Off |
 | Repository cleanup | [Repository cleanup](/docs/cleanup-and-reconcile/) archives or removes repositories whose source is gone, or fails to, or starts [waiting](/docs/cleanup-and-reconcile/#waiting-before-acting) before it does. A dry run and the `skip` action change nothing and send nothing | Off |
 
 Only terminal job statuses trigger sync notifications. Jobs that are still queued or in progress produce nothing.
 
-New repositories arrive as one notification per group instead of one per repository: one for your account, one per organization, and one for all starred repositories. Each lists up to 10 names, then "and N more".
+New repositories arrive as one notification per group instead of one per repository: one for your account, one per organization, one for all starred repositories, and one per watched account, named after it. Each lists up to 10 names, then "and N more".
 
 A cleanup run sends one notification for everything it did, for example "Repository Cleanup: 2 repositories archived", listing up to 10 names, followed by any repository it could not handle. It says whether the destination was changed or only gitea-mirror's own list, which depends on the **Archive on the destination too** (or **Delete from the destination too**) switch. A repository is reported once: the next run leaves an archived repository alone.
 
