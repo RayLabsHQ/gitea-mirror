@@ -8,6 +8,8 @@ export type GiteaOrgVisibility = "public" | "private" | "limited";
 export type MirrorStrategy = "preserve" | "single-org" | "flat-user" | "mixed";
 export type StarredReposMode = "dedicated-org" | "preserve-owner" | "follow-strategy";
 export type BackupStrategy = "disabled" | "always" | "on-force-push" | "block-on-force-push";
+/** Branches force-push protection watches: every one, or only the default (#657). */
+export type BackupWatchBranches = "all" | "default";
 export type ScheduleMode = "interval" | "clock";
 /**
  * Which host repositories are pulled from. "gitea" also covers Forgejo;
@@ -40,6 +42,7 @@ export interface GiteaConfig {
   issueConcurrency?: number;
   pullRequestConcurrency?: number;
   backupStrategy?: BackupStrategy;
+  backupWatchBranches?: BackupWatchBranches;
   backupBeforeSync?: boolean; // Deprecated: kept for backward compat, use backupStrategy
   backupRetentionCount?: number;
   backupRetentionDays?: number;

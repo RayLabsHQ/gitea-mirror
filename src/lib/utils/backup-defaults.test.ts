@@ -28,6 +28,7 @@ const BACKUP_ENV = [
   "PRE_SYNC_BACKUP_KEEP_COUNT",
   "PRE_SYNC_BACKUP_RETENTION_DAYS",
   "PRE_SYNC_BACKUP_DIR",
+  "PRE_SYNC_BACKUP_BRANCHES",
 ];
 
 /** Clears the backup variables for each test and puts them back after. */
@@ -55,6 +56,7 @@ if (!isChild) {
     test("without variables it gives the usual defaults", () => {
       expect(backupDefaultsFromEnv()).toEqual({
         backupStrategy: "on-force-push",
+        backupWatchBranches: "all",
         backupBeforeSync: true,
         backupRetentionCount: 5,
         backupRetentionDays: 30,
@@ -67,8 +69,10 @@ if (!isChild) {
       process.env.PRE_SYNC_BACKUP_KEEP_COUNT = "2";
       process.env.PRE_SYNC_BACKUP_RETENTION_DAYS = "7";
       process.env.PRE_SYNC_BACKUP_DIR = " /backups ";
+      process.env.PRE_SYNC_BACKUP_BRANCHES = " Default ";
       expect(backupDefaultsFromEnv()).toEqual({
         backupStrategy: "disabled",
+        backupWatchBranches: "default",
         backupBeforeSync: false,
         backupRetentionCount: 2,
         backupRetentionDays: 7,
@@ -81,8 +85,10 @@ if (!isChild) {
       process.env.PRE_SYNC_BACKUP_KEEP_COUNT = "0";
       process.env.PRE_SYNC_BACKUP_RETENTION_DAYS = "soon";
       process.env.PRE_SYNC_BACKUP_DIR = "  ";
+      process.env.PRE_SYNC_BACKUP_BRANCHES = "main";
       const defaults = backupDefaultsFromEnv();
       expect(defaults.backupStrategy).toBe("on-force-push");
+      expect(defaults.backupWatchBranches).toBe("all");
       expect(defaults.backupRetentionCount).toBe(5);
       expect(defaults.backupRetentionDays).toBe(30);
       expect(defaults.backupDirectory).toBeUndefined();
@@ -194,6 +200,7 @@ if (isChild) {
       process.env.PRE_SYNC_BACKUP_KEEP_COUNT = "2";
       process.env.PRE_SYNC_BACKUP_RETENTION_DAYS = "7";
       process.env.PRE_SYNC_BACKUP_DIR = "/backups";
+      process.env.PRE_SYNC_BACKUP_BRANCHES = "default";
     }
 
     test("createDefaultConfig stores the variables", async () => {
@@ -201,6 +208,7 @@ if (isChild) {
       await createDefaultConfig!({ userId: "user-1" });
       expect(await storedGitea()).toMatchObject({
         backupStrategy: "disabled",
+        backupWatchBranches: "default",
         backupBeforeSync: false,
         backupRetentionCount: 2,
         backupRetentionDays: 7,
@@ -212,6 +220,7 @@ if (isChild) {
       await createDefaultConfig!({ userId: "user-1" });
       expect(await storedGitea()).toMatchObject({
         backupStrategy: "on-force-push",
+        backupWatchBranches: "all",
         backupBeforeSync: true,
         backupRetentionCount: 5,
         backupRetentionDays: 30,
@@ -226,6 +235,7 @@ if (isChild) {
       expect(await storedGitea()).toMatchObject({
         url: "https://gitea.example.com",
         backupStrategy: "disabled",
+        backupWatchBranches: "default",
         backupBeforeSync: false,
         backupRetentionCount: 2,
         backupRetentionDays: 7,
@@ -241,6 +251,7 @@ if (isChild) {
       expect(await storedGitea()).toMatchObject({
         url: "https://gitea.example.com",
         backupStrategy: "on-force-push",
+        backupWatchBranches: "all",
         backupBeforeSync: true,
         backupRetentionCount: 5,
         backupRetentionDays: 30,

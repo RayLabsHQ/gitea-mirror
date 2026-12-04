@@ -70,6 +70,7 @@ export function ConfigTabs() {
       starredReposMode: 'dedicated-org',
       preserveOrgStructure: false,
       backupStrategy: "on-force-push",
+      backupWatchBranches: "all",
       backupRetentionCount: 5,
       backupRetentionDays: 30,
       backupDirectory: 'data/repo-backups',
