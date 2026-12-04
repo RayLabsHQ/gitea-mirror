@@ -58,6 +58,9 @@ export const backupStrategyEnum = z.enum([
   "block-on-force-push",
 ]);
 
+// Which branches force-push protection watches (#657).
+export const backupWatchBranchesEnum = z.enum(["all", "default"]);
+
 // Which releases are mirror candidates: every one, or only the ones the source
 // does not flag as a pre-release.
 export const releaseTypeEnum = z.enum(["all", "stable"]);
@@ -233,6 +236,7 @@ export const giteaConfigSchema = z.object({
   containerImageSkipTags: z.array(z.string()).default([]),
   containerImageKeepTags: z.array(z.string()).default(DEFAULT_CONTAINER_IMAGE_KEEP_TAGS),
   backupStrategy: backupStrategyEnum.default("on-force-push"),
+  backupWatchBranches: backupWatchBranchesEnum.default("all"),
   backupBeforeSync: z.boolean().default(true), // Deprecated: kept for backward compat, use backupStrategy
   backupRetentionCount: z.number().int().min(1).default(5),
   backupRetentionDays: z.number().int().min(0).default(30),

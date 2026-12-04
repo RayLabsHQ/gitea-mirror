@@ -222,6 +222,7 @@ export function mapUiToDbConfig(
     mirrorSecurityAdvisories: mirrorOptions.mirrorMetadata && (mirrorOptions.metadataComponents.securityAdvisories ?? false),
     mirrorDiscussions: mirrorOptions.mirrorMetadata && (mirrorOptions.metadataComponents.discussions ?? false),
     backupStrategy: giteaConfig.backupStrategy || "on-force-push",
+    backupWatchBranches: giteaConfig.backupWatchBranches === "default" ? "default" : "all",
     backupBeforeSync: giteaConfig.backupBeforeSync ?? true,
     backupRetentionCount: giteaConfig.backupRetentionCount ?? 5,
     backupRetentionDays: giteaConfig.backupRetentionDays ?? 30,
@@ -278,6 +279,7 @@ export function mapDbToUiConfig(dbConfig: any): {
     backupStrategy: dbConfig.giteaConfig?.backupStrategy ||
       // Respect legacy backupBeforeSync: false → "disabled" mapping on round-trip
       (dbConfig.giteaConfig?.backupBeforeSync === false ? "disabled" : "on-force-push"),
+    backupWatchBranches: dbConfig.giteaConfig?.backupWatchBranches === "default" ? "default" : "all",
     backupBeforeSync: dbConfig.giteaConfig?.backupBeforeSync ?? true,
     backupRetentionCount: dbConfig.giteaConfig?.backupRetentionCount ?? 5,
     backupRetentionDays: dbConfig.giteaConfig?.backupRetentionDays ?? 30,

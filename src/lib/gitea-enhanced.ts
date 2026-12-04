@@ -937,10 +937,19 @@ export async function syncGiteaRepoEnhanced({
               githubOwner: repository.owner,
               githubRepo: repository.name,
               acknowledgedDeletions: metadataState.acknowledgedDeletions,
+              branches: config.giteaConfig?.backupWatchBranches === "default" ? "default" : "all",
             });
 
             forcePushDetected = detectionResult.detected;
             forcePushAffected = detectionResult.affectedBranches;
+            const mergedDeletions = detectionResult.mergedDeletions ?? [];
+            if (mergedDeletions.length > 0) {
+              console.debug(
+                `[Sync] Deleted branches already in the default branch, no snapshot needed for ${repository.name}: ${mergedDeletions
+                  .map((entry) => entry.branch)
+                  .join(", ")}`,
+              );
+            }
 
             if (detectionResult.skipped) {
               console.debug(
@@ -969,9 +978,12 @@ export async function syncGiteaRepoEnhanced({
             //     regardless of whether THIS invocation's backup
             //     succeeded — prior backups still exist on disk and
             //     the user can re-trigger one manually if needed).
-            const newAcknowledged = forcePushAffected
-              .filter((b) => b.reason === "deleted")
-              .map((b) => ({ branch: b.name, giteaSha: b.giteaSha }));
+            const newAcknowledged = [
+              ...forcePushAffected
+                .filter((b) => b.reason === "deleted")
+                .map((b) => ({ branch: b.name, giteaSha: b.giteaSha })),
+              ...mergedDeletions,
+            ];
             if (newAcknowledged.length > 0) {
               const existingKeys = new Set(
                 metadataState.acknowledgedDeletions.map(

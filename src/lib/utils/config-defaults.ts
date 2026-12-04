@@ -119,6 +119,7 @@ export async function createDefaultConfig({ userId, envOverrides = {} }: Default
       pullRequestConcurrency: 5,
       // Seeded from PRE_SYNC_BACKUP_* (#503); the stored values win from here on.
       backupStrategy: backupDefaults.backupStrategy,
+      backupWatchBranches: backupDefaults.backupWatchBranches,
       backupBeforeSync: backupDefaults.backupBeforeSync, // Deprecated: kept for backward compat
       backupRetentionCount: backupDefaults.backupRetentionCount,
       backupRetentionDays: backupDefaults.backupRetentionDays,

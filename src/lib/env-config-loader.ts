@@ -606,6 +606,7 @@ export async function initializeConfigFromEnv(): Promise<void> {
       // Backup options: keep what is stored so UI-configured settings survive a
       // restart, and start from PRE_SYNC_BACKUP_* when nothing is (#503).
       backupStrategy,
+      backupWatchBranches: storedGitea?.backupWatchBranches ?? backupDefaults.backupWatchBranches,
       backupBeforeSync: storedGitea?.backupBeforeSync ?? backupStrategy !== 'disabled',
       backupRetentionCount: storedGitea?.backupRetentionCount ?? backupDefaults.backupRetentionCount,
       backupRetentionDays: storedGitea?.backupRetentionDays ?? backupDefaults.backupRetentionDays,

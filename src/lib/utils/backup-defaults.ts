@@ -1,4 +1,4 @@
-import type { BackupStrategy } from "@/types/config";
+import type { BackupStrategy, BackupWatchBranches } from "@/types/config";
 
 /**
  * Backup settings from the PRE_SYNC_BACKUP_* variables.
@@ -62,8 +62,14 @@ export function backupStrategyFromEnv(): BackupStrategy | undefined {
   return undefined;
 }
 
+/** PRE_SYNC_BACKUP_BRANCHES: "default" watches only the default branch (#657). */
+export function backupWatchBranchesFromEnv(): BackupWatchBranches {
+  return process.env.PRE_SYNC_BACKUP_BRANCHES?.trim().toLowerCase() === "default" ? "default" : "all";
+}
+
 export interface BackupDefaults {
   backupStrategy: BackupStrategy;
+  backupWatchBranches: BackupWatchBranches;
   /** Deprecated field, kept in step with the strategy for older readers. */
   backupBeforeSync: boolean;
   backupRetentionCount: number;
@@ -77,6 +83,7 @@ export function backupDefaultsFromEnv(): BackupDefaults {
   const backupStrategy = backupStrategyFromEnv() ?? "on-force-push";
   return {
     backupStrategy,
+    backupWatchBranches: backupWatchBranchesFromEnv(),
     backupBeforeSync: backupStrategy !== "disabled",
     backupRetentionCount: positiveInt(process.env.PRE_SYNC_BACKUP_KEEP_COUNT, 5),
     backupRetentionDays: positiveInt(process.env.PRE_SYNC_BACKUP_RETENTION_DAYS, 30),

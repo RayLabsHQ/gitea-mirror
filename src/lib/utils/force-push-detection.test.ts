@@ -168,8 +168,26 @@ describe("detectForcePush", () => {
     giteaBranches?: BranchInfo[] | Error;
     githubBranches?: BranchInfo[] | Error;
     ancestryResult?: boolean;
+    /** GitHub's default branch; unset, the lookup fails. */
+    githubDefault?: string | Error;
+    giteaDefault?: string | null | Error;
+    ancestry?: (base: string, head: string) => boolean | Promise<boolean>;
   } = {}) {
+    const githubSha = (name: string) => {
+      if (overrides.githubBranches instanceof Error) throw overrides.githubBranches;
+      return overrides.githubBranches?.find((b) => b.name === name)?.sha ?? null;
+    };
     return {
+      fetchGitHubDefaultBranch: mock(async () => {
+        if (overrides.githubDefault === undefined) throw new Error("default branch unknown");
+        if (overrides.githubDefault instanceof Error) throw overrides.githubDefault;
+        return overrides.githubDefault;
+      }) as any,
+      fetchGiteaDefaultBranch: mock(async () => {
+        if (overrides.giteaDefault instanceof Error) throw overrides.giteaDefault;
+        return overrides.giteaDefault ?? null;
+      }) as any,
+      fetchGitHubBranch: mock(async ({ branch }: { branch: string }) => githubSha(branch)) as any,
       fetchGiteaBranches: mock(async () => {
         if (overrides.giteaBranches instanceof Error) throw overrides.giteaBranches;
         return overrides.giteaBranches ?? [];
@@ -178,7 +196,9 @@ describe("detectForcePush", () => {
         if (overrides.githubBranches instanceof Error) throw overrides.githubBranches;
         return overrides.githubBranches ?? [];
       }) as any,
-      checkAncestry: mock(async () => overrides.ancestryResult ?? true) as any,
+      checkAncestry: mock(async ({ baseSha, headSha }: { baseSha: string; headSha: string }) =>
+        overrides.ancestry ? overrides.ancestry(baseSha, headSha) : (overrides.ancestryResult ?? true)
+      ) as any,
     };
   }
 
@@ -441,6 +461,159 @@ describe("detectForcePush", () => {
 });
 
 // --- metadata-state round-trip for the new acknowledgedDeletions field ---
+
+describe("detectForcePush: deleted branches already merged (#657)", () => {
+  const baseArgs = {
+    giteaUrl: "https://gitea.example.com",
+    giteaToken: "tok",
+    giteaOwner: "org",
+    giteaRepo: "repo",
+    githubOwner: "user",
+    githubRepo: "repo",
+    octokit: {} as any,
+  };
+  const deps = (over: Record<string, unknown> = {}) => ({
+    fetchGiteaBranches: mock(async () => [
+      { name: "main", sha: "m1" },
+      { name: "feature-merged", sha: "f1" },
+      { name: "feature-squashed", sha: "s1" },
+    ]) as any,
+    fetchGitHubBranches: mock(async () => [{ name: "main", sha: "m2" }]) as any,
+    fetchGitHubDefaultBranch: mock(async () => "main") as any,
+    // main moved from m1 to m2 by fast-forward; f1 is in main, s1 is not.
+    checkAncestry: mock(async ({ baseSha }: { baseSha: string }) => baseSha === "m1" || baseSha === "f1") as any,
+    ...over,
+  });
+
+  it("does not count a deleted branch whose last commit is on the default branch", async () => {
+    const d = deps();
+    const result = await detectForcePush({ ...baseArgs, _deps: d });
+
+    expect(result.detected).toBe(true);
+    expect(result.affectedBranches.map((b) => b.name)).toEqual(["feature-squashed"]);
+    expect(result.mergedDeletions).toEqual([{ branch: "feature-merged", giteaSha: "f1" }]);
+    expect(d.checkAncestry).toHaveBeenCalledWith(expect.objectContaining({ baseSha: "f1", headSha: "m2" }));
+  });
+
+  it("nothing is detected when every deletion was merged", async () => {
+    const d = deps({
+      fetchGiteaBranches: mock(async () => [{ name: "main", sha: "m2" }, { name: "feature-merged", sha: "f1" }]) as any,
+    });
+    const result = await detectForcePush({ ...baseArgs, _deps: d });
+
+    expect(result.detected).toBe(false);
+    expect(result.affectedBranches).toEqual([]);
+    expect(result.mergedDeletions).toEqual([{ branch: "feature-merged", giteaSha: "f1" }]);
+  });
+
+  it("counts every deletion when the default branch cannot be found", async () => {
+    const d = deps({ fetchGitHubDefaultBranch: mock(async () => { throw new Error("rate limited"); }) as any });
+    const result = await detectForcePush({ ...baseArgs, _deps: d });
+
+    expect(result.affectedBranches.map((b) => b.name).sort()).toEqual(["feature-merged", "feature-squashed"]);
+    expect(result.mergedDeletions).toEqual([]);
+  });
+
+  it("counts a deletion whose merge check fails", async () => {
+    const d = deps({
+      checkAncestry: mock(async ({ baseSha }: { baseSha: string }) => {
+        if (baseSha === "f1") throw new Error("502");
+        return baseSha === "m1";
+      }) as any,
+    });
+    const result = await detectForcePush({ ...baseArgs, _deps: d });
+
+    expect(result.affectedBranches.map((b) => b.name).sort()).toEqual(["feature-merged", "feature-squashed"]);
+  });
+
+  it("asks for the default branch only when something was deleted", async () => {
+    const d = deps({ fetchGiteaBranches: mock(async () => [{ name: "main", sha: "m2" }]) as any });
+    await detectForcePush({ ...baseArgs, _deps: d });
+    expect(d.fetchGitHubDefaultBranch).not.toHaveBeenCalled();
+  });
+});
+
+describe("detectForcePush: default branch only (#657)", () => {
+  const baseArgs = {
+    giteaUrl: "https://gitea.example.com",
+    giteaToken: "tok",
+    giteaOwner: "org",
+    giteaRepo: "repo",
+    githubOwner: "user",
+    githubRepo: "repo",
+    octokit: {} as any,
+    branches: "default" as const,
+  };
+  const github: Record<string, string> = { main: "m2", wip: "w2" };
+  const deps = (over: Record<string, unknown> = {}) => ({
+    fetchGiteaBranches: mock(async () => [
+      { name: "main", sha: "m1" },
+      { name: "wip", sha: "w1" },
+      { name: "gone", sha: "g1" },
+    ]) as any,
+    fetchGitHubBranches: mock(async () => {
+      throw new Error("must not list every branch");
+    }) as any,
+    fetchGitHubDefaultBranch: mock(async () => "main") as any,
+    fetchGiteaDefaultBranch: mock(async () => "main") as any,
+    fetchGitHubBranch: mock(async ({ branch }: { branch: string }) => github[branch] ?? null) as any,
+    // wip and main were both force-pushed.
+    checkAncestry: mock(async () => false) as any,
+    ...over,
+  });
+
+  it("only the default branch counts; other rewrites and deletions are ignored", async () => {
+    const d = deps();
+    const result = await detectForcePush({ ...baseArgs, _deps: d });
+
+    expect(result.detected).toBe(true);
+    expect(result.affectedBranches).toEqual([{ name: "main", reason: "diverged", giteaSha: "m1", githubSha: "m2" }]);
+    expect(d.fetchGitHubBranches).not.toHaveBeenCalled();
+    expect(d.fetchGitHubBranch.mock.calls.map((call: any[]) => call[0].branch)).toEqual(["main"]);
+  });
+
+  it("a fast-forward of the default branch is nothing, whatever happened elsewhere", async () => {
+    const d = deps({ checkAncestry: mock(async ({ baseSha }: { baseSha: string }) => baseSha === "m1") as any });
+    const result = await detectForcePush({ ...baseArgs, _deps: d });
+
+    expect(result.detected).toBe(false);
+    expect(result.affectedBranches).toEqual([]);
+  });
+
+  it("keeps watching the mirror's old default branch after GitHub's default moved", async () => {
+    // GitHub's default is now trunk; master, the mirror's default, was deleted.
+    const branches: Record<string, string> = { trunk: "t1" };
+    const d = deps({
+      fetchGiteaBranches: mock(async () => [{ name: "master", sha: "x1" }, { name: "trunk", sha: "t1" }]) as any,
+      fetchGitHubDefaultBranch: mock(async () => "trunk") as any,
+      fetchGiteaDefaultBranch: mock(async () => "master") as any,
+      fetchGitHubBranch: mock(async ({ branch }: { branch: string }) => branches[branch] ?? null) as any,
+    });
+
+    const lost = await detectForcePush({ ...baseArgs, _deps: d });
+    expect(lost.affectedBranches).toEqual([{ name: "master", reason: "deleted", giteaSha: "x1", githubSha: null }]);
+
+    // master's last commit is on trunk: nothing lost.
+    d.checkAncestry = mock(async () => true) as any;
+    const merged = await detectForcePush({ ...baseArgs, _deps: d });
+    expect(merged.detected).toBe(false);
+    expect(merged.mergedDeletions).toEqual([{ branch: "master", giteaSha: "x1" }]);
+  });
+
+  it("still watches GitHub's default branch when Gitea cannot say its own", async () => {
+    const d = deps({ fetchGiteaDefaultBranch: mock(async () => { throw new Error("500"); }) as any });
+    const result = await detectForcePush({ ...baseArgs, _deps: d });
+    expect(result.affectedBranches.map((b) => b.name)).toEqual(["main"]);
+  });
+
+  it("skips detection when GitHub cannot say the default branch", async () => {
+    const d = deps({ fetchGitHubDefaultBranch: mock(async () => { throw new Error("rate limited"); }) as any });
+    const result = await detectForcePush({ ...baseArgs, _deps: d });
+
+    expect(result.skipped).toBe(true);
+    expect(result.detected).toBe(false);
+  });
+});
 
 describe("metadata-state acknowledgedDeletions persistence", () => {
   it("parse → mutate → serialize → parse round-trips entries cleanly", async () => {

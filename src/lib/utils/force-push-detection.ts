@@ -29,19 +29,25 @@ export interface AffectedBranch {
   githubSha: string | null; // null when branch was deleted
 }
 
+/**
+ * Which branches count (#657): every branch, or only the default branch, so
+ * rewrites and deletions elsewhere sync straight through.
+ */
+export type WatchedBranches = "all" | "default";
+
 export interface ForcePushDetectionResult {
   detected: boolean;
   affectedBranches: AffectedBranch[];
+  /**
+   * Branches deleted on GitHub whose last commit is on the default branch.
+   * Nothing is lost with them, so they are not affected, but the caller
+   * records them like any deletion so they are not checked again.
+   */
+  mergedDeletions?: AcknowledgedDeletion[];
   /** True when detection could not run (API error, etc.) */
   skipped: boolean;
   skipReason?: string;
 }
-
-const NO_FORCE_PUSH: ForcePushDetectionResult = {
-  detected: false,
-  affectedBranches: [],
-  skipped: false,
-};
 
 function skippedResult(reason: string): ForcePushDetectionResult {
   return {
@@ -113,6 +119,63 @@ export async function fetchGitHubBranches({
   return data.map((b) => ({ name: b.name, sha: b.commit.sha }));
 }
 
+/** The repository's default branch on GitHub. */
+export async function fetchGitHubDefaultBranch({
+  octokit,
+  owner,
+  repo,
+}: {
+  octokit: Octokit;
+  owner: string;
+  repo: string;
+}): Promise<string> {
+  const { data } = await octokit.repos.get({ owner, repo });
+  return data.default_branch;
+}
+
+/**
+ * One branch's last commit on GitHub, or null when it does not exist. GitHub
+ * answers for a renamed branch with the branch under its new name.
+ */
+export async function fetchGitHubBranch({
+  octokit,
+  owner,
+  repo,
+  branch,
+}: {
+  octokit: Octokit;
+  owner: string;
+  repo: string;
+  branch: string;
+}): Promise<string | null> {
+  try {
+    const { data } = await octokit.repos.getBranch({ owner, repo, branch });
+    return data.commit.sha;
+  } catch (error: any) {
+    if (error?.status === 404) return null;
+    throw error;
+  }
+}
+
+/** The mirror's default branch in Gitea. */
+export async function fetchGiteaDefaultBranch({
+  giteaUrl,
+  giteaToken,
+  owner,
+  repo,
+}: {
+  giteaUrl: string;
+  giteaToken: string;
+  owner: string;
+  repo: string;
+}): Promise<string | null> {
+  const response = await httpGet<{ default_branch?: string }>(
+    `${giteaUrl}/api/v1/repos/${owner}/${repo}`,
+    { Authorization: `token ${giteaToken}` },
+  );
+  return response.data?.default_branch || null;
+}
+
 /**
  * Check whether the transition from `baseSha` to `headSha` on the same branch
  * is a fast-forward (i.e. `baseSha` is an ancestor of `headSha`).
@@ -174,6 +237,7 @@ export async function detectForcePush({
   githubOwner,
   githubRepo,
   acknowledgedDeletions,
+  branches = "all",
   _deps,
 }: {
   giteaUrl: string;
@@ -195,14 +259,32 @@ export async function detectForcePush({
    * Stored on the repository row via RepositoryMetadataState.
    */
   acknowledgedDeletions?: readonly AcknowledgedDeletion[];
+  /**
+   * "default" watches GitHub's default branch and the mirror's own default
+   * branch, so a default that moved to another branch still has the old one
+   * watched until it is gone.
+   */
+  branches?: WatchedBranches;
   /** @internal — test-only dependency injection */
-  _deps?: {
+  _deps?: Partial<{
     fetchGiteaBranches: typeof fetchGiteaBranches;
     fetchGitHubBranches: typeof fetchGitHubBranches;
     checkAncestry: typeof checkAncestry;
-  };
+    fetchGitHubDefaultBranch: typeof fetchGitHubDefaultBranch;
+    fetchGitHubBranch: typeof fetchGitHubBranch;
+    fetchGiteaDefaultBranch: typeof fetchGiteaDefaultBranch;
+  }>;
 }): Promise<ForcePushDetectionResult> {
-  const deps = _deps ?? { fetchGiteaBranches, fetchGitHubBranches, checkAncestry };
+  const deps = {
+    fetchGiteaBranches,
+    fetchGitHubBranches,
+    checkAncestry,
+    fetchGitHubDefaultBranch,
+    fetchGitHubBranch,
+    fetchGiteaDefaultBranch,
+    ..._deps,
+  };
+  const github = { octokit, owner: githubOwner, repo: githubRepo };
   const acknowledged = new Set(
     (acknowledgedDeletions ?? []).map((entry) => `${entry.branch}@${entry.giteaSha}`),
   );
@@ -231,26 +313,50 @@ export async function detectForcePush({
     return skippedResult("No Gitea branches found (first mirror?)");
   }
 
-  // 2. Fetch GitHub branches
-  let githubBranches: BranchInfo[];
+  // 2. Fetch the GitHub side: every branch, or only the watched ones.
+  const githubBranchMap = new Map<string, string>();
+  let githubDefault: string | null = null;
+  let watched: Set<string> | null = null;
   try {
-    githubBranches = await deps.fetchGitHubBranches({
-      octokit,
-      owner: githubOwner,
-      repo: githubRepo,
-    });
+    if (branches === "default") {
+      githubDefault = await deps.fetchGitHubDefaultBranch(github);
+      let giteaDefault: string | null = null;
+      try {
+        giteaDefault = await deps.fetchGiteaDefaultBranch({
+          giteaUrl,
+          giteaToken,
+          owner: giteaOwner,
+          repo: giteaRepo,
+        });
+      } catch {
+        // GitHub's default branch alone is still the main thing to watch.
+      }
+      watched = new Set([githubDefault, giteaDefault].filter((name): name is string => Boolean(name)));
+      const giteaNames = new Set(giteaBranches.map((b) => b.name));
+      for (const name of watched) {
+        // A watched branch the mirror lacks has nothing to lose, but the
+        // default branch's commit is needed to tell merged deletions apart.
+        if (!giteaNames.has(name) && name !== githubDefault) continue;
+        const sha = await deps.fetchGitHubBranch({ ...github, branch: name });
+        if (sha) githubBranchMap.set(name, sha);
+      }
+    } else {
+      for (const branch of await deps.fetchGitHubBranches(github)) {
+        githubBranchMap.set(branch.name, branch.sha);
+      }
+    }
   } catch (error) {
     return skippedResult(
       `Failed to fetch GitHub branches: ${error instanceof Error ? error.message : String(error)}`,
     );
   }
 
-  const githubBranchMap = new Map(githubBranches.map((b) => [b.name, b.sha]));
-
-  // 3. Compare each Gitea branch against GitHub
+  // 3. Compare each watched Gitea branch against GitHub
   const affected: AffectedBranch[] = [];
+  const deletions: BranchInfo[] = [];
 
   for (const giteaBranch of giteaBranches) {
+    if (watched && !watched.has(giteaBranch.name)) continue;
     const githubSha = githubBranchMap.get(giteaBranch.name);
 
     if (githubSha === undefined) {
@@ -264,12 +370,7 @@ export async function detectForcePush({
       if (acknowledged.has(`${giteaBranch.name}@${giteaBranch.sha}`)) {
         continue;
       }
-      affected.push({
-        name: giteaBranch.name,
-        reason: "deleted",
-        giteaSha: giteaBranch.sha,
-        githubSha: null,
-      });
+      deletions.push(giteaBranch);
       continue;
     }
 
@@ -300,13 +401,40 @@ export async function detectForcePush({
     }
   }
 
-  if (affected.length === 0) {
-    return NO_FORCE_PUSH;
+  // 4. A deleted branch whose last commit is on the default branch loses
+  // nothing, like a feature branch deleted after its pull request was merged.
+  // Anything unsure (the default branch unknown, the check failing, a squash
+  // merge that left the commits out) counts as a deletion.
+  const mergedDeletions: AcknowledgedDeletion[] = [];
+  if (deletions.length > 0) {
+    let defaultSha: string | null = null;
+    try {
+      githubDefault ??= await deps.fetchGitHubDefaultBranch(github);
+      defaultSha = githubBranchMap.get(githubDefault) ?? null;
+    } catch {
+      defaultSha = null;
+    }
+    for (const branch of deletions) {
+      let merged = false;
+      if (defaultSha) {
+        try {
+          merged = await deps.checkAncestry({ ...github, baseSha: branch.sha, headSha: defaultSha });
+        } catch {
+          merged = false;
+        }
+      }
+      if (merged) {
+        mergedDeletions.push({ branch: branch.name, giteaSha: branch.sha });
+      } else {
+        affected.push({ name: branch.name, reason: "deleted", giteaSha: branch.sha, githubSha: null });
+      }
+    }
   }
 
   return {
-    detected: true,
+    detected: affected.length > 0,
     affectedBranches: affected,
+    mergedDeletions,
     skipped: false,
   };
 }

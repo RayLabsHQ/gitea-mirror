@@ -22,13 +22,19 @@ Before each sync, Gitea Mirror compares branch tips on both sides.
    - The new commit descends from the old one, so this is an ordinary push and the sync is safe.
    - The branch moved backwards or the histories have diverged, so this is a force-push.
    - GitHub returns 404 or 422 because the old commit no longer exists, which also means history was rewritten.
-   - The branch is gone from GitHub entirely, which is flagged as a destructive change. Gitea removes a deleted branch from the mirror at its next sync. If **Prune** is turned off in the mirror's settings in Gitea, the branch stays in the mirror instead, and it fires once and only fires again if its last commit in Gitea changes.
+   - The branch is gone from GitHub entirely, which is flagged as a destructive change, unless its last commit is on the default branch. A feature branch deleted after its pull request was merged loses nothing, so it does not count. After a squash merge the branch's own commits are not on the default branch, so its deletion still counts. Gitea removes a deleted branch from the mirror at its next sync. If **Prune** is turned off in the mirror's settings in Gitea, the branch stays in the mirror instead, and it fires once and only fires again if its last commit in Gitea changes.
 
 Detection is fail-open. If the check itself cannot complete because of rate limits, network trouble, or an API outage, the sync proceeds as normal. A single branch that fails to check is skipped without affecting the others. Detection never blocks a sync because detection broke.
 
 Detection asks the GitHub API, so it only runs for repositories from a GitHub source that has a token or is a GitHub App. Repositories from other sources, or from a GitHub source without a token, sync without the check.
 
 > **Note:** A rebase is a force-push. If you rebase branches routinely, expect detection to fire routinely, which is worth keeping in mind when choosing between Smart and Block & Approve.
+
+### Branches to watch
+
+Smart and Block & Approve watch every branch by default. **Branches to watch**, under the mode tiles, can switch that to **Default branch**: only a rewrite or deletion of the default branch counts, and other branches sync straight through. Use it when force pushes to feature branches are routine but the default branch is protected. Snapshots then stay for the changes that matter, instead of each rewritten feature branch taking a snapshot and pushing an older one past the retention count.
+
+The default branch is read from GitHub at each sync, so a renamed default branch is followed. The mirror's own default branch is watched too, so when GitHub's default moves to another branch, deleting the old one is still noticed. A snapshot always holds every branch, whichever ones are watched. Set the starting value with `PRE_SYNC_BACKUP_BRANCHES`.
 
 ## The four modes
 
@@ -152,6 +158,7 @@ The mode is normally set in the UI and stored in the database. Environment varia
 | Variable | Purpose | Default |
 |---|---|---|
 | `PRE_SYNC_BACKUP_STRATEGY` | Initial strategy: `disabled`, `always`, `on-force-push`, or `block-on-force-push` | unset |
+| `PRE_SYNC_BACKUP_BRANCHES` | Branches to watch: `all`, or `default` for the default branch only | `all` |
 | `PRE_SYNC_BACKUP_ENABLED` | Legacy switch. `true` maps to `always`, `false` maps to `disabled` | unset |
 | `PRE_SYNC_BACKUP_DIR` | Starting snapshot directory | `data/repo-backups` |
 | `PRE_SYNC_BACKUP_KEEP_COUNT` | Starting retention count | `5` |

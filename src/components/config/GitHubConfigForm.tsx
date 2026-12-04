@@ -7,6 +7,7 @@ import type {
   AdvancedOptions,
   GiteaConfig,
   BackupStrategy,
+  BackupWatchBranches,
   SourceProvider,
   ConfigLockState,
 } from "@/types/config";
@@ -44,7 +45,9 @@ import {
   SettingsCard,
   SectionTitle,
   SwitchRow,
+  OptionRow,
   OptionTile,
+  SegmentedControl,
   StatusFooterItem,
   CardDivider,
   CardSection,
@@ -274,6 +277,8 @@ export function GitHubConfigForm({
   };
 
   const backupStrategy = giteaConfig?.backupStrategy ?? "on-force-push";
+  const backupWatchBranches: BackupWatchBranches =
+    giteaConfig?.backupWatchBranches === "default" ? "default" : "all";
 
   if (part === "connection") {
     return (
@@ -517,6 +522,34 @@ export function GitHubConfigForm({
             ))}
           </div>
         </CardSection>
+
+        {(backupStrategy === "on-force-push" || backupStrategy === "block-on-force-push") && (
+          <>
+            <CardDivider />
+            <CardSection>
+              {/* Which branches count (#657). */}
+              <OptionRow
+                label="Branches to watch"
+                description={
+                  backupWatchBranches === "default"
+                    ? "Only a rewrite or deletion of the default branch counts. Other branches sync straight through."
+                    : "A rewrite or deletion of any branch counts, except a deleted branch already merged into the default branch."
+                }
+                right={
+                  <SegmentedControl<BackupWatchBranches>
+                    className="@min-[24rem]/row:w-72"
+                    options={[
+                      { value: "all", label: "All branches" },
+                      { value: "default", label: "Default branch" },
+                    ]}
+                    value={backupWatchBranches}
+                    onChange={(value) => updateGitea({ ...giteaConfig, backupWatchBranches: value })}
+                  />
+                }
+              />
+            </CardSection>
+          </>
+        )}
 
         {backupStrategy !== "disabled" && (
           <>
