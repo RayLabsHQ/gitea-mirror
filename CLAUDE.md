@@ -50,6 +50,7 @@ The website in `www/` uses pnpm, not Bun. See `www/CLAUDE.md`.
   - `source-providers/`: GitHub, GitLab, Gitea and git URL sources behind one interface. `sources.ts` stores the source rows.
   - `github.ts`: Octokit client with rate limit tracking. `rate-limit-gate.ts` pauses all GitHub calls for a user once a limit is hit.
   - `gitea.ts`: repository creation and the metadata mirror (issues, pull requests, releases, labels, milestones). `gitea-enhanced.ts`: sync, organizations and transfers.
+  - `container-images.ts`: GitHub container images into the destination's registry, through the registry client in `container-registry.ts`.
   - `push-engine/`: GitHub and GitLab destinations, which keep a bare clone and push it.
   - `scheduler-service.ts`, `repository-cleanup-service.ts`, `cleanup-service.ts`: background work.
   - `env-config-loader.ts`: copies environment variables into the stored config.
@@ -74,6 +75,7 @@ Tokens are encrypted at rest with AES-256-GCM. Use the helpers in `src/lib/utils
 3. Metadata (issues, pull requests, labels, milestones, releases) is copied through the Gitea API after the git mirror exists. Issues and pull requests run in parallel by default (3 and 5 at a time); a concurrency of 1 keeps strict order.
 4. Pull requests become issues tagged `pull-request` and their own labels, titled `[PR #n]`, with `[MERGED]` or `[CLOSED]` added for those states. Their comments, reviews and line comments follow as comments (`src/lib/pull-request-comments.ts`).
 5. Discussions become issues labeled `discussion`, titled `[GH-DISCUSSION #n]`, with their comments and replies (`src/lib/discussions.ts`). They come from GitHub's GraphQL API, whose budget has its own gate key (`graphqlRateLimitKey`), so running out of it never pauses REST work. A hidden marker in each issue holds the discussion version its comments were copied from.
+6. Container images published to GitHub Packages are copied into the destination's own registry (`src/lib/container-images.ts`). GitHub's packages API (classic token with `read:packages`) says which packages belong to a repository and which tags are newest; the copy goes manifest by manifest and layer by layer through temp files, skipping by digest what the destination already has.
 
 Each mirror's interval comes from the config and falls back to 8h, which is also Gitea's default.
 

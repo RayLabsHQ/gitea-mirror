@@ -144,6 +144,8 @@ type SyncDependencies = {
   mirrorSecurityAdvisoriesToGitea?: typeof import("./security-advisories")["mirrorSecurityAdvisoriesToGitea"];
   /** Optional for the same reason as mirrorGiteaSourceReleasesToGitea. */
   mirrorDiscussionsToGitea?: typeof import("./discussions")["mirrorDiscussionsToGitea"];
+  /** Optional for the same reason as mirrorGiteaSourceReleasesToGitea. */
+  mirrorContainerImagesToGitea?: typeof import("./container-images")["mirrorContainerImagesToGitea"];
   /** Optional for the same reason as mirrorGiteaSourceReleasesToGitea; tests pass one that does not sleep. */
   waitForGiteaImport?: typeof waitForGiteaImport;
 };
@@ -1573,6 +1575,36 @@ export async function syncGiteaRepoEnhanced({
             console.error(
               `[Sync] Failed to mirror discussions for ${repository.fullName}: ${
                 discussionError instanceof Error ? discussionError.message : String(discussionError)
+              }`
+            );
+          }
+        }
+      }
+
+      // Container images from GitHub Packages (#633).
+      if (mirrorOptions.mirrorContainerImages && withSource) {
+        const octokit = ensureOctokit();
+        if (!octokit) {
+          console.warn(
+            `[Sync] Skipping container images for ${repository.fullName}: Missing GitHub token`
+          );
+        } else {
+          try {
+            const mirrorImages =
+              dependencies.mirrorContainerImagesToGitea ??
+              (await import("./container-images")).mirrorContainerImagesToGitea;
+            await mirrorImages({
+              config,
+              octokit,
+              repository,
+              giteaOwner: repoOwner,
+              giteaRepoName: repoName,
+            });
+          } catch (imageError) {
+            if (isRateLimitError(imageError)) throw imageError;
+            console.error(
+              `[Container images] Failed to copy the container images of ${repository.fullName}: ${
+                imageError instanceof Error ? imageError.message : String(imageError)
               }`
             );
           }

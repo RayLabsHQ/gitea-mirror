@@ -110,6 +110,10 @@ export interface MirrorOptions {
   releaseType?: ReleaseType;  // "all" | "stable": which releases are mirror candidates before the limit applies
   releaseIncludeTags?: string[];  // Glob or /regex/ tag patterns; when set, only matching tags are mirror candidates
   releaseExcludeTags?: string[];  // Glob or /regex/ tag patterns; matching tags are skipped, and exclude wins over include
+  mirrorContainerImages?: boolean;  // Copy the repository's GitHub container images into the destination's registry (#633)
+  containerImageLimit?: number;  // How many of the newest images to copy; 0 copies only the keep tags
+  containerImageSkipTags?: string[];  // Glob or /regex/ patterns for tags never copied, unless kept
+  containerImageKeepTags?: string[];  // Tag names always copied, wherever they are
   mirrorLFS: boolean;  // Mirror Git LFS objects
   mirrorMetadata: boolean;
   metadataComponents: {

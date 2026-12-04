@@ -32,6 +32,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { invalidateConfigCache } from '@/hooks/useConfigStatus';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { withBase } from '@/lib/base-path';
+import { DEFAULT_CONTAINER_IMAGE_KEEP_TAGS, DEFAULT_CONTAINER_IMAGE_LIMIT } from '@/lib/utils/container-image-settings';
 
 type ConfigState = {
   githubConfig: GitHubConfig;
@@ -90,6 +91,10 @@ export function ConfigTabs() {
     },
     mirrorOptions: {
       mirrorReleases: false,
+      mirrorContainerImages: false,
+      containerImageLimit: DEFAULT_CONTAINER_IMAGE_LIMIT,
+      containerImageSkipTags: [],
+      containerImageKeepTags: DEFAULT_CONTAINER_IMAGE_KEEP_TAGS,
       mirrorLFS: false,
       mirrorMetadata: false,
       metadataComponents: {

@@ -16,10 +16,12 @@ Use a **classic** personal access token (GitHub, Settings, Developer settings, P
 | --- | --- |
 | `repo` | Read your private repositories and the private repositories of your organizations. |
 | `read:org` | List the organizations you belong to. The hint in the app asks for `admin:org`, which includes `read:org`; the app only reads organizations. |
+| `read:packages` | Only when you copy container images. GitHub lists a repository's packages and their tags only for this scope. |
 
 A few things to know:
 
 - **Fine-grained tokens do not see organizations.** GitHub answers the organization listing with an empty list for them, so organization discovery finds nothing. Use a classic token, or a GitHub App.
+- **Container images need a classic token.** GitHub's packages API takes no fine-grained token and no GitHub App, so a source using one gets a warning in the log and no images.
 - **Organizations with SAML single sign-on** refuse a token until it is authorized for that organization. On the token's page in GitHub, use **Configure SSO** and authorize it for each such organization.
 - **GitHub Enterprise Server** works the same way; enter the server's address as the source's Instance URL. See [Sources](/docs/sources/#choosing-a-source).
 
@@ -54,6 +56,7 @@ The token belongs to the user who owns the mirrors (the username on the destinat
 | `write:organization` | Create the destination organizations your mirror strategy needs, and read the ones that exist. |
 | `read:user` | Read the account the token belongs to. |
 | `write:issue` | Only when you mirror issues, pull requests, labels, milestones or security advisories. Gitea files all of them under its issue scope. |
+| `write:package` | Only when you copy container images: store them in the registry and attach them to their mirror. |
 
 The user also needs permission to create repositories in each destination organization: an owner, or a member of a team allowed to create repositories. An admin token is not needed.
 

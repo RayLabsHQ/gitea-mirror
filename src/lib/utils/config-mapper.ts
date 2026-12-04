@@ -31,6 +31,12 @@ import {
 } from "@/lib/utils/mirror-overrides";
 import { buildClockCronExpression, normalizeTimezone, parseClockCronExpression } from "@/lib/utils/schedule-utils";
 import { nextCleanupRun } from "@/lib/utils/cleanup-schedule";
+import {
+  DEFAULT_CONTAINER_IMAGE_KEEP_TAGS,
+  DEFAULT_CONTAINER_IMAGE_LIMIT,
+  normalizeContainerImageLimit,
+  normalizeContainerImageTags,
+} from "@/lib/utils/container-image-settings";
 
 // Use the actual database schema types
 type DbGitHubConfig = z.infer<typeof githubConfigSchema>;
@@ -198,6 +204,12 @@ export function mapUiToDbConfig(
     // stray comma in the input cannot discard the rest of the list.
     releaseIncludeTags: normalizeReleaseTagPatterns(mirrorOptions.releaseIncludeTags) ?? [],
     releaseExcludeTags: normalizeReleaseTagPatterns(mirrorOptions.releaseExcludeTags) ?? [],
+    mirrorContainerImages: mirrorOptions.mirrorContainerImages === true,
+    containerImageLimit:
+      normalizeContainerImageLimit(mirrorOptions.containerImageLimit) ?? DEFAULT_CONTAINER_IMAGE_LIMIT,
+    containerImageSkipTags: normalizeReleaseTagPatterns(mirrorOptions.containerImageSkipTags) ?? [],
+    containerImageKeepTags:
+      normalizeContainerImageTags(mirrorOptions.containerImageKeepTags) ?? DEFAULT_CONTAINER_IMAGE_KEEP_TAGS,
     mirrorMetadata: mirrorOptions.mirrorMetadata,
     mirrorIssues: mirrorOptions.mirrorMetadata && mirrorOptions.metadataComponents.issues,
     mirrorIssueState: normalizeIssueState(mirrorOptions.issueState) ?? DEFAULT_ISSUE_STATE,
@@ -284,6 +296,12 @@ export function mapDbToUiConfig(dbConfig: any): {
     releaseType: normalizeReleaseType(dbConfig.giteaConfig?.releaseType) ?? DEFAULT_RELEASE_TYPE,
     releaseIncludeTags: normalizeReleaseTagPatterns(dbConfig.giteaConfig?.releaseIncludeTags) ?? [],
     releaseExcludeTags: normalizeReleaseTagPatterns(dbConfig.giteaConfig?.releaseExcludeTags) ?? [],
+    mirrorContainerImages: dbConfig.giteaConfig?.mirrorContainerImages === true,
+    containerImageLimit:
+      normalizeContainerImageLimit(dbConfig.giteaConfig?.containerImageLimit) ?? DEFAULT_CONTAINER_IMAGE_LIMIT,
+    containerImageSkipTags: normalizeReleaseTagPatterns(dbConfig.giteaConfig?.containerImageSkipTags) ?? [],
+    containerImageKeepTags:
+      normalizeContainerImageTags(dbConfig.giteaConfig?.containerImageKeepTags) ?? DEFAULT_CONTAINER_IMAGE_KEEP_TAGS,
     mirrorLFS: dbConfig.giteaConfig?.lfs || false,
     mirrorMetadata: dbConfig.giteaConfig?.mirrorMetadata || false,
     metadataComponents: {

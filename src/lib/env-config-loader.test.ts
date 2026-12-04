@@ -71,6 +71,10 @@ const TOUCHED = [
   "STARRED_REPOS_MODE",
   "MIRROR_SECURITY_ADVISORIES",
   "MIRROR_DISCUSSIONS",
+  "MIRROR_CONTAINER_IMAGES",
+  "CONTAINER_IMAGE_LIMIT",
+  "CONTAINER_IMAGE_SKIP_TAGS",
+  "CONTAINER_IMAGE_KEEP_TAGS",
 ];
 
 if (isolated) {
@@ -346,6 +350,38 @@ if (isolated) {
       delete process.env.MIRROR_DISCUSSIONS;
       await initializeConfigFromEnv!();
       expect((await stored()).giteaConfig.mirrorDiscussions).toBe(true);
+    });
+
+    test("the container image variables set their settings, and unset or unusable ones keep what is stored (#633)", async () => {
+      await initializeConfigFromEnv!();
+      expect((await stored()).giteaConfig).toMatchObject({
+        mirrorContainerImages: false,
+        containerImageLimit: 3,
+        containerImageSkipTags: [],
+        containerImageKeepTags: ["latest"],
+      });
+
+      process.env.MIRROR_CONTAINER_IMAGES = "true";
+      process.env.CONTAINER_IMAGE_LIMIT = "0";
+      process.env.CONTAINER_IMAGE_SKIP_TAGS = "pr-*, /^v\\d{1,3}-rc/";
+      process.env.CONTAINER_IMAGE_KEEP_TAGS = "latest, stable edge";
+      await initializeConfigFromEnv!();
+      expect((await stored()).giteaConfig).toMatchObject({
+        mirrorContainerImages: true,
+        containerImageLimit: 0,
+        containerImageSkipTags: ["pr-*", "/^v\\d{1,3}-rc/"],
+        containerImageKeepTags: ["latest", "stable", "edge"],
+      });
+
+      for (const key of ["MIRROR_CONTAINER_IMAGES", "CONTAINER_IMAGE_SKIP_TAGS", "CONTAINER_IMAGE_KEEP_TAGS"]) delete process.env[key];
+      process.env.CONTAINER_IMAGE_LIMIT = "lots";
+      await initializeConfigFromEnv!();
+      expect((await stored()).giteaConfig).toMatchObject({
+        mirrorContainerImages: true,
+        containerImageLimit: 0,
+        containerImageSkipTags: ["pr-*", "/^v\\d{1,3}-rc/"],
+        containerImageKeepTags: ["latest", "stable", "edge"],
+      });
     });
   });
 

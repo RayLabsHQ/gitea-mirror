@@ -31,6 +31,7 @@ export const MIRROR_OVERRIDE_KEYS = [
   "mirrorMilestones",
   "mirrorSecurityAdvisories",
   "mirrorDiscussions",
+  "mirrorContainerImages",
 ] as const;
 
 export type MirrorOverrideKey = (typeof MIRROR_OVERRIDE_KEYS)[number];
@@ -606,6 +607,7 @@ export const STARRED_CLAMPED_KEYS = [
   "mirrorMilestones",
   "mirrorSecurityAdvisories",
   "mirrorDiscussions",
+  "mirrorContainerImages",
 ] as const satisfies readonly MirrorOverrideKey[];
 
 /**
@@ -631,6 +633,7 @@ export const GITHUB_ONLY_METADATA_KEYS = [
   "mirrorMilestones",
   "mirrorSecurityAdvisories",
   "mirrorDiscussions",
+  "mirrorContainerImages",
 ] as const satisfies readonly MirrorOverrideKey[];
 
 /**
@@ -654,6 +657,7 @@ export const PUSH_TARGET_CLAMPED_KEYS = [
   "mirrorMilestones",
   "mirrorSecurityAdvisories",
   "mirrorDiscussions",
+  "mirrorContainerImages",
 ] as const satisfies readonly MirrorOverrideKey[];
 
 /** True when a config's destination is served by the push engine. */
@@ -684,6 +688,7 @@ export const UI_MIRROR_OVERRIDE_KEYS: MirrorOverrideKey[] = [
   "mirrorMilestones",
   "mirrorSecurityAdvisories",
   "mirrorDiscussions",
+  "mirrorContainerImages",
 ];
 
 /**
@@ -716,6 +721,7 @@ export function mirrorOptionsToFlags(
     | {
         mirrorLFS?: boolean;
         mirrorReleases?: boolean;
+        mirrorContainerImages?: boolean;
         releaseLimit?: number;
         releaseAssetLimit?: number | null;
         prereleaseLimit?: number | null;
@@ -759,6 +765,7 @@ export function mirrorOptionsToFlags(
     mirrorMilestones: !!components?.milestones,
     mirrorSecurityAdvisories: !!components?.securityAdvisories,
     mirrorDiscussions: !!components?.discussions,
+    mirrorContainerImages: !!mirrorOptions?.mirrorContainerImages,
     releaseLimit:
       normalizeReleaseLimit(mirrorOptions?.releaseLimit) ?? DEFAULT_RELEASE_LIMIT,
     releaseAssetLimit:
@@ -929,6 +936,7 @@ export const MIRROR_OVERRIDE_LABELS: Record<
   mirrorMilestones: "Milestones",
   mirrorSecurityAdvisories: "Security advisories",
   mirrorDiscussions: "Discussions",
+  mirrorContainerImages: "Container images",
   // Same words as the release table on the Configuration page.
   releaseLimit: "Releases to keep",
   releaseAssetLimit: "Releases with assets",

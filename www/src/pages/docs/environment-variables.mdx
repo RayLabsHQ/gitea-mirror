@@ -177,6 +177,10 @@ Only used when `DESTINATION_PROVIDER` is `github` or `gitlab`.
 | `RELEASE_INCLUDE_TAGS` | empty | Comma separated tag patterns; only releases whose tag matches are mirrored. A pattern is a glob over the whole tag (`v1.*`, `*-rc.*`) or a regular expression in slashes (`/^v\d+\.\d+\.\d+$/`), matched case-insensitively. |
 | `RELEASE_EXCLUDE_TAGS` | empty | Comma separated tag patterns in the same syntax; matching releases are skipped, and an excluded tag wins over `RELEASE_INCLUDE_TAGS`. |
 | `RELEASE_ASSET_LIMIT` | unset | Upload release assets only for the newest N mirrored releases; older releases still get their notes and tag. Unset means assets for every mirrored release, `0` means notes only. Lowering it never deletes assets already uploaded unless `PRUNE_OLD_RELEASE_ASSETS` is on. |
+| `MIRROR_CONTAINER_IMAGES` | `false` | Copy the container images a repository publishes to GitHub Packages into the destination's container registry. Needs a classic GitHub token with `read:packages` and a destination token with `write:package`. |
+| `CONTAINER_IMAGE_LIMIT` | `3` | How many of the newest images are copied per package, each with all of its tags. `0` copies only the `CONTAINER_IMAGE_KEEP_TAGS`. |
+| `CONTAINER_IMAGE_KEEP_TAGS` | `latest` | Comma or space separated tag names copied wherever they are, past the limit and the skip patterns. Unset or empty keeps what is stored. |
+| `CONTAINER_IMAGE_SKIP_TAGS` | empty | Comma separated tag patterns never copied, in the `RELEASE_INCLUDE_TAGS` syntax (`pr-*`, `/^sha-/`). An image whose tags all match does not count toward the limit. |
 | `PRUNE_OLD_RELEASE_ASSETS` | `false` | Opt-in cleanup for what the asset limit left behind. On, every sync also deletes the attachments of each mirrored release ranked past `RELEASE_ASSET_LIMIT`, and of each pre-release past `RELEASE_PRERELEASE_ASSET_LIMIT`; the releases and their notes stay. |
 | `MIRROR_WIKI` | `false` | Clone wiki content. |
 | `MIRROR_ISSUE_CONCURRENCY` | `3` | Issues processed in parallel. Above 1, Gitea may number them in a different order than the source; `1` keeps the source order. |

@@ -19,6 +19,7 @@ import {
 import {
   Info,
   Check,
+  Container,
   GitBranch,
   Star,
   Lock,
@@ -61,6 +62,15 @@ import {
 import { cn } from "@/lib/utils";
 import { githubApi } from "@/lib/api";
 import { withBase } from "@/lib/base-path";
+import { splitReleaseTagEntries } from "@/lib/utils/mirror-overrides";
+import {
+  DEFAULT_CONTAINER_IMAGE_KEEP_TAGS,
+  DEFAULT_CONTAINER_IMAGE_LIMIT,
+  MAX_CONTAINER_IMAGE_LIMIT,
+  normalizeContainerImageLimit,
+  normalizeContainerImageTags,
+  splitContainerImageTags,
+} from "@/lib/utils/container-image-settings";
 import {
   sourceKindSupportsReleases,
   SOURCE_PROVIDER_LABELS,
@@ -158,6 +168,11 @@ export function GitHubMirrorSettings({
   // snap straight back to 10, so the draft can be empty and only a whole
   // number of 1 or more is saved. Leaving the box puts the saved value back.
   const [releaseLimitDraft, setReleaseLimitDraft] = React.useState<string | null>(null);
+  // The container image boxes keep what is typed while they have focus, so a
+  // half typed list ("pr-*, ") is not tidied up under the cursor (#633).
+  const [imageLimitDraft, setImageLimitDraft] = React.useState<string | null>(null);
+  const [imageKeepDraft, setImageKeepDraft] = React.useState<string | null>(null);
+  const [imageSkipDraft, setImageSkipDraft] = React.useState<string | null>(null);
   const tagPatternCount =
     (mirrorOptions.releaseIncludeTags?.length ?? 0) +
     (mirrorOptions.releaseExcludeTags?.length ?? 0);
@@ -1285,6 +1300,88 @@ export function GitHubMirrorSettings({
                       </span>
                     )}
                   </div>
+                </div>
+              ) : undefined
+            }
+          />
+
+          <SwitchRow
+            icon={Container}
+            align="start"
+            label="Container images"
+            description={
+              isPushTarget
+                ? pushTargetReason
+                : !isGithubSource
+                  ? "Needs a GitHub source: only GitHub says which images belong to a repository"
+                  : mirrorOptions.mirrorContainerImages
+                    ? `Images from the repository's GitHub Packages, copied into ${destinationLabel}'s container registry`
+                    : "Copies the repository's images from GitHub Packages (ghcr.io)"
+            }
+            disabled={!isGithubSource}
+            checked={!!mirrorOptions.mirrorContainerImages}
+            onCheckedChange={(checked) => handleMirrorChange('mirrorContainerImages', checked)}
+            subContent={
+              mirrorOptions.mirrorContainerImages && isGithubSource ? (
+                <div className="max-w-md space-y-3 rounded-lg border bg-muted/30 p-3 pt-2">
+                  <div className="flex items-center justify-between gap-3">
+                    <label htmlFor="container-image-limit" className="text-[13px]">
+                      Keep latest
+                    </label>
+                    <input
+                      id="container-image-limit"
+                      type="number"
+                      min="0"
+                      max={MAX_CONTAINER_IMAGE_LIMIT}
+                      title="How many of the newest images to copy, each with its tags. 0 copies only the tags under Always copy"
+                      value={imageLimitDraft ?? String(mirrorOptions.containerImageLimit ?? DEFAULT_CONTAINER_IMAGE_LIMIT)}
+                      onChange={(e) => {
+                        setImageLimitDraft(e.target.value);
+                        const value = normalizeContainerImageLimit(e.target.value);
+                        if (value !== undefined) handleMirrorChange('containerImageLimit', value);
+                      }}
+                      onBlur={() => setImageLimitDraft(null)}
+                      className={`${releaseNumberInput} max-w-20`}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label htmlFor="container-image-keep-tags" className="block text-[13px]">
+                      Always copy
+                    </label>
+                    <Input
+                      id="container-image-keep-tags"
+                      className="h-8 text-[13px]"
+                      placeholder="latest"
+                      value={imageKeepDraft ?? (mirrorOptions.containerImageKeepTags ?? DEFAULT_CONTAINER_IMAGE_KEEP_TAGS).join(", ")}
+                      onChange={(e) => {
+                        setImageKeepDraft(e.target.value);
+                        handleMirrorChange(
+                          'containerImageKeepTags',
+                          normalizeContainerImageTags(splitContainerImageTags(e.target.value)) ?? []
+                        );
+                      }}
+                      onBlur={() => setImageKeepDraft(null)}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label htmlFor="container-image-skip-tags" className="block text-[13px]">
+                      Skip tags
+                    </label>
+                    <Input
+                      id="container-image-skip-tags"
+                      className="h-8 text-[13px]"
+                      placeholder="pr-*, nightly-*"
+                      value={imageSkipDraft ?? (mirrorOptions.containerImageSkipTags ?? []).join(", ")}
+                      onChange={(e) => {
+                        setImageSkipDraft(e.target.value);
+                        handleMirrorChange('containerImageSkipTags', splitReleaseTagEntries(e.target.value));
+                      }}
+                      onBlur={() => setImageSkipDraft(null)}
+                    />
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Keep latest counts images, newest first, each with all of its tags except the skipped ones. Skip tags takes patterns such as nightly-* or /regex/. Tags under Always copy are copied wherever they are. Nothing is deleted from {destinationLabel}. Needs a classic GitHub token with read:packages, and a {destinationLabel} token with write:package.
+                  </p>
                 </div>
               ) : undefined
             }

@@ -45,7 +45,25 @@ export async function multipartFileBody(
       `Content-Type: application/octet-stream\r\n\r\n`
   );
   const tail = encoder.encode(`\r\n--${boundary}--\r\n`);
+  const { body, close } = await fileStreamBody(filePath, { head, tail });
+  return { body, contentType: `multipart/form-data; boundary=${boundary}`, close };
+}
 
+export interface FileStreamBody {
+  body: ReadableStream<Uint8Array>;
+  /** Closes the file. Safe to call more than once. */
+  close: () => Promise<void>;
+}
+
+/**
+ * A request body that reads one file from disk as the request goes out, with
+ * optional bytes before and after it. Used as is for a raw upload, such as a
+ * container image layer (#633), and by multipartFileBody for a form.
+ */
+export async function fileStreamBody(
+  filePath: string,
+  { head, tail }: { head?: Uint8Array; tail?: Uint8Array } = {}
+): Promise<FileStreamBody> {
   const file = await open(filePath, "r");
   let reading: Promise<unknown> | undefined;
   let closing: Promise<void> | undefined;
@@ -59,13 +77,13 @@ export async function multipartFileBody(
     })());
   const closedError = () => new Error("The upload's file was closed before the body was sent");
 
-  let sentHead = false;
+  let sentHead = !head;
   const body = new ReadableStream<Uint8Array>(
     {
       async pull(controller) {
         if (!sentHead) {
           sentHead = true;
-          controller.enqueue(head);
+          controller.enqueue(head!);
           return;
         }
         if (closing) throw closedError();
@@ -79,7 +97,7 @@ export async function multipartFileBody(
           return;
         }
         await close();
-        controller.enqueue(tail);
+        if (tail) controller.enqueue(tail);
         controller.close();
       },
       async cancel() {
@@ -90,5 +108,5 @@ export async function multipartFileBody(
     { highWaterMark: 0 }
   );
 
-  return { body, contentType: `multipart/form-data; boundary=${boundary}`, close };
+  return { body, close };
 }
