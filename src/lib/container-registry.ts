@@ -33,6 +33,10 @@ const MANIFEST_ACCEPT = [...MANIFEST_TYPES].join(", ");
 const MAX_MANIFEST_BYTES = 4 * 1024 * 1024;
 /** Anything that is not a layer: tokens, manifests, checks, error bodies. */
 const REQUEST_TIMEOUT_MS = 60_000;
+/** ghcr.io answers at most 1000 tags a page whatever is asked for. */
+const TAG_PAGE_SIZE = 1000;
+/** A page of 1000 tags of up to 128 characters is about 130 KB. */
+const MAX_TAG_PAGE_BYTES = 1024 * 1024;
 const DIGEST = /^sha256:[a-f0-9]{64}$/;
 
 /**
@@ -115,6 +119,49 @@ function parseChallenge(header: string | null): Challenge | null {
   if (scheme === "bearer" && params.realm) return { scheme: "bearer", realm: params.realm, service: params.service };
   if (scheme === "basic") return { scheme: "basic" };
   return null;
+}
+
+/** A request signal that gives up after the usual timeout or when `abort` is called. */
+function cappedSignal(): { signal: AbortSignal; abort: () => void } {
+  const controller = new AbortController();
+  return {
+    signal: AbortSignal.any([controller.signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)]),
+    abort: () => controller.abort(),
+  };
+}
+
+/**
+ * Reads a body of at most `max` bytes. Past that the request is aborted
+ * (cancelling the body alone leaves Bun's socket reading), so a server that
+ * sends without end cannot fill memory.
+ */
+async function readCapped(response: Response, max: number, abort: () => void, what: string, registry: string): Promise<Uint8Array> {
+  const tooLarge = () => new RegistryError(`${what} is larger than ${Math.round(max / 1024)} KB`, 0, registry);
+  if (Number(response.headers.get("content-length")) > max) {
+    abort();
+    throw tooLarge();
+  }
+  const reader = response.body?.getReader();
+  if (!reader) return new Uint8Array();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      abort();
+      throw tooLarge();
+    }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes;
 }
 
 function mediaTypeOf(bytes: Uint8Array, header: string | null): string {
@@ -231,21 +278,17 @@ export class RegistryClient {
 
   /** The manifest, byte for byte, or null when the registry does not have it. */
   async getManifest(name: string, reference: string): Promise<RegistryManifest | null> {
+    const { signal, abort } = cappedSignal();
     const response = await this.send(name, this.url(name, "manifests", reference), {
       headers: { Accept: MANIFEST_ACCEPT },
+      signal,
     });
     if (response.status === 404) {
       await response.body?.cancel().catch(() => {});
       return null;
     }
     if (!response.ok) throw await this.error(response, `Manifest ${name}:${reference}`);
-    if (Number(response.headers.get("content-length")) > MAX_MANIFEST_BYTES) {
-      throw new RegistryError(`Manifest ${name}:${reference} is larger than 4 MB`, 0, this.origin);
-    }
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    if (bytes.byteLength > MAX_MANIFEST_BYTES) {
-      throw new RegistryError(`Manifest ${name}:${reference} is larger than 4 MB`, 0, this.origin);
-    }
+    const bytes = await readCapped(response, MAX_MANIFEST_BYTES, abort, `Manifest ${name}:${reference}`, this.origin);
     const digest = sha256Digest(bytes);
     if (DIGEST.test(reference) && reference !== digest) {
       throw new RegistryError(`Manifest ${name}@${reference} came back as ${digest}`, 0, this.origin, "DIGEST_INVALID");
@@ -255,6 +298,46 @@ export class RegistryClient {
       throw new RegistryError(`Manifest ${name}:${reference} has an unsupported type (${mediaType || "none"})`, 0, this.origin);
     }
     return { bytes, mediaType, digest };
+  }
+
+  /**
+   * Every tag of an image, in the order the registry lists them, reading at
+   * most `maxPages` pages. ghcr.io lists tags in the order they were first
+   * pushed, oldest first. Null when the registry has no such image.
+   */
+  async listTags(name: string, maxPages: number): Promise<{ tags: string[]; complete: boolean } | null> {
+    const tags: string[] = [];
+    let url: string | null = `${this.origin}/v2/${name}/tags/list?n=${TAG_PAGE_SIZE}`;
+    for (let page = 0; url && page < maxPages; page++) {
+      const { signal, abort } = cappedSignal();
+      const response = await this.send(name, url, { headers: { Accept: "application/json" }, signal });
+      if (response.status === 404) {
+        await response.body?.cancel().catch(() => {});
+        if (page === 0) return null;
+        url = null;
+        break;
+      }
+      if (!response.ok) throw await this.error(response, `Tags of ${name}`);
+      const bytes = await readCapped(response, MAX_TAG_PAGE_BYTES, abort, `A page of tags of ${name}`, this.origin);
+      let listed: unknown;
+      try {
+        listed = JSON.parse(new TextDecoder().decode(bytes))?.tags;
+      } catch {
+        throw new RegistryError(`Tags of ${name}: the answer is not JSON`, 0, this.origin);
+      }
+      const pageTags = Array.isArray(listed) ? listed.filter((tag): tag is string => typeof tag === "string") : [];
+      tags.push(...pageTags);
+      url = pageTags.length > 0 ? this.nextPage(response.headers.get("link")) : null;
+    }
+    return { tags, complete: url === null };
+  }
+
+  /** The next page from a Link header, kept on this registry's own address. */
+  private nextPage(link: string | null): string | null {
+    const target = link?.match(/<([^>]+)>\s*;\s*rel="?next"?/i)?.[1];
+    if (!target) return null;
+    const next = new URL(target, this.origin);
+    return `${this.origin}${next.pathname}${next.search}`;
   }
 
   /** The digest a tag or digest points at, or null when it is not there. */

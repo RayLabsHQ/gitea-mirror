@@ -15,9 +15,12 @@ const isolated = runsIsolated(import.meta.path);
 
 describe.skipIf(!isolated)("container images (#633)", async () => {
   const {
+    MAX_PUBLIC_TAG_PAGES,
     containerImageRules,
     githubContainerRegistryUrl,
+    isSignatureTag,
     mirrorContainerImagesToGitea,
+    registryImageVersions,
     resetContainerImageWarningsForTests,
     selectContainerImageTags,
   } = await import("./container-images");
@@ -81,6 +84,39 @@ describe.skipIf(!isolated)("container images (#633)", async () => {
       expect(picked.images).toBe(0);
     });
 
+    test("signature and attestation tags are not images", () => {
+      expect(isSignatureTag(`sha256-${"a".repeat(64)}.sig`)).toBe(true);
+      expect(isSignatureTag(`sha256-${"a".repeat(64)}.att`)).toBe(true);
+      expect(isSignatureTag(`sha256-${"a".repeat(64)}`)).toBe(true);
+      expect(isSignatureTag("sha256-short")).toBe(false);
+      expect(isSignatureTag("v1.0")).toBe(false);
+      const signed = [{ digest: "sha256:s", tags: [`sha256-${"b".repeat(64)}.sig`] }, ...versions];
+      expect([...selectContainerImageTags(signed, rules(1)).tags.keys()]).toEqual(["edge", "5f4b990"]);
+    });
+
+    test("from a tag list, the newest images are the tags pushed last", async () => {
+      // Oldest first, as ghcr.io lists them; latest was created first and moved since.
+      const tags = ["latest", "v3.62.1", "pr-655", "3fb79a3", "v3.62.2", "5f4b990", `sha256-${"c".repeat(64)}.sig`, "pr-656", "c5e1aa0", "v3.63.0", "1d114b4"];
+      const digests: Record<string, string> = {
+        "v3.62.1": "sha256:1", "3fb79a3": "sha256:2", "v3.62.2": "sha256:2", "5f4b990": "sha256:3",
+        "c5e1aa0": "sha256:4", "v3.63.0": "sha256:5", "1d114b4": "sha256:5",
+      };
+      const asked: string[] = [];
+      const lookup = async (tag: string) => {
+        asked.push(tag);
+        return digests[tag] ?? null;
+      };
+
+      const picked = await registryImageVersions(tags, rules(2, ["pr-*"], ["latest"]), lookup);
+      expect(picked).toEqual([
+        { digest: "sha256:5", tags: ["1d114b4", "v3.63.0"] },
+        { digest: "sha256:4", tags: ["c5e1aa0"] },
+      ]);
+      // Stops at the first tag of a third image; never asks for skipped, kept or signature tags.
+      expect(asked).toEqual(["1d114b4", "v3.63.0", "c5e1aa0", "5f4b990"]);
+      expect(await registryImageVersions(tags, rules(0, [], []), lookup)).toEqual([]);
+    });
+
     test("the settings fall back to 3 images and latest", () => {
       expect(containerImageRules({ giteaConfig: {} as any })).toEqual({ limit: 3, skip: [], keep: ["latest"] });
       const set = containerImageRules({
@@ -127,11 +163,13 @@ describe.skipIf(!isolated)("container images (#633)", async () => {
       packages = [{ name: "tool", repository: { full_name: "Acme/Tool" } }],
       versions = {} as Record<string, Version[]>,
       tokenless = false,
+      token = "ghp_source",
       error,
     }: {
       packages?: Array<{ name: string; repository: { full_name: string } | null }>;
       versions?: Record<string, Version[]>;
       tokenless?: boolean;
+      token?: string;
       error?: Error;
     } = {}) => {
       const requests: string[] = [];
@@ -151,7 +189,7 @@ describe.skipIf(!isolated)("container images (#633)", async () => {
       request.endpoint = { DEFAULTS: { baseUrl: "https://api.github.com" } };
       const octokit = {
         request,
-        auth: async () => (tokenless ? { type: "unauthenticated" } : { type: "token", token: "ghp_source" }),
+        auth: async () => (tokenless ? { type: "unauthenticated" } : { type: "token", token }),
       };
       return { octokit: octokit as any, requests };
     };
@@ -159,8 +197,12 @@ describe.skipIf(!isolated)("container images (#633)", async () => {
     const repository = (overrides: Record<string, unknown> = {}) =>
       ({ id: "r1", name: "Tool", fullName: "Acme/Tool", owner: "Acme", organization: "Acme", ...overrides }) as any;
 
-    const setup = (gitea: Record<string, unknown> = {}, destinationOptions: Parameters<typeof createFakeRegistry>[0] = {}) => {
-      const source = createFakeRegistry({ credentials: { password: "ghp_source" } });
+    const setup = (
+      gitea: Record<string, unknown> = {},
+      destinationOptions: Parameters<typeof createFakeRegistry>[0] = {},
+      sourceOptions: Parameters<typeof createFakeRegistry>[0] = {}
+    ) => {
+      const source = createFakeRegistry({ credentials: { password: "ghp_source" }, ...sourceOptions });
       const destination = createFakeRegistry({ credentials: { password: "gitea_token" }, ...destinationOptions });
       running.push(source, destination);
       const config = {
@@ -264,29 +306,93 @@ describe.skipIf(!isolated)("container images (#633)", async () => {
       expect([...destination.manifests.keys()]).toEqual(["mirror/tool"]);
     });
 
-    test("a source without a token is skipped with one warning", async () => {
-      capture();
-      const { destination, run } = setup();
-      const { octokit, requests } = fakeOctokit({ tokenless: true });
+    describe("without a token GitHub lists packages for, the public image named after the repository", () => {
+      /** An image pushed over time, the way ghcr.io lists its tags: oldest first. */
+      const publicImage = (source: FakeRegistry) => {
+        const old = addMultiPlatformImage(source, "acme/tool", ["v1.0", "latest"], "o", "base");
+        const pr = addMultiPlatformImage(source, "acme/tool", ["pr-9"], "p", "base");
+        const edge = addMultiPlatformImage(source, "acme/tool", ["edge", "5f4b990"], "e", "base");
+        // A cosign signature of the edge image, pushed after it.
+        addMultiPlatformImage(source, "acme/tool", [`sha256-${"e".repeat(64)}.sig`], "s", "base");
+        return { old, pr, edge };
+      };
+      const rules = { containerImageLimit: 1, containerImageSkipTags: ["pr-*"] };
 
-      expect(await run(octokit)).toEqual({ packages: 0, copied: 0, upToDate: 0, failed: 0 });
-      await run(octokit);
-      expect(requests).toEqual([]);
-      expect(destination.requests).toEqual([]);
-      expect(warnings).toHaveLength(1);
-      expect(warnings[0]).toContain("read:packages");
-    });
+      test("a source without a token copies the newest public image and latest, with one note", async () => {
+        capture();
+        const { source, destination, run } = setup(rules, {}, { anonymousPull: true, tagPageSize: 2 });
+        const { old, edge } = publicImage(source);
+        const { octokit, requests } = fakeOctokit({ tokenless: true });
 
-    test("a token GitHub will not list packages for gets one warning naming the scope", async () => {
-      capture();
-      const { run } = setup();
-      const refused = Object.assign(new Error("You need at least read:packages scope to list packages."), { status: 403 });
-      const { octokit } = fakeOctokit({ error: refused });
+        expect(await run(octokit)).toEqual({ packages: 1, copied: 3, upToDate: 0, failed: 0 });
+        const stored = destination.manifests.get("mirror/tool")!;
+        expect(digestOf(stored.get("edge"))).toBe(edge.digest);
+        expect(digestOf(stored.get("5f4b990"))).toBe(edge.digest);
+        expect(digestOf(stored.get("latest"))).toBe(old.digest);
+        expect(stored.has("pr-9")).toBe(false);
+        expect(stored.has(`sha256-${"e".repeat(64)}.sig`)).toBe(false);
+        // No GitHub API request, and every registry request without credentials.
+        expect(requests).toEqual([]);
+        expect(source.tokenRequests.every((r) => r.authorization === null)).toBe(true);
+        expect(warnings).toEqual([]);
 
-      await run(octokit);
-      await run(octokit);
-      expect(warnings).toHaveLength(1);
-      expect(warnings[0]).toContain("classic personal access token with the read:packages scope");
+        expect(await run(octokit)).toMatchObject({ copied: 0, upToDate: 3 });
+      });
+
+      test("a fine-grained token never asks the packages API and gets the public image", async () => {
+        const { source, destination, run } = setup(rules, {}, { anonymousPull: true });
+        const { edge } = publicImage(source);
+        const { octokit, requests } = fakeOctokit({ token: "github_pat_11AAAA" });
+
+        expect(await run(octokit)).toMatchObject({ copied: 3, failed: 0 });
+        expect(requests).toEqual([]);
+        expect(digestOf(destination.manifests.get("mirror/tool")!.get("edge"))).toBe(edge.digest);
+      });
+
+      test("a classic token without read:packages falls back with one note and no warning", async () => {
+        capture();
+        const { source, run } = setup(rules, {}, { anonymousPull: true });
+        publicImage(source);
+        const refused = Object.assign(new Error("You need at least read:packages scope to list packages."), { status: 403 });
+        const { octokit } = fakeOctokit({ error: refused });
+
+        expect(await run(octokit)).toMatchObject({ copied: 3 });
+        await run(octokit);
+        expect(warnings).toEqual([]);
+        const notes = logs.filter((line) => line.includes("only public images named after their repository"));
+        expect(notes).toHaveLength(1);
+      });
+
+      test("a repository with no public image costs one request and logs nothing above debug", async () => {
+        capture();
+        const { source, destination, run } = setup(rules, {}, { anonymousPull: true, privateNames: new Set(["acme/tool"]) });
+        publicImage(source);
+        const { octokit } = fakeOctokit({ tokenless: true });
+
+        expect(await run(octokit)).toEqual({ packages: 0, copied: 0, upToDate: 0, failed: 0 });
+        expect(await run(octokit, repository({ fullName: "Acme/Nothing", name: "Nothing" }))).toMatchObject({ packages: 0 });
+        expect(destination.requests).toEqual([]);
+        expect(source.tokenRequests).toHaveLength(2);
+        expect(warnings).toEqual([]);
+        // Only the note that explains the fallback, once.
+        expect(logs.filter((line) => line.includes("[Container images]"))).toEqual([
+          "[Container images] This GitHub source has no token, so only public images named after their repository are copied",
+        ]);
+      });
+
+      test("past the tag page limit only the keep tags are copied", async () => {
+        capture();
+        const { source, destination, run } = setup({ containerImageLimit: 3 }, {}, { anonymousPull: true, tagPageSize: 1 });
+        const latest = addMultiPlatformImage(source, "acme/tool", ["latest"], "l");
+        const filler = Array.from({ length: MAX_PUBLIC_TAG_PAGES }, (_, i) => `build-${i}`);
+        addMultiPlatformImage(source, "acme/tool", filler, "f");
+        const { octokit } = fakeOctokit({ tokenless: true });
+
+        expect(await run(octokit)).toMatchObject({ copied: 1 });
+        expect([...destination.manifests.get("mirror/tool")!.keys()].filter((key) => !key.startsWith("sha256:"))).toEqual(["latest"]);
+        expect(digestOf(destination.manifests.get("mirror/tool")!.get("latest"))).toBe(latest.digest);
+        expect(logs.find((line) => line.includes(`more than ${MAX_PUBLIC_TAG_PAGES * 1000} tags`))).toBeDefined();
+      });
     });
 
     test("a rate limit is passed on, so the sync is retried after the reset", async () => {

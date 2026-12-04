@@ -73,15 +73,47 @@ export interface ContainerImageResult {
   failed: number;
 }
 
+/**
+ * How many pages of 1000 tags are read for a public image. Lists run oldest
+ * first, so the newest tags are on the last page; past this only the Always
+ * copy tags are copied.
+ */
+export const MAX_PUBLIC_TAG_PAGES = 50;
+
+/** Image and repository name parts the registry accepts. */
+const IMAGE_NAME_PART = /^[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*$/;
+
+/**
+ * Tags that hold a signature or attestation for another image rather than an
+ * image to run: cosign's `sha256-<digest>.sig` and the OCI referrers tags.
+ */
+const SIGNATURE_TAG = /^sha256-[a-f0-9]{64}(?:\.[a-z0-9]+)?$/i;
+
+/**
+ * Tokens GitHub's packages API never takes: fine-grained tokens and GitHub
+ * App tokens. Classic and OAuth tokens with read:packages work.
+ */
+const NO_PACKAGES_API = /^(?:github_pat_|ghs_|ghu_)/;
+
+export function isSignatureTag(tag: string): boolean {
+  return SIGNATURE_TAG.test(tag);
+}
+
 const warned = new Set<string>();
 
-function warnOnce(key: string, message: string): void {
+/** Says something once per process; later repeats go to debug. */
+function once(key: string, level: "warn" | "log", message: string): void {
   if (warned.has(key)) {
     console.debug(message);
     return;
   }
   warned.add(key);
-  console.warn(message);
+  if (level === "warn") console.warn(message);
+  else console.log(message);
+}
+
+function warnOnce(key: string, message: string): void {
+  once(key, "warn", message);
 }
 
 /** Lets tests see the first warning again. */
@@ -130,13 +162,47 @@ export function selectContainerImageTags(
       if (!tags.has(tag)) tags.set(tag, version.digest);
     }
     if (images >= rules.limit) continue;
-    const wanted = version.tags.filter((tag) => !keep.has(tag) && !releaseTagMatchesAny(tag, rules.skip));
+    const wanted = version.tags.filter(
+      (tag) => !keep.has(tag) && !isSignatureTag(tag) && !releaseTagMatchesAny(tag, rules.skip)
+    );
     if (wanted.length === 0) continue;
     images += 1;
     for (const tag of wanted) if (!tags.has(tag)) tags.set(tag, version.digest);
   }
 
   return { tags, images, missingKeepTags: rules.keep.filter((tag) => !seenKeep.has(tag)) };
+}
+
+/**
+ * The newest images of a public image, from the registry's tag list alone.
+ * ghcr.io lists tags in the order they were first pushed, so the walk starts
+ * at the end and looks up each tag's image until `limit` images are found.
+ * Tags of one build are pushed together, so they sit next to each other.
+ */
+export async function registryImageVersions(
+  tags: readonly string[],
+  rules: ContainerImageRules,
+  digestOf: (tag: string) => Promise<string | null>
+): Promise<ContainerImageVersion[]> {
+  const keep = new Set(rules.keep);
+  const versions: ContainerImageVersion[] = [];
+  const byDigest = new Map<string, ContainerImageVersion>();
+  for (let i = tags.length - 1; i >= 0 && rules.limit > 0; i--) {
+    const tag = tags[i];
+    if (keep.has(tag) || isSignatureTag(tag) || releaseTagMatchesAny(tag, rules.skip)) continue;
+    const digest = await digestOf(tag);
+    if (!digest) continue;
+    const known = byDigest.get(digest);
+    if (known) {
+      known.tags.push(tag);
+      continue;
+    }
+    if (versions.length >= rules.limit) break;
+    const version = { digest, tags: [tag] };
+    byDigest.set(digest, version);
+    versions.push(version);
+  }
+  return versions;
 }
 
 /** Reads the container image settings, falling back to the defaults. */
@@ -302,27 +368,60 @@ export async function mirrorContainerImagesToGitea({
   }
 
   const auth = (await octokit.auth()) as { type?: string; token?: string };
-  if (auth?.type === "unauthenticated" || !auth?.token) {
-    warnOnce(
-      "tokenless",
-      `[Container images] Skipped for ${repository.fullName}: GitHub lists packages only for a token with the read:packages scope, and this source has no token`
+  const token = auth?.type !== "unauthenticated" && auth?.token ? auth.token : undefined;
+  const owner = packageOwner(repository).login.toLowerCase();
+  const apiBaseUrl = String((octokit.request as { endpoint?: { DEFAULTS?: { baseUrl?: string } } }).endpoint?.DEFAULTS?.baseUrl ?? "https://api.github.com");
+  const registryUrl = sourceRegistryUrl ?? githubContainerRegistryUrl(apiBaseUrl);
+
+  // GitHub's packages API names every package linked to the repository,
+  // private ones and other names included, newest first by date. It only
+  // takes a classic token with read:packages. Public images pull without any
+  // token, so otherwise look for the one named after the repository, which is
+  // what GitHub's own publishing workflow calls it.
+  let packages: string[] | null = null;
+  if (token && !NO_PACKAGES_API.test(token)) {
+    try {
+      packages = await listLinkedContainerPackages(octokit, repository);
+    } catch (error) {
+      if (isRateLimitError(error)) throw error;
+      if (status(error) !== 403 && status(error) !== 401) throw error;
+    }
+  }
+  if (!packages) {
+    once(
+      `public-only:${config.userId ?? ""}`,
+      "log",
+      token
+        ? "[Container images] GitHub lists packages only for a classic token with the read:packages scope, so only public images named after their repository are copied"
+        : "[Container images] This GitHub source has no token, so only public images named after their repository are copied"
     );
-    return result;
   }
 
-  let packages: string[];
-  try {
-    packages = await listLinkedContainerPackages(octokit, repository);
-  } catch (error) {
-    if (isRateLimitError(error)) throw error;
-    if (status(error) === 403 || status(error) === 401) {
-      warnOnce(
-        `refused:${config.userId ?? ""}`,
-        `[Container images] GitHub refused to list the packages of ${packageOwner(repository).login} (${message(error).replace(/\.$/, "")}). Copying container images needs a classic personal access token with the read:packages scope; fine-grained tokens and GitHub Apps cannot list packages`
-      );
+  const source = new RegistryClient(
+    packages
+      ? // ghcr.io ignores the name and checks the token.
+        { url: registryUrl, username: config.githubConfig?.owner, password: token, actions: "pull", fetchImpl }
+      : { url: registryUrl, actions: "pull", fetchImpl }
+  );
+
+  let publicTags: { tags: string[]; complete: boolean } | null = null;
+  if (!packages) {
+    const imageName = (repository.fullName.split("/")[1] || repository.name).toLowerCase();
+    if (!IMAGE_NAME_PART.test(owner) || !IMAGE_NAME_PART.test(imageName)) {
+      console.debug(`[Container images] ${repository.fullName} cannot be an image name`);
       return result;
     }
-    throw error;
+    try {
+      publicTags = await source.listTags(`${owner}/${imageName}`, MAX_PUBLIC_TAG_PAGES);
+    } catch (error) {
+      // The registry refuses a token for an image that is private or missing.
+      if (!(error instanceof RegistryError && error.refused)) throw error;
+    }
+    if (!publicTags) {
+      console.debug(`[Container images] No public image at ${source.origin}/${owner}/${imageName}`);
+      return result;
+    }
+    packages = [imageName];
   }
   if (packages.length === 0) {
     console.debug(`[Container images] No container images on GitHub for ${repository.fullName}`);
@@ -331,15 +430,6 @@ export async function mirrorContainerImagesToGitea({
 
   const giteaUrl = config.giteaConfig.url.replace(/\/+$/, "");
   const giteaToken = decryptConfigTokens(config as Config).giteaConfig.token;
-  const apiBaseUrl = String((octokit.request as { endpoint?: { DEFAULTS?: { baseUrl?: string } } }).endpoint?.DEFAULTS?.baseUrl ?? "https://api.github.com");
-  const source = new RegistryClient({
-    url: sourceRegistryUrl ?? githubContainerRegistryUrl(apiBaseUrl),
-    // ghcr.io ignores the name and checks the token.
-    username: config.githubConfig?.owner,
-    password: auth.token,
-    actions: "pull",
-    fetchImpl,
-  });
   const destination = new RegistryClient({
     url: giteaUrl,
     username: config.giteaConfig.defaultOwner,
@@ -363,7 +453,6 @@ export async function mirrorContainerImagesToGitea({
   }
 
   const rules = containerImageRules(config);
-  const owner = packageOwner(repository).login.toLowerCase();
   let tempDir: string | undefined;
   try {
     for (const packageName of packages) {
@@ -376,15 +465,25 @@ export async function mirrorContainerImagesToGitea({
       let bytes = 0;
 
       try {
-        const versions =
-          rules.limit > 0
-            ? await listContainerImageVersions(
-                octokit,
-                repository,
-                packageName,
-                (listed) => selectContainerImageTags(listed, rules).images >= rules.limit
-              )
-            : [];
+        let versions: ContainerImageVersion[] = [];
+        if (rules.limit > 0 && publicTags) {
+          if (publicTags.complete) {
+            versions = await registryImageVersions(publicTags.tags, rules, (tag) => source.manifestDigest(sourceName, tag));
+          } else {
+            once(
+              `tag-pages:${sourceName}`,
+              "log",
+              `[Container images] ${packageName} has more than ${MAX_PUBLIC_TAG_PAGES * 1000} tags, so only the Always copy tags are copied`
+            );
+          }
+        } else if (rules.limit > 0) {
+          versions = await listContainerImageVersions(
+            octokit,
+            repository,
+            packageName,
+            (listed) => selectContainerImageTags(listed, rules).images >= rules.limit
+          );
+        }
         const selection = selectContainerImageTags(versions, rules);
         for (const tag of selection.missingKeepTags) {
           const digest = await source.manifestDigest(sourceName, tag);
