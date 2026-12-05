@@ -125,15 +125,19 @@ describe("read tools", () => {
       "GET /api/github/organizations": () => ({
         body: {
           organizations: [
-            { id: "o1", name: "acme", status: "mirrored", repositoryCount: 12, avatarUrl: "x", membershipRole: "member" },
+            { id: "o1", name: "acme", kind: "organization", status: "mirrored", repositoryCount: 12, avatarUrl: "x", membershipRole: "member" },
+            { id: "o2", name: "octocat", kind: "user", status: "imported", repositoryCount: 8, avatarUrl: "y", membershipRole: "member" },
           ],
         },
       }),
     });
     const result = await call("list_organizations");
     expect(result.data).toEqual({
-      total: 1,
-      organizations: [{ id: "o1", name: "acme", status: "mirrored", repositoryCount: 12, lastMirrored: null }],
+      total: 2,
+      organizations: [
+        { id: "o1", name: "acme", status: "mirrored", repositoryCount: 12, lastMirrored: null },
+        { id: "o2", name: "octocat", kind: "user", status: "imported", repositoryCount: 8, lastMirrored: null },
+      ],
     });
   });
 });

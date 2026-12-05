@@ -248,3 +248,56 @@ describe("GitHubSourceProvider.listOrganizationRepositories", () => {
     expect(paginate).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("GitHubSourceProvider user accounts (#644)", () => {
+  function userRepo(id: number, name: string, extra: Partial<GithubRestRepository> = {}) {
+    return { ...repo(id, name, "octocat"), owner: { login: "octocat", type: "User" }, ...extra };
+  }
+
+  test("getUser returns the user in the organization shape, and null for an organization or a 404", async () => {
+    const provider = new GitHubSourceProvider(connection);
+    const answers: Record<string, unknown> = {
+      octocat: { login: "octocat", type: "User", avatar_url: "https://a/1", public_repos: 8, created_at: "2011-01-25T18:44:36Z", updated_at: "2026-01-01T00:00:00Z" },
+      github: { login: "github", type: "Organization", avatar_url: "https://a/2", public_repos: 500 },
+    };
+    const getByUsername = mock(async ({ username }: { username: string }) => {
+      if (!(username in answers)) throw apiError(404);
+      return { data: answers[username] };
+    });
+    Object.defineProperty(provider, "octokit", { value: { users: { getByUsername } } });
+
+    expect(await provider.getUser("octocat")).toMatchObject({
+      name: "octocat",
+      avatarUrl: "https://a/1",
+      membershipRole: "member",
+      repositoryCount: 8,
+    });
+    expect(await provider.getUser("github")).toBeNull();
+    expect(await provider.getUser("nobody")).toBeNull();
+  });
+
+  test("getUser passes on errors other than a 404", async () => {
+    const provider = new GitHubSourceProvider(connection);
+    Object.defineProperty(provider, "octokit", {
+      value: { users: { getByUsername: async () => { throw apiError(403, "rate limit"); } } },
+    });
+    await expect(provider.getUser("octocat")).rejects.toThrow("rate limit");
+  });
+
+  test("listUserRepositories lists what the user owns, once each, without disabled ones", async () => {
+    const provider = new GitHubSourceProvider(connection);
+    const paginate = mock(async (_fn: unknown, params: { username: string; type: string; per_page: number }) => {
+      expect(params).toEqual({ username: "octocat", type: "owner", per_page: 100 });
+      return [userRepo(1, "Hello-World"), userRepo(1, "Hello-World"), userRepo(2, "old", { disabled: true } as any), userRepo(3, "Spoon-Knife", { fork: true })];
+    });
+    Object.defineProperty(provider, "octokit", { value: { repos: { listForUser: {} }, paginate } });
+
+    const repos = await provider.listUserRepositories("octocat");
+
+    expect(repos.map((r) => r.fullName)).toEqual(["octocat/Hello-World", "octocat/Spoon-Knife"]);
+    // Forks stay in: the fork policy belongs to the caller.
+    expect(repos[1].isForked).toBe(true);
+    // A user's repositories carry no organization from GitHub.
+    expect(repos[0].organization).toBeUndefined();
+  });
+});

@@ -24,6 +24,8 @@ import {
   selectNewRepositoriesByIdentity,
 } from "@/lib/repo-utils";
 import { resolveOrganizationSkipForks } from "@/lib/utils/mirror-overrides";
+import { listAccountRepositories } from "@/lib/source-providers/account-repositories";
+import type { OrganizationKind } from "@/lib/db/schema";
 import { requireAuthenticatedUserId } from "@/lib/auth-guards";
 
 export const POST: APIRoute = async ({ request, locals }) => {
@@ -256,18 +258,37 @@ export const POST: APIRoute = async ({ request, locals }) => {
     } catch {
       metadataFetched = false;
     }
+    // A name that is no organization may be a user account, which is added
+    // the same way and lists the repositories it owns (#644).
+    let kind: OrganizationKind = "organization";
+    if (!orgMetadata && metadataFetched && sourceProvider.getUser) {
+      orgMetadata = await sourceProvider.getUser(trimmedOrg);
+      if (orgMetadata) kind = "user";
+    }
     if (!orgMetadata && metadataFetched) {
       return jsonResponse({
         data: {
           success: false,
-          error: `Organization ${trimmedOrg} was not found on the configured source. A user account cannot be added as an organization; add its repositories one at a time instead.`,
+          error: sourceProvider.getUser
+            ? `No organization or user named ${trimmedOrg} was found on the source.`
+            : `Organization ${trimmedOrg} was not found on the configured source. A user account cannot be added on this source; add its repositories one at a time instead.`,
         },
         status: 404,
       });
     }
+    if (kind === "user" && source.username && orgMetadata!.name.toLowerCase() === source.username.toLowerCase()) {
+      return jsonResponse({
+        data: {
+          success: false,
+          error: `${orgMetadata!.name} is the account source ${source.name} connects with; its repositories are imported from the source already.`,
+        },
+        status: 400,
+      });
+    }
 
-    // Fetch every repository the source can see in the organization
-    const orgRepos = await sourceProvider.listOrganizationRepositories(trimmedOrg);
+    // Fetch every repository the source can see in the organization, or that
+    // the user owns
+    const orgRepos = await listAccountRepositories(sourceProvider, { name: trimmedOrg, kind });
 
     const orgData: GitOrg = orgMetadata ?? {
       name: trimmedOrg,
@@ -338,7 +359,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
       normalizedName: normalizedOrg,
       // Column is NOT NULL; the rate-limit fallback record carries "".
       avatarUrl: orgData.avatarUrl || "",
-      membershipRole: role ?? "member",
+      // A role means nothing for a user account.
+      membershipRole: kind === "user" ? "member" : role ?? "member",
+      kind,
       isIncluded: false,
       sourceId: source.id,
       status: "imported" as const,
@@ -352,7 +375,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
     const resPayload: AddOrganizationApiResponse = {
       success: true,
       organization: organizationRecord,
-      message: "Organization and repositories imported successfully",
+      message:
+        kind === "user"
+          ? "User and the repositories it owns imported successfully"
+          : "Organization and repositories imported successfully",
     };
 
     return jsonResponse({ data: resPayload, status: 200 });

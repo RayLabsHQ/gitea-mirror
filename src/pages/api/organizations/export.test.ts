@@ -83,7 +83,7 @@ const GET = routeModule.GET as NonNullable<typeof routeModule.GET>;
 const ORGANIZATION_EXPORT_COLUMNS = routeModule.ORGANIZATION_EXPORT_COLUMNS ?? [];
 
 const EXPECTED_HEADER =
-  "name,membershipRole,isIncluded,destinationOrg,status,repositoryCount," +
+  "name,kind,membershipRole,isIncluded,destinationOrg,status,repositoryCount," +
   "publicRepositoryCount,privateRepositoryCount,forkRepositoryCount," +
   "lastMirrored,errorMessage,createdAt,updatedAt";
 
@@ -178,6 +178,7 @@ describe.skipIf(!isChild)("GET /api/organizations/export", () => {
     expect(csv.split("\r\n")[1]).toBe(
       [
         "acme",
+        "organization",
         "admin",
         "true",
         "mirrors",

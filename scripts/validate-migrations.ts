@@ -1031,7 +1031,39 @@ const latestUpgradeFixtures: Record<string, UpgradeFixture> = {
     seed: seedPre0026Database,
     verify: verify0026Migration,
   },
+  "0027_organization_kind": {
+    seed: seedPre0027Database,
+    verify: verify0027Migration,
+  },
 };
+
+function seedPre0027Database(db: any) {
+  // An organization from before user accounts could be added (#644): it
+  // must stay an organization.
+  db.run("INSERT INTO users (id, email, username, name) VALUES ('u-ok27', 'ok27@example.com', 'ok27', 'Org Kind Twenty-Seven')");
+  db.run(
+    "INSERT INTO configs (id, user_id, name, is_active, github_config, gitea_config, schedule_config, cleanup_config) " +
+      "VALUES ('cfg-ok27', 'u-ok27', 'Default', 1, '{}', '{}', '{}', '{}')",
+  );
+  db.run(
+    "INSERT INTO organizations (id, user_id, config_id, name, normalized_name, avatar_url, membership_role, status) " +
+      "VALUES ('org-ok27', 'u-ok27', 'cfg-ok27', 'Acme', 'acme', '', 'admin', 'mirrored')",
+  );
+}
+
+function verify0027Migration(db: any) {
+  const column = (db.query("PRAGMA table_info(organizations)").all() as TableInfoRow[]).find((c) => c.name === "kind");
+  assert(column, "Expected organizations.kind to exist after migration");
+  assert(column.notnull === 1, "Expected organizations.kind to be NOT NULL");
+  assert(column.dflt_value === "'organization'", `Expected organizations.kind to default to 'organization', got ${column.dflt_value}`);
+  const org = db.query("SELECT kind, membership_role, status FROM organizations WHERE id = 'org-ok27'").get() as
+    | { kind: string; membership_role: string; status: string }
+    | null;
+  assert(
+    org?.kind === "organization" && org.membership_role === "admin" && org.status === "mirrored",
+    `Expected the existing organization to stay an organization with its role and status, got ${JSON.stringify(org)}`,
+  );
+}
 
 function seedPre0026Database(db: any) {
   // A source and a mirrored repository from before the token tracking: no

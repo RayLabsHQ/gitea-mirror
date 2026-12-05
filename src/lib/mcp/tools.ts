@@ -26,6 +26,8 @@ export interface ApiRepository {
 export interface ApiOrganization {
   id: string;
   name: string;
+  /** "user" for a user account added like an organization (#644). */
+  kind?: string;
   status: string;
   repositoryCount?: number;
   lastMirrored?: string | null;
@@ -137,6 +139,7 @@ function summarizeOrganization(org: ApiOrganization) {
   return {
     id: org.id,
     name: org.name,
+    ...(org.kind === "user" ? { kind: "user" } : {}),
     status: org.status,
     repositoryCount: org.repositoryCount ?? null,
     lastMirrored: org.lastMirrored ?? null,
@@ -279,7 +282,7 @@ export const MCP_TOOLS: McpTool[] = [
     name: "list_organizations",
     title: "List organizations",
     description:
-      "List the organizations Gitea Mirror tracks with their status and repository count. Each repository in them keeps its own status.",
+      "List the organizations Gitea Mirror tracks with their status and repository count. Each repository in them keeps its own status. A GitHub user added to mirror the repositories it owns is listed with kind \"user\".",
     input: {},
     annotations: READ,
     async run(client) {
@@ -369,14 +372,14 @@ export const MCP_TOOLS: McpTool[] = [
     name: "add_organization",
     title: "Add an organization",
     description:
-      "Start tracking an organization from the first connected source, with every repository in it, and unless mirror is false start mirroring them. A user account is not an organization: add its repositories one at a time.",
+      "Start tracking an organization from the first connected source, with every repository in it, and unless mirror is false start mirroring them. On GitHub the name can also be a user: then the repositories the user owns are tracked the same way.",
     input: {
       organization: z
         .string()
         .trim()
         .min(1)
         .max(300)
-        .describe("The organization name, or its URL on the source"),
+        .describe("The organization or GitHub user name, or its URL on the source"),
       mirror: z.boolean().default(true).describe("Start mirroring its repositories right away"),
     },
     annotations: WRITE,

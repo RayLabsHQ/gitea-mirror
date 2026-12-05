@@ -12,6 +12,7 @@ import { toCsv } from "@/lib/utils/csv";
  */
 const organizationExportSelection = {
   name: organizations.name,
+  kind: organizations.kind,
   membershipRole: organizations.membershipRole,
   isIncluded: organizations.isIncluded,
   destinationOrg: organizations.destinationOrg,

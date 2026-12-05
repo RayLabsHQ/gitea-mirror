@@ -91,6 +91,11 @@ let orgMetadataResult: GitOrg | null;
 /** When set, getOrganization throws it (e.g. an anonymous rate limit). */
 let orgMetadataError: { status?: number } & Error;
 let orgReposResult: GitRepo[];
+/** When set, the provider can add users (#644) and finds this one, or none on null. */
+let userResult: GitOrg | null | undefined;
+let userReposResult: GitRepo[];
+/** Which listing calls the provider saw. */
+let listingCalls: string[];
 
 const organizationsTable = { tableName: "organizations" };
 const repositoriesTable = { tableName: "repositories" };
@@ -296,8 +301,22 @@ if (isChild) {
           if (orgMetadataResult === null) return null;
           return { ...orgMetadataResult, name };
         },
-        listOrganizationRepositories: async (): Promise<GitRepo[]> =>
-          orgReposResult.slice(),
+        listOrganizationRepositories: async (name: string): Promise<GitRepo[]> => {
+          listingCalls.push(`org:${name}`);
+          return orgReposResult.slice();
+        },
+        ...(userResult === undefined
+          ? {}
+          : {
+              getUser: async (name: string): Promise<GitOrg | null> => {
+                listingCalls.push(`getUser:${name}`);
+                return userResult ? { ...userResult } : null;
+              },
+              listUserRepositories: async (name: string): Promise<GitRepo[]> => {
+                listingCalls.push(`user:${name}`);
+                return userReposResult.slice();
+              },
+            }),
       };
     },
   }));
@@ -352,6 +371,9 @@ beforeEach(() => {
   };
   orgMetadataError = undefined;
   orgReposResult = [repoFixture("alpha"), repoFixture("beta")];
+  userResult = undefined;
+  userReposResult = [];
+  listingCalls = [];
 });
 
 describe.skipIf(!isChild)("POST /api/sync/organization public add-org", () => {
@@ -636,13 +658,107 @@ describe.skipIf(!isChild)("POST /api/sync/organization for integrations", () => 
     expect(orgRows[0].membershipRole).toBe("admin");
   });
 
-  test("an organization the source does not know points at user accounts", async () => {
+  test("on a source that cannot add users, an unknown name points at adding repositories one at a time", async () => {
     orgMetadataResult = null;
 
-    const response = await postOrg({ org: "torvalds", provider: "github" });
+    const response = await postOrg({ org: "torvalds", provider: "gitlab" });
 
     expect(response.status).toBe(404);
     const data = await response.json();
-    expect(data.error).toContain("A user account cannot be added as an organization");
+    expect(data.error).toContain("A user account cannot be added on this source");
+  });
+});
+
+function userRepoFixture(name: string): GitRepo {
+  // A user's repositories carry no organization from the source.
+  return {
+    ...repoFixture(name),
+    fullName: `octocat/${name}`,
+    url: `https://github.com/octocat/${name}`,
+    cloneUrl: `https://github.com/octocat/${name}.git`,
+    owner: "octocat",
+    organization: undefined,
+  };
+}
+
+describe.skipIf(!isChild)("POST /api/sync/organization with a user account (#644)", () => {
+  beforeEach(() => {
+    orgMetadataResult = null;
+    userResult = {
+      name: "octocat",
+      avatarUrl: "https://avatars.githubusercontent.com/u/583231",
+      membershipRole: "member",
+      isIncluded: false,
+      status: "imported",
+      repositoryCount: 2,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    userReposResult = [userRepoFixture("Hello-World"), userRepoFixture("Spoon-Knife")];
+  });
+
+  test("adds a user like an organization, with the repositories it owns", async () => {
+    const response = await postOrg({ org: "OctoCat", provider: "github", role: "admin" });
+
+    expect(response.status).toBe(200);
+    expect((await response.json()).message).toBe("User and the repositories it owns imported successfully");
+    expect(listingCalls).toEqual(["getUser:OctoCat", "user:OctoCat"]);
+    expect(insertedOrgRecords).toHaveLength(1);
+    expect(insertedOrgRecords[0]).toMatchObject({
+      name: "octocat",
+      normalizedName: "octocat",
+      kind: "user",
+      // A role means nothing for a user.
+      membershipRole: "member",
+      repositoryCount: 2,
+    });
+    // Its repositories belong to it the way an organization's do, which is
+    // what the mirror, sync, placement and delete paths go by.
+    expect(insertedRepoRows.map((row) => [row.fullName, row.organization])).toEqual([
+      ["octocat/Hello-World", "octocat"],
+      ["octocat/Spoon-Knife", "octocat"],
+    ]);
+  });
+
+  test("an organization is still added as one, without asking for a user", async () => {
+    orgMetadataResult = {
+      name: "acme",
+      avatarUrl: "",
+      membershipRole: "member",
+      isIncluded: false,
+      status: "imported",
+      repositoryCount: 2,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+
+    const response = await postOrg({ org: "acme", provider: "github" });
+
+    expect(response.status).toBe(200);
+    expect(listingCalls).toEqual(["org:acme"]);
+    expect(insertedOrgRecords[0]).toMatchObject({ name: "acme", kind: "organization" });
+  });
+
+  test("a name that is neither 404s and adds nothing", async () => {
+    userResult = null;
+
+    const response = await postOrg({ org: "ghost", provider: "github" });
+
+    expect(response.status).toBe(404);
+    expect((await response.json()).error).toBe("No organization or user named ghost was found on the source.");
+    expect(insertedOrgRecords).toHaveLength(0);
+    expect(insertedRepoRows).toHaveLength(0);
+  });
+
+  test("the account the source connects with is refused: its repositories come in already", async () => {
+    const own = makeSourceRow({ provider: "github", username: "OctoCat", token: "enc:t" });
+    sourceRows.push(own);
+
+    const response = await postOrg({ org: "octocat", sourceId: own.id });
+
+    expect(response.status).toBe(400);
+    expect((await response.json()).error).toContain("is the account source GitHub connects with");
+    expect(listingCalls).toEqual(["getUser:octocat"]);
+    expect(insertedOrgRecords).toHaveLength(0);
   });
 });

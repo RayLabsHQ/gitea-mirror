@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Plus, RefreshCw, Building2, Check, AlertCircle, Clock, Ban, Layers } from "lucide-react";
+import { Plus, RefreshCw, Building2, Check, AlertCircle, Clock, Ban, Layers, UserRound } from "lucide-react";
 import type { MirrorOverrides, Organization } from "@/lib/db/schema";
 import type { FilterParams } from "@/types/filter";
 import type { SourceApiRecord } from "@/types/config";
@@ -377,7 +377,11 @@ export function OrganizationList({
               <div className="space-y-2">
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
-                    <Building2 className="h-5 w-5 text-muted-foreground flex-shrink-0" />
+                    {org.kind === "user" ? (
+                      <UserRound className="h-5 w-5 text-muted-foreground flex-shrink-0" />
+                    ) : (
+                      <Building2 className="h-5 w-5 text-muted-foreground flex-shrink-0" />
+                    )}
                     <a 
                       href={`${withBase('/repositories')}?organization=${encodeURIComponent(org.name || '')}`}
                       className="font-medium hover:underline cursor-pointer truncate"
@@ -395,15 +399,21 @@ export function OrganizationList({
                 </div>
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
-                    <span
-                      className={`text-xs px-2 py-0.5 rounded-full capitalize ${
-                        org.membershipRole === "member"
-                          ? "bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200"
-                          : "bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-200"
-                      }`}
-                    >
-                      {org.membershipRole}
-                    </span>
+                    {org.kind === "user" ? (
+                      <span className="text-xs px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
+                        User
+                      </span>
+                    ) : (
+                      <span
+                        className={`text-xs px-2 py-0.5 rounded-full capitalize ${
+                          org.membershipRole === "member"
+                            ? "bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200"
+                            : "bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-200"
+                        }`}
+                      >
+                        {org.membershipRole}
+                      </span>
+                    )}
                     {hasMultipleSources && (
                       <Badge
                         variant="outline"
@@ -497,12 +507,16 @@ export function OrganizationList({
                       >
                         {org.name}
                       </a>
-                      <Badge 
-                        variant={org.membershipRole === "member" ? "secondary" : "default"}
-                        className="capitalize"
-                      >
-                        {org.membershipRole}
-                      </Badge>
+                      {org.kind === "user" ? (
+                        <Badge variant="secondary">User</Badge>
+                      ) : (
+                        <Badge
+                          variant={org.membershipRole === "member" ? "secondary" : "default"}
+                          className="capitalize"
+                        >
+                          {org.membershipRole}
+                        </Badge>
+                      )}
                     </div>
                   </div>
                 </div>

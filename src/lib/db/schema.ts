@@ -471,6 +471,10 @@ export const mirrorJobSchema = z.object({
   resumeAttempts: z.number().optional(),
 });
 
+/** An organization (GitLab: group), or a user account added like one (#644). */
+export const organizationKindEnum = z.enum(["organization", "user"]);
+export type OrganizationKind = z.infer<typeof organizationKindEnum>;
+
 export const organizationSchema = z.object({
   id: z.string(),
   userId: z.string(),
@@ -484,6 +488,7 @@ export const organizationSchema = z.object({
   // way, and no foreign key is deliberate.
   sourceId: z.string().optional().nullable(),
   membershipRole: z.enum(["member", "admin", "owner", "billing_manager"]).default("member"),
+  kind: organizationKindEnum.default("organization"),
   isIncluded: z.boolean().default(true),
   destinationOrg: z.string().optional().nullable(),
   mirrorOverrides: mirrorOverridesSchema.optional().nullable(),
@@ -835,6 +840,11 @@ export const organizations = sqliteTable("organizations", {
   sourceId: text("source_id"),
 
   membershipRole: text("membership_role").notNull().default("member"),
+
+  // "user" for a user account added to mirror the repositories it owns
+  // (#644). It lists and mirrors like an organization; only the listing call
+  // and the label differ.
+  kind: text("kind").notNull().default("organization"),
 
   isIncluded: integer("is_included", { mode: "boolean" })
     .notNull()

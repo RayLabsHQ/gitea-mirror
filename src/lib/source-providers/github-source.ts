@@ -263,6 +263,45 @@ export class GitHubSourceProvider implements SourceProvider {
       .map((repo) => mapGithubRestRepository(repo, this.connection));
   }
 
+  async getUser(name: string): Promise<GitOrg | null> {
+    try {
+      const { data } = await this.octokit.users.getByUsername({ username: name });
+      // The route answers for organizations too; those are added as one.
+      if (data.type !== "User") return null;
+      return {
+        name: data.login,
+        avatarUrl: data.avatar_url,
+        membershipRole: "member",
+        isIncluded: false,
+        status: "imported",
+        repositoryCount: data.public_repos,
+        createdAt: toDate(data.created_at),
+        updatedAt: toDate(data.updated_at),
+      };
+    } catch (error) {
+      if (statusOf(error) === 404) return null;
+      throw error;
+    }
+  }
+
+  async listUserRepositories(name: string): Promise<GitRepo[]> {
+    // `type=owner` leaves out what the user only collaborates on. Paging can
+    // return a repository twice when the user pushes between pages.
+    const page = await this.octokit.paginate(this.octokit.repos.listForUser, {
+      username: name,
+      type: "owner",
+      per_page: 100,
+    });
+    const seen = new Set<number>();
+    const repos: GitRepo[] = [];
+    for (const repo of page) {
+      if (seen.has(repo.id) || repo.disabled) continue;
+      seen.add(repo.id);
+      repos.push(mapGithubRestRepository(repo as GithubRestRepository, this.connection));
+    }
+    return repos;
+  }
+
   async getRepository(owner: string, name: string): Promise<GitRepo | null> {
     try {
       const { data } = await this.octokit.rest.repos.get({ owner, repo: name });

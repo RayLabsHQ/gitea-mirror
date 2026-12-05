@@ -27,11 +27,14 @@ import { resolveOrganizationSkipForks } from '@/lib/utils/mirror-overrides';
 import { triggerNewRepositoriesNotification } from '@/lib/notification-service';
 import type { SourceRecord } from '@/lib/sources';
 import { reportListedRepositories } from '@/lib/source-visibility';
+import { listAccountRepositories } from '@/lib/source-providers/account-repositories';
 
 /** The organization fields re-discovery reads. */
 export interface DiscoverableOrganization {
   id: string;
   name: string;
+  /** "user" for a user account added like an organization (#644). */
+  kind?: string | null;
   sourceId?: string | null;
   status?: string | null;
   isIncluded?: boolean | null;
@@ -119,7 +122,7 @@ export async function rediscoverRepositoriesForOrganization({
   );
 
   const sourceProvider = createSourceProviderFromSource(source, { userId });
-  const orgRepos = await sourceProvider.listOrganizationRepositories(organization.name);
+  const orgRepos = await listAccountRepositories(sourceProvider, organization);
   // Tracked repositories of the organization that turned private are noticed
   // here: a public organization's repositories are in no other listing.
   await reportListedRepositories(userId, config, orgRepos);

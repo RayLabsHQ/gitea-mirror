@@ -27,6 +27,7 @@ import {
   DEFAULT_SOURCE_PROVIDER,
   SOURCE_PROVIDER_DEFAULT_URLS,
   SOURCE_PROVIDER_KINDS,
+  sourceKindAddsUsers,
   sourceKindListsRepositories,
   SOURCE_PROVIDER_LABELS,
   SOURCE_PROVIDER_ORG_NOUNS,
@@ -121,6 +122,9 @@ export default function AddOrganizationDialog({
     effectiveSourceUrl || SOURCE_PROVIDER_DEFAULT_URLS[effectiveProvider]
   ).replace(/\/+$/, "");
   const urlPlaceholder = `${exampleInstanceUrl}/your-${orgNoun}`;
+  // GitHub also takes a user, whose own repositories are added (#644).
+  const addsUsers = sourceKindAddsUsers(effectiveProvider);
+  const nameNoun = addsUsers ? `${orgNoun} or user` : orgNoun;
 
   const resetForm = () => {
     setError("");
@@ -194,8 +198,8 @@ export default function AddOrganizationDialog({
     if (!org || org.trim() === "") {
       setError(
         urlIsUnparsed
-          ? `That does not look like a ${providerLabel} ${orgNoun} URL.`
-          : `Please enter a valid ${orgNoun} name.`
+          ? `That does not look like a ${providerLabel} ${nameNoun} URL.`
+          : `Please enter a valid ${nameNoun} name.`
       );
       return;
     }
@@ -237,9 +241,11 @@ export default function AddOrganizationDialog({
 
       <DialogContent className="w-[calc(100%-2rem)] sm:max-w-[425px] gap-0 gap-y-6 mx-4 sm:mx-0">
         <DialogHeader>
-          <DialogTitle>Add {orgNounCapitalized}</DialogTitle>
+          <DialogTitle>{addsUsers ? "Add Organization or User" : `Add ${orgNounCapitalized}`}</DialogTitle>
           <DialogDescription>
-            {`You can add public ${orgNoun}s`}
+            {addsUsers
+              ? "Add an organization, or a user to mirror the repositories they own."
+              : `You can add public ${orgNoun}s`}
           </DialogDescription>
         </DialogHeader>
 
@@ -395,8 +401,8 @@ export default function AddOrganizationDialog({
               />
               <p className="mt-1.5 text-xs text-muted-foreground">
                 {urlIsUnparsed
-                  ? `Could not read ${orgNounWithArticle} from that.`
-                  : `Paste ${orgNounWithArticle} URL and the name below fills in.`}
+                  ? `Could not read ${addsUsers ? "an organization or user" : orgNounWithArticle} from that.`
+                  : `Paste ${addsUsers ? "an organization or user" : orgNounWithArticle} URL and the name below fills in.`}
               </p>
             </div>
 
@@ -416,7 +422,7 @@ export default function AddOrganizationDialog({
                 htmlFor="organizationName"
                 className="block text-sm font-medium mb-1.5"
               >
-                {orgNounCapitalized} Name
+                {addsUsers ? "Organization or User Name" : `${orgNounCapitalized} Name`}
               </label>
               <input
                 id="organizationName"
@@ -434,6 +440,11 @@ export default function AddOrganizationDialog({
             <div>
               <label className="block text-sm font-medium mb-1">
                 Membership Role
+                {addsUsers && (
+                  <span className="ml-1.5 font-normal text-xs text-muted-foreground">
+                    (organizations only)
+                  </span>
+                )}
               </label>
 
               <RadioGroup
@@ -473,6 +484,8 @@ export default function AddOrganizationDialog({
             <Button type="submit" disabled={isLoading}>
               {isLoading ? (
                 <LoaderCircle className="h-4 w-4 animate-spin" />
+              ) : addsUsers ? (
+                "Add"
               ) : (
                 `Add ${orgNounCapitalized}`
               )}
