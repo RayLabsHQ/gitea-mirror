@@ -21,8 +21,8 @@ import {
   calcBatchSizeForInsert,
   normalizeGitRepoToInsert,
   repositoryIdentityKeys,
-  selectNewRepositoriesByIdentity,
 } from '@/lib/repo-utils';
+import { selectNewRepositories } from '@/lib/repository-renames';
 import { resolveOrganizationSkipForks } from '@/lib/utils/mirror-overrides';
 import { triggerNewRepositoriesNotification } from '@/lib/notification-service';
 import type { SourceRecord } from '@/lib/sources';
@@ -137,14 +137,15 @@ export async function rediscoverRepositoriesForOrganization({
     repo => repo.isDisabled !== true && !(skipOrgForks && repo.isForked)
   );
 
-  const { fresh: repoRecords, alreadyTracked } = selectNewRepositoriesByIdentity(
+  const { fresh: repoRecords, alreadyTracked } = await selectNewRepositories(
     mirrorableRepos.map(repo =>
       normalizeGitRepoToInsert(
         { ...repo, organization: repo.organization ?? organization.name },
         { userId, configId: config.id, sourceId: source.id }
       )
     ),
-    knownKeys
+    knownKeys,
+    { userId }
   );
 
   if (repoRecords.length > 0) {

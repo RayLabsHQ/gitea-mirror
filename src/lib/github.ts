@@ -597,6 +597,7 @@ export async function getGithubRepositories({
     const toGitRepo = (repo: (typeof repos)[number]): GitRepo => ({
       name: repo.name,
       fullName: repo.full_name,
+      sourceRepoId: String(repo.id),
       url: repo.html_url,
       cloneUrl: repo.clone_url,
 
@@ -679,6 +680,7 @@ interface GitHubStarListNode {
 
 interface GitHubRepositoryListItem {
   __typename: "Repository";
+  databaseId?: number | null;
   name: string;
   nameWithOwner: string;
   url: string;
@@ -780,6 +782,7 @@ async function getGithubRepositoriesForStarList(
                 nodes {
                   __typename
                   ... on Repository {
+                    databaseId
                     name
                     nameWithOwner
                     url
@@ -843,6 +846,7 @@ function mapGraphqlRepoToGitRepo(repo: GitHubRepositoryListItem): GitRepo {
   return {
     name: repo.name,
     fullName: repo.nameWithOwner,
+    sourceRepoId: repo.databaseId != null ? String(repo.databaseId) : null,
     url: repo.url,
     cloneUrl: toHttpsCloneUrl(repo.url),
 
@@ -937,6 +941,7 @@ export async function getGithubStarredRepositories({
     return starredRepos.map((repo) => ({
       name: repo.name,
       fullName: repo.full_name,
+      sourceRepoId: String(repo.id),
       url: repo.html_url,
       cloneUrl: repo.clone_url,
 
@@ -1097,6 +1102,7 @@ export async function getGithubOrganizationRepositories({
     return repos.map((repo) => ({
       name: repo.name,
       fullName: repo.full_name,
+      sourceRepoId: String(repo.id),
       url: repo.html_url,
       cloneUrl: repo.clone_url ?? "",
 

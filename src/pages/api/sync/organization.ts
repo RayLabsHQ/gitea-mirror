@@ -21,8 +21,8 @@ import {
   normalizeGitRepoToInsert,
   calcBatchSizeForInsert,
   repositoryIdentityKeys,
-  selectNewRepositoriesByIdentity,
 } from "@/lib/repo-utils";
+import { selectNewRepositories } from "@/lib/repository-renames";
 import { resolveOrganizationSkipForks } from "@/lib/utils/mirror-overrides";
 import { listAccountRepositories } from "@/lib/source-providers/account-repositories";
 import type { OrganizationKind } from "@/lib/db/schema";
@@ -320,14 +320,15 @@ export const POST: APIRoute = async ({ request, locals }) => {
       })
       .from(repositories)
       .where(eq(repositories.userId, userId));
-    const { fresh: repoRecords, alreadyTracked } = selectNewRepositoriesByIdentity(
+    const { fresh: repoRecords, alreadyTracked } = await selectNewRepositories(
       mirrorableRepos.map((repo) =>
         normalizeGitRepoToInsert(
           { ...repo, organization: repo.organization ?? orgData.name },
           { userId, configId, sourceId: source.id }
         )
       ),
-      repositoryIdentityKeys(existingRepos)
+      repositoryIdentityKeys(existingRepos),
+      { userId }
     );
     if (alreadyTracked.length > 0) {
       console.log(

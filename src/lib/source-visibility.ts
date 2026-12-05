@@ -24,7 +24,7 @@
  * they pull or push. Nothing here ever makes a mirror public.
  */
 
-import { eq } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { db, repositories } from "@/lib/db";
 import type { Config } from "@/types/config";
 import { createMirrorJob } from "@/lib/helpers";
@@ -40,6 +40,7 @@ export interface ListedVisibility {
   sourceUrl?: string | null;
   isPrivate: boolean;
   visibility?: string | null;
+  sourceRepoId?: string | null;
 }
 
 /** The stored side of the comparison. */
@@ -51,6 +52,7 @@ export interface TrackedVisibility {
   sourceUrl?: string | null;
   isPrivate: boolean;
   visibility: string;
+  sourceRepoId?: string | null;
 }
 
 /** A tracked repository whose mirror may need to follow it to private. */
@@ -89,7 +91,7 @@ function listedVisibility(listed: ListedVisibility): VisibilityChange["visibilit
 export function matchTrackedToListing<Row extends TrackedVisibility>(
   tracked: Row[],
   listed: ListedVisibility[]
-): Array<{ row: Row; isPrivate: boolean; visibility: VisibilityChange["visibility"] }> {
+): Array<{ row: Row; isPrivate: boolean; visibility: VisibilityChange["visibility"]; sourceRepoId: string | null }> {
   const listedByKey = new Map<string, ListedVisibility>();
   for (const repo of listed) {
     listedByKey.set(
@@ -102,12 +104,12 @@ export function matchTrackedToListing<Row extends TrackedVisibility>(
     );
   }
 
-  const matches: Array<{ row: Row; isPrivate: boolean; visibility: VisibilityChange["visibility"] }> = [];
+  const matches: Array<{ row: Row; isPrivate: boolean; visibility: VisibilityChange["visibility"]; sourceRepoId: string | null }> = [];
   for (const row of tracked) {
     const now = listedByKey.get(repositoryIdentityKey(row));
     if (!now) continue;
     const visibility = listedVisibility(now);
-    matches.push({ row, isPrivate: visibility !== "public", visibility });
+    matches.push({ row, isPrivate: visibility !== "public", visibility, sourceRepoId: now.sourceRepoId ?? null });
   }
   return matches;
 }
@@ -152,11 +154,21 @@ export async function refreshTrackedVisibility(
       mirroredLocation: repositories.mirroredLocation,
       destinationProvider: repositories.destinationProvider,
       destinationUrl: repositories.destinationUrl,
+      sourceRepoId: repositories.sourceRepoId,
     })
     .from(repositories)
     .where(eq(repositories.userId, userId));
+  const matches = matchTrackedToListing(tracked, listed);
+  // The listing carries each repository's id on the source, which follows it
+  // through a rename (repository-renames.ts). Rows that do not hold it yet,
+  // tracked before the column existed, take it from here.
+  await storeSourceRepoIds(
+    matches
+      .filter(({ row, sourceRepoId }) => sourceRepoId && row.sourceRepoId !== sourceRepoId)
+      .map(({ row, sourceRepoId }) => ({ id: row.id, sourceRepoId: sourceRepoId! }))
+  );
   const changes: VisibilityChange[] = [];
-  for (const { row, isPrivate, visibility } of matchTrackedToListing(tracked, listed)) {
+  for (const { row, isPrivate, visibility } of matches) {
     if (row.isPrivate === isPrivate && row.visibility === visibility) {
       noteVisibilityConfirmed(row.id);
       continue;
@@ -193,6 +205,32 @@ export async function refreshTrackedVisibility(
     }
   }
   return changes;
+}
+
+/** Three parameters a row (CASE pair and IN), under SQLite's 999. */
+const SOURCE_ID_BATCH = 300;
+
+/** Never throws: the visibility refresh it runs ahead of must not depend on it. */
+async function storeSourceRepoIds(rows: Array<{ id: string; sourceRepoId: string }>): Promise<void> {
+  try {
+    for (let i = 0; i < rows.length; i += SOURCE_ID_BATCH) {
+      const batch = rows.slice(i, i + SOURCE_ID_BATCH);
+      const value = sql.join(
+        [sql`CASE ${repositories.id}`, ...batch.map((row) => sql`WHEN ${row.id} THEN ${row.sourceRepoId}`), sql`END`],
+        sql` `
+      );
+      await db
+        .update(repositories)
+        .set({ sourceRepoId: value })
+        .where(inArray(repositories.id, batch.map((row) => row.id)));
+    }
+  } catch (error) {
+    console.warn(
+      `[Visibility] Could not store the source ids of ${rows.length} repositories: ${
+        error instanceof Error ? error.message : String(error)
+      }`
+    );
+  }
 }
 
 const RECORD_ONCE_WITHIN_MS = 60 * 1000;
@@ -242,6 +280,7 @@ export function toListedVisibility(repo: GitRepo): ListedVisibility {
     ...repositorySourceColumns(repo),
     isPrivate: repo.isPrivate,
     visibility: repo.visibility,
+    sourceRepoId: repo.sourceRepoId ?? null,
   };
 }
 

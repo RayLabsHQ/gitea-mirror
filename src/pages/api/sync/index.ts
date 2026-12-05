@@ -10,8 +10,8 @@ import {
   normalizeGitRepoToInsert,
   calcBatchSizeForInsert,
   repositoryIdentityKeys,
-  selectNewRepositoriesByIdentity,
 } from "@/lib/repo-utils";
+import { selectNewRepositories } from "@/lib/repository-renames";
 import { loadOrganizationForkPolicies } from "@/lib/utils/mirror-overrides";
 import { requireAuthenticatedUserId } from "@/lib/auth-guards";
 import { isMirrorableGitHubRepo } from "@/lib/repo-eligibility";
@@ -210,11 +210,14 @@ export const POST: APIRoute = async ({ request, locals }) => {
           const existingRepoKeys = repositoryIdentityKeys(existingRepos);
           const existingOrgMap = new Map(existingOrgs.map((o) => [o.normalizedName, o.status]));
 
-          insertedRepos = selectNewRepositoriesByIdentity(
-            newRepos.filter(
-              (r) => !r.organization || !ignoredOrgNames.has(r.organization.toLowerCase())
-            ),
-            existingRepoKeys
+          insertedRepos = (
+            await selectNewRepositories(
+              newRepos.filter(
+                (r) => !r.organization || !ignoredOrgNames.has(r.organization.toLowerCase())
+              ),
+              existingRepoKeys,
+              { userId }
+            )
           ).fresh;
           insertedOrgs = newOrgs.filter((o) => !existingOrgMap.has(o.normalizedName));
 

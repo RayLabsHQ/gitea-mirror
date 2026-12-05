@@ -35,7 +35,14 @@ function applyMigrations(): void {
   }
 }
 
-type Listed = { fullName: string; isPrivate: boolean; visibility: string; sourceProvider?: string; sourceUrl?: string };
+type Listed = {
+  fullName: string;
+  isPrivate: boolean;
+  visibility: string;
+  sourceProvider?: string;
+  sourceUrl?: string;
+  sourceRepoId?: string | null;
+};
 const listed = (fullName: string, visibility: "public" | "private" | "internal", extra: Partial<Listed> = {}): Listed => ({
   fullName,
   isPrivate: visibility !== "public",
@@ -354,6 +361,29 @@ describe.skipIf(!isolated)("stored visibility follows the source", () => {
 
       expect(locked).toHaveLength(1);
       expect(listedInFull()).toBe(true);
+    });
+
+    test("rows without the source's id for the repository take it from the listing", async () => {
+      const old = seedRepo("me/old");
+      const known = seedRepo("me/known", { sourceRepoId: "2" });
+      const recreated = seedRepo("me/recreated", { sourceRepoId: "3" });
+
+      await visibility.reportListedRepositories("user-1", config, [
+        listed("me/old", "public", { sourceRepoId: "1" }),
+        listed("me/known", "public", { sourceRepoId: "2" }),
+        // Deleted and made again under the same name: the row follows the name.
+        listed("me/recreated", "public", { sourceRepoId: "30" }),
+        listed("me/untracked", "public", { sourceRepoId: "4" }),
+      ] as any);
+
+      const ids = Object.fromEntries(
+        db
+          .select({ id: schema.repositories.id, sourceRepoId: schema.repositories.sourceRepoId })
+          .from(schema.repositories)
+          .all()
+          .map((row) => [row.id, row.sourceRepoId])
+      );
+      expect(ids).toEqual({ [old]: "1", [known]: "2", [recreated]: "30" });
     });
 
     test("a starred or an organization listing is reported the same way", async () => {

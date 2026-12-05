@@ -35,6 +35,7 @@ export function normalizeGitRepoToInsert(
     userId,
     configId,
     sourceId,
+    sourceRepoId: repo.sourceRepoId ?? null,
     name: repo.name,
     fullName: repo.fullName,
     normalizedFullName: repo.fullName.toLowerCase(),

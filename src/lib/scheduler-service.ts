@@ -18,9 +18,9 @@ import {
   normalizeGitRepoToInsert,
   calcBatchSizeForInsert,
   repositoryIdentityKeys,
-  selectNewRepositoriesByIdentity,
   dedupeRepositoriesByIdentity,
 } from '@/lib/repo-utils';
+import { selectNewRepositories } from '@/lib/repository-renames';
 import { isMirrorableGitHubRepo } from '@/lib/repo-eligibility';
 import { loadOrganizationForkPolicies, orgForkSkipDecision } from '@/lib/utils/mirror-overrides';
 import { createMirrorJob } from '@/lib/helpers';
@@ -260,9 +260,10 @@ async function importRepositoriesFromSources(
       const candidates = mirrorableGithubRepos.map(repo =>
         normalizeGitRepoToInsert(repo, { userId, configId: config.id, sourceId: source.id })
       );
-      const { fresh: reposToInsert, alreadyTracked } = selectNewRepositoriesByIdentity(
+      const { fresh: reposToInsert, alreadyTracked } = await selectNewRepositories(
         candidates,
-        existingRepoKeys
+        existingRepoKeys,
+        { userId }
       );
       const newRepos = reposToInsert;
       if (alreadyTracked.length > 0) {

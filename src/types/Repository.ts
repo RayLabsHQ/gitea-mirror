@@ -74,6 +74,12 @@ export interface GitRepo {
   /** Host the repository came from. Absent means GitHub. */
   sourceProvider?: SourceProviderKind;
   sourceUrl?: string;
+  /**
+   * The repository's id on its source host (GitHub, GitLab and Gitea number
+   * them), as text. Unlike the name it survives a rename or a transfer.
+   * Absent for plain git hosts.
+   */
+  sourceRepoId?: string | null;
   /** Source row this repository belongs to; dangling (or null) after the source was removed. */
   sourceId?: string | null;
   destinationOrg?: string | null;
