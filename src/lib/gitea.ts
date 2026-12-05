@@ -57,6 +57,11 @@ import {
 import { multipartFileBody, type MultipartFileBody } from "./utils/multipart-file-body";
 import { createReleaseAssetDir } from "./utils/release-asset-files";
 import { withRepositoryLog } from "./log-context";
+import {
+  createIssueCommentsLoader,
+  createPullRequestDetailsLoader,
+  type PullRequestDetails,
+} from "./github-graphql-details";
 import { rm } from "node:fs/promises";
 import path from "node:path";
 import { persistMetadataPassProgress } from "./metadata-progress-store";
@@ -3647,6 +3652,32 @@ export const mirrorGitRepoIssuesToGitea = async ({
 
   noteMetadataConcurrency(config.userId, "issues", issueConcurrencyLimit);
 
+  // The comments of the issues this pass copies them for, read 50 issues to
+  // a GraphQL query instead of one REST request each; REST still reads
+  // whatever GraphQL could not.
+  const issueComments = includeComments
+    ? await createIssueCommentsLoader({
+        octokit,
+        owner,
+        repo,
+        order: filteredIssues
+          .filter(
+            (issue) =>
+              issue.comments !== 0 &&
+              classifyPassItem({
+                number: issue.number,
+                updatedAt: issue.updated_at,
+                plan,
+                cursor: syncCursor,
+                resume,
+                existsInDestination: giteaIssueByGitHubNumber.has(issue.number),
+              }) === "sync" &&
+              (issueState === "all" || issue.state === issueState || giteaIssueByGitHubNumber.has(issue.number))
+          )
+          .map((issue) => issue.number),
+      })
+    : undefined;
+
   let unchangedIssueCount = 0;
   let filteredOutIssueCount = 0;
 
@@ -3928,16 +3959,23 @@ export const mirrorGitRepoIssuesToGitea = async ({
       // for responses that omit the field, where the count is unknown.
       if (includeComments && issue.comments !== 0) {
         // Clone comments
-        const comments = await octokit.paginate(
-          octokit.rest.issues.listComments,
-          {
-            owner,
-            repo,
-            issue_number: issue.number,
-            per_page: 100,
-          },
-          (res) => res.data
-        );
+        const comments: Array<{
+          id: number;
+          body?: string | null;
+          created_at: string;
+          user?: { login?: string } | null;
+        }> =
+          (await issueComments?.take(issue.number)) ??
+          (await octokit.paginate(
+            octokit.rest.issues.listComments,
+            {
+              owner,
+              repo,
+              issue_number: issue.number,
+              per_page: 100,
+            },
+            (res) => res.data
+          ));
 
         // Ensure comments are applied in chronological order to preserve discussion flow
         const sortedComments = comments
@@ -5938,27 +5976,33 @@ export async function mirrorGitRepoPullRequestsToGitea({
   /**
    * Post what Gitea does not have yet. `reviewComments` is the count from
    * the detail, or "repository" for a pull request mirrored before.
-   * Throws when something could not be read or posted; what was posted
-   * stays, and the next try posts the rest.
+   * `conversation` is what a GraphQL query read already; without it REST
+   * lists them. Throws when something could not be read or posted; what
+   * was posted stays, and the next try posts the rest.
    */
   const mirrorPullRequestComments = async ({
     number,
     giteaIssueNumber,
     reviewComments,
     newIssue,
+    conversation,
   }: {
     number: number;
     giteaIssueNumber: number;
     reviewComments: number | "repository";
     newIssue: boolean;
+    conversation?: PullRequestDetails["conversation"];
   }): Promise<void> => {
-    const timeline = await octokit.paginate(
-      octokit.rest.issues.listEventsForTimeline,
-      { owner, repo, issue_number: number, per_page: 100 },
-      (res) => res.data as unknown as TimelineEvent[]
-    );
-    const lineComments =
-      reviewComments === "repository"
+    const timeline =
+      conversation?.timeline ??
+      (await octokit.paginate(
+        octokit.rest.issues.listEventsForTimeline,
+        { owner, repo, issue_number: number, per_page: 100 },
+        (res) => res.data as unknown as TimelineEvent[]
+      ));
+    const lineComments = conversation
+      ? conversation.reviewComments
+      : reviewComments === "repository"
         ? await reviewCommentsFromRepository(number)
         : reviewComments > 0
           ? await octokit.paginate(
@@ -6107,30 +6151,52 @@ export async function mirrorGitRepoPullRequestsToGitea({
   let retriedCount = 0;
   let completedRetryCount = 0;
 
+  // Already finished by this pass, or a full pass revisiting a pull
+  // request that is in Gitea and has not changed since the last completed
+  // pass: its detail, commits and files are the same, so skip reading them
+  // (#449 follow-up). An issue that is not complete yet gets them anyway
+  // (#629).
+  const classifyWorkItem = (item: PullRequestWorkItem) => {
+    const retryOnly = item.retryOnly === true;
+    const wasIncomplete = incompleteNumbers.has(item.number);
+    let itemClass = retryOnly
+      ? "sync"
+      : classifyPassItem({
+          number: item.number,
+          updatedAt: (item as { updated_at?: string | null }).updated_at,
+          plan,
+          cursor: syncCursor,
+          resume,
+          existsInDestination: existingPrIssuesByNumber.has(item.number),
+        });
+    if (itemClass === "unchanged" && wasIncomplete) itemClass = "sync";
+    return { retryOnly, wasIncomplete, itemClass };
+  };
+  // The pull requests this pass reads from GitHub, read 20 to a GraphQL
+  // query instead of four or five REST requests each; REST still reads
+  // whatever GraphQL could not.
+  const pullRequestDetails = await createPullRequestDetailsLoader({
+    octokit,
+    owner,
+    repo,
+    order: workItems
+      .filter((item) => {
+        const { itemClass } = classifyWorkItem(item);
+        return (
+          itemClass === "sync" ||
+          (itemClass === "unchanged" && backfillComments && existingPrIssuesByNumber.has(item.number))
+        );
+      })
+      .map((item) => item.number),
+  });
+
   let processedPullRequests: unknown[];
   try {
   processedPullRequests = await processWithRetry(
     workItems,
     async (listedPr) => {
       let pr: ListedPullRequest = listedPr;
-      const retryOnly = listedPr.retryOnly === true;
-      const wasIncomplete = incompleteNumbers.has(listedPr.number);
-      // Already finished by this pass, or a full pass revisiting a pull
-      // request that is in Gitea and has not changed since the last
-      // completed pass: its detail, commits and files are the same, so
-      // skip the three GitHub calls (#449 follow-up). An issue that is not
-      // complete yet gets them anyway (#629).
-      let itemClass = retryOnly
-        ? "sync"
-        : classifyPassItem({
-            number: listedPr.number,
-            updatedAt: (listedPr as { updated_at?: string | null }).updated_at,
-            plan,
-            cursor: syncCursor,
-            resume,
-            existsInDestination: existingPrIssuesByNumber.has(listedPr.number),
-          });
-      if (itemClass === "unchanged" && wasIncomplete) itemClass = "sync";
+      const { retryOnly, wasIncomplete, itemClass } = classifyWorkItem(listedPr);
       if (wasIncomplete && itemClass === "sync") retriedCount++;
       if (itemClass !== "sync") {
         if (itemClass === "unchanged") {
@@ -6176,11 +6242,13 @@ export async function mirrorGitRepoPullRequestsToGitea({
           }
           // Mirrored before comments were copied: copy them now (#630).
           if (existing && backfillComments) {
+            const fetched = await pullRequestDetails?.take(listedPr.number);
             const copied = await tryPullRequestComments({
               number: listedPr.number,
               giteaIssueNumber: existing.number,
               reviewComments: "repository",
               newIssue: false,
+              conversation: fetched?.conversation,
             });
             if (!copied) return;
           }
@@ -6195,10 +6263,15 @@ export async function mirrorGitRepoPullRequestsToGitea({
         // Fetch additional PR data for rich metadata. Only the pull request
         // itself is needed; without the commits or the files the issue is
         // written without that section and tried again next sync (#629).
+        const fetched = await pullRequestDetails?.take(pr.number);
         const [detailResult, commitsResult, filesResult] = await Promise.allSettled([
-          octokit.rest.pulls.get({ owner, repo, pull_number: pr.number }),
-          octokit.rest.pulls.listCommits({ owner, repo, pull_number: pr.number, per_page: 10 }),
-          octokit.rest.pulls.listFiles({ owner, repo, pull_number: pr.number, per_page: 100 })
+          fetched ? { data: fetched.detail } : octokit.rest.pulls.get({ owner, repo, pull_number: pr.number }),
+          fetched
+            ? { data: fetched.commits }
+            : octokit.rest.pulls.listCommits({ owner, repo, pull_number: pr.number, per_page: 10 }),
+          fetched
+            ? { data: fetched.files }
+            : octokit.rest.pulls.listFiles({ owner, repo, pull_number: pr.number, per_page: 100 }),
         ]);
         for (const result of [detailResult, commitsResult, filesResult]) {
           if (result.status === "rejected" && isRateLimitError(result.reason)) throw result.reason;
@@ -6354,6 +6427,7 @@ export async function mirrorGitRepoPullRequestsToGitea({
             giteaIssueNumber: giteaIssue.number,
             reviewComments: Number((prDetail.data as { review_comments?: number }).review_comments ?? 1),
             newIssue: !existingPrIssue,
+            conversation: fetched?.conversation,
           }));
         if (!retryOnly && commentsCopied) completedNumbers.add(pr.number);
         console.debug(`[Pull Requests] ✅ Successfully created issue for PR #${pr.number}`);
