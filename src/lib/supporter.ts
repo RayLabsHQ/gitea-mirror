@@ -4,8 +4,10 @@
  * sponsored. "I've sponsored" asks GitHub with the account's own saved
  * token, which sees that account's sponsorships, private and past ones
  * included, and falls back to GitHub's public list of the maintainer's
- * sponsors for another username or a token that cannot list its own. It is
- * a nudge, not a lock, so a check that can be talked around is fine.
+ * sponsors for another username or a token that cannot list its own. The
+ * first time the banner is due, the app asks once on its own, so a past
+ * sponsor is thanked instead of asked. It is a nudge, not a lock, so a
+ * check that can be talked around is fine.
  */
 
 /** The GitHub account sponsorships go to (.github/FUNDING.yml). */
@@ -25,6 +27,7 @@ export interface SupporterRow {
   createdAt: Date | null;
   supporterSince: Date | null;
   supporterSnoozedUntil: Date | null;
+  supporterCheckedAt?: Date | null;
 }
 
 /** Whether the account should see the banner now. */
@@ -33,6 +36,14 @@ export function bannerVisible(row: SupporterRow, now = new Date()): boolean {
   if (row.supporterSnoozedUntil && row.supporterSnoozedUntil > now) return false;
   if (row.createdAt && now.getTime() - row.createdAt.getTime() < GRACE_DAYS * DAY) return false;
   return true;
+}
+
+/**
+ * Whether to ask GitHub on the account's behalf before showing the banner:
+ * once, the first time it is due, and only with a token to ask with.
+ */
+export function quietCheckDue(row: SupporterRow, hasToken: boolean, now = new Date()): boolean {
+  return hasToken && !row.supporterCheckedAt && bannerVisible(row, now);
 }
 
 export function snoozeUntil(now = new Date()): Date {

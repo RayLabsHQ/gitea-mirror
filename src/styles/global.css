@@ -39,6 +39,8 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+  --color-sponsors: var(--sponsors);
+  --color-sponsors-on-primary: var(--sponsors-on-primary);
 }
 
 :root {
@@ -74,6 +76,11 @@
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
+  /* GitHub Sponsors pink (Primer fgColor-sponsors), only for the sponsor
+     heart. The on-primary one sits on a primary button, which is dark in
+     the light theme and light in the dark one. */
+  --sponsors: #bf3989;
+  --sponsors-on-primary: #db61a2;
 }
 
 .dark {
@@ -108,6 +115,8 @@
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
+  --sponsors: #db61a2;
+  --sponsors-on-primary: #bf3989;
 }
 
 @layer base {

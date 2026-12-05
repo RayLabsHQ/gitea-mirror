@@ -7,12 +7,17 @@ import { createSecureErrorResponse, jsonResponse } from "@/lib/utils";
 import { createGitHubClient } from "@/lib/github";
 import { isGitHubAppCredential } from "@/lib/github-app-credentials";
 import { decryptSourceToken, listSources, resolveGitHubApiBaseUrl } from "@/lib/sources";
-import { GITHUB_LOGIN, bannerVisible, checkSponsorship, snoozeUntil, type GraphQL } from "@/lib/supporter";
+import { GITHUB_LOGIN, bannerVisible, checkSponsorship, quietCheckDue, snoozeUntil, type GraphQL } from "@/lib/supporter";
 
 const actionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("snooze") }),
   z.object({ action: z.literal("hide") }),
-  z.object({ action: z.literal("check"), login: z.string().trim().regex(GITHUB_LOGIN).optional() }),
+  z.object({
+    action: z.literal("check"),
+    login: z.string().trim().regex(GITHUB_LOGIN).optional(),
+    // The one check the app makes on its own, the first time the banner is due.
+    quiet: z.boolean().optional(),
+  }),
 ]);
 
 /**
@@ -42,6 +47,7 @@ async function supporterRow(userId: string) {
       supporterSince: users.supporterSince,
       supporterLogin: users.supporterLogin,
       supporterSnoozedUntil: users.supporterSnoozedUntil,
+      supporterCheckedAt: users.supporterCheckedAt,
     })
     .from(users)
     .where(eq(users.id, userId))
@@ -49,7 +55,11 @@ async function supporterRow(userId: string) {
   return row;
 }
 
-/** Whether to show the banner, and the supporter mark. */
+/**
+ * Whether to show the banner, and the supporter mark. quietCheck asks the
+ * page to run the one check the app makes on its own before the banner
+ * shows, so a past sponsor is thanked instead of asked.
+ */
 export const GET: APIRoute = async ({ request, locals }) => {
   try {
     const authResult = await requireAuthenticatedUserId({ request, locals });
@@ -58,11 +68,14 @@ export const GET: APIRoute = async ({ request, locals }) => {
     const row = await supporterRow(authResult.userId);
     if (!row) return jsonResponse({ data: { error: "Account not found" }, status: 404 });
     const banner = bannerVisible(row);
+    const canCheck = banner ? (await githubTokens(authResult.userId)).length > 0 : false;
+    const quietCheck = quietCheckDue(row, canCheck);
     return jsonResponse({
       data: {
-        banner,
+        banner: banner && !quietCheck,
+        quietCheck,
         supporter: row.supporterSince ? { login: row.supporterLogin, since: row.supporterSince } : null,
-        canCheck: banner ? (await githubTokens(authResult.userId)).length > 0 : false,
+        canCheck,
       },
     });
   } catch (error) {
@@ -95,6 +108,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
       return jsonResponse({ data: { hidden: true } });
     }
 
+    if (body.quiet) {
+      const row = await supporterRow(userId);
+      if (!row || row.supporterCheckedAt || !bannerVisible(row)) return jsonResponse({ data: { result: "skipped" } });
+    }
     const clients: GraphQL[] = (await githubTokens(userId)).map((token) => {
       const octokit = createGitHubClient(token, userId);
       return (query, variables) => octokit.graphql(query, variables);
@@ -102,13 +119,15 @@ export const POST: APIRoute = async ({ request, locals }) => {
     if (clients.length === 0) {
       return jsonResponse({ data: { error: "No GitHub token is saved to check with" }, status: 409 });
     }
+    // Recorded before asking, so a failing token cannot make every page ask again.
+    await db.update(users).set({ supporterCheckedAt: new Date() }).where(eq(users.id, userId));
     const result = await checkSponsorship({ clients, login: body.login });
     if (result.result === "found") {
       await db
         .update(users)
         .set({ supporterSince: new Date(), supporterLogin: result.login })
         .where(eq(users.id, userId));
-      console.log(`[Supporter] Found a sponsorship from @${result.login}`);
+      console.log(`[Supporter] Found a sponsorship from @${result.login}${body.quiet ? " on the first check" : ""}`);
     }
     return jsonResponse({ data: result });
   } catch (error) {

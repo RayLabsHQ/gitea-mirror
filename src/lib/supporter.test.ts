@@ -4,6 +4,7 @@ import {
   SNOOZE_DAYS,
   bannerVisible,
   checkSponsorship,
+  quietCheckDue,
   snoozeUntil,
   type GraphQL,
 } from "./supporter";
@@ -37,6 +38,22 @@ describe("bannerVisible", () => {
   test("Not now lasts 15 days", () => {
     expect(SNOOZE_DAYS).toBe(15);
     expect(snoozeUntil(now).getTime() - now.getTime()).toBe(15 * DAY);
+  });
+});
+
+describe("quietCheckDue", () => {
+  const row = { createdAt: daysAgo(30), supporterSince: null, supporterSnoozedUntil: null, supporterCheckedAt: null };
+
+  test("asks once, when the banner is first due and there is a token", () => {
+    expect(quietCheckDue(row, true, now)).toBe(true);
+    expect(quietCheckDue({ ...row, supporterCheckedAt: daysAgo(1) }, true, now)).toBe(false);
+    expect(quietCheckDue(row, false, now)).toBe(false);
+  });
+
+  test("waits while the banner would not show", () => {
+    expect(quietCheckDue({ ...row, createdAt: daysAgo(2) }, true, now)).toBe(false);
+    expect(quietCheckDue({ ...row, supporterSince: daysAgo(10) }, true, now)).toBe(false);
+    expect(quietCheckDue({ ...row, supporterSnoozedUntil: new Date(now.getTime() + DAY) }, true, now)).toBe(false);
   });
 });
 

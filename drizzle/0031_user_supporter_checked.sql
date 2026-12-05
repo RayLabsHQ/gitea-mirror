@@ -1,0 +1,1 @@
+ALTER TABLE `users` ADD `supporter_checked_at` integer;
