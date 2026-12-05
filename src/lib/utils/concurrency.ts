@@ -446,6 +446,9 @@ export async function processWithResilience<T, R>(
         inProgress: false,
         isCompleted: true,
       });
+      // Rows a restart left for this job to resume now wait for the next run.
+      const { retireResumeNotes } = await import("@/lib/stuck-status-recovery");
+      await retireResumeNotes(jobId);
     } else {
       await updateMirrorJobProgress({
         jobId,

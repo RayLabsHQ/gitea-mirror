@@ -76,7 +76,7 @@ if (isolated) {
         await recordRateLimitPause({ userId: config.userId, repository, action: "sync", error });
         throw error;
       }
-      await db.update(schema.repositories).set({ status: "synced" }).where(eq(schema.repositories.id, repository.id));
+      await db.update(schema.repositories).set({ status: "synced", errorMessage: null }).where(eq(schema.repositories.id, repository.id));
     },
   }));
 }
@@ -236,5 +236,48 @@ describe.skipIf(!isolated)("a rate limit stop (#660)", () => {
     expect(lines.filter((line) => line.startsWith("Resuming job job-660 stopped at the source rate limit"))).toHaveLength(1);
     expect(lines).toContain("Recovery process completed. Success: 0, Failures: 0, Stopped at the rate limit: 1");
     expect(notifications).not.toContain("failed");
+  });
+
+  test("rows a restart left for the job no longer say it resumes them once the limit closes it", async () => {
+    const ids = ["s1", "s2", "s3", "s4", "s5"];
+    const twentyMinutesAgo = new Date(Date.now() - 20 * 60 * 1000);
+    // Mid-sync when the process died: still marked syncing, from before this process.
+    for (const id of ids) {
+      await insertRepository(id, "syncing");
+      await db.update(schema.repositories).set({ updatedAt: twentyMinutesAgo }).where(eq(schema.repositories.id, id));
+    }
+    limitedRepository = "s1";
+    await db.insert(schema.mirrorJobs).values({
+      id: "job-660-restart",
+      userId: "u1",
+      message: "Sync",
+      status: "mirroring",
+      jobType: "sync",
+      inProgress: true,
+      itemIds: ids,
+      completedItemIds: [],
+      completedItems: 0,
+      totalItems: ids.length,
+      startedAt: twentyMinutesAgo,
+      lastCheckpoint: twentyMinutesAgo,
+    });
+
+    const { forceRecovery } = await import("./recovery");
+    const { buildResumeStoppedByRateLimitMessage } = await import("./stuck-status-recovery");
+    expect(await forceRecovery()).toBe(true);
+
+    const [job] = await db.select().from(schema.mirrorJobs).where(eq(schema.mirrorJobs.id, "job-660-restart"));
+    expect(job.status).toBe("warning");
+    const done = new Set(job.completedItemIds ?? []);
+    expect(done.has("s1")).toBe(false);
+    for (const id of ids) {
+      const row = await readRepository(id);
+      expect(row.errorMessage ?? "").not.toContain("resumes on its own");
+      if (!done.has(id)) {
+        expect(row.status).toBe("failed");
+        expect(row.errorMessage).toBe(buildResumeStoppedByRateLimitMessage("syncing"));
+      }
+    }
+    expect(error).not.toHaveBeenCalled();
   });
 });

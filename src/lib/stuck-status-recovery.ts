@@ -31,7 +31,7 @@
  */
 
 import { db, repositories, organizations, mirrorJobs } from "@/lib/db";
-import { inArray, eq } from "drizzle-orm";
+import { and, inArray, eq } from "drizzle-orm";
 import { repoStatusEnum } from "@/types/Repository";
 import { createMirrorJob } from "@/lib/helpers";
 import { getProcessStart } from "@/lib/process-start";
@@ -115,6 +115,16 @@ export function buildStuckResetUpdate(
   };
 }
 
+type InterruptedWork = "syncing" | "mirroring";
+
+/** The note on a row an interrupted job is about to pick up again (#620). */
+function resumeNote(doing: InterruptedWork): string {
+  return (
+    `Interrupted by a restart while ${doing}. ` +
+    `The job it was part of resumes on its own; nothing to do.`
+  );
+}
+
 /** errorMessage for a row an interrupted job picks up again (#620). */
 export function buildResumeResetUpdate(
   previousStatus: string,
@@ -126,11 +136,76 @@ export function buildResumeResetUpdate(
     // for the resumed job to claim it, and "failed" is what a job's own
     // failure handling and the scheduler already expect.
     status: repoStatusEnum.parse("failed") as "failed",
-    errorMessage:
-      `Interrupted by a restart while ${doing}. ` +
-      `The job it was part of resumes on its own; nothing to do.`,
+    errorMessage: resumeNote(doing),
     updatedAt: now,
   };
+}
+
+/** errorMessage once the resumed job stopped at the source rate limit (#660). */
+export function buildResumeStoppedByRateLimitMessage(doing: InterruptedWork): string {
+  return (
+    `Interrupted by a restart while ${doing}, and the resumed job stopped at the source rate limit. ` +
+    `The next scheduled run will retry, or you can use Retry once the limit resets.`
+  );
+}
+
+/** Which work a row's resume note names, or null when it carries none. */
+function interruptedWorkOf(errorMessage: string | null): InterruptedWork | null {
+  if (errorMessage === resumeNote("syncing")) return "syncing";
+  if (errorMessage === resumeNote("mirroring")) return "mirroring";
+  return null;
+}
+
+/**
+ * A job closed at the source rate limit no longer resumes the rows it did not
+ * finish (#660), so the ones still telling the user it will are told what
+ * happens instead. They stay failed, like an interrupted row with no job to
+ * resume it. Never throws: the job is already closed.
+ */
+export async function retireResumeNotes(jobId: string): Promise<number> {
+  try {
+    const [job] = await db
+      .select({ itemIds: mirrorJobs.itemIds, completedItemIds: mirrorJobs.completedItemIds })
+      .from(mirrorJobs)
+      .where(eq(mirrorJobs.id, jobId))
+      .limit(1);
+    const done = new Set(job?.completedItemIds ?? []);
+    const left = (job?.itemIds ?? []).filter((id) => !done.has(id));
+    if (left.length === 0) return 0;
+
+    const now = new Date();
+    let retired = 0;
+    const repoRows = await db
+      .select({ id: repositories.id, errorMessage: repositories.errorMessage })
+      .from(repositories)
+      .where(and(inArray(repositories.id, left), eq(repositories.status, "failed")));
+    for (const row of repoRows) {
+      const doing = interruptedWorkOf(row.errorMessage);
+      if (!doing) continue;
+      await db
+        .update(repositories)
+        .set({ errorMessage: buildResumeStoppedByRateLimitMessage(doing), updatedAt: now })
+        .where(eq(repositories.id, row.id));
+      retired += 1;
+    }
+    const orgRows = await db
+      .select({ id: organizations.id, errorMessage: organizations.errorMessage })
+      .from(organizations)
+      .where(and(inArray(organizations.id, left), eq(organizations.status, "failed")));
+    for (const row of orgRows) {
+      const doing = interruptedWorkOf(row.errorMessage);
+      if (!doing) continue;
+      await db
+        .update(organizations)
+        .set({ errorMessage: buildResumeStoppedByRateLimitMessage(doing), updatedAt: now })
+        .where(eq(organizations.id, row.id));
+      retired += 1;
+    }
+    return retired;
+  } catch (error) {
+    console.warn(`[StuckStatusRecovery] Could not update the rows job ${jobId} left at the rate limit:`, error);
+    return 0;
+  }
 }
 
 /**
