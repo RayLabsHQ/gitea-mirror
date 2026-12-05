@@ -211,6 +211,13 @@
       "when": 1796454693095,
       "tag": "0029_user_last_seen_version",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "6",
+      "when": 1796459931340,
+      "tag": "0030_user_supporter",
+      "breakpoints": true
     }
   ]
 }

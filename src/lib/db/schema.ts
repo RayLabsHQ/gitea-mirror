@@ -548,6 +548,13 @@ export const users = sqliteTable("users", {
   // at the version they were made on; null is an account from before the
   // dialog (release-notes.ts).
   lastSeenVersion: text("last_seen_version"),
+  // The support banner (supporter.ts). supporterSince is when the account
+  // became a supporter, supporterLogin the GitHub account whose sponsorship
+  // was found (null when it said so with no token to check), and
+  // supporterSnoozedUntil how long "Not now" hides the banner.
+  supporterSince: integer("supporter_since", { mode: "timestamp" }),
+  supporterLogin: text("supporter_login"),
+  supporterSnoozedUntil: integer("supporter_snoozed_until", { mode: "timestamp" }),
 }, (_table) => []);
 
 export const events = sqliteTable("events", {

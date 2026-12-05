@@ -1043,12 +1043,37 @@ const latestUpgradeFixtures: Record<string, UpgradeFixture> = {
     seed: seedPre0029Database,
     verify: verify0029Migration,
   },
+  "0030_user_supporter": {
+    seed: seedPre0030Database,
+    verify: verify0030Migration,
+  },
 };
 
 function seedPre0029Database(db: any) {
   // An account from before What's new: it has seen no version, so it is
   // shown the running version's notes once.
   db.run("INSERT INTO users (id, email, username, name) VALUES ('u-wn29', 'wn29@example.com', 'wn29', 'Whats New Twenty-Nine')");
+}
+
+function seedPre0030Database(db: any) {
+  // An account from before the support banner: nothing about it is known yet.
+  db.run("INSERT INTO users (id, email, username, name) VALUES ('u-sp30', 'sp30@example.com', 'sp30', 'Supporter Thirty')");
+}
+
+function verify0030Migration(db: any) {
+  const columns = db.query("PRAGMA table_info(users)").all() as TableInfoRow[];
+  for (const name of ["supporter_since", "supporter_login", "supporter_snoozed_until"]) {
+    const column = columns.find((c) => c.name === name);
+    assert(column, `Expected users.${name} to exist after migration`);
+    assert(column.notnull === 0 && column.dflt_value === null, `Expected users.${name} to be nullable with no default`);
+  }
+  const user = db.query("SELECT supporter_since, supporter_login, supporter_snoozed_until, email FROM users WHERE id = 'u-sp30'").get() as
+    | { supporter_since: number | null; supporter_login: string | null; supporter_snoozed_until: number | null; email: string }
+    | null;
+  assert(
+    user?.supporter_since === null && user.supporter_login === null && user.supporter_snoozed_until === null && user.email === "sp30@example.com",
+    `Expected the existing account to keep its row with no supporter state, got ${JSON.stringify(user)}`,
+  );
 }
 
 function verify0029Migration(db: any) {

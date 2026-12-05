@@ -16,6 +16,12 @@ A self-hosted web app that copies repositories from GitHub, GitLab, Gitea, Forge
 
 Yes. Gitea Mirror is open source under the [AGPL-3.0](https://github.com/RayLabsHQ/gitea-mirror/blob/main/LICENSE) and has no paid tier. You run it, and the Gitea or Forgejo server it mirrors into, on your own hardware.
 
+### What is the support banner in the sidebar?
+
+It asks you to sponsor the project on GitHub, $25 once or any amount you like. Nothing is locked without it. **Not now** hides it for 15 days, and a new account does not see it in its first week. Each account in the app has its own banner.
+
+After sponsoring, click **I've sponsored**. Gitea Mirror asks GitHub, with the GitHub token you saved, whether that account has sponsored the project; private, past and monthly sponsorships all count. If it has, the banner is gone for good and a small heart sits next to the version. Sponsored from another GitHub account? Enter its username instead; for another account only public sponsorships show up. The check is one GitHub request, sent only when you click. With no github.com token saved, for example with only a GitHub App, GitLab or Gitea source, **I've sponsored** hides the banner without checking.
+
 ### Do I need a Gitea or Forgejo server already?
 
 Yes. Gitea Mirror creates and manages mirrors on a server you already run; it does not include one. Both can run on the same machine. The server needs to reach your source, because Gitea and Forgejo pull the code themselves.
