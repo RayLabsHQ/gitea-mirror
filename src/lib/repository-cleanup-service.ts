@@ -334,6 +334,13 @@ async function scanForOrphanedRepositories(config: any): Promise<OrphanScan> {
       const githubReposByFullName = new Map(
         allGithubRepos.map((repo) => [repo.fullName, repo] as const)
       );
+      // A repository renamed or transferred on the source is listed under its
+      // new name; its id says it is still there. Discovery renames the row.
+      const githubReposBySourceId = new Map(
+        allGithubRepos
+          .filter((repo) => repo.sourceRepoId)
+          .map((repo) => [repo.sourceRepoId!, repo] as const)
+      );
 
       // Only identify repositories as orphaned if we successfully accessed the
       // source. This prevents false positives when the source is down or the
@@ -371,7 +378,9 @@ async function scanForOrphanedRepositories(config: any): Promise<OrphanScan> {
           return false;
         }
 
-        const githubRepo = githubReposByFullName.get(repo.fullName);
+        const githubRepo =
+          githubReposByFullName.get(repo.fullName) ??
+          (repo.sourceRepoId ? githubReposBySourceId.get(repo.sourceRepoId) : undefined);
         if (!githubRepo) {
           // Missing from the bulk list — candidate for direct confirmation below,
           // not yet a confirmed orphan.

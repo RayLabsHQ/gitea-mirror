@@ -38,6 +38,7 @@ export function githubApiBaseUrl(): string {
 }
 
 export interface GithubRestRepository {
+  id?: number;
   name: string;
   full_name: string;
   html_url: string;
@@ -67,6 +68,7 @@ export function mapGithubRestRepository(
   return {
     name: repo.name,
     fullName: repo.full_name,
+    sourceRepoId: repo.id != null ? String(repo.id) : null,
     url: repo.html_url,
     cloneUrl: repo.clone_url ?? "",
 

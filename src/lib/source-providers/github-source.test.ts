@@ -180,6 +180,7 @@ describe("GitHubSourceProvider.listOrganizationRepositories", () => {
     expect(repos[0].organization).toBe("acme");
     expect(repos[0].sourceProvider).toBe("github");
     expect(repos[0].sourceUrl).toBe("https://github.com");
+    expect(repos[0].sourceRepoId).toBe("1");
   });
 
   test("keeps public repositories when the org refuses the private and member passes with 403", async () => {

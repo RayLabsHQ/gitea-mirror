@@ -197,6 +197,7 @@ export function mapGiteaRepository(
 
     sourceProvider: "gitea",
     sourceUrl: connection.url,
+    sourceRepoId: repo.id != null ? String(repo.id) : null,
   };
 }
 

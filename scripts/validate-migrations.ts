@@ -1035,7 +1035,40 @@ const latestUpgradeFixtures: Record<string, UpgradeFixture> = {
     seed: seedPre0027Database,
     verify: verify0027Migration,
   },
+  "0028_repository_source_id": {
+    seed: seedPre0028Database,
+    verify: verify0028Migration,
+  },
 };
+
+function seedPre0028Database(db: any) {
+  // A mirrored repository from before source ids were stored: it keeps its
+  // row and mirror, with no id until a listing names it.
+  db.run("INSERT INTO users (id, email, username, name) VALUES ('u-si28', 'si28@example.com', 'si28', 'Source Id Twenty-Eight')");
+  db.run(
+    "INSERT INTO configs (id, user_id, name, is_active, github_config, gitea_config, schedule_config, cleanup_config) " +
+      "VALUES ('cfg-si28', 'u-si28', 'Default', 1, '{}', '{}', '{}', '{}')",
+  );
+  db.run(
+    "INSERT INTO repositories (id, user_id, config_id, name, full_name, normalized_full_name, url, clone_url, owner, default_branch, status, mirrored_location) " +
+      "VALUES ('repo-si28', 'u-si28', 'cfg-si28', 'tool', 'acme/tool', 'acme/tool', 'https://github.com/acme/tool', 'https://github.com/acme/tool.git', 'acme', 'main', 'mirrored', 'acme/tool')",
+  );
+}
+
+function verify0028Migration(db: any) {
+  const column = (db.query("PRAGMA table_info(repositories)").all() as TableInfoRow[]).find((c) => c.name === "source_repo_id");
+  assert(column, "Expected repositories.source_repo_id to exist after migration");
+  assert(column.notnull === 0, "Expected repositories.source_repo_id to be nullable");
+  const index = db.query("SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_repositories_source_repo_id'").get();
+  assert(index, "Expected idx_repositories_source_repo_id to exist after migration");
+  const repo = db.query("SELECT source_repo_id, status, mirrored_location FROM repositories WHERE id = 'repo-si28'").get() as
+    | { source_repo_id: string | null; status: string; mirrored_location: string }
+    | null;
+  assert(
+    repo?.source_repo_id === null && repo.status === "mirrored" && repo.mirrored_location === "acme/tool",
+    `Expected the existing repository to keep its status and mirror with no source id yet, got ${JSON.stringify(repo)}`,
+  );
+}
 
 function seedPre0027Database(db: any) {
   // An organization from before user accounts could be added (#644): it

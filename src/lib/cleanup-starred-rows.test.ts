@@ -53,13 +53,17 @@ const calls = {
 let existing = new Set<string>();
 /** Repositories the account has starred. */
 let starred = new Set<string>();
+/** The source's ids for repositories, by full name. */
+let sourceIds = new Map<string, string>();
 
 const provider = {
   connection: { token: "token", username: "me", url: "https://github.com", provider: "github" },
   listRepositories: async () => [gitRepo("me/owned")],
   listStarredRepositories: async (config: any) => {
     calls.starListings.push(config?.githubConfig?.starredLists);
-    return [...starred].map((fullName) => gitRepo(fullName, { isStarred: true }));
+    return [...starred].map((fullName) =>
+      gitRepo(fullName, { isStarred: true, sourceRepoId: sourceIds.get(fullName) ?? null })
+    );
   },
   getRepository: async (owner: string, name: string) => {
     calls.lookups.push(`${owner}/${name}`);
@@ -151,6 +155,7 @@ if (isolated) {
       calls.starChecks.length = 0;
       existing = new Set(["me/owned", "them/still-starred", "them/unstarred"]);
       starred = new Set(["them/still-starred"]);
+      sourceIds = new Map();
       await seed([
         repoRow("me/owned"),
         repoRow("them/still-starred", { isStarred: true }),
@@ -179,6 +184,18 @@ if (isolated) {
 
       expect(orphaned.map((repo: any) => repo.fullName).sort()).toEqual(["them/deleted", "them/unstarred"]);
       expect(calls.starChecks.sort()).toEqual(["them/deleted", "them/unstarred"]);
+      expect(calls.lookups).toEqual([]);
+    });
+
+    test("a starred repository renamed on the source is found by its id, not checked or archived", async () => {
+      await seed([repoRow("me/owned"), repoRow("them/old-name", { isStarred: true, sourceRepoId: "9" })]);
+      starred = new Set(["them/new-name"]);
+      sourceIds = new Map([["them/new-name", "9"]]);
+
+      const orphaned = await identifyOrphanedRepositories!(configWith({ includeStarred: true }));
+
+      expect(orphaned).toEqual([]);
+      expect(calls.starChecks).toEqual([]);
       expect(calls.lookups).toEqual([]);
     });
 

@@ -77,6 +77,7 @@ describe("mapGiteaRepository", () => {
     expect(mapped.size).toBe(42);
     expect(mapped.sourceProvider).toBe("gitea");
     expect(mapped.sourceUrl).toBe("https://codeberg.org");
+    expect(mapped.sourceRepoId).toBe("1");
   });
 
   test("private and internal repositories are both private for the mirror", () => {

@@ -182,6 +182,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       userId,
       configId,
       sourceId: source.id,
+      sourceRepoId: repoData.sourceRepoId ?? null,
       name: repoData.name,
       fullName: repoData.fullName,
       normalizedFullName: repoData.fullName.toLowerCase(),

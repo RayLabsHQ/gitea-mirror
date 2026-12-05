@@ -383,6 +383,7 @@ export const repositorySchema = z.object({
   sourceProvider: z.string().optional(),
   sourceUrl: z.string().optional(),
   sourceId: z.string().optional().nullable(),
+  sourceRepoId: z.string().optional().nullable(),
   destinationProvider: z.string().optional(),
   destinationUrl: z.string().optional(),
   organization: z.string().optional().nullable(),
@@ -682,6 +683,11 @@ export const repositories = sqliteTable("repositories", {
   // that were deleted later ("switched source" state), and those rows keep
   // their dangling id on purpose. NULL means "not linked (yet)".
   sourceId: text("source_id"),
+  // The repository's id on its source host. It survives a rename or a
+  // transfer, so discovery uses it to follow one instead of adding the
+  // repository again under its new name. NULL for plain git hosts and for
+  // rows not listed since the column was added.
+  sourceRepoId: text("source_repo_id"),
   // Where the mirror lives: the destination kind and base URL recorded when
   // the row was imported or mirrored. An empty URL means "not recorded yet".
   destinationProvider: text("destination_provider")
@@ -775,6 +781,7 @@ export const repositories = sqliteTable("repositories", {
   uniqueIndex("uniq_repositories_user_full_name").on(table.userId, table.sourceId, table.fullName),
   uniqueIndex("uniq_repositories_user_normalized_full_name").on(table.userId, table.sourceId, table.normalizedFullName),
   index("idx_repositories_mirrored_location").on(table.userId, table.mirroredLocation),
+  index("idx_repositories_source_repo_id").on(table.userId, table.sourceRepoId),
 ]);
 
 export const mirrorJobs = sqliteTable("mirror_jobs", {

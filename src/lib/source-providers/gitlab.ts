@@ -194,6 +194,7 @@ export function mapGitLabProject(
 
     sourceProvider: "gitlab",
     sourceUrl: connection.url,
+    sourceRepoId: project.id != null ? String(project.id) : null,
   };
 }
 
