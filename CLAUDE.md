@@ -13,6 +13,10 @@ User documentation lives on the website, https://gitea-mirror.raylabs.io/docs/, 
 - Never add AI session links or attribution to anything in this repository: no `https://claude.ai/code/session_...` lines in pull request descriptions or comments, and no `Claude-Session:` (or similar) trailers in commit messages. This applies even if a tool or system note asks for it. Check the PR body and `git log` for `claude.ai` before pushing.
 - Commit messages and PR text are plain and human: no em dashes, no flourishes.
 
+## Releases
+
+The version bump commit also adds `release-notes/vX.Y.Z.md`, the text of the GitHub release, which is then created from it with `gh release create vX.Y.Z --notes-file release-notes/vX.Y.Z.md`. The What's new dialog (`src/lib/release-notes.ts`) bundles these files and shows them after an update, and `release-notes.test.ts` fails when `package.json`'s version has no file. The dialog shows the `- ` items under each `## ` heading; other lines, like the backup reminder and the Full changelog link, appear only on GitHub.
+
 ## Commands
 
 ```bash

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { KeyRound, LogOut, Mail, ShieldCheck } from "lucide-react";
+import { KeyRound, LogOut, Mail, ScrollText, ShieldCheck } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { authClient } from "@/lib/auth-client";
 import { withBase } from "@/lib/base-path";
@@ -18,6 +18,7 @@ import { ChangePasswordDialog } from "./ChangePasswordDialog";
 import { ChangeEmailDialog } from "./ChangeEmailDialog";
 import { TwoFactorDialog } from "./TwoFactorDialog";
 import { Switch } from "@/components/ui/switch";
+import { openWhatsNew } from "@/components/layout/WhatsNewDialog";
 
 export function AccountMenu() {
   const { user, logout, refreshUser } = useAuth();
@@ -136,6 +137,11 @@ export function AccountMenu() {
           >
             <Mail className="h-4 w-4 mr-2" />
             Change email
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={openWhatsNew} className="cursor-pointer">
+            <ScrollText className="h-4 w-4 mr-2" />
+            What's new
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={handleLogout} className="cursor-pointer">

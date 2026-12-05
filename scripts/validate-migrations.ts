@@ -1039,7 +1039,30 @@ const latestUpgradeFixtures: Record<string, UpgradeFixture> = {
     seed: seedPre0028Database,
     verify: verify0028Migration,
   },
+  "0029_user_last_seen_version": {
+    seed: seedPre0029Database,
+    verify: verify0029Migration,
+  },
 };
+
+function seedPre0029Database(db: any) {
+  // An account from before What's new: it has seen no version, so it is
+  // shown the running version's notes once.
+  db.run("INSERT INTO users (id, email, username, name) VALUES ('u-wn29', 'wn29@example.com', 'wn29', 'Whats New Twenty-Nine')");
+}
+
+function verify0029Migration(db: any) {
+  const column = (db.query("PRAGMA table_info(users)").all() as TableInfoRow[]).find((c) => c.name === "last_seen_version");
+  assert(column, "Expected users.last_seen_version to exist after migration");
+  assert(column.notnull === 0 && column.dflt_value === null, "Expected users.last_seen_version to be nullable with no default");
+  const user = db.query("SELECT last_seen_version, email FROM users WHERE id = 'u-wn29'").get() as
+    | { last_seen_version: string | null; email: string }
+    | null;
+  assert(
+    user?.last_seen_version === null && user.email === "wn29@example.com",
+    `Expected the existing account to keep its row with no version seen, got ${JSON.stringify(user)}`,
+  );
+}
 
 function seedPre0028Database(db: any) {
   // A mirrored repository from before source ids were stored: it keeps its
