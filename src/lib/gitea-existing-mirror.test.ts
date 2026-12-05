@@ -348,6 +348,20 @@ for (const path of paths) {
       expect("mirroredLocation" in failure).toBe(false);
     });
 
+    test("puts the row back, not failed, when the source rate limit stops it (#660)", async () => {
+      syncError = Object.assign(new Error("GitHub API rate limit exceeded; requests are paused until 12:47"), {
+        status: 403,
+      });
+
+      await expect(path.run()).rejects.toBe(syncError);
+
+      expect(rowWrites.some((write) => write.status === "failed")).toBe(false);
+      const restore = rowWrites.at(-1)!;
+      expect(restore.status).toBe("imported");
+      expect("errorMessage" in restore).toBe(false);
+      expect("mirroredLocation" in restore).toBe(false);
+    });
+
     test("does nothing when another run owns the row", async () => {
       claimAnswer = [];
 

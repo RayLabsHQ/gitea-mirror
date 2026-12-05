@@ -20,6 +20,7 @@ import {
   resolveGitHubApiBaseUrl,
 } from './sources';
 import { processWithResilience } from './utils/concurrency';
+import { isRateLimitError } from './rate-limit-gate';
 import { repositoryVisibilityEnum, repoStatusEnum } from '@/types/Repository';
 import type { Repository } from './db/schema';
 
@@ -178,6 +179,7 @@ export async function initializeRecovery(options: {
       // Process each interrupted job with individual error handling
       let successCount = 0;
       let failureCount = 0;
+      let pausedCount = 0;
 
       for (const job of interruptedJobs) {
         try {
@@ -210,6 +212,18 @@ export async function initializeRecovery(options: {
 
           successCount++;
         } catch (jobError) {
+          if (isRateLimitError(jobError)) {
+            // A pause, not a failure (#660): processWithResilience closed the
+            // job as a warning and the repositories went back where they were.
+            pausedCount++;
+            console.warn(
+              `Resuming job ${job.id} stopped at the source rate limit; the rest waits for the next run: ${
+                jobError instanceof Error ? jobError.message : String(jobError)
+              }`
+            );
+            continue;
+          }
+
           console.error(`Error recovering individual job ${job.id}:`, jobError);
           failureCount++;
 
@@ -230,8 +244,9 @@ export async function initializeRecovery(options: {
         }
       }
 
-      (failureCount > 0 ? console.warn : console.log)(
-        `Recovery process completed. Success: ${successCount}, Failures: ${failureCount}`
+      (failureCount > 0 || pausedCount > 0 ? console.warn : console.log)(
+        `Recovery process completed. Success: ${successCount}, Failures: ${failureCount}` +
+          (pausedCount > 0 ? `, Stopped at the rate limit: ${pausedCount}` : "")
       );
       recoveryInProgress = false;
       return true;
@@ -255,285 +270,224 @@ export async function initializeRecovery(options: {
 }
 
 /**
- * Recover a mirror job with enhanced error handling
+ * Recover a mirror job. Errors go up to initializeRecovery, which logs them
+ * once and marks the job failed.
  */
 async function recoverMirrorJob(job: any, remainingItemIds: string[]) {
   console.log(`Recovering mirror job ${job.id} with ${remainingItemIds.length} remaining items`);
 
-  try {
-    // Get the config for this user — prefer active and most-recently-updated
-    // to avoid picking a stale inactive stub when multiple rows exist (see issue #271).
-    const userConfigs = await db
-      .select()
-      .from(configs)
-      .where(eq(configs.userId, job.userId))
-      .orderBy(sql`${configs.isActive} DESC`, sql`${configs.updatedAt} DESC`)
-      .limit(1);
+  // Get the config for this user — prefer active and most-recently-updated
+  // to avoid picking a stale inactive stub when multiple rows exist (see issue #271).
+  const userConfigs = await db
+    .select()
+    .from(configs)
+    .where(eq(configs.userId, job.userId))
+    .orderBy(sql`${configs.isActive} DESC`, sql`${configs.updatedAt} DESC`)
+    .limit(1);
 
-    if (userConfigs.length === 0) {
-      throw new Error(`No configuration found for user ${job.userId}`);
-    }
-
-    const config = userConfigs[0];
-    if (!config.id) {
-      throw new Error(`Configuration missing id for user ${job.userId}`);
-    }
-
-    // Get repositories to process with validation
-    const repos = await db
-      .select()
-      .from(repositories)
-      .where(inArray(repositories.id, remainingItemIds));
-
-    if (repos.length === 0) {
-      console.warn(`No repositories found for remaining item IDs: ${remainingItemIds.join(', ')}`);
-      // Mark job as completed since there's nothing to process
-      await db
-        .update(mirrorJobs)
-        .set({
-          inProgress: false,
-          completedAt: new Date(),
-          status: "mirrored",
-          message: "Job completed - no repositories found to process"
-        })
-        .where(eq(mirrorJobs.id, job.id));
-      return;
-    }
-
-    console.log(`Found ${repos.length} repositories to process for recovery`);
-
-    // No source-token check here: the client is resolved from each
-    // repository's own source below, and a public-only source has none.
-    // Only GitHub sources use an API client while mirroring (metadata).
-    // Other hosts get code-only mirrors through Gitea, so no client is built.
-    // Repositories picked by bare id can span sources, so the sources are
-    // loaded once here and the client is resolved per repository below.
-    const sources = await listSources(job.userId);
-
-    // Process repositories with resilience and reduced concurrency for recovery
-    await processWithResilience(
-      repos,
-      async (repo) => {
-        // Prepare repository data with validation
-        const repoData = {
-          ...repo,
-          status: repoStatusEnum.parse("imported"),
-          organization: repo.organization ?? undefined,
-          lastMirrored: repo.lastMirrored ?? undefined,
-          errorMessage: repo.errorMessage ?? undefined,
-          forkedFrom: repo.forkedFrom ?? undefined,
-          visibility: repositoryVisibilityEnum.parse(repo.visibility || "public"),
-          mirroredLocation: repo.mirroredLocation || "",
-        };
-
-        let octokit: Octokit | null = null;
-        const repoSource = findSourceForRepository(repo, sources);
-        if (repoSource?.provider === 'github') {
-          try {
-            const decryptedToken = decryptSourceToken(repoSource.token);
-            // A tokenless GitHub source gets the anonymous public client
-            // (60 req/hr), the same resolution the job routes use; an empty
-            // token must never reach createGitHubClient, which would send
-            // `auth: ""` and 401 on every call.
-            octokit = isGitHubAppCredential(decryptedToken)
-              ? createGitHubAppClient(decryptedToken, {
-                  userId: config.userId || undefined,
-                  apiBaseUrl: resolveGitHubApiBaseUrl(repoSource.url),
-                })
-              : decryptedToken
-              ? createGitHubClient(
-                  decryptedToken,
-                  config.userId || undefined,
-                  repoSource.username || undefined,
-                  resolveGitHubApiBaseUrl(repoSource.url)
-                )
-              : createPublicGitHubClient(resolveGitHubApiBaseUrl(repoSource.url));
-          } catch (error) {
-            throw new Error(`Failed to create GitHub client: ${error instanceof Error ? error.message : String(error)}`);
-          }
-        }
-
-        await mirrorRepositoryToDestination({
-          octokit,
-          repository: repoData,
-          config,
-        });
-
-        return repo;
-      },
-      {
-        userId: job.userId,
-        jobType: 'mirror',
-        getItemId: (repo) => repo.id,
-        getItemName: (repo) => repo.name,
-        resumeFromJobId: job.id,
-        concurrencyLimit: 2, // Reduced concurrency for recovery to be more stable
-        maxRetries: 3, // Increased retries for recovery
-        retryDelay: 3000, // Longer delay for recovery
-      }
-    );
-
-    console.log(`Successfully recovered mirror job ${job.id}`);
-  } catch (error) {
-    console.error(`Error recovering mirror job ${job.id}:`, error);
-
-    // Mark the job as failed
-    try {
-      await db
-        .update(mirrorJobs)
-        .set({
-          inProgress: false,
-          completedAt: new Date(),
-          status: "failed",
-          message: `Mirror job recovery failed: ${error instanceof Error ? error.message : String(error)}`
-        })
-        .where(eq(mirrorJobs.id, job.id));
-    } catch (updateError) {
-      console.error(`Failed to mark mirror job ${job.id} as failed:`, updateError);
-    }
-
-    throw error; // Re-throw to be handled by the caller
+  if (userConfigs.length === 0) {
+    throw new Error(`No configuration found for user ${job.userId}`);
   }
+
+  const config = userConfigs[0];
+  if (!config.id) {
+    throw new Error(`Configuration missing id for user ${job.userId}`);
+  }
+
+  // Get repositories to process with validation
+  const repos = await db
+    .select()
+    .from(repositories)
+    .where(inArray(repositories.id, remainingItemIds));
+
+  if (repos.length === 0) {
+    console.warn(`No repositories found for remaining item IDs: ${remainingItemIds.join(', ')}`);
+    // Mark job as completed since there's nothing to process
+    await db
+      .update(mirrorJobs)
+      .set({
+        inProgress: false,
+        completedAt: new Date(),
+        status: "mirrored",
+        message: "Job completed - no repositories found to process"
+      })
+      .where(eq(mirrorJobs.id, job.id));
+    return;
+  }
+
+  console.log(`Found ${repos.length} repositories to process for recovery`);
+
+  // No source-token check here: the client is resolved from each
+  // repository's own source below, and a public-only source has none.
+  // Only GitHub sources use an API client while mirroring (metadata).
+  // Other hosts get code-only mirrors through Gitea, so no client is built.
+  // Repositories picked by bare id can span sources, so the sources are
+  // loaded once here and the client is resolved per repository below.
+  const sources = await listSources(job.userId);
+
+  // Process repositories with resilience and reduced concurrency for recovery
+  await processWithResilience(
+    repos,
+    async (repo) => {
+      // Prepare repository data with validation
+      const repoData = {
+        ...repo,
+        status: repoStatusEnum.parse("imported"),
+        organization: repo.organization ?? undefined,
+        lastMirrored: repo.lastMirrored ?? undefined,
+        errorMessage: repo.errorMessage ?? undefined,
+        forkedFrom: repo.forkedFrom ?? undefined,
+        visibility: repositoryVisibilityEnum.parse(repo.visibility || "public"),
+        mirroredLocation: repo.mirroredLocation || "",
+      };
+
+      let octokit: Octokit | null = null;
+      const repoSource = findSourceForRepository(repo, sources);
+      if (repoSource?.provider === 'github') {
+        try {
+          const decryptedToken = decryptSourceToken(repoSource.token);
+          // A tokenless GitHub source gets the anonymous public client
+          // (60 req/hr), the same resolution the job routes use; an empty
+          // token must never reach createGitHubClient, which would send
+          // `auth: ""` and 401 on every call.
+          octokit = isGitHubAppCredential(decryptedToken)
+            ? createGitHubAppClient(decryptedToken, {
+                userId: config.userId || undefined,
+                apiBaseUrl: resolveGitHubApiBaseUrl(repoSource.url),
+              })
+            : decryptedToken
+            ? createGitHubClient(
+                decryptedToken,
+                config.userId || undefined,
+                repoSource.username || undefined,
+                resolveGitHubApiBaseUrl(repoSource.url)
+              )
+            : createPublicGitHubClient(resolveGitHubApiBaseUrl(repoSource.url));
+        } catch (error) {
+          throw new Error(`Failed to create GitHub client: ${error instanceof Error ? error.message : String(error)}`);
+        }
+      }
+
+      await mirrorRepositoryToDestination({
+        octokit,
+        repository: repoData,
+        config,
+      });
+
+      return repo;
+    },
+    {
+      userId: job.userId,
+      jobType: 'mirror',
+      getItemId: (repo) => repo.id,
+      getItemName: (repo) => repo.name,
+      resumeFromJobId: job.id,
+      concurrencyLimit: 2, // Reduced concurrency for recovery to be more stable
+      maxRetries: 3, // Increased retries for recovery
+      retryDelay: 3000, // Longer delay for recovery
+    }
+  );
+
+  console.log(`Successfully recovered mirror job ${job.id}`);
 }
 
 /**
- * Recover a sync job with enhanced error handling
+ * Recover a sync job. Errors go up to initializeRecovery, which logs them once
+ * and marks the job failed.
  */
 async function recoverSyncJob(job: any, remainingItemIds: string[]) {
   console.log(`Recovering sync job ${job.id} with ${remainingItemIds.length} remaining items`);
 
-  try {
-    // Get the config for this user — prefer active and most-recently-updated
-    // to avoid picking a stale inactive stub when multiple rows exist (see issue #271).
-    const userConfigs = await db
-      .select()
-      .from(configs)
-      .where(eq(configs.userId, job.userId))
-      .orderBy(sql`${configs.isActive} DESC`, sql`${configs.updatedAt} DESC`)
-      .limit(1);
+  // Get the config for this user — prefer active and most-recently-updated
+  // to avoid picking a stale inactive stub when multiple rows exist (see issue #271).
+  const userConfigs = await db
+    .select()
+    .from(configs)
+    .where(eq(configs.userId, job.userId))
+    .orderBy(sql`${configs.isActive} DESC`, sql`${configs.updatedAt} DESC`)
+    .limit(1);
 
-    if (userConfigs.length === 0) {
-      throw new Error(`No configuration found for user ${job.userId}`);
-    }
-
-    const config = userConfigs[0];
-    if (!config.id) {
-      throw new Error(`Configuration missing id for user ${job.userId}`);
-    }
-
-    // Get repositories to process with validation
-    const repos = await db
-      .select()
-      .from(repositories)
-      .where(inArray(repositories.id, remainingItemIds));
-
-    if (repos.length === 0) {
-      console.warn(`No repositories found for remaining item IDs: ${remainingItemIds.join(', ')}`);
-      // Mark job as completed since there's nothing to process
-      await db
-        .update(mirrorJobs)
-        .set({
-          inProgress: false,
-          completedAt: new Date(),
-          status: "mirrored",
-          message: "Job completed - no repositories found to process"
-        })
-        .where(eq(mirrorJobs.id, job.id));
-      return;
-    }
-
-    console.log(`Found ${repos.length} repositories to process for sync recovery`);
-
-    // Process repositories with resilience and reduced concurrency for recovery
-    await processWithResilience(
-      repos,
-      async (repo) => {
-        // Prepare repository data with validation
-        const repoData = {
-          ...repo,
-          status: repoStatusEnum.parse(repo.status || "imported"),
-          organization: repo.organization ?? undefined,
-          lastMirrored: repo.lastMirrored ?? undefined,
-          errorMessage: repo.errorMessage ?? undefined,
-          forkedFrom: repo.forkedFrom ?? undefined,
-          visibility: repositoryVisibilityEnum.parse(repo.visibility || "public"),
-          mirroredLocation: repo.mirroredLocation || "",
-        };
-
-        // Sync the repository
-        await syncRepositoryOnDestination({
-          config,
-          repository: repoData,
-        });
-
-        return repo;
-      },
-      {
-        userId: job.userId,
-        jobType: 'sync',
-        getItemId: (repo) => repo.id,
-        getItemName: (repo) => repo.name,
-        resumeFromJobId: job.id,
-        concurrencyLimit: 3, // Reduced concurrency for recovery
-        maxRetries: 3, // Increased retries for recovery
-        retryDelay: 3000, // Longer delay for recovery
-      }
-    );
-
-    console.log(`Successfully recovered sync job ${job.id}`);
-  } catch (error) {
-    console.error(`Error recovering sync job ${job.id}:`, error);
-
-    // Mark the job as failed
-    try {
-      await db
-        .update(mirrorJobs)
-        .set({
-          inProgress: false,
-          completedAt: new Date(),
-          status: "failed",
-          message: `Sync job recovery failed: ${error instanceof Error ? error.message : String(error)}`
-        })
-        .where(eq(mirrorJobs.id, job.id));
-    } catch (updateError) {
-      console.error(`Failed to mark sync job ${job.id} as failed:`, updateError);
-    }
-
-    throw error; // Re-throw to be handled by the caller
+  if (userConfigs.length === 0) {
+    throw new Error(`No configuration found for user ${job.userId}`);
   }
+
+  const config = userConfigs[0];
+  if (!config.id) {
+    throw new Error(`Configuration missing id for user ${job.userId}`);
+  }
+
+  // Get repositories to process with validation
+  const repos = await db
+    .select()
+    .from(repositories)
+    .where(inArray(repositories.id, remainingItemIds));
+
+  if (repos.length === 0) {
+    console.warn(`No repositories found for remaining item IDs: ${remainingItemIds.join(', ')}`);
+    // Mark job as completed since there's nothing to process
+    await db
+      .update(mirrorJobs)
+      .set({
+        inProgress: false,
+        completedAt: new Date(),
+        status: "mirrored",
+        message: "Job completed - no repositories found to process"
+      })
+      .where(eq(mirrorJobs.id, job.id));
+    return;
+  }
+
+  console.log(`Found ${repos.length} repositories to process for sync recovery`);
+
+  // Process repositories with resilience and reduced concurrency for recovery
+  await processWithResilience(
+    repos,
+    async (repo) => {
+      // Prepare repository data with validation
+      const repoData = {
+        ...repo,
+        status: repoStatusEnum.parse(repo.status || "imported"),
+        organization: repo.organization ?? undefined,
+        lastMirrored: repo.lastMirrored ?? undefined,
+        errorMessage: repo.errorMessage ?? undefined,
+        forkedFrom: repo.forkedFrom ?? undefined,
+        visibility: repositoryVisibilityEnum.parse(repo.visibility || "public"),
+        mirroredLocation: repo.mirroredLocation || "",
+      };
+
+      // Sync the repository
+      await syncRepositoryOnDestination({
+        config,
+        repository: repoData,
+      });
+
+      return repo;
+    },
+    {
+      userId: job.userId,
+      jobType: 'sync',
+      getItemId: (repo) => repo.id,
+      getItemName: (repo) => repo.name,
+      resumeFromJobId: job.id,
+      concurrencyLimit: 3, // Reduced concurrency for recovery
+      maxRetries: 3, // Increased retries for recovery
+      retryDelay: 3000, // Longer delay for recovery
+    }
+  );
+
+  console.log(`Successfully recovered sync job ${job.id}`);
 }
 
 /**
- * Recover a retry job with enhanced error handling
+ * Recover a retry job, the same way as a mirror job.
  */
 async function recoverRetryJob(job: any, remainingItemIds: string[]) {
   console.log(`Recovering retry job ${job.id} with ${remainingItemIds.length} remaining items`);
 
-  try {
-    // For now, retry jobs are treated similarly to mirror jobs
-    // In the future, this could have specific retry logic
-    await recoverMirrorJob(job, remainingItemIds);
-    console.log(`Successfully recovered retry job ${job.id}`);
-  } catch (error) {
-    console.error(`Error recovering retry job ${job.id}:`, error);
-
-    // Mark the job as failed
-    try {
-      await db
-        .update(mirrorJobs)
-        .set({
-          inProgress: false,
-          completedAt: new Date(),
-          status: "failed",
-          message: `Retry job recovery failed: ${error instanceof Error ? error.message : String(error)}`
-        })
-        .where(eq(mirrorJobs.id, job.id));
-    } catch (updateError) {
-      console.error(`Failed to mark retry job ${job.id} as failed:`, updateError);
-    }
-
-    throw error; // Re-throw to be handled by the caller
-  }
+  // For now, retry jobs are treated similarly to mirror jobs
+  // In the future, this could have specific retry logic
+  await recoverMirrorJob(job, remainingItemIds);
+  console.log(`Successfully recovered retry job ${job.id}`);
 }
 
 /**

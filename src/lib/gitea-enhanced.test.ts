@@ -1,4 +1,4 @@
-import { describe, test, expect, mock, beforeEach, afterEach } from "bun:test";
+import { describe, test, expect, mock, beforeEach, afterEach, spyOn } from "bun:test";
 import { createMockResponse, mockFetch } from "@/tests/mock-fetch";
 import { getRepositorySource } from "@/lib/source-providers/kinds";
 import { encodeGitHubAppCredentials } from "@/lib/github-app-credentials";
@@ -1051,6 +1051,72 @@ describe("Enhanced Gitea Operations", () => {
       expect(metadataCall.giteaToken).toBe("encrypted-token");
       expect(metadataCall.octokit).toBeDefined();
       expect(metadataCall.current?.mirror).toBe(true);
+    });
+
+    test("a rate limit stop puts the repository back and records a warning, not a failure (#660)", async () => {
+      const config: Partial<Config> = {
+        userId: "user123",
+        githubConfig: { username: "testuser", token: "github-token", privateRepositories: false, mirrorStarred: true },
+        giteaConfig: { url: "https://gitea.example.com", token: "encrypted-token", defaultOwner: "testuser", mirrorReleases: true },
+      } as unknown as Partial<Config>;
+      const repository = {
+        id: "repo456",
+        name: "mirror-repo",
+        fullName: "user/mirror-repo",
+        owner: "user",
+        cloneUrl: "https://github.com/user/mirror-repo.git",
+        isPrivate: false,
+        isStarred: true,
+        status: repoStatusEnum.parse("synced"),
+        visibility: "public",
+        userId: "user123",
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      } as unknown as Repository;
+      const refusal = Object.assign(
+        new Error("GitHub API rate limit exceeded; requests are paused until 12:47"),
+        { status: 403 }
+      );
+      mockMirrorGitHubReleasesToGitea.mockImplementationOnce(() => Promise.reject(refusal));
+      const warn = spyOn(console, "warn").mockImplementation(() => {});
+      const error = spyOn(console, "error").mockImplementation(() => {});
+
+      try {
+        await expect(
+          syncGiteaRepoEnhanced(
+            { config, repository },
+            {
+              getGiteaRepoOwnerAsync: mockGetGiteaRepoOwnerAsync,
+              mirrorGitHubReleasesToGitea: mockMirrorGitHubReleasesToGitea,
+              mirrorGitRepoIssuesToGitea: mockMirrorGitRepoIssuesToGitea,
+              mirrorGitRepoPullRequestsToGitea: mockMirrorGitRepoPullRequestsToGitea,
+              mirrorGitRepoLabelsToGitea: mockMirrorGitRepoLabelsToGitea,
+              mirrorGitRepoMilestonesToGitea: mockMirrorGitRepoMilestonesToGitea,
+              syncRepositoryMetadataToGitea: mockSyncRepositoryMetadataToGitea,
+            }
+          )
+        ).rejects.toBe(refusal);
+
+        // Claimed as "syncing", then put back where it was, error untouched.
+        const statuses = dbUpdateSetCalls.map((call) => call.status).filter(Boolean);
+        expect(statuses).toEqual(["syncing", "synced"]);
+        expect(dbUpdateSetCalls.some((call) => "errorMessage" in call)).toBe(false);
+
+        const activity = mockCreateMirrorJob.mock.calls.map(([job]: any[]) => job);
+        expect(activity.some((job) => job.status === "failed")).toBe(false);
+        expect(activity.at(-1)).toMatchObject({
+          message: "Sync paused by the source rate limit: mirror-repo",
+          status: "warning",
+        });
+
+        expect(error).not.toHaveBeenCalled();
+        expect(warn.mock.calls.map(([line]) => String(line))).toContain(
+          '[Sync] Sync of mirror-repo paused by the source rate limit, left as "synced": GitHub API rate limit exceeded; requests are paused until 12:47'
+        );
+      } finally {
+        warn.mockRestore();
+        error.mockRestore();
+      }
     });
 
     test("passes the per-repository release limit and release type through to the release mirror", async () => {

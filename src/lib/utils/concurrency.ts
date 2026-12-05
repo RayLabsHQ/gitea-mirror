@@ -432,6 +432,20 @@ export async function processWithResilience<T, R>(
         jobId,
         message: SHUTDOWN_INTERRUPTED_MESSAGE,
       });
+    } else if (isRateLimitError(error)) {
+      // A pause, not a failure (#660): the items it reached were put back
+      // where they were, and the ones it did not reach were never touched.
+      // Closed rather than left running, so recovery does not resume it into
+      // the same limit.
+      await updateMirrorJobProgress({
+        jobId,
+        status: "warning",
+        message: `Stopped ${jobType} job at the source rate limit; the rest was left as it was: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+        inProgress: false,
+        isCompleted: true,
+      });
     } else {
       await updateMirrorJobProgress({
         jobId,

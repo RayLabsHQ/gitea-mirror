@@ -12,6 +12,7 @@ import type { IssueStateFilter, Organization, ReleaseType, Repository } from "./
 import { httpPost, httpGet, httpDelete, httpPut, httpPatch, httpRequest } from "./http-client";
 import { withMigrateRejectionReason } from "./utils/migrate-error";
 import { createMirrorJob } from "./helpers";
+import { recordRateLimitPause } from "./rate-limit-pause";
 import { applyIssueMediaOption, stripIssueMedia } from "./utils/issue-media";
 import { db, organizations, repositories } from "./db";
 import { eq, and, ne } from "drizzle-orm";
@@ -1710,6 +1711,18 @@ export const mirrorGithubRepoToGitea = async ({
 
     return response.data;
   } catch (error) {
+    if (isRateLimitError(error)) {
+      // Not a failure: the repository goes back to where it was (#660).
+      await recordRateLimitPause({
+        userId: config.userId,
+        repository,
+        action: "mirror",
+        error,
+        extraUpdate: migrateSucceeded ? {} : { mirroredLocation: "" },
+      });
+      throw error;
+    }
+
     console.error(
       `Error while mirroring repository ${repository.name}: ${
         error instanceof Error ? error.message : String(error)
@@ -2614,6 +2627,18 @@ export async function mirrorGitHubRepoToGiteaOrg({
 
     return migrateRes.data;
   } catch (error) {
+    if (isRateLimitError(error)) {
+      // Not a failure: the repository goes back to where it was (#660).
+      await recordRateLimitPause({
+        userId: config.userId,
+        repository,
+        action: "mirror",
+        error,
+        extraUpdate: migrateSucceeded ? {} : { mirroredLocation: "" },
+      });
+      throw error;
+    }
+
     console.error(
       `Error while mirroring repository ${repository.name}: ${
         error instanceof Error ? error.message : String(error)
@@ -3012,6 +3037,9 @@ export const syncGiteaRepo = async ({
   try {
     return await syncGiteaRepoEnhanced({ config, repository });
   } catch (error) {
+    // A rate limit stop goes up as it is, so callers still see what it is
+    // and its message is not nested once more.
+    if (isRateLimitError(error)) throw error;
     // Re-throw with original function name for backward compatibility
     if (error instanceof Error) {
       throw new Error(`Failed to sync repository: ${error.message}`);

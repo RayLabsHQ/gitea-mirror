@@ -463,7 +463,7 @@ describe("buildAbandonedJobsCondition (#610)", () => {
     const concurrencySrc = readFileSync(join(import.meta.dir, "utils", "concurrency.ts"), "utf8");
     const shutdownBranch = concurrencySrc.slice(
       concurrencySrc.indexOf("if (isShutdownError) {"),
-      concurrencySrc.indexOf("} else {", concurrencySrc.indexOf("if (isShutdownError) {")),
+      concurrencySrc.indexOf("} else", concurrencySrc.indexOf("if (isShutdownError) {")),
     );
     expect(shutdownBranch).toContain("SHUTDOWN_INTERRUPTED_MESSAGE");
     expect(shutdownBranch).not.toContain("inProgress");

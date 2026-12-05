@@ -113,7 +113,12 @@ mock.module("@/lib/helpers", () => {
   return {
     createMirrorJob: mockCreateMirrorJob,
     createEvent: mockCreateEvent,
-    // Add other helpers as needed
+    // Listed so a test can mock.module the real job bookkeeping over this
+    // stub: Bun cannot add names to a module that is already mocked.
+    updateMirrorJobProgress: mock(() => Promise.resolve()),
+    touchMirrorJobCheckpoint: mock(() => Promise.resolve()),
+    findInterruptedJobs: mock(() => Promise.resolve([])),
+    resumeInterruptedJob: mock(() => Promise.resolve(null)),
   };
 });
 
