@@ -392,8 +392,9 @@ function isTimeout(error: unknown): boolean {
 
 /**
  * Hand out items read in batches, in the order the pass asks for them. The
- * first ask starts a query for that item and the next ones in `order`; once
- * half of a batch is taken, the next batch is read while the pass writes.
+ * first ask starts a query for that item and the next ones in `order` not
+ * asked for yet; once half of a batch is taken, the next batch is read while
+ * the pass writes.
  * After a used up budget or an error that is not a timeout, every item goes
  * to REST for the rest of the pass.
  */
@@ -474,10 +475,19 @@ export function createBatchLoader<T>({
     }
   };
 
-  /** Start a batch with `first` (when given) and the next numbers not asked for yet from `from` on. */
-  const start = (from: number, first?: number) => {
+  // The first position in `order` not asked for yet. Batches fill from here,
+  // so they stay whole when the pass, working on several items at once, asks
+  // for them a little out of order.
+  let open = 0;
+  const firstOpen = () => {
+    while (open < order.length && requested.has(order[open])) open++;
+    return open;
+  };
+
+  /** Start a batch with `first` (when given) and the next numbers not asked for yet. */
+  const start = (first?: number) => {
     const numbers: number[] = first !== undefined ? [first] : [];
-    for (let i = from; i < order.length && numbers.length < size; i++) {
+    for (let i = firstOpen(); i < order.length && numbers.length < size; i++) {
       const number = order[i];
       if (!requested.has(number) && number !== first) numbers.push(number);
     }
@@ -491,14 +501,14 @@ export function createBatchLoader<T>({
     take(number) {
       if (!pending.has(number)) {
         if (stopped) return Promise.resolve(undefined);
-        start((position.get(number) ?? order.length - 1) + 1, number);
+        start(number);
       }
       const item = pending.get(number)!;
       pending.delete(number);
       const index = position.get(number);
       if (index !== undefined && !stopped) {
-        const ahead = index + Math.ceil(size / 2);
-        if (ahead < order.length && !requested.has(order[ahead])) start(ahead);
+        const next = firstOpen();
+        if (next < order.length && index + Math.ceil(size / 2) >= next) start();
       }
       return item;
     },
