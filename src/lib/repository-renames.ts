@@ -94,8 +94,14 @@ async function followRenames(
   let renamed = 0;
   for (const candidate of unknown) {
     const row = rowByHostAndId.get(`${hostOf(candidate)}#${candidate.sourceRepoId}`);
-    if (!row?.id || row.normalizedFullName === candidate.normalizedFullName) continue;
+    if (!row?.id) continue;
     const newKey = repositoryIdentityKey(candidate);
+    // The row has the name already (renamed by an earlier listing in this
+    // run, after the caller read the names): it is tracked, not new.
+    if (row.normalizedFullName === candidate.normalizedFullName) {
+      knownKeys.add(newKey);
+      continue;
+    }
     // Another candidate in this listing already took the name.
     if (knownKeys.has(newKey)) continue;
 

@@ -6,6 +6,7 @@ import {
 
 function makeRestStarredRepo(overrides: Record<string, unknown> = {}) {
   return {
+    id: 1296269,
     name: "demo",
     full_name: "acme/demo",
     html_url: "https://github.com/acme/demo",
@@ -37,6 +38,7 @@ function makeGraphqlListRepo(
   const [owner, name] = nameWithOwner.split("/");
   return {
     __typename: "Repository" as const,
+    databaseId: nameWithOwner.length,
     name,
     nameWithOwner,
     url: `https://github.com/${nameWithOwner}`,
@@ -83,6 +85,7 @@ describe("GitHub starred lists support", () => {
 
     expect(repos).toHaveLength(1);
     expect(repos[0].fullName).toBe("acme/demo");
+    expect(repos[0].sourceRepoId).toBe("1296269");
     expect(repos[0].isStarred).toBe(true);
     expect(paginate).toHaveBeenCalledTimes(1);
     expect(graphql).toHaveBeenCalledTimes(0);
@@ -158,6 +161,8 @@ describe("GitHub starred lists support", () => {
       "acme/repo-b",
       "acme/repo-c",
     ]);
+    // GraphQL's databaseId is the id the REST listings carry.
+    expect(repos.find((repo) => repo.fullName === "acme/repo-a")?.sourceRepoId).toBe(String("acme/repo-a".length));
     expect(paginate).toHaveBeenCalledTimes(0);
   });
 

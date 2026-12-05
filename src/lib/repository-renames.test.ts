@@ -188,6 +188,17 @@ describe.skipIf(!isolated)("selectNewRepositories", () => {
     expect(rows().map((row) => row.fullName).sort()).toEqual(["acme/new-name", "acme/old-name"]);
   });
 
+  test("a row renamed after the caller read the names counts as tracked", async () => {
+    const { selectNewRepositories } = await import("./repository-renames");
+    const stale = knownKeys();
+    track("acme/new-name", "42");
+
+    const result = await selectNewRepositories([insert(listed("acme/new-name", "42"))], stale, { userId: "u1" });
+
+    expect(result.fresh).toEqual([]);
+    expect(result.renamed).toBe(0);
+  });
+
   test("new repositories and ones without an id are added as before", async () => {
     const { selectNewRepositories } = await import("./repository-renames");
     track("acme/tool", "42");

@@ -80,6 +80,7 @@ describe("mapGitLabProject", () => {
     expect(repo.cloneUrl).toBe("https://gitlab.example.com/acme/tools/widget.git");
     expect(repo.sourceProvider).toBe("gitlab");
     expect(repo.sourceUrl).toBe("https://gitlab.example.com");
+    expect(repo.sourceRepoId).toBe("1");
   });
 
   test("uses the URL safe path as the name and leaves personal projects without an organization", () => {
