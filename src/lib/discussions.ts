@@ -25,6 +25,7 @@ import { httpPatch, httpPost, httpPut } from "./http-client";
 import { listDestinationPages } from "./destination-listing";
 import { decryptConfigTokens } from "./utils/config-encryption";
 import { isRateLimitError } from "./rate-limit-gate";
+import { isAnonymousClient } from "./github-graphql-details";
 import { formatDateShort } from "./utils";
 import {
   advanceMetadataSyncCursor,
@@ -336,20 +337,6 @@ export function mirroredDiscussionCommentIds(giteaComments: Array<{ body?: strin
 
 /** Said once per process at warn level; after that at debug. */
 let warnedAboutAnonymous = false;
-
-/**
- * Whether a client sends no credentials. GitHub gives anonymous GraphQL
- * requests no budget at all, so a tokenless source cannot read discussions.
- */
-async function isAnonymousClient(octokit: Octokit): Promise<boolean> {
-  try {
-    const auth = (await (octokit as unknown as { auth?: () => Promise<{ type?: string }> }).auth?.()) ?? null;
-    return auth?.type === "unauthenticated";
-  } catch {
-    // App strategies want options here; they are signed in either way.
-    return false;
-  }
-}
 
 export interface DiscussionMirrorResult {
   listed: number;

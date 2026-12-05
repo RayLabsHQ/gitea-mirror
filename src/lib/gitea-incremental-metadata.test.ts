@@ -231,6 +231,15 @@ interface GitHubData {
   failTimelineFor?: number[];
   /** What repos.get returns; it throws when unset. */
   repository?: Record<string, unknown>;
+  /** Comments issues.listComments returns, by issue number. */
+  issueComments?: Record<number, any[]>;
+  /**
+   * With any of these the client has GraphQL: pull request and issue nodes
+   * by number, or an error every query throws.
+   */
+  graphqlPulls?: Record<number, any>;
+  graphqlIssues?: Record<number, any>;
+  graphqlError?: Error;
 }
 
 function rateLimitRefusal() {
@@ -258,7 +267,7 @@ function fakeOctokit(data: GitHubData) {
     listComments: async (params: any) => {
       calls.push({ endpoint: "issues.listComments", params });
       if (data.rateLimitCommentsFor?.includes(params.issue_number)) throw rateLimitRefusal();
-      return { data: [] };
+      return { data: data.issueComments?.[params.issue_number] ?? [] };
     },
   };
   const pulls = {
@@ -326,12 +335,24 @@ function fakeOctokit(data: GitHubData) {
     },
   };
 
+  const graphql = async (query: string, variables: any) => {
+    calls.push({ endpoint: "graphql", params: { query, variables } });
+    if (data.graphqlError) throw data.graphqlError;
+    const repository: Record<string, unknown> = {};
+    for (const [, alias, field, number] of query.matchAll(/(n\d+): (pullRequest|issue)\(number: (\d+)\)/g)) {
+      repository[alias] =
+        (field === "pullRequest" ? data.graphqlPulls : data.graphqlIssues)?.[Number(number)] ?? null;
+    }
+    return { rateLimit: { cost: 1, remaining: 4999 }, repository };
+  };
+
   const octokit = {
     rest: { issues, pulls, repos },
     paginate: async (fn: any, params: any, map?: (res: any) => any) => {
       const res = await fn(params);
       return map ? map(res) : res.data;
     },
+    ...(data.graphqlPulls || data.graphqlIssues || data.graphqlError ? { graphql } : {}),
   };
 
   return {
@@ -1830,5 +1851,251 @@ describe.skipIf(!isChild)("mirrorGitRepoIssuesToGitea content options", () => {
     expect(giteaWithoutMedia.createdBodies()[0]).not.toContain(
       "user-images.githubusercontent.com"
     );
+  });
+});
+
+describe.skipIf(!isChild)("details read through GraphQL", () => {
+  const actor = (login: string) => ({ __typename: "User", login, url: `https://github.com/${login}` });
+  const timeline = [
+    { event: "commented", id: 11, user: { login: "alice" }, body: "Nice", created_at: "2026-03-01T10:00:00Z" },
+    { event: "reviewed", id: 21, user: { login: "carol" }, state: "approved", body: "", submitted_at: "2026-03-01T12:00:00Z" },
+  ];
+  const lineComment = {
+    id: 31,
+    pull_request_review_id: 21,
+    in_reply_to_id: null,
+    user: { login: "carol" },
+    body: "Typo",
+    created_at: "2026-03-01T11:00:00Z",
+    path: "src/a.ts",
+    diff_hunk: "@@ -1 +1 @@\n-a\n+b",
+    line: 1,
+    start_line: null,
+    original_line: 1,
+    original_start_line: null,
+    side: "RIGHT",
+    commit_id: "abc123",
+    original_commit_id: "abc123",
+    subject_type: "line",
+  };
+  /** The node GraphQL gives for what the fake REST endpoints say about ghPull(number). */
+  const pullNode = (number: number, conversation: boolean, overrides: Record<string, unknown> = {}) => ({
+    number,
+    title: `PR ${number}`,
+    body: `pr body ${number}`,
+    url: `https://github.com/acme/demo/pull/${number}`,
+    state: "OPEN",
+    isDraft: false,
+    createdAt: "2026-01-01T00:00:00Z",
+    updatedAt: "2026-01-01T00:00:00Z",
+    closedAt: null,
+    mergedAt: null,
+    additions: 1,
+    deletions: 0,
+    changedFiles: 1,
+    headRefName: `feature-${number}`,
+    baseRefName: "main",
+    author: actor("bob"),
+    mergedBy: null,
+    labels: { nodes: [] },
+    milestone: null,
+    commits: { nodes: [{ commit: { oid: "abcdef1234567", message: "Fix it", url: "https://github.com/acme/demo/commit/abcdef1" } }] },
+    files: { nodes: [{ path: "src/a.ts", additions: 1, deletions: 0, changeType: "MODIFIED" }] },
+    comments: conversation
+      ? { totalCount: 1, nodes: [{ fullDatabaseId: "11", body: "Nice", createdAt: "2026-03-01T10:00:00Z", author: actor("alice") }] }
+      : { totalCount: 0, nodes: [] },
+    reviews: conversation
+      ? { totalCount: 1, nodes: [{ fullDatabaseId: "21", state: "APPROVED", body: "", submittedAt: "2026-03-01T12:00:00Z", author: actor("carol") }] }
+      : { totalCount: 0, nodes: [] },
+    reviewThreads: conversation
+      ? {
+          totalCount: 1,
+          nodes: [
+            {
+              diffSide: "RIGHT",
+              comments: {
+                totalCount: 1,
+                nodes: [
+                  {
+                    fullDatabaseId: "31",
+                    body: "Typo",
+                    createdAt: "2026-03-01T11:00:00Z",
+                    path: "src/a.ts",
+                    diffHunk: "@@ -1 +1 @@\n-a\n+b",
+                    subjectType: "LINE",
+                    line: 1,
+                    startLine: null,
+                    originalLine: 1,
+                    originalStartLine: null,
+                    commit: { oid: "abc123" },
+                    originalCommit: { oid: "abc123" },
+                    replyTo: null,
+                    pullRequestReview: { fullDatabaseId: "21" },
+                    author: actor("carol"),
+                  },
+                ],
+              },
+            },
+          ],
+        }
+      : { totalCount: 0, nodes: [] },
+    ...overrides,
+  });
+  const restData = {
+    issueListing: [],
+    pullListing: [ghPull(5), ghPull(6)],
+    timeline: { 5: timeline },
+    reviewComments: { 5: [lineComment] },
+  };
+  const restOnly = [
+    "pulls.get",
+    "pulls.listCommits",
+    "pulls.listFiles",
+    "issues.listEventsForTimeline",
+    "pulls.listReviewComments",
+  ];
+  const runPulls = (github: ReturnType<typeof fakeOctokit>) =>
+    mirrorGitRepoPullRequestsToGitea({
+      config,
+      octokit: github.octokit,
+      repository,
+      giteaOwner: DEST_OWNER,
+      giteaRepoName: DEST_REPO,
+    });
+  /** What a pass wrote: the issues and every comment, in order. */
+  const written = (gitea: ReturnType<typeof fakeGitea>) => ({
+    issues: gitea.createdIssues(),
+    comments: [1001, 1002].map((number) => gitea.postedComments(number)),
+  });
+
+  it("writes the same pull request issues and comments as REST, from one query", async () => {
+    const restGitea = fakeGitea([]);
+    await runPulls(fakeOctokit(restData));
+    const throughRest = written(restGitea);
+    expect(throughRest.comments[0]).toHaveLength(3);
+
+    const gitea = fakeGitea([]);
+    const github = fakeOctokit({ ...restData, graphqlPulls: { 5: pullNode(5, true), 6: pullNode(6, false) } });
+    const cursor = await runPulls(github);
+
+    expect(written(gitea)).toEqual(throughRest);
+    expect(github.callsTo("graphql")).toHaveLength(1);
+    expect(github.callsTo("graphql")[0].params.query).toContain("n5: pullRequest(number: 5)");
+    expect(github.callsTo("graphql")[0].params.query).toContain("n6: pullRequest(number: 6)");
+    for (const endpoint of restOnly) expect(github.callsTo(endpoint)).toHaveLength(0);
+    expect(cursor?.comments).toBe(true);
+  });
+
+  it("lists the comments through REST for a pull request with more than one query reads", async () => {
+    const restGitea = fakeGitea([]);
+    await runPulls(fakeOctokit(restData));
+    const throughRest = written(restGitea);
+
+    const gitea = fakeGitea([]);
+    const github = fakeOctokit({
+      ...restData,
+      graphqlPulls: {
+        5: pullNode(5, true, { comments: { totalCount: 150, nodes: [] } }),
+        6: pullNode(6, false),
+      },
+    });
+    await runPulls(github);
+
+    expect(written(gitea)).toEqual(throughRest);
+    expect(github.callsTo("pulls.get")).toHaveLength(0);
+    expect(github.callsTo("issues.listEventsForTimeline").map((c) => c.params.issue_number)).toEqual([5]);
+    expect(github.callsTo("pulls.listReviewComments").map((c) => c.params.pull_number)).toEqual([5]);
+  });
+
+  it("reads through REST what GraphQL could not show", async () => {
+    fakeGitea([]);
+    const github = fakeOctokit({ ...restData, graphqlPulls: { 6: pullNode(6, false) } });
+    await runPulls(github);
+
+    expect(github.callsTo("pulls.get").map((c) => c.params.pull_number)).toEqual([5]);
+    expect(github.callsTo("issues.listEventsForTimeline").map((c) => c.params.issue_number)).toEqual([5]);
+  });
+
+  it("reads everything through REST when GraphQL's budget is used up", async () => {
+    const restGitea = fakeGitea([]);
+    await runPulls(fakeOctokit(restData));
+    const throughRest = written(restGitea);
+
+    const gitea = fakeGitea([]);
+    const github = fakeOctokit({ ...restData, graphqlError: rateLimitRefusal() });
+    const cursor = await runPulls(github);
+
+    expect(written(gitea)).toEqual(throughRest);
+    expect(github.callsTo("graphql")).toHaveLength(1);
+    expect(github.callsTo("pulls.get").map((c) => c.params.pull_number)).toEqual([5, 6]);
+    expect(cursor).toBeDefined();
+  });
+
+  it("reads only the pull requests the pass works on", async () => {
+    const gitea = fakeGitea([{ number: 50, title: "[PR #5] PR 5" }]);
+    const github = fakeOctokit({
+      issueListing: [],
+      pullListing: [ghPull(5, { updated_at: "2026-01-01T00:00:00Z" }), ghPull(6)],
+      graphqlPulls: { 6: pullNode(6, false) },
+    });
+    await mirrorGitRepoPullRequestsToGitea({
+      config,
+      octokit: github.octokit,
+      repository,
+      giteaOwner: DEST_OWNER,
+      giteaRepoName: DEST_REPO,
+      syncCursor: { ...recentCursor(), lastFullPassStartedAt: new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString() },
+    });
+
+    const query = github.callsTo("graphql")[0].params.query as string;
+    expect(query).toContain("n6: pullRequest(number: 6)");
+    expect(query).not.toContain("number: 5)");
+    expect(gitea.createdTitles()).toEqual(["[PR #6] PR 6"]);
+  });
+
+  it("reads issue comments through GraphQL and writes the same comments as REST", async () => {
+    const comment = (id: number, login: string, body: string, at: string) => ({
+      rest: { id, user: { login }, body, created_at: at },
+      graphql: { fullDatabaseId: String(id), body, createdAt: at, author: actor(login) },
+    });
+    const first = comment(7409420760, "erin", "Same here", "2026-02-01T00:00:00Z");
+    const second = comment(7409420761, "frank", "Fixed in main", "2026-02-02T00:00:00Z");
+    const data = {
+      issueListing: [ghIssue(1, { comments: 2 }), ghIssue(2, { comments: 0 })],
+      issueComments: { 1: [first.rest, second.rest] },
+    };
+    const runIssues = (github: ReturnType<typeof fakeOctokit>) =>
+      mirrorGitRepoIssuesToGitea({
+        config,
+        octokit: github.octokit,
+        repository,
+        giteaOwner: DEST_OWNER,
+        giteaRepoName: DEST_REPO,
+      });
+
+    const restGitea = fakeGitea([]);
+    await runIssues(fakeOctokit(data));
+    const throughRest = restGitea.postedComments(1001);
+    expect(throughRest).toHaveLength(2);
+
+    const gitea = fakeGitea([]);
+    const github = fakeOctokit({
+      ...data,
+      graphqlIssues: {
+        1: {
+          number: 1,
+          url: "https://github.com/acme/demo/issues/1",
+          comments: { totalCount: 2, nodes: [first.graphql, second.graphql] },
+        },
+      },
+    });
+    await runIssues(github);
+
+    expect(gitea.postedComments(1001)).toEqual(throughRest);
+    expect(github.callsTo("issues.listComments")).toHaveLength(0);
+    const query = github.callsTo("graphql")[0].params.query as string;
+    // Issue 2 has no comments, so it is not asked about.
+    expect(query).toContain("n1: issue(number: 1)");
+    expect(query).not.toContain("number: 2)");
   });
 });
