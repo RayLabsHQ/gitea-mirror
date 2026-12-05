@@ -9,6 +9,7 @@ import { ActivityLog } from "../activity/ActivityLog";
 import { Organization } from "../organizations/Organization";
 import { Storage } from "../storage/Storage";
 import { Toaster } from "@/components/ui/sonner";
+import { WhatsNewDialog } from "./WhatsNewDialog";
 import { useAuth } from "@/hooks/useAuth";
 import { useRepoSync } from "@/hooks/useSyncRepo";
 import { useConfigStatus } from "@/hooks/useConfigStatus";
@@ -170,6 +171,7 @@ function AppWithProviders({ page: initialPage }: AppProps) {
           </section>
         </div>
         <Toaster position="top-center" />
+        <WhatsNewDialog />
       </main>
     </NavigationContext.Provider>
   );

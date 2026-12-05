@@ -14,6 +14,7 @@ import { headerAuthPlugin } from "./auth-header-plugin";
 import { apiKeyGuardPlugin } from "./auth-api-key-guard";
 import { signupGuardPlugin } from "./auth-signup-guard";
 import { oauthClientPrivileges, ownerGuardPlugin } from "./auth-owner-guard";
+import { knownAppVersion } from "./app-version";
 
 /** The account name authenticator apps show for this app's codes (#552). */
 export const TWO_FACTOR_ISSUER = "Gitea Mirror";
@@ -259,7 +260,15 @@ export const auth = betterAuth({
         type: "string",
         required: false,
         input: false, // Don't show in signup form - we'll derive from email
-      }
+      },
+      // What's new: a new account has seen the version it was made on, so a
+      // fresh install shows nothing (release-notes.ts).
+      lastSeenVersion: {
+        type: "string",
+        required: false,
+        input: false,
+        defaultValue: () => knownAppVersion(),
+      },
     },
     changeEmail: {
       enabled: true,

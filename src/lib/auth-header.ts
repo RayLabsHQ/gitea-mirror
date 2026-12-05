@@ -1,6 +1,7 @@
 import { db, users } from "./db";
 import { eq } from "drizzle-orm";
 import { nanoid } from "nanoid";
+import { knownAppVersion } from "./app-version";
 
 export interface HeaderAuthConfig {
   enabled: boolean;
@@ -126,6 +127,8 @@ export async function authenticateWithHeaders(headers: Headers) {
       name: userInfo.name || userInfo.username,
       createdAt: new Date(),
       updatedAt: new Date(),
+      // Like accounts made through Better Auth (auth.ts): nothing new yet.
+      lastSeenVersion: knownAppVersion(),
     };
 
     await db.insert(users).values(newUser);

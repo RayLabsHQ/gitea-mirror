@@ -544,6 +544,10 @@ export const users = sqliteTable("users", {
   username: text("username"),
   // Better Auth twoFactor plugin (#552): set once an authenticator app is verified.
   twoFactorEnabled: integer("two_factor_enabled", { mode: "boolean" }).notNull().default(false),
+  // The version whose What's new this account last saw. New accounts start
+  // at the version they were made on; null is an account from before the
+  // dialog (release-notes.ts).
+  lastSeenVersion: text("last_seen_version"),
 }, (_table) => []);
 
 export const events = sqliteTable("events", {

@@ -3,6 +3,7 @@ import { jsonResponse, createSecureErrorResponse } from "@/lib/utils";
 import { db } from "@/lib/db";
 import { getRecoveryStatus, hasJobsNeedingRecovery } from "@/lib/recovery";
 import { httpGet } from "@/lib/http-client";
+import { appVersion, compareVersions } from "@/lib/app-version";
 
 // Cache for the latest version to avoid frequent GitHub API calls. Failures
 // are cached too: the health check runs every few seconds in Docker, and
@@ -28,7 +29,7 @@ export const GET: APIRoute = async () => {
     const dbStatus = await checkDatabaseConnection();
 
     // Get current and latest versions
-    const currentVersion = process.env.npm_package_version || "unknown";
+    const currentVersion = appVersion();
     const latestVersion = await checkLatestVersion();
 
     // Get recovery system status
@@ -117,28 +118,6 @@ async function getRecoverySystemStatus() {
       message: error instanceof Error ? error.message : 'Recovery status check failed',
     };
   }
-}
-
-/**
- * Compare semantic versions
- * Returns: 
- *  -1 if v1 < v2
- *   0 if v1 = v2
- *   1 if v1 > v2
- */
-function compareVersions(v1: string, v2: string): number {
-  const parts1 = v1.split('.').map(Number);
-  const parts2 = v2.split('.').map(Number);
-  
-  for (let i = 0; i < Math.max(parts1.length, parts2.length); i++) {
-    const part1 = parts1[i] || 0;
-    const part2 = parts2[i] || 0;
-    
-    if (part1 < part2) return -1;
-    if (part1 > part2) return 1;
-  }
-  
-  return 0;
 }
 
 /**
