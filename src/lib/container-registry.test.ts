@@ -328,6 +328,44 @@ describe.skipIf(!isolated)("container registry copy (#633)", async () => {
     });
   });
 
+  test("a destination that offers Basic after Bearer still gets a token from the Bearer address (#674)", async () => {
+    const source = registry({ credentials: { password: "ghp_source" } });
+    const destination = registry({ credentials: { password: "gitea_token" }, alsoBasic: true });
+    const image = addMultiPlatformImage(source, "acme/tool", ["v1"], "a");
+    const { source: from, destination: to } = clients(source, destination);
+
+    // Both challenges arrive, joined into one header.
+    const ping = await fetch(`${destination.url}/v2/`);
+    expect(ping.headers.get("www-authenticate")).toBe(
+      `Bearer realm="${destination.url}/v2/token",service="fake-registry",scope="*", Basic realm="Gitea Container Registry"`
+    );
+
+    await copyImage({
+      source: from,
+      destination: to,
+      sourceName: "acme/tool",
+      destinationName: "mirror/tool",
+      digest: image.digest,
+      tags: ["v1"],
+      tempDir: await tempDir(),
+    });
+
+    expect(await to.manifestDigest("mirror/tool", "v1")).toBe(image.digest);
+    expect(destination.tokenRequests.map((r) => r.scope)).toEqual(["repository:mirror/tool:pull,push"]);
+  });
+
+  test("a token address that is not a URL is named in the error", async () => {
+    const destination = registry({ credentials: { password: "gitea_token" }, realm: "Gitea Container Registry" });
+    const client = new RegistryClient({ url: destination.url, password: "gitea_token", actions: "pull,push", pinToOrigin: true });
+
+    const error = await client.manifestDigest("mirror/tool", "v1").catch((caught) => caught);
+
+    expect(error).toBeInstanceOf(RegistryError);
+    expect(error.message).toBe(
+      `${destination.url} gave "Gitea Container Registry" as the address to get a token from, which is not a URL`
+    );
+  });
+
   test("a server without a registry is reported as such", async () => {
     const destination = registry({ noRegistry: true });
     const client = new RegistryClient({ url: `${destination.url}/gitea`, password: "t", actions: "pull,push" });

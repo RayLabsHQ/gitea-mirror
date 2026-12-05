@@ -111,13 +111,23 @@ export function sha256Digest(bytes: Uint8Array): string {
   return `sha256:${new Bun.CryptoHasher("sha256").update(bytes).digest("hex")}`;
 }
 
+/**
+ * The challenge to answer, from a WWW-Authenticate header. A server can offer
+ * several, and fetch joins their headers with ", ": Gitea 1.26 and later add
+ * `Basic realm="Gitea Container Registry"` after the Bearer one when signing
+ * in is required (#674). Bearer is answered when offered.
+ */
 function parseChallenge(header: string | null): Challenge | null {
   if (!header) return null;
-  const scheme = header.trim().split(/\s+/, 1)[0]?.toLowerCase();
-  const params: Record<string, string> = {};
-  for (const match of header.matchAll(/(\w+)="([^"]*)"/g)) params[match[1].toLowerCase()] = match[2];
-  if (scheme === "bearer" && params.realm) return { scheme: "bearer", realm: params.realm, service: params.service };
-  if (scheme === "basic") return { scheme: "basic" };
+  // Another challenge starts at a comma followed by a scheme and a parameter.
+  const challenges = header.split(/,(?=\s*[A-Za-z][\w-]*\s+[\w-]+=)/).map((part) => {
+    const params: Record<string, string> = {};
+    for (const match of part.matchAll(/(\w+)="([^"]*)"/g)) params[match[1].toLowerCase()] = match[2];
+    return { scheme: part.trim().split(/\s+/, 1)[0]?.toLowerCase(), params };
+  });
+  const bearer = challenges.find((challenge) => challenge.scheme === "bearer" && challenge.params.realm);
+  if (bearer) return { scheme: "bearer", realm: bearer.params.realm, service: bearer.params.service };
+  if (challenges.some((challenge) => challenge.scheme === "basic")) return { scheme: "basic" };
   return null;
 }
 
@@ -252,7 +262,16 @@ export class RegistryClient {
     const cached = this.tokens.get(scope);
     if (!fresh && cached && cached.expiresAt > Date.now()) return { Authorization: `Bearer ${cached.value}` };
 
-    const realm = new URL(challenge.realm!);
+    let realm: URL;
+    try {
+      realm = new URL(challenge.realm!);
+    } catch {
+      throw new RegistryError(
+        `${this.origin} gave "${challenge.realm!.slice(0, 100)}" as the address to get a token from, which is not a URL`,
+        0,
+        this.origin
+      );
+    }
     const tokenUrl = this.options.pinToOrigin ? new URL(`${realm.pathname}${realm.search}`, this.origin) : realm;
     if (challenge.service) tokenUrl.searchParams.set("service", challenge.service);
     tokenUrl.searchParams.set("scope", scope);
