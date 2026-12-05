@@ -418,6 +418,35 @@ export const MCP_TOOLS: McpTool[] = [
   }),
 
   defineTool({
+    name: "sync_organization",
+    title: "Sync an organization",
+    description:
+      "Check an organization, or a GitHub user added like one, for new repositories, mirror the new ones and sync the ones already mirrored, like the Sync button. Runs in the background; list_repositories shows each repository's status afterwards.",
+    input: {
+      organizationId: z
+        .string()
+        .trim()
+        .min(1)
+        .max(100)
+        .describe("Organization id from list_organizations or add_organization"),
+    },
+    annotations: WRITE,
+    async run(client, { organizationId }) {
+      const { body } = await client.post<{
+        message?: string;
+        organization?: ApiOrganization;
+        queued?: { mirror: number; sync: number; skipped: number };
+      }>("/api/job/sync-org", { orgId: organizationId });
+      return {
+        message: body.message ?? null,
+        organization: body.organization ? summarizeOrganization(body.organization) : null,
+        // Counted before the check for new repositories; ones it finds are mirrored by the same run.
+        queued: body.queued ?? null,
+      };
+    },
+  }),
+
+  defineTool({
     name: "sync_repositories",
     title: "Sync repositories",
     description:

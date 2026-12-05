@@ -247,6 +247,40 @@ describe("add_organization", () => {
   });
 });
 
+describe("sync_organization", () => {
+  test("starts the organization sync and says what it queued", async () => {
+    const { call, calls } = toolSession({
+      "POST /api/job/sync-org": () => ({
+        body: {
+          success: true,
+          message: "Sync job started.",
+          organization: { id: "o2", name: "octocat", kind: "user", status: "mirroring", repositoryCount: 6 },
+          queued: { mirror: 1, sync: 5, skipped: 0 },
+        },
+      }),
+    });
+    const result = await call("sync_organization", { organizationId: "o2" });
+    expect(calls.map((call) => [call.path, call.body])).toEqual([["/api/job/sync-org", { orgId: "o2" }]]);
+    expect(result.data).toEqual({
+      message: "Sync job started.",
+      organization: { id: "o2", name: "octocat", kind: "user", status: "mirroring", repositoryCount: 6, lastMirrored: null },
+      queued: { mirror: 1, sync: 5, skipped: 0 },
+    });
+  });
+
+  test("an organization already running gets the app's refusal back", async () => {
+    const { call } = toolSession({
+      "POST /api/job/sync-org": () => ({
+        status: 409,
+        body: { success: false, error: "Organization acme is already being processed." },
+      }),
+    });
+    const result = await call("sync_organization", { organizationId: "o1" });
+    expect(result.isError).toBe(true);
+    expect(result.text).toContain("already being processed");
+  });
+});
+
 describe("sync and retry", () => {
   test("pass the ids to the job endpoints and summarize what was queued", async () => {
     const { call, calls } = toolSession({

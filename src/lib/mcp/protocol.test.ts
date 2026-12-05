@@ -36,7 +36,7 @@ describe("lifecycle", () => {
   test("tools work without an initialize first, since no session is kept", async () => {
     const response = await handleMcpMessage({ jsonrpc: "2.0", id: "a", method: "tools/list" }, client, "t");
     expect(response?.id).toBe("a");
-    expect((response?.result as { tools: unknown[] }).tools).toHaveLength(8);
+    expect((response?.result as { tools: unknown[] }).tools).toHaveLength(9);
   });
 });
 
@@ -54,12 +54,13 @@ describe("tools/list", () => {
       "list_organizations",
       "list_repositories",
       "retry_repositories",
+      "sync_organization",
       "sync_repositories",
     ]);
     for (const name of ["list_repositories", "get_repository", "list_failures", "list_organizations"]) {
       expect(byName[name].annotations.readOnlyHint).toBe(true);
     }
-    for (const name of ["add_repository", "add_organization", "sync_repositories", "retry_repositories"]) {
+    for (const name of ["add_repository", "add_organization", "sync_organization", "sync_repositories", "retry_repositories"]) {
       expect(byName[name].annotations.readOnlyHint).toBe(false);
       expect(byName[name].annotations.destructiveHint).toBe(false);
     }
