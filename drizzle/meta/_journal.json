@@ -218,6 +218,13 @@
       "when": 1796459931340,
       "tag": "0030_user_supporter",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "6",
+      "when": 1796466009676,
+      "tag": "0031_user_supporter_checked",
+      "breakpoints": true
     }
   ]
 }

@@ -1047,6 +1047,10 @@ const latestUpgradeFixtures: Record<string, UpgradeFixture> = {
     seed: seedPre0030Database,
     verify: verify0030Migration,
   },
+  "0031_user_supporter_checked": {
+    seed: seedPre0031Database,
+    verify: verify0031Migration,
+  },
 };
 
 function seedPre0029Database(db: any) {
@@ -1073,6 +1077,24 @@ function verify0030Migration(db: any) {
   assert(
     user?.supporter_since === null && user.supporter_login === null && user.supporter_snoozed_until === null && user.email === "sp30@example.com",
     `Expected the existing account to keep its row with no supporter state, got ${JSON.stringify(user)}`,
+  );
+}
+
+function seedPre0031Database(db: any) {
+  // A supporter from before the quiet check: found, but never marked as checked.
+  db.run("INSERT INTO users (id, email, username, name, supporter_since, supporter_login) VALUES ('u-sc31', 'sc31@example.com', 'sc31', 'Supporter Checked', 1796400000, 'octocat')");
+}
+
+function verify0031Migration(db: any) {
+  const column = (db.query("PRAGMA table_info(users)").all() as TableInfoRow[]).find((c) => c.name === "supporter_checked_at");
+  assert(column, "Expected users.supporter_checked_at to exist after migration");
+  assert(column.notnull === 0 && column.dflt_value === null, "Expected users.supporter_checked_at to be nullable with no default");
+  const user = db.query("SELECT supporter_checked_at, supporter_since, supporter_login FROM users WHERE id = 'u-sc31'").get() as
+    | { supporter_checked_at: number | null; supporter_since: number | null; supporter_login: string | null }
+    | null;
+  assert(
+    user?.supporter_checked_at === null && user.supporter_since === 1796400000 && user.supporter_login === "octocat",
+    `Expected the supporter to keep their state with no check recorded, got ${JSON.stringify(user)}`,
   );
 }
 
