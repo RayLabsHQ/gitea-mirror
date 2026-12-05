@@ -147,6 +147,10 @@ Metadata mirroring, if enabled and the destination is a pull mirror, follows sep
 
 Throughout, job status updates are published as server-sent events so the dashboard reflects progress live without polling.
 
+### Labels
+
+Mirrored issues and pull requests get the labels they have on GitHub. A label the destination does not have yet is created with its GitHub color, once, even when several issues need it at the same time. The destination's labels are read page by page, since newer Gitea lists only the first 30 otherwise. Two labels with the same name, which earlier versions could create, are merged into the oldest one on the next sync: issues carrying a copy get that label, then the copies are deleted.
+
 ### Pull requests become issues
 
 Gitea's API cannot create a pull request through the migration path, so mirrored pull requests are created as issues instead. Each one is tagged with a `pull-request` label and the labels it has on GitHub, its title is prefixed with the original number and status, and its body includes the commit history, changed files, and merge outcome. This is a deliberate workaround for an API limitation, not a temporary gap.

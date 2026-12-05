@@ -23,6 +23,7 @@ import type { Config } from "@/types/config";
 import type { Repository } from "./db/schema";
 import { httpPatch, httpPost, httpPut } from "./http-client";
 import { listDestinationPages } from "./destination-listing";
+import { loadDestinationLabels } from "./destination-labels";
 import { decryptConfigTokens } from "./utils/config-encryption";
 import { isRateLimitError } from "./rate-limit-gate";
 import { isAnonymousClient } from "./github-graphql-details";
@@ -418,25 +419,11 @@ export async function mirrorDiscussionsToGitea({
   const base = `${config.giteaConfig.url.replace(/\/+$/, "")}/api/v1/repos/${encodeURIComponent(giteaOwner)}/${encodeURIComponent(giteaRepoName)}`;
   const auth = { Authorization: `token ${token}` };
 
-  const labels = await listDestinationPages<{ id: number; name: string }>({ url: `${base}/labels`, token });
-  if (!labels.complete) throw new Error("Could not list the destination's labels");
-  const labelIds = new Map(labels.items.map((label) => [label.name, label.id]));
-  const labelId = async (name: string, color: string, description = ""): Promise<number | null> => {
-    const known = labelIds.get(name);
-    if (known !== undefined) return known;
-    try {
-      const created = await httpPost<{ id: number }>(`${base}/labels`, { name, color, description }, auth);
-      labelIds.set(name, created.data.id);
-      return created.data.id;
-    } catch (error) {
-      console.warn(
-        `[Discussions] Could not create the label "${name}" on ${giteaOwner}/${giteaRepoName}: ${
-          error instanceof Error ? error.message : String(error)
-        }`
-      );
-      return null;
-    }
-  };
+  // Read in full and with duplicates merged (#670), before the issues are
+  // found by their label below.
+  const labels = await loadDestinationLabels({ base, token, repository: `${giteaOwner}/${giteaRepoName}` });
+  const labelId = (name: string, color: string, description = ""): Promise<number | null> =>
+    labels.ensure(name, { color, description });
   // The label is how the issues are found again; without it every sync
   // would create them anew.
   const discussionLabelId = await labelId(DISCUSSION_LABEL, DISCUSSION_LABEL_COLOR, DISCUSSION_LABEL_DESCRIPTION);
