@@ -8,8 +8,9 @@ import { isRateLimitError } from "@/lib/rate-limit-gate";
  * is how one exhausted GitHub budget during a manual sync of a few
  * repositories took the app down (#557).
  *
- * The job row is already marked failed by processWithResilience before the
- * error gets here, so this only has to keep it from escaping and log it.
+ * The job row is already closed by processWithResilience before the error
+ * gets here (failed, or a warning for a rate limit stop), so this only has to
+ * keep it from escaping and log it.
  */
 export async function runBackgroundTask(
   label: string,

@@ -187,35 +187,6 @@ async function persistRateLimitedNextRun(config: any, currentTime: Date, resetAt
 }
 
 /**
- * Put a repository back to the status it had before an attempt that only
- * failed because of a rate limit.
- *
- * The mirror and sync paths write "failed" on any error, which leaves the row
- * waiting for a manual retry. A rate limit is not a repository failure, and
- * the scheduler already re-syncs "failed", "mirrored", "synced" and "pending"
- * rows, so restoring the previous status is enough for the run after the reset
- * to pick the repository up on its own.
- */
-async function restoreRepositoryAfterRateLimit(
-  repo: { id: string; fullName: string; status: string },
-  phase: string
-): Promise<void> {
-  try {
-    await db.update(repositories).set({
-      status: repo.status,
-      updatedAt: new Date(),
-    }).where(eq(repositories.id, repo.id));
-
-    console.warn(
-      `[Scheduler] ${repo.fullName} hit the source rate limit during ${phase}; ` +
-      `left it as "${repo.status}" so it is retried after the reset instead of needing a manual retry`
-    );
-  } catch (error) {
-    console.error(`[Scheduler] Failed to restore the status of ${repo.fullName} after a rate limit:`, error);
-  }
-}
-
-/**
  * Auto-discovery: import new repositories from every enabled source. Shared
  * by the scheduled-sync phase and the boot auto-start phase. A failing
  * source is logged and skipped so the others still import.
@@ -764,10 +735,9 @@ async function runScheduledSync(config: any): Promise<void> {
                     await mirrorRepositoryToDestination({ octokit: await resolveOctokit(repo), repository, config });
                     console.log(`[Scheduler] Auto-mirrored repository: ${repo.fullName}`);
                   } catch (error) {
-                    if (isRateLimitError(error)) {
-                      await restoreRepositoryAfterRateLimit(repo, 'auto-mirror');
-                      return;
-                    }
+                    // The mirror put the row back and logged it (#660); the run
+                    // after the reset picks it up.
+                    if (isRateLimitError(error)) return;
                     console.error(`[Scheduler] Failed to auto-mirror repository ${repo.fullName}:`, error);
                   }
                   await run.done(repo.id, repo.fullName);
@@ -940,13 +910,9 @@ async function syncSingleRepository(config: any, repo: any, run?: ResumableRun):
     await syncRepositoryOnDestination({ config, repository });
     console.log(`[Scheduler] Successfully synced repository ${repo.fullName}`);
   } catch (error) {
-    // The sync path claimed the row as "syncing" and the failure handler below
-    // it wrote "failed". A rate limit is not the repository's fault, so put the
-    // row back where it was and let the run after the reset retry it.
-    if (isRateLimitError(error)) {
-      await restoreRepositoryAfterRateLimit(repo, 'sync');
-      return;
-    }
+    // A rate limit is not the repository's fault: the sync put the row back
+    // where it was and logged it (#660), and the run after the reset retries.
+    if (isRateLimitError(error)) return;
 
     console.error(`[Scheduler] Failed to sync repository ${repo.fullName}:`, error);
     
@@ -1180,10 +1146,9 @@ async function performInitialAutoStart(): Promise<void> {
                     });
                     console.log(`[Scheduler] Successfully mirrored repository: ${repo.fullName}`);
                   } catch (error) {
-                    if (isRateLimitError(error)) {
-                      await restoreRepositoryAfterRateLimit(repo, 'auto-start mirror');
-                      return;
-                    }
+                    // The mirror put the row back and logged it (#660); the run
+                    // after the reset picks it up.
+                    if (isRateLimitError(error)) return;
                     console.error(`[Scheduler] Failed to mirror repository ${repo.fullName}:`, error);
                   }
                   await run.done(repo.id, repo.fullName);

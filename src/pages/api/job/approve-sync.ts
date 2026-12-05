@@ -10,6 +10,7 @@ import { createPreSyncBundleBackup } from "@/lib/repo-backup";
 import { decryptConfigTokens } from "@/lib/utils/config-encryption";
 import type { Config } from "@/types/config";
 import { createMirrorJob } from "@/lib/helpers";
+import { isRateLimitError } from "@/lib/rate-limit-gate";
 import { runInBackground } from "@/lib/utils/background-task";
 
 interface ApproveSyncRequest {
@@ -192,7 +193,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
           // Trigger sync — skip detection to avoid re-blocking
           const repoData = {
             ...repo,
-            status: repoStatusEnum.parse("syncing"),
+            // Where the row was before the claim: a rate limit stop puts it
+            // back here, so the approval is asked for again after the reset
+            // (#660).
+            status: repoStatusEnum.parse("pending-approval"),
             organization: repo.organization ?? undefined,
             lastMirrored: repo.lastMirrored ?? undefined,
             errorMessage: repo.errorMessage ?? undefined,
@@ -212,6 +216,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
           );
           console.log(`[ApproveSync] Sync completed for approved repository: ${repo.name}`);
         } catch (error) {
+          // The sync logged the rate limit stop itself (#660).
+          if (isRateLimitError(error)) continue;
           console.error(
             `[ApproveSync] Failed to sync approved repository ${repo.name}:`,
             error,

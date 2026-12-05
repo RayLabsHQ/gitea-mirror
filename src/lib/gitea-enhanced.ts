@@ -33,6 +33,7 @@ import type { Repository } from "./db/schema";
 import type { Octokit } from "@octokit/rest";
 import { createGitHubClient, createPublicGitHubClient } from "./github";
 import { createMirrorJob } from "./helpers";
+import { recordRateLimitPause } from "./rate-limit-pause";
 import { usesPushEngine } from "./destination-connection";
 import { ensureRepositoryOnConfiguredDestination } from "./destination-relink";
 import { decryptConfigTokens } from "./utils/config-encryption";
@@ -1754,16 +1755,12 @@ export async function syncGiteaRepoEnhanced({
     }
   } catch (error) {
     if (isRateLimitError(error)) {
-      // Expected and handled: the scheduler puts the row back and retries
-      // after the reset. One line instead of the whole error object.
-      console.warn(
-        `[Sync] Sync of ${repository.name} paused by the source rate limit: ${
-          error instanceof Error ? error.message : String(error)
-        }`
-      );
-    } else {
-      console.error(`[Sync] Error while syncing repository ${repository.name}:`, error);
+      // Not a failure: the repository goes back to where it was (#660).
+      await recordRateLimitPause({ userId: config.userId, repository, action: "sync", error });
+      throw error;
     }
+
+    console.error(`[Sync] Error while syncing repository ${repository.name}:`, error);
 
     // Update repo with error status
     await db
@@ -1780,9 +1777,7 @@ export async function syncGiteaRepoEnhanced({
         userId: config.userId,
         repositoryId: repository.id,
         repositoryName: repository.name,
-        message: isRateLimitError(error)
-          ? `Sync paused by the source rate limit: ${repository.name}`
-          : `Failed to sync repository: ${repository.name}`,
+        message: `Failed to sync repository: ${repository.name}`,
         details: error instanceof Error ? error.message : "Unknown error",
         status: "failed",
       });
