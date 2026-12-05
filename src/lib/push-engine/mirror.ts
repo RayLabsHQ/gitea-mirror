@@ -9,6 +9,8 @@ import { eq } from "drizzle-orm";
 import { db, repositories } from "@/lib/db";
 import type { Config, Repository } from "@/lib/db/schema";
 import { createMirrorJob } from "@/lib/helpers";
+import { isRateLimitError } from "@/lib/rate-limit-gate";
+import { recordRateLimitPause } from "@/lib/rate-limit-pause";
 import { getGiteaRepoOwnerAsync } from "@/lib/gitea";
 import {
   assertRepositoryMatchesConnectedSource,
@@ -210,6 +212,12 @@ export async function pushMirrorRepository({
 
     return outcome;
   } catch (error) {
+    if (isRateLimitError(error)) {
+      // Not a failure: the repository goes back to where it was (#660).
+      await recordRateLimitPause({ userId: config.userId, repository, action: jobType, error });
+      throw error;
+    }
+
     const message = error instanceof Error ? error.message : "Unknown error";
     console.error(`${logPrefix} failed: ${message}`);
 

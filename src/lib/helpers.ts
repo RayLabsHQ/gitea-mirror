@@ -1,4 +1,4 @@
-import type { ActivityStatus, RepoStatus } from "@/types/Repository";
+import type { ActivityStatus } from "@/types/Repository";
 import { db, mirrorJobs } from "./db";
 import { eq, and } from "drizzle-orm";
 import {
@@ -132,7 +132,7 @@ export async function createMirrorJob({
 export async function updateMirrorJobProgress(params: {
   jobId: string;
   completedItemId?: string;
-  status?: RepoStatus;
+  status?: ActivityStatus;
   message?: string;
   details?: string;
   inProgress?: boolean;
