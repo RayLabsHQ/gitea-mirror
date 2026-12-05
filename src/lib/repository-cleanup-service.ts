@@ -23,6 +23,7 @@ import { publishEvent } from '@/lib/events';
 import { triggerRepositoryCleanupNotification, triggerSourceMissingNotification } from '@/lib/notification-service';
 import { isMirrorableGitHubRepo } from '@/lib/repo-eligibility';
 import type { GitRepo } from '@/types/Repository';
+import { listAccountRepositories, type ListableAccount } from '@/lib/source-providers/account-repositories';
 import { formatLogTime } from "@/lib/log-time";
 import { withRepositoryLog } from '@/lib/log-context';
 
@@ -89,51 +90,53 @@ export function planOrphanedRepoAction(
 }
 
 /**
- * The organizations a public only source lists during cleanup (#589): the
- * ones added to that source that still hold one of its repositories. Any
- * other repository on the source (one added by URL, or one in an
- * organization that was never added) is checked on its own, which is
- * cheaper than listing a whole organization to vouch for a single row.
+ * The organizations and users added to a source that cleanup lists for it:
+ * the ones that still hold one of its repositories. A public only source has
+ * no account listing at all (#589), so it lists every one of them. A source
+ * with a token lists only the users (#644): its own listing covers the
+ * organizations the account belongs to, but a user's repositories are in no
+ * other listing. Any other repository on the source (one added by URL, or
+ * one in an organization that was never added) is checked on its own, which
+ * is cheaper than listing a whole organization to vouch for a single row.
  */
-export function organizationsToListForPublicSource(
+export function accountsToListForSource(
   sourceId: string,
   sourceRepos: Array<{ sourceId?: string | null; organization?: string | null }>,
-  organizationRows: Array<{ sourceId?: string | null; name: string; normalizedName?: string | null }>
-): string[] {
+  organizationRows: Array<{ sourceId?: string | null; name: string; normalizedName?: string | null; kind?: string | null }>,
+  { usersOnly = false }: { usersOnly?: boolean } = {}
+): ListableAccount[] {
   const held = new Set(
     sourceRepos
       .filter(repo => repo.sourceId === sourceId && repo.organization)
       .map(repo => repo.organization!.toLowerCase())
   );
-  const names = new Map<string, string>();
+  const accounts = new Map<string, ListableAccount>();
   for (const org of organizationRows) {
     if (org.sourceId !== sourceId) continue;
+    if (usersOnly && org.kind !== 'user') continue;
     const key = (org.normalizedName || org.name).toLowerCase();
-    if (held.has(key) && !names.has(key)) names.set(key, org.name);
+    if (held.has(key) && !accounts.has(key)) accounts.set(key, { name: org.name, kind: org.kind });
   }
-  return [...names.values()];
+  return [...accounts.values()];
 }
 
 /**
- * What a public only source (no token) can vouch for in one pass (#589).
- * It has no account, so the personal, collaborator and starred listings are
- * skipped, the same way import and the scheduler skip them. The given
- * organizations are listed instead. A failed organization listing is logged
- * and leaves that organization's repositories to the direct check, which
- * only treats a clean 404 as gone.
+ * The repositories of the given organizations and users on one source. A
+ * failed listing is logged and leaves that account's repositories to the
+ * direct check, which only treats a clean 404 as gone.
  */
-export async function listPublicOnlySourceRepositories(
-  provider: { listOrganizationRepositories(name: string): Promise<GitRepo[]> },
-  organizationNames: string[],
+export async function listAddedAccountRepositories(
+  provider: Parameters<typeof listAccountRepositories>[0],
+  accounts: ListableAccount[],
   sourceName: string
 ): Promise<GitRepo[]> {
   const repos: GitRepo[] = [];
-  for (const name of organizationNames) {
+  for (const account of accounts) {
     try {
-      repos.push(...(await provider.listOrganizationRepositories(name)));
+      repos.push(...(await listAccountRepositories(provider, account)));
     } catch (error) {
       console.warn(
-        `[Repository Cleanup] Could not list organization ${name} on source ${sourceName}, checking its repositories one by one instead: ${
+        `[Repository Cleanup] Could not list ${account.kind === 'user' ? 'user' : 'organization'} ${account.name} on source ${sourceName}, checking its repositories one by one instead: ${
           error instanceof Error ? error.message : String(error)
         }`
       );
@@ -238,6 +241,7 @@ async function scanForOrphanedRepositories(config: any): Promise<OrphanScan> {
         sourceId: organizations.sourceId,
         name: organizations.name,
         normalizedName: organizations.normalizedName,
+        kind: organizations.kind,
       })
       .from(organizations)
       .where(eq(organizations.userId, userId));
@@ -281,20 +285,13 @@ async function scanForOrphanedRepositories(config: any): Promise<OrphanScan> {
       );
 
       try {
+        const heldRepos = sourceOwnedRepos.filter(repo => repo.status !== 'archived' && !repo.isArchived);
         if (publicOnly) {
-          const organizationNames = organizationsToListForPublicSource(
-            source.id,
-            sourceOwnedRepos.filter(repo => repo.status !== 'archived' && !repo.isArchived),
-            organizationRows
-          );
+          const accounts = accountsToListForSource(source.id, heldRepos, organizationRows);
           console.log(
-            `[Repository Cleanup] Source ${source.name} is public only: listing ${organizationNames.length} organization(s) added to it and checking its other repositories one by one`
+            `[Repository Cleanup] Source ${source.name} is public only: listing ${accounts.length} organization(s) and user(s) added to it and checking its other repositories one by one`
           );
-          allGithubRepos = await listPublicOnlySourceRepositories(
-            sourceProvider,
-            organizationNames,
-            source.name
-          );
+          allGithubRepos = await listAddedAccountRepositories(sourceProvider, accounts, source.name);
         } else {
           // Fetch source data. Always include collaborator repos and bypass the
           // organization allowlist here regardless of the user's import filters,
@@ -313,7 +310,11 @@ async function scanForOrphanedRepositories(config: any): Promise<OrphanScan> {
                 : Promise.resolve([]),
           ]);
 
-          allGithubRepos = [...basicAndForkedRepos, ...starredRepos];
+          // Users added to the source (#644) are in neither listing.
+          const users = accountsToListForSource(source.id, heldRepos, organizationRows, { usersOnly: true });
+          const userRepos = await listAddedAccountRepositories(sourceProvider, users, source.name);
+
+          allGithubRepos = [...basicAndForkedRepos, ...starredRepos, ...userRepos];
         }
       } catch (githubError: any) {
         // Handle source API errors gracefully

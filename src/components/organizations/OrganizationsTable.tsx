@@ -134,10 +134,10 @@ export function OrganizationsTable({
                       {org.name}
                     </a>
                     <Badge
-                      variant={org.membershipRole === "member" ? "secondary" : "default"}
+                      variant={org.kind === "user" || org.membershipRole === "member" ? "secondary" : "default"}
                       className="capitalize shrink-0 px-1.5 text-[11px] font-normal"
                     >
-                      {org.membershipRole.replace(/_/g, " ")}
+                      {org.kind === "user" ? "user" : org.membershipRole.replace(/_/g, " ")}
                     </Badge>
                     {source.isPublicOnlySource && (
                       <Badge

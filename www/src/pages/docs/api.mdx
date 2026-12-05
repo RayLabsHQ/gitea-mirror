@@ -132,7 +132,7 @@ Starts mirroring in the background and returns straight away. Poll `GET /api/rep
 
 ### Organizations
 
-`POST /api/sync/organization` adds an organization or group the same way:
+`POST /api/sync/organization` adds an organization or group the same way. On a GitHub source `org` can also name a user, which adds the repositories that user owns; the record then has `kind: "user"`.
 
 ```json
 { "org": "my-org" }
@@ -143,8 +143,8 @@ Starts mirroring in the background and returns straight away. Poll `GET /api/rep
 | Status | Meaning |
 | --- | --- |
 | `200` | Added, with every repository the source lists in it. `organization.id` is what the mirror call needs. |
-| `400` | `org` missing or containing `/` (add the top level group), an unknown `role` or `provider`, a `sourceId` that is not this account's, or no source is connected. |
-| `404` | No configuration for this account, or the source has no organization of that name. A user account is not an organization: add its repositories one at a time with `POST /api/sync/repository`. |
+| `400` | `org` missing or containing `/` (add the top level group), an unknown `role` or `provider`, a `sourceId` that is not this account's, no source is connected, or `org` is the user the source connects with. |
+| `404` | No configuration for this account, or the source has no organization (on GitHub: and no user) of that name. On GitLab and Gitea / Forgejo, add a user's repositories one at a time with `POST /api/sync/repository`. |
 | `409` | Already tracked. `organization` is the stored record. |
 
 `force: true` on an organization that is already tracked answers `200` and only updates its stored `role` and source pin; it does not import anything. To pick up repositories added to the organization since, use `POST /api/job/sync-org` (below).

@@ -216,7 +216,7 @@ test.describe("E2E: read only keys and the MCP server", () => {
     expect(initialized.status()).toBe(202);
 
     const list = await postMcp(request, fullKey.key, { id: 2, method: "tools/list" });
-    expect((await list.json()).result.tools).toHaveLength(8);
+    expect((await list.json()).result.tools).toHaveLength(9);
 
     // A read only key may post to the endpoint; its tools read through the
     // REST API, and writes are refused there.
@@ -244,7 +244,7 @@ test.describe("E2E: read only keys and the MCP server", () => {
     const mcp = await McpSession.start(fullKey.key);
     try {
       const { result } = await mcp.request("tools/list");
-      expect(result.tools).toHaveLength(8);
+      expect(result.tools).toHaveLength(9);
 
       const list = await mcp.callTool("list_repositories", { limit: 200 });
       expect(list.isError, list.text).toBe(false);

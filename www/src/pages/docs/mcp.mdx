@@ -77,9 +77,10 @@ A client that supports remote servers with custom headers can skip the package a
 | `list_repositories` | Tracked repositories with their status, newest first. Filter by `status` or `search` on owner/name; `limit` up to 200. |
 | `get_repository` | One repository by id or owner/name: status, where it is mirrored to, the last error and its recent activity. |
 | `list_failures` | Repositories whose last mirror or sync failed, with the error. |
-| `list_organizations` | Tracked organizations with their status and repository count. |
+| `list_organizations` | Tracked organizations with their status and repository count. A GitHub user added like an organization is marked `kind: "user"`. |
 | `add_repository` | Track a repository from a browser, clone or SSH URL (or `owner/name` for the default source) and start mirroring it. Optional `destinationOrg`; `mirror: false` only tracks it. Adding one that is already tracked returns it. |
-| `add_organization` | Track an organization and its repositories and start mirroring them. `mirror: false` only tracks it. |
+| `add_organization` | Track an organization and its repositories and start mirroring them. On GitHub it also takes a user, whose own repositories are tracked the same way. `mirror: false` only tracks it. |
+| `sync_organization` | What **Sync** on an organization does: check it for new repositories, mirror the new ones and sync the rest. Works for a user added like an organization too. |
 | `sync_repositories` | Pull the latest changes into repositories that are already mirrored (up to 50 ids). |
 | `retry_repositories` | Retry failed repositories, or start ones that were added but never mirrored (up to 50 ids). |
 

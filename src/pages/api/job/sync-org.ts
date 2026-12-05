@@ -10,6 +10,7 @@ import {
 import { resolveOrganizationSkipForks } from "@/lib/utils/mirror-overrides";
 import { repoStatusEnum } from "@/types/Repository";
 import { type MembershipRole } from "@/types/organizations";
+import type { OrganizationKind } from "@/lib/db/schema";
 import type { SyncOrgRequest, SyncOrgResponse } from "@/types/sync";
 import { createSecureErrorResponse } from "@/lib/utils";
 import { requireAuthenticatedUserId } from "@/lib/auth-guards";
@@ -122,6 +123,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
         // spinner without waiting for the next fetch.
         status: "mirroring",
         membershipRole: organization.membershipRole as MembershipRole,
+        kind: organization.kind as OrganizationKind,
         lastMirrored: organization.lastMirrored ?? undefined,
         errorMessage: organization.errorMessage ?? undefined,
         // The row keeps these null when they were never counted; the shared

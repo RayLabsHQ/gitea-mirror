@@ -20,8 +20,8 @@ import { describe, test, expect } from "bun:test";
 import {
   resolveOrphanVerdict,
   planOrphanedRepoAction,
-  organizationsToListForPublicSource,
-  listPublicOnlySourceRepositories,
+  accountsToListForSource,
+  listAddedAccountRepositories,
 } from "./repository-cleanup-service";
 
 describe("resolveOrphanVerdict", () => {
@@ -92,42 +92,66 @@ describe("planOrphanedRepoAction", () => {
  * #589: a public only source has no account, so cleanup lists the
  * organizations added to it and checks the rest one by one.
  */
-describe("organizationsToListForPublicSource", () => {
+describe("accountsToListForSource", () => {
   const repos = [
     { sourceId: "pub", organization: "Acme" },
     { sourceId: "pub", organization: "acme" },
     { sourceId: "pub", organization: "loose-org" },
+    { sourceId: "pub", organization: "octocat" },
     { sourceId: "pub", organization: null },
     { sourceId: "other", organization: "widgets" },
   ];
   const orgs = [
-    { sourceId: "pub", name: "Acme", normalizedName: "acme" },
-    { sourceId: "pub", name: "idle", normalizedName: "idle" },
-    { sourceId: "other", name: "widgets", normalizedName: "widgets" },
-    { sourceId: "other", name: "loose-org", normalizedName: "loose-org" },
+    { sourceId: "pub", name: "Acme", normalizedName: "acme", kind: "organization" },
+    { sourceId: "pub", name: "idle", normalizedName: "idle", kind: "organization" },
+    { sourceId: "pub", name: "octocat", normalizedName: "octocat", kind: "user" },
+    { sourceId: "other", name: "widgets", normalizedName: "widgets", kind: "organization" },
+    { sourceId: "other", name: "loose-org", normalizedName: "loose-org", kind: "organization" },
   ];
 
-  test("only organizations added to this source that hold one of its repositories", () => {
-    expect(organizationsToListForPublicSource("pub", repos, orgs)).toEqual(["Acme"]);
+  test("only organizations and users added to this source that hold one of its repositories", () => {
+    expect(accountsToListForSource("pub", repos, orgs)).toEqual([
+      { name: "Acme", kind: "organization" },
+      { name: "octocat", kind: "user" },
+    ]);
+  });
+
+  test("a source with a token lists only the users (#644)", () => {
+    expect(accountsToListForSource("pub", repos, orgs, { usersOnly: true })).toEqual([
+      { name: "octocat", kind: "user" },
+    ]);
   });
 
   test("nothing to list when the source holds no organization repositories", () => {
-    expect(organizationsToListForPublicSource("pub", [{ sourceId: "pub", organization: null }], orgs)).toEqual([]);
+    expect(accountsToListForSource("pub", [{ sourceId: "pub", organization: null }], orgs)).toEqual([]);
   });
 });
 
-describe("listPublicOnlySourceRepositories", () => {
-  test("joins the organization listings and skips one that fails", async () => {
+describe("listAddedAccountRepositories", () => {
+  test("joins the listings, a user's through the user listing, and skips one that fails", async () => {
     const listed: string[] = [];
     const provider = {
       async listOrganizationRepositories(name: string) {
-        listed.push(name);
+        listed.push(`org:${name}`);
         if (name === "broken") throw new Error("503");
         return [{ fullName: `${name}/app` }] as any[];
       },
+      async listUserRepositories(name: string) {
+        listed.push(`user:${name}`);
+        return [{ fullName: `${name}/dotfiles` }] as any[];
+      },
     };
-    const repos = await listPublicOnlySourceRepositories(provider, ["acme", "broken", "tools"], "Codeberg");
-    expect(listed).toEqual(["acme", "broken", "tools"]);
-    expect(repos.map((repo) => repo.fullName)).toEqual(["acme/app", "tools/app"]);
+    const repos = await listAddedAccountRepositories(
+      provider,
+      [{ name: "acme" }, { name: "broken", kind: "organization" }, { name: "octocat", kind: "user" }],
+      "Codeberg"
+    );
+    expect(listed).toEqual(["org:acme", "org:broken", "user:octocat"]);
+    expect(repos.map((repo) => repo.fullName)).toEqual(["acme/app", "octocat/dotfiles"]);
+  });
+
+  test("a source that cannot list users leaves their repositories to the direct check", async () => {
+    const provider = { async listOrganizationRepositories() { return []; } };
+    expect(await listAddedAccountRepositories(provider, [{ name: "octocat", kind: "user" }], "Codeberg")).toEqual([]);
   });
 });

@@ -129,6 +129,16 @@ export interface SourceProvider {
   listOrganizationRepositories(name: string): Promise<GitRepo[]>;
 
   /**
+   * One user account by name, in the organization shape so it can be stored
+   * like one (#644), or null when no user has that name. Optional: only
+   * GitHub sources can add a user so far.
+   */
+  getUser?(name: string): Promise<GitOrg | null>;
+
+  /** The repositories a user account owns, as the token can see them (#644). */
+  listUserRepositories?(name: string): Promise<GitRepo[]>;
+
+  /**
    * One repository, or null on a clean 404. Any other failure throws, so
    * callers that treat "gone" as destructive (cleanup) can fail safe.
    */

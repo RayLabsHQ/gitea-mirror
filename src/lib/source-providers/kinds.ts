@@ -54,6 +54,15 @@ export function sourceKindListsRepositories(kind: unknown): boolean {
 }
 
 /**
+ * Whether a user account can be added on the Organizations page to mirror
+ * the repositories it owns (#644). Matches the providers that implement
+ * getUser and listUserRepositories.
+ */
+export function sourceKindAddsUsers(kind: unknown): boolean {
+  return normalizeSourceProviderKind(kind) === "github";
+}
+
+/**
  * Base URL used when the config has no instance URL for the provider. A plain
  * git source has no default host: its URL is required.
  */

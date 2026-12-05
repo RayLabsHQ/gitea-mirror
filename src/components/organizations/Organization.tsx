@@ -412,7 +412,9 @@ export function Organization() {
       if (response.success) {
         const message = force
           ? "Organization already exists; using existing entry."
-          : "Organization added successfully";
+          : response.organization?.kind === "user"
+            ? "User added successfully"
+            : "Organization added successfully";
         toast.success(message);
 
         // Adding a public organization can create its tokenless source row;

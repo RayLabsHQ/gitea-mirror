@@ -6,6 +6,11 @@ import {
   type SourceProviderKind,
 } from "@/lib/source-providers/kinds";
 
+/** "User" for a user account added like an organization (#644), for button labels. */
+export function organizationNoun(org: Pick<Organization, "kind">): "User" | "Organization" {
+  return org.kind === "user" ? "User" : "Organization";
+}
+
 export interface OrganizationSourceInfo {
   /** The source this organization is pinned to, if any. */
   pinnedSource: SourceApiRecord | null;

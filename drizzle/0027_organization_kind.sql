@@ -1,0 +1,1 @@
+ALTER TABLE `organizations` ADD `kind` text DEFAULT 'organization' NOT NULL;

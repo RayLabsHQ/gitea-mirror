@@ -111,7 +111,13 @@ Click the round **+** button on the Organizations page (GitLab calls them groups
 - **Connected source.** Paste the organization's URL or type its name. With more than one source, pick which one. **Membership Role** is only a label on the card; Gitea Mirror does not check it.
 - **Public only.** Mirror a public organization without connecting an account. Pick the provider (GitHub, GitLab or Gitea / Forgejo) and, for a self-hosted instance, its URL. Only public repositories are imported. The card shows a **Public only** badge.
 
-Every repository the source lists in the organization is added as `imported`. A user account cannot be added as an organization; add its repositories one at a time. GitLab subgroups cannot be added on their own: add the top level group.
+Every repository the source lists in the organization is added as `imported`. GitLab subgroups cannot be added on their own: add the top level group.
+
+### Adding a GitHub user
+
+On GitHub the same dialog takes a user: paste the profile URL or type the name. The repositories the user owns are added, without the ones they only contribute to, and the card shows a **User** badge instead of a role. From there it works like an organization, with the buttons saying User instead (**Mirror User**, **Sync User**): mirror options, Skip forks, destination, source pin, ignore and delete, and new repositories the user creates are found the same way. Only public repositories are added, since GitHub lists only those for another account. The account a source connects with cannot be added, since its repositories are imported already.
+
+Under the **Preserve** and **Mixed** strategies the repositories go to an organization named after the user on the destination, as an organization's would. Users cannot be added on GitLab or Gitea / Forgejo sources yet.
 
 ### Cards or list
 
@@ -143,7 +149,7 @@ With more than one source connected, an organization card has a **Source** setti
 - **Include Organization** brings them back: repositories that were mirrored before go back to `mirrored`, the rest to `imported`.
 - **Delete from Mirror** removes the organization and its repositories from Gitea Mirror. Nothing is removed from the destination.
 
-**Export CSV** on this page downloads the organizations with name, membershipRole, isIncluded, destinationOrg, status, repositoryCount, publicRepositoryCount, privateRepositoryCount, forkRepositoryCount, lastMirrored, errorMessage, createdAt and updatedAt.
+**Export CSV** on this page downloads the organizations with name, kind (`organization` or `user`), membershipRole, isIncluded, destinationOrg, status, repositoryCount, publicRepositoryCount, privateRepositoryCount, forkRepositoryCount, lastMirrored, errorMessage, createdAt and updatedAt.
 
 ## Storage
 
