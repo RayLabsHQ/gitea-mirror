@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import { loadDestinationLabels } from "./destination-labels";
 import { runsIsolated } from "@/tests/isolated";
 
@@ -27,11 +27,13 @@ function fakeGitea({
   issues = [],
   failIssueListing = false,
   failRelabel = new Set<number>(),
+  failDelete = new Set<number>(),
 }: {
   labels: FakeLabel[];
   issues?: FakeIssue[];
   failIssueListing?: boolean;
   failRelabel?: Set<number>;
+  failDelete?: Set<number>;
 }) {
   const requests: Array<{ method: string; url: string; body?: any }> = [];
   let nextLabel = Math.max(0, ...labels.map((label) => label.id)) + 1;
@@ -44,7 +46,12 @@ function fakeGitea({
     const json = (data: unknown, status = 200, total?: number) =>
       new Response(status === 204 ? null : JSON.stringify(data), {
         status,
-        headers: { "content-type": "application/json", ...(total !== undefined ? { "x-total-count": String(total) } : {}) },
+        statusText: status >= 500 ? "Internal Server Error" : undefined,
+        // Like Gitea, a 204 has no body and no content type.
+        headers: {
+          ...(status === 204 ? {} : { "content-type": "application/json" }),
+          ...(total !== undefined ? { "x-total-count": String(total) } : {}),
+        },
       });
     const page = <T>(items: T[]) => {
       const limit = Number(url.searchParams.get("limit") ?? "30");
@@ -60,6 +67,7 @@ function fakeGitea({
     }
     if (method === "DELETE" && path.startsWith("/labels/")) {
       const id = Number(path.split("/").pop());
+      if (failDelete.has(id)) return json({ message: "database is locked" }, 500);
       labels.splice(labels.findIndex((label) => label.id === id), 1);
       for (const issue of issues) issue.labels = issue.labels.filter((label) => label !== id);
       return json(null, 204);
@@ -71,7 +79,7 @@ function fakeGitea({
     const relabel = path.match(/^\/issues\/(\d+)\/labels$/);
     if (method === "POST" && relabel) {
       const issue = issues.find((candidate) => candidate.number === Number(relabel[1]))!;
-      if (failRelabel.has(issue.number)) return json({ message: "no" }, 500);
+      if (failRelabel.has(issue.number)) return json({ message: "database is locked" }, 500);
       issue.labels = [...new Set([...issue.labels, ...body.labels])];
       return json([]);
     }
@@ -88,8 +96,20 @@ function fakeGitea({
 const load = () => loadDestinationLabels({ base: BASE, token: "t", repository: "Baz/demo" });
 
 describe.skipIf(!isolated)("loadDestinationLabels (#670)", () => {
+  let info: ReturnType<typeof spyOn>;
+  let warn: ReturnType<typeof spyOn>;
+  const lines = (spy: ReturnType<typeof spyOn>) =>
+    spy.mock.calls.map((call: unknown[]) => String(call[0])).filter((line: string) => line.startsWith("[Labels]"));
+
+  beforeEach(() => {
+    info = spyOn(console, "log").mockImplementation(() => {});
+    warn = spyOn(console, "warn").mockImplementation(() => {});
+  });
+
   afterEach(() => {
     globalThis.fetch = realFetch;
+    info.mockRestore();
+    warn.mockRestore();
   });
 
   it("sees labels past the first page, so they are not created again", async () => {
@@ -178,29 +198,77 @@ describe.skipIf(!isolated)("loadDestinationLabels (#670)", () => {
     ]);
     expect(destination.get("pull-request")).toBe(10);
     expect(destination.get("question")).toBe(11);
+    expect(lines(info)).toEqual([
+      "[Labels] Removed 3 duplicate labels on Baz/demo (pull-request, question); 2 issues moved to the original label first",
+    ]);
+    expect(lines(warn)).toEqual([]);
   });
 
-  it("keeps a copy whose issues could not all be moved, for the next sync", async () => {
+  it("says only what it removed when no issue needed moving (#672)", async () => {
+    fakeGitea({
+      labels: [
+        { id: 1, name: "type/feature" },
+        { id: 2, name: "type/feature" },
+      ],
+      issues: [{ number: 1, labels: [1, 2] }],
+    });
+
+    await load();
+
+    expect(lines(info)).toEqual(["[Labels] Removed 1 duplicate label on Baz/demo (type/feature)"]);
+    expect(lines(warn)).toEqual([]);
+  });
+
+  it("keeps only the copy an unmoved issue carries, and says why (#672)", async () => {
     const gitea = fakeGitea({
       labels: [
         { id: 1, name: "question" },
         { id: 2, name: "question" },
-        { id: 3, name: "platform" },
+        { id: 3, name: "question" },
         { id: 4, name: "platform" },
+        { id: 5, name: "platform" },
       ],
       issues: [
-        { number: 7, labels: [2] },
-        { number: 8, labels: [4] },
+        { number: 7, labels: [3] },
+        { number: 8, labels: [2] },
+        { number: 9, labels: [5] },
       ],
       failRelabel: new Set([7]),
     });
 
     const destination = await load();
 
-    expect(gitea.labels.map((label) => label.id).sort()).toEqual([1, 2, 3]);
-    expect(gitea.issues.find((issue) => issue.number === 7)!.labels).toEqual([2]);
-    expect(gitea.issues.find((issue) => issue.number === 8)!.labels.sort()).toEqual([3]);
+    expect(gitea.labels.map((label) => label.id).sort()).toEqual([1, 3, 4]);
+    expect(gitea.issues.find((issue) => issue.number === 7)!.labels).toEqual([3]);
+    expect(gitea.issues.find((issue) => issue.number === 8)!.labels).toEqual([1]);
+    expect(gitea.issues.find((issue) => issue.number === 9)!.labels).toEqual([4]);
     expect(destination.get("question")).toBe(1);
+    expect(lines(info)).toEqual([
+      "[Labels] Removed 2 duplicate labels on Baz/demo (question, platform); 2 issues moved to the original label first",
+    ]);
+    expect(lines(warn)).toEqual([
+      "[Labels] Kept 1 duplicate label on Baz/demo for now (question): 1 issue could not be given the original label, first issue #7: HTTP 500: Internal Server Error (database is locked). 2 other issues were moved. The next sync tries again",
+    ]);
+  });
+
+  it("warns when a copy cannot be removed, without claiming it was", async () => {
+    const gitea = fakeGitea({
+      labels: [
+        { id: 1, name: "type/feature" },
+        { id: 2, name: "type/feature" },
+      ],
+      issues: [{ number: 4, labels: [2] }],
+      failDelete: new Set([2]),
+    });
+
+    await load();
+
+    expect(gitea.labels.map((label) => label.id)).toEqual([1, 2]);
+    expect(gitea.issues[0].labels).toEqual([2, 1]);
+    expect(lines(info)).toEqual([]);
+    expect(lines(warn)).toEqual([
+      "[Labels] Could not remove 1 duplicate label on Baz/demo (type/feature): HTTP 500: Internal Server Error (database is locked). The next sync tries again",
+    ]);
   });
 
   it("deletes nothing when the issues cannot be listed", async () => {
@@ -218,5 +286,9 @@ describe.skipIf(!isolated)("loadDestinationLabels (#670)", () => {
     expect(gitea.labels.map((label) => label.id)).toEqual([1, 2]);
     expect(gitea.requests.some((r) => r.method === "DELETE")).toBe(false);
     expect(destination.get("question")).toBe(1);
+    expect(lines(info)).toEqual([]);
+    expect(lines(warn)).toEqual([
+      "[Labels] Baz/demo has 1 duplicate label (question), kept for now: its issues could not be listed to move them to the original label. The next sync tries again",
+    ]);
   });
 });
