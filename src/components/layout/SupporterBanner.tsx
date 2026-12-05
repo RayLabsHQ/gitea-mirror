@@ -156,7 +156,7 @@ export function SupporterBanner({ isCollapsed }: { isCollapsed: boolean }) {
 function SponsorButtons() {
   return (
     <div className="space-y-1.5">
-      <Button variant="outline" size="sm" className="h-10 w-full gap-1.5 text-xs md:h-8" asChild>
+      <Button size="sm" className="h-10 w-full gap-1.5 text-xs md:h-8" asChild>
         <a href={SPONSOR_TIER_URL} target="_blank" rel="noopener noreferrer">
           Sponsor $25 once
           <ExternalLink className="size-3" aria-hidden="true" />
