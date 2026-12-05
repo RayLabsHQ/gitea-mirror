@@ -328,7 +328,7 @@ describe.skipIf(!isolated)("container registry copy (#633)", async () => {
     });
   });
 
-  test("a destination that offers Basic after Bearer still gets a token from the Bearer address (#674)", async () => {
+  test("a destination that offers Basic after Bearer still gets a token from the Bearer address (#676)", async () => {
     const source = registry({ credentials: { password: "ghp_source" } });
     const destination = registry({ credentials: { password: "gitea_token" }, alsoBasic: true });
     const image = addMultiPlatformImage(source, "acme/tool", ["v1"], "a");

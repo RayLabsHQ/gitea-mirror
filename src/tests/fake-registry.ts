@@ -19,7 +19,7 @@ export interface FakeRegistryOptions {
   realm?: string;
   /**
    * Offer Basic too, after Bearer, as Gitea 1.26 and later do when signing
-   * in is required (#674).
+   * in is required (#676).
    */
   alsoBasic?: boolean;
   /** Give upload addresses on another host, as Gitea does behind a proxy. */

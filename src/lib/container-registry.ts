@@ -115,7 +115,7 @@ export function sha256Digest(bytes: Uint8Array): string {
  * The challenge to answer, from a WWW-Authenticate header. A server can offer
  * several, and fetch joins their headers with ", ": Gitea 1.26 and later add
  * `Basic realm="Gitea Container Registry"` after the Bearer one when signing
- * in is required (#674). Bearer is answered when offered.
+ * in is required (#676). Bearer is answered when offered.
  */
 function parseChallenge(header: string | null): Challenge | null {
   if (!header) return null;
