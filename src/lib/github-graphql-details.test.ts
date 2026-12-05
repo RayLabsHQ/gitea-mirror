@@ -276,7 +276,24 @@ describe("createBatchLoader", () => {
     expect(batches).toEqual([[1, 2, 3, 4, 5], [6, 7, 8, 9, 10], [11, 12]]);
   });
 
-  test("reads an item the pass did not plan for on its own, and again after a retry", async () => {
+  test("keeps batches whole when the pass asks for items a little out of order", async () => {
+    quiet();
+    const batches: number[][] = [];
+    const loader = createBatchLoader({
+      order: range(1, 12),
+      batchSize: 5,
+      what: "items",
+      fetchBatch: async (numbers) => {
+        batches.push(numbers);
+        return echo(numbers);
+      },
+    });
+    // Several items are written at once, so 4 can be asked for before 3.
+    for (const n of [1, 2, 4, 3, 5, 7, 6, 8, 9, 11, 10, 12]) expect(await loader.take(n)).toBe(`item ${n}`);
+    expect(batches).toEqual([[1, 2, 3, 4, 5], [6, 7, 8, 9, 10], [11, 12]]);
+  });
+
+  test("reads an item the pass did not plan for with the next planned ones, and again after a retry", async () => {
     quiet();
     const batches: number[][] = [];
     const loader = createBatchLoader({
@@ -291,7 +308,7 @@ describe("createBatchLoader", () => {
     expect(await loader.take(99)).toBe("item 99");
     await loader.take(1);
     expect(await loader.take(1)).toBe("item 1");
-    expect(batches).toEqual([[99], [1, 2], [1]]);
+    expect(batches).toEqual([[99, 1, 2], [1]]);
   });
 
   test("splits a batch that times out and keeps the later batches smaller", async () => {
