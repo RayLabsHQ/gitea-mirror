@@ -9,6 +9,7 @@ import {
 import { Ban, MoreVertical, RefreshCw, SlidersHorizontal, Trash2 } from "lucide-react";
 import type { Organization } from "@/lib/db/schema";
 import { cn } from "@/lib/utils";
+import { organizationNoun } from "./organization-presentation";
 
 export interface OrganizationActionsMenuProps {
   org: Organization;
@@ -55,7 +56,7 @@ export function OrganizationActionsMenu({
           <>
             <DropdownMenuItem onClick={() => org.id && onSync({ orgId: org.id })}>
               <RefreshCw className="h-4 w-4 mr-2" />
-              Sync Organization
+              Sync {organizationNoun(org)}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
           </>
@@ -69,7 +70,7 @@ export function OrganizationActionsMenu({
             onClick={() => org.id && onIgnore && onIgnore({ orgId: org.id, ignore: true })}
           >
             <Ban className="h-4 w-4 mr-2" />
-            Ignore Organization
+            Ignore {organizationNoun(org)}
           </DropdownMenuItem>
         )}
         {onDelete && (

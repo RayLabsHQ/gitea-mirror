@@ -29,7 +29,7 @@ import type { OrganizationsViewMode } from "@/lib/utils/organizations-view";
 import { OrganizationSourceEditor } from "./OrganizationSourceEditor";
 import { OrganizationActionsMenu } from "./OrganizationActionsMenu";
 import { OrganizationsTable } from "./OrganizationsTable";
-import { getOrganizationStatusBadge, resolveOrganizationSource } from "./organization-presentation";
+import { getOrganizationStatusBadge, organizationNoun, resolveOrganizationSource } from "./organization-presentation";
 
 interface OrganizationListProps {
   organizations: Organization[];
@@ -647,7 +647,7 @@ export function OrganizationList({
                     className="w-full h-10"
                   >
                     <Check className="h-4 w-4 mr-2" />
-                    Include Organization
+                    Include {organizationNoun(org)}
                   </Button>
                 ) : (
                   <>
@@ -666,7 +666,7 @@ export function OrganizationList({
                         ) : (
                           <>
                             <RefreshCw className="h-4 w-4 mr-2" />
-                            Mirror Organization
+                            Mirror {organizationNoun(org)}
                           </>
                         )}
                       </Button>
@@ -774,7 +774,7 @@ export function OrganizationList({
                     disabled={isLoading}
                   >
                     <Check className="h-4 w-4 mr-2" />
-                    Include Organization
+                    Include {organizationNoun(org)}
                   </Button>
                 ) : (
                   <>
@@ -792,7 +792,7 @@ export function OrganizationList({
                         ) : (
                           <>
                             <RefreshCw className="h-4 w-4 mr-2" />
-                            Mirror Organization
+                            Mirror {organizationNoun(org)}
                           </>
                         )}
                       </Button>
