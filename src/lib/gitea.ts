@@ -6172,7 +6172,7 @@ export async function mirrorGitRepoPullRequestsToGitea({
     if (itemClass === "unchanged" && wasIncomplete) itemClass = "sync";
     return { retryOnly, wasIncomplete, itemClass };
   };
-  // The pull requests this pass reads from GitHub, read 25 to a GraphQL
+  // The pull requests this pass reads from GitHub, read 20 to a GraphQL
   // query instead of four or five REST requests each; REST still reads
   // whatever GraphQL could not.
   const pullRequestDetails = await createPullRequestDetailsLoader({

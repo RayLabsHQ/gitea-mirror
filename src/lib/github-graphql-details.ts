@@ -5,8 +5,8 @@
  *
  * Through REST a new pull request costs four or five requests (the pull
  * request, its commits, its files, its timeline and its line comments), and
- * an issue with comments one more. One GraphQL query reads 25 pull requests
- * with all of that for about 9 points, or 50 issues' comments for about one,
+ * an issue with comments one more. One GraphQL query reads 20 pull requests
+ * with all of that for about 7 points, or 50 issues' comments for about one,
  * from GraphQL's own hourly budget, so REST keeps its budget for the rest.
  *
  * Whatever GraphQL cannot give falls back to REST, item by item: a source
@@ -20,8 +20,12 @@ import type { Octokit } from "@octokit/rest";
 import type { ReviewComment, TimelineEvent } from "./pull-request-comments";
 import { isRateLimitError } from "./rate-limit-gate";
 
-/** Pull requests per query. 50 took about ten seconds on a busy repository; 100 timed out. */
-export const PULL_REQUESTS_PER_QUERY = 25;
+/**
+ * Pull requests per query. On a busy repository's oldest pull requests, 25
+ * took up to nine seconds of the ten GitHub allows and 100 timed out; the
+ * points per pull request are the same at any size.
+ */
+export const PULL_REQUESTS_PER_QUERY = 20;
 /** Issues per query; comments alone are light. */
 export const ISSUES_PER_QUERY = 50;
 /** A batch that times out is split down to this size before it gives up. */
@@ -123,7 +127,7 @@ const PULL_REQUEST_FIELDS = `
       comments(first: 20) {
         totalCount
         nodes {
-          fullDatabaseId body createdAt path diffHunk subjectType
+          fullDatabaseId state body createdAt path diffHunk subjectType
           line startLine originalLine originalStartLine
           commit { oid } originalCommit { oid }
           replyTo { fullDatabaseId } pullRequestReview { fullDatabaseId }
@@ -151,6 +155,12 @@ export async function isAnonymousClient(octokit: Octokit): Promise<boolean> {
   }
 }
 
+/** Bots REST names differently from their app: both Copilot apps are "Copilot". */
+const REST_BOT_LOGINS: Record<string, string> = {
+  "copilot-pull-request-reviewer": "Copilot",
+  "copilot-swe-agent": "Copilot",
+};
+
 /**
  * A user as REST shows it. GraphQL names bots without the `[bot]` that REST
  * adds, and gives no author for a deleted account, which REST shows as
@@ -159,7 +169,8 @@ export async function isAnonymousClient(octokit: Octokit): Promise<boolean> {
 function restUser(actor: Actor, webOrigin: string): RestUser {
   if (!actor?.login) return { login: "ghost", html_url: `${webOrigin}/ghost` };
   return {
-    login: actor.__typename === "Bot" ? `${actor.login}[bot]` : actor.login,
+    login:
+      actor.__typename === "Bot" ? (REST_BOT_LOGINS[actor.login] ?? `${actor.login}[bot]`) : actor.login,
     html_url: actor.url ?? `${webOrigin}/${actor.login}`,
   };
 }
@@ -189,8 +200,10 @@ export function toPullRequestDetails(node: any): PullRequestDetails {
     node.reviews.totalCount <= node.reviews.nodes.length &&
     node.reviewThreads.totalCount <= node.reviewThreads.nodes.length &&
     node.reviewThreads.nodes.every((thread: any) => thread.comments.totalCount <= thread.comments.nodes.length);
+  // GraphQL also shows the token's own user the line comments of a review
+  // they have not submitted; REST does not, and neither does the mirror.
   const reviewComments: ReviewComment[] = node.reviewThreads.nodes.flatMap((thread: any) =>
-    thread.comments.nodes.map(
+    thread.comments.nodes.filter((comment: any) => comment.state !== "PENDING").map(
       (comment: any): ReviewComment => ({
         id: restId(comment.fullDatabaseId) as number,
         pull_request_review_id: restId(comment.pullRequestReview?.fullDatabaseId),
@@ -499,7 +512,7 @@ async function canUseGraphql(octokit: Octokit): Promise<boolean> {
 }
 
 /**
- * Details of the pull requests in `order`, read 25 to a query. Undefined
+ * Details of the pull requests in `order`, read 20 to a query. Undefined
  * when this client cannot use GraphQL, so the pass reads everything through
  * REST as before.
  */

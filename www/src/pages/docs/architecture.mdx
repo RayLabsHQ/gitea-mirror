@@ -144,7 +144,7 @@ The dispatcher in `src/lib/mirror-dispatch.ts` then picks one of two paths by de
 
 **Push engine path** (GitHub, GitLab). The app keeps a bare clone per repository under the data directory, fetches it with prune, and pushes branches and tags to the target with force and prune. A target adapter creates, archives and deletes repositories through the host's API. A lock file per clone and a global concurrency limit keep the number of git processes bounded, and tokens reach git only through an inline credential helper fed from the child process environment. The [Destinations](/docs/destinations/) page describes the engine in detail.
 
-Metadata mirroring, if enabled and the destination is a pull mirror, follows separately. Issues are recreated with their comments, labels, assignees, and milestones, published security advisories become labeled issues, and discussions become issues with their comments and replies; all of these need a GitHub source. Discussions are read through GitHub's GraphQL API, which has a rate limit of its own: running out of it pauses only discussions. Releases are recreated with their assets, subject to the release and asset limits, from GitHub, Gitea and Forgejo sources. Container images published to GitHub Packages are copied into the destination's own registry over the registry API, manifest by manifest and layer by layer, with what the destination already has skipped by digest. Wiki content is cloned as a separate repository.
+Metadata mirroring, if enabled and the destination is a pull mirror, follows separately. Issues are recreated with their comments, labels, assignees, and milestones, published security advisories become labeled issues, and discussions become issues with their comments and replies; all of these need a GitHub source. Discussions, pull request details and issue comments are read through GitHub's GraphQL API, which has a rate limit of its own: running out of it pauses discussions, and pull requests and issue comments go on through REST. Releases are recreated with their assets, subject to the release and asset limits, from GitHub, Gitea and Forgejo sources. Container images published to GitHub Packages are copied into the destination's own registry over the registry API, manifest by manifest and layer by layer, with what the destination already has skipped by digest. Wiki content is cloned as a separate repository.
 
 Throughout, job status updates are published as server-sent events so the dashboard reflects progress live without polling.
 
@@ -154,7 +154,7 @@ Gitea's API cannot create a pull request through the migration path, so mirrored
 
 When GitHub does not return the details of a pull request, its issue gets a short version instead: a link to the original, the state and the description. When only its commits or its changed files are missing, the issue gets everything else and that section says it is missing. A copy that already has more than the short version keeps it, and only its title, state and milestone are updated.
 
-Issues that are not complete, short or missing a section, are tried again on every sync, even when the pull request did not change, until GitHub answers. They are recognised by their link line, which reads `**Original Pull Request:**` instead of `**Original PR:**`. Each try costs up to three requests per pull request, plus those for its comments, and the log says after each pass how many were completed and how many are still incomplete. **Sync** on the repository runs a try right away.
+Issues that are not complete, short or missing a section, are tried again on every sync, even when the pull request did not change, until GitHub answers. They are recognised by their link line, which reads `**Original Pull Request:**` instead of `**Original PR:**`. Each try reads the pull request again, along with the other pull requests of the pass, and the log says after each pass how many were completed and how many are still incomplete. **Sync** on the repository runs a try right away.
 
 With **Copy comments and reviews** on, which is the default, the pull request's comments follow its issue as comments, in order:
 
@@ -162,7 +162,19 @@ With **Copy comments and reviews** on, which is the default, the pull request's 
 - Reviews that approve, request changes or have text, for example `@carol approved these changes on GitHub (Mar 1, 2026).`
 - Comments on lines of code, after the review they belong to. Each names the file and line with a link to that line in the mirror, at the commit the comment was made on, and quotes the last lines of the diff, so it still reads well when that commit is not in the mirror. Replies follow without the diff.
 
-Each comment carries a hidden marker with its GitHub id, so a sync never posts it twice. Comments edited or deleted on GitHub after they were copied stay as they were. It costs one request per pull request that is new or changed, two when it has comments on lines of code. Pull requests mirrored before, or while the option was off, get their comments in the next sync, which goes through all pull requests once: one request each, plus one listing of every line comment in the repository. Comments are copied with the full version of an issue, so a short one gets them once it is completed.
+Each comment carries a hidden marker with its GitHub id, so a sync never posts it twice. Comments edited or deleted on GitHub after they were copied stay as they were. They are read with the pull request's details, see below. Pull requests mirrored before, or while the option was off, get their comments in the next sync, which goes through all pull requests once. Comments are copied with the full version of an issue, so a short one gets them once it is completed.
+
+### Pull request details and issue comments through GraphQL
+
+A new or changed pull request needs its details, commits, changed files, comments, reviews and line comments, which take four or five REST requests. With a token, the pass reads them through GitHub's GraphQL API instead, 20 pull requests to a query for about 7 points from GraphQL's own budget of 5,000 points an hour. The comments of issues are read the same way, 50 issues to a query for about one point. REST keeps its budget for everything else.
+
+REST still reads what GraphQL cannot:
+
+- everything on a source without a token, since GitHub gives anonymous GraphQL no budget;
+- the comments of a pull request with more than 100 comments, 30 reviews or 30 threads of line comments, and of an issue with more than 100 comments;
+- the rest of the pass once GraphQL's budget is used up or a query fails.
+
+GitHub stops a query after ten seconds, so one that times out is split into smaller ones. What is written to the mirror is the same either way.
 
 ### Incremental issue and pull request sync
 

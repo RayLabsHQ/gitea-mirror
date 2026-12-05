@@ -141,12 +141,22 @@ describe("toPullRequestDetails", () => {
     );
     expect(detail.user).toEqual({ login: "dependabot[bot]", html_url: "https://github.com/apps/dependabot" });
     expect(detail.merged_by).toEqual({ login: "ghost", html_url: "https://ghe.example.com/ghost" });
+    const copilot = toPullRequestDetails(pullNode({ author: actor("copilot-swe-agent", "Bot") }));
+    expect(copilot.detail.user).toEqual({ login: "Copilot", html_url: "https://github.com/apps/copilot-swe-agent" });
+  });
+
+  test("leaves out the line comments of a review the token's user has not submitted", () => {
+    const node = pullNode();
+    const [thread] = node.reviewThreads.nodes;
+    thread.comments.nodes[1] = { ...thread.comments.nodes[1], state: "PENDING" } as any;
+    const { conversation } = toPullRequestDetails(node);
+    expect(conversation!.reviewComments.map((comment) => comment.id)).toEqual([4798669692]);
   });
 
   test("turns comments and reviews into timeline events and line comments into review comments", () => {
     const { conversation } = toPullRequestDetails(pullNode());
     expect(conversation).not.toBeNull();
-    expect(conversation!.timeline).toEqual([
+    expect(conversation!.timeline as unknown[]).toEqual([
       {
         event: "commented",
         id: 4798670061,
@@ -163,7 +173,7 @@ describe("toPullRequestDetails", () => {
         state: "changes_requested",
       },
     ]);
-    expect(conversation!.reviewComments).toEqual([
+    expect(conversation!.reviewComments as unknown[]).toEqual([
       {
         id: 4798669692,
         pull_request_review_id: 5517779200,
