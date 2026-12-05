@@ -73,6 +73,7 @@ export { mirrorSecurityAdvisoriesToGitea, mirrorDiscussionsToGitea, mirrorContai
 import { summarizeReleaseAssets } from "./repository-storage";
 import { recordReleaseAssetStorage } from "./repository-storage-store";
 import { listDestinationPages, listDestinationReleases } from "./destination-listing";
+import { loadDestinationLabels } from "./destination-labels";
 import {
   buildPullRequestCommentEntries,
   mirroredCommentKeys,
@@ -3320,6 +3321,11 @@ function githubLabelsOf(labels: unknown): Array<{ name: string; color?: string |
     .filter((label): label is { name: string; color?: string | null } => typeof label?.name === "string" && label.name !== "");
 }
 
+/** A GitHub label color ("d73a4a") as Gitea takes it ("#d73a4a"). */
+function githubLabelColor(color?: string | null): string | undefined {
+  return color ? `#${color.replace(/^#/, "")}` : undefined;
+}
+
 /** Whether a Gitea issue already carries exactly these label ids. */
 function sameLabelIds(current: unknown, wanted: number[]): boolean {
   const have = (Array.isArray(current) ? current : [])
@@ -3628,18 +3634,12 @@ export const mirrorGitRepoIssuesToGitea = async ({
     return finishPass(plan.mode === "full" ? false : undefined);
   }
 
-  // Get existing labels from Gitea
-  const giteaLabelsRes = await httpGet(
-    `${config.giteaConfig.url}/api/v1/repos/${giteaOwner}/${repoName}/labels`,
-    {
-      Authorization: `token ${decryptedConfig.giteaConfig.token}`,
-    }
-  );
-
-  const giteaLabels = giteaLabelsRes.data;
-  const labelMap = new Map<string, number>(
-    giteaLabels.map((label: any) => [label.name, label.id])
-  );
+  // Every label of the mirror, read in full (#670).
+  const destinationLabels = await loadDestinationLabels({
+    base: `${config.giteaConfig.url}/api/v1/repos/${giteaOwner}/${repoName}`,
+    token: decryptedConfig.giteaConfig.token,
+    repository: `${giteaOwner}/${repoName}`,
+  });
 
   // Import the processWithRetry function
   const { processWithRetry } = await import("@/lib/utils/concurrency");
@@ -3711,35 +3711,12 @@ export const mirrorGitRepoIssuesToGitea = async ({
         return issue;
       }
 
-      const githubLabelNames =
-        issue.labels
-          ?.map((l) => (typeof l === "string" ? l : l.name))
-          .filter((l): l is string => !!l) || [];
-
       const giteaLabelIds: number[] = [];
 
       // Resolve or create labels in Gitea
-      for (const name of githubLabelNames) {
-        if (labelMap.has(name)) {
-          giteaLabelIds.push(labelMap.get(name)!);
-        } else {
-          try {
-            const created = await httpPost(
-              `${config.giteaConfig!.url}/api/v1/repos/${giteaOwner}/${repoName}/labels`,
-              { name, color: "#ededed" }, // Default color
-              {
-                Authorization: `token ${decryptedConfig.giteaConfig!.token}`,
-              }
-            );
-
-            labelMap.set(name, created.data.id);
-            giteaLabelIds.push(created.data.id);
-          } catch (labelErr) {
-            console.error(
-              `Failed to create label "${name}" in Gitea: ${labelErr}`
-            );
-          }
-        }
+      for (const label of githubLabelsOf(issue.labels)) {
+        const id = await destinationLabels.ensure(label.name, { color: githubLabelColor(label.color) });
+        if (id) giteaLabelIds.push(id);
       }
 
       const originalAssignees =
@@ -5862,79 +5839,25 @@ export async function mirrorGitRepoPullRequestsToGitea({
   // Pull requests are typically created through Git operations
   // For now, we'll create them as issues with a special label
   
-  // Get existing labels from Gitea and ensure "pull-request" label exists
-  const giteaLabelsRes = await httpGet(
-    `${config.giteaConfig.url}/api/v1/repos/${giteaOwner}/${repoName}/labels`,
-    {
-      Authorization: `token ${decryptedConfig.giteaConfig.token}`,
-    }
-  );
-
-  const giteaLabels = giteaLabelsRes.data;
-  const labelMap = new Map<string, number>(
-    giteaLabels.map((label: any) => [label.name, label.id])
-  );
-
-  // Ensure "pull-request" label exists
-  let pullRequestLabelId: number | null = null;
-  if (labelMap.has("pull-request")) {
-    pullRequestLabelId = labelMap.get("pull-request")!;
-  } else {
-    try {
-      const created = await httpPost(
-        `${config.giteaConfig.url}/api/v1/repos/${giteaOwner}/${repoName}/labels`,
-        { 
-          name: "pull-request",
-          color: "#0366d6",
-          description: "Mirrored from GitHub Pull Request"
-        },
-        {
-          Authorization: `token ${decryptedConfig.giteaConfig.token}`,
-        }
-      );
-      pullRequestLabelId = created.data.id;
-    } catch (error) {
-      console.error(`Failed to create "pull-request" label in Gitea: ${error}`);
-      // Continue without labels if creation fails
-    }
-  }
+  // Every label of the mirror, read in full (#670), and the "pull-request"
+  // label every pull request issue carries.
+  const destinationLabels = await loadDestinationLabels({
+    base: `${config.giteaConfig.url}/api/v1/repos/${giteaOwner}/${repoName}`,
+    token: decryptedConfig.giteaConfig.token,
+    repository: `${giteaOwner}/${repoName}`,
+  });
+  const pullRequestLabelId = await destinationLabels.ensure("pull-request", {
+    color: "#0366d6",
+    description: "Mirrored from GitHub Pull Request",
+  });
 
   // The pull request's own GitHub labels go on its issue next to
-  // "pull-request", as on mirrored issues (#631). A label Gitea does not
-  // have yet is created once per pass, even when several pull requests
-  // carrying it are processed at the same time.
-  const pendingLabelIds = new Map<string, Promise<number | null>>();
-  const giteaLabelIdFor = (label: { name: string; color?: string | null }): Promise<number | null> => {
-    const known = labelMap.get(label.name);
-    if (known !== undefined) return Promise.resolve(known);
-    let pending = pendingLabelIds.get(label.name);
-    if (!pending) {
-      pending = httpPost(
-        `${config.giteaConfig!.url}/api/v1/repos/${giteaOwner}/${repoName}/labels`,
-        { name: label.name, color: label.color ? `#${label.color.replace(/^#/, "")}` : "#ededed" },
-        { Authorization: `token ${decryptedConfig.giteaConfig!.token}` }
-      )
-        .then((created) => {
-          labelMap.set(label.name, created.data.id);
-          return created.data.id as number;
-        })
-        .catch((error) => {
-          console.error(
-            `[Pull Requests] Failed to create label "${label.name}" in Gitea: ${
-              error instanceof Error ? error.message : String(error)
-            }`
-          );
-          return null;
-        });
-      pendingLabelIds.set(label.name, pending);
-    }
-    return pending;
-  };
+  // "pull-request", as on mirrored issues (#631).
   const labelIdsFor = async (source: { labels?: unknown } | undefined): Promise<number[]> => {
     const ids = new Set<number>();
     if (pullRequestLabelId) ids.add(pullRequestLabelId);
     for (const label of githubLabelsOf(source?.labels)) {
-      const id = await giteaLabelIdFor(label);
+      const id = await destinationLabels.ensure(label.name, { color: githubLabelColor(label.color) });
       if (id) ids.add(id);
     }
     return [...ids];
@@ -6680,75 +6603,21 @@ export async function mirrorGitRepoLabelsToGitea({
     return;
   }
 
-  // Get existing labels from Gitea. Paginate because Gitea caps
-  // response size at `[api].MAX_RESPONSE_ITEMS` (default 50), so a
-  // single unpaginated GET only sees the first 50 labels. Once a repo
-  // crosses that threshold every label past it would be re-POSTed as a
-  // duplicate on every sync.
-  //
-  // Pagination signal: prefer Link header (RFC 5988) when present, but
-  // Gitea's /labels and /milestones endpoints do NOT emit Link headers
-  // — they only emit `X-Total-Count`. Without the fallback, a strict
-  // Link-only check terminated after page 1 and re-POSTed every label
-  // past index 50 on every sync. (Repro found during the milestone
-  // dedup fix: 9 unique milestones leaked past page 1 on a 74-row
-  // /milestones response.)
-  const existingLabels = new Set<string>();
-  const labelsPerPage = 50;
-  let labelsPage = 1;
-  let labelsFetched = 0;
-  while (true) {
-    const giteaLabelsRes = await httpGet(
-      `${config.giteaConfig.url}/api/v1/repos/${giteaOwner}/${repoName}/labels?page=${labelsPage}&limit=${labelsPerPage}`,
-      {
-        Authorization: `token ${decryptedConfig.giteaConfig.token}`,
-      }
-    );
-    const pageLabels = Array.isArray(giteaLabelsRes.data) ? giteaLabelsRes.data : [];
-    if (!pageLabels.length) break;
-    for (const lbl of pageLabels) existingLabels.add(lbl.name);
-    labelsFetched += pageLabels.length;
-
-    const linkHeader = giteaLabelsRes.headers.get("link") || "";
-    if (/\brel="next"/.test(linkHeader)) {
-      labelsPage += 1;
-      continue;
-    }
-    // No Link header (or no rel=next). Fall back to X-Total-Count.
-    const totalStr = giteaLabelsRes.headers.get("x-total-count");
-    const total = totalStr ? Number.parseInt(totalStr, 10) : NaN;
-    if (Number.isFinite(total) && labelsFetched < total) {
-      labelsPage += 1;
-      continue;
-    }
-    break;
-  }
+  // Every label of the mirror, read in full (#670).
+  const destinationLabels = await loadDestinationLabels({
+    base: `${config.giteaConfig.url}/api/v1/repos/${giteaOwner}/${repoName}`,
+    token: decryptedConfig.giteaConfig.token,
+    repository: `${giteaOwner}/${repoName}`,
+  });
 
   let mirroredCount = 0;
   for (const label of labels) {
-    if (!existingLabels.has(label.name)) {
-      try {
-        await httpPost(
-          `${config.giteaConfig.url}/api/v1/repos/${giteaOwner}/${repoName}/labels`,
-          {
-            name: label.name,
-            color: `#${label.color}`,
-            description: label.description || "",
-          },
-          {
-            Authorization: `token ${decryptedConfig.giteaConfig.token}`,
-          }
-        );
-        // Track locally so a duplicate in `labels` (shouldn't happen,
-        // but defensive) doesn't trigger a second POST in the same run.
-        existingLabels.add(label.name);
-        mirroredCount++;
-      } catch (error) {
-        console.error(
-          `Failed to mirror label "${label.name}": ${error instanceof Error ? error.message : String(error)}`
-        );
-      }
-    }
+    if (destinationLabels.get(label.name) !== undefined) continue;
+    const created = await destinationLabels.ensure(label.name, {
+      color: githubLabelColor(label.color),
+      description: label.description || "",
+    });
+    if (created) mirroredCount++;
   }
 
   (mirroredCount > 0 ? console.log : console.debug)(`✅ Mirrored ${mirroredCount} new labels to Gitea`);

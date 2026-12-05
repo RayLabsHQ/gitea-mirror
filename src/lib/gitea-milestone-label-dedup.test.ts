@@ -17,11 +17,10 @@
  *       (default 50), so any repo with more milestones than that
  *       silently truncates even when (1) is fixed.
  *
- * `mirrorGitRepoLabelsToGitea` has the same pagination bug (2). It
- * doesn't have bug (1) because /labels has no state filter, and it
- * hadn't yet shown duplicates in production only because no mirrored
- * repo had crossed 50 distinct labels — but it would the moment one
- * did.
+ * Labels had the same pagination bug (2), in the issue and pull request
+ * passes too, and Gitea 1.27 truncates an unpaged label list at 30, so
+ * labels past it were created again on every sync (#670). Every label
+ * pass now reads them through `loadDestinationLabels`.
  *
  * These tests assert on the *structure* of the source rather than
  * invoking the functions, because behavioral tests for the metadata
@@ -154,48 +153,22 @@ describe("milestone dedup on sync", () => {
 });
 
 describe("label dedup on sync", () => {
-  const body = extractFunctionBody(
-    SOURCE,
-    /export async function mirrorGitRepoLabelsToGitea\b/
-  );
-
-  test("body contains the per-label create branch we expect to guard", () => {
-    expect(
-      body.includes("existingLabels"),
-      "expected the existingLabels set used for dedup"
-    ).toBe(true);
-    expect(
-      body.match(
-        /await httpPost\(\s*`\$\{config\.giteaConfig\.url\}\/api\/v1\/repos\/\$\{giteaOwner\}\/\$\{repoName\}\/labels`/
-      ),
-      "expected the create-label httpPost call"
-    ).toBeTruthy();
+  // Every pass that labels issues reads the labels through
+  // loadDestinationLabels, which pages and merges duplicates (#670); its
+  // behavior is covered in destination-labels.test.ts.
+  test("each label pass uses the shared label listing", () => {
+    const passes: Array<[string, RegExp]> = [
+      ["issues", /export const mirrorGitRepoIssuesToGitea\s*=\s*async/],
+      ["pull requests", /export async function mirrorGitRepoPullRequestsToGitea\b/],
+      ["labels", /export async function mirrorGitRepoLabelsToGitea\b/],
+    ];
+    for (const [name, pattern] of passes) {
+      expect(extractFunctionBody(SOURCE, pattern).includes("loadDestinationLabels("), `the ${name} pass must use loadDestinationLabels`).toBe(true);
+    }
   });
 
-  test("existing-labels GET must paginate with both Link and X-Total-Count fallback", () => {
-    // Same Gitea MAX_RESPONSE_ITEMS=50 cap as milestones / issues.
-    // Gitea's /labels endpoint, like /milestones, does NOT emit a Link
-    // header — only `X-Total-Count`. Strict Link-only check would
-    // silently truncate after page 1.
-    expect(
-      /labelsPage\s*\+=\s*1/.test(body),
-      "expected a page-increment loop for existing labels"
-    ).toBe(true);
-    expect(
-      /\.headers\.get\(\s*["']link["']\s*\)/.test(body) &&
-        /rel="next"/.test(body),
-      "the labels pagination loop must check the Link header (rel=\"next\")"
-    ).toBe(true);
-    expect(
-      /\.headers\.get\(\s*["']x-total-count["']\s*\)/.test(body),
-      "the labels pagination loop must fall back to X-Total-Count when Link header is absent (Gitea /labels only emits X-Total-Count)"
-    ).toBe(true);
-  });
-
-  test("newly-created label must be cached into existingLabels", () => {
-    expect(
-      /existingLabels\.add\(\s*label\.name\s*\)/.test(body),
-      "after a successful create, the new label name must be added to existingLabels"
-    ).toBe(true);
+  test("no unpaged label listing is left", () => {
+    // Gitea 1.27 answers an unpaged GET .../labels with the first 30 only.
+    expect(/httpGet\(\s*`[^`]*\/labels`/.test(SOURCE)).toBe(false);
   });
 });

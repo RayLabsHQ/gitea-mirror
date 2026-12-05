@@ -18,6 +18,7 @@ import type { Config } from "@/types/config";
 import type { Repository } from "./db/schema";
 import { httpPatch, httpPost } from "./http-client";
 import { listDestinationPages } from "./destination-listing";
+import { loadDestinationLabels } from "./destination-labels";
 import { decryptConfigTokens } from "./utils/config-encryption";
 import { isRateLimitError } from "./rate-limit-gate";
 
@@ -206,7 +207,7 @@ export async function mirrorSecurityAdvisoriesToGitea({
   const base = `${config.giteaConfig.url.replace(/\/+$/, "")}/api/v1/repos/${encodeURIComponent(giteaOwner)}/${encodeURIComponent(giteaRepoName)}`;
   const auth = { Authorization: `token ${token}` };
 
-  const labelId = await ensureAdvisoryLabel(base, token);
+  const labelId = await ensureAdvisoryLabel(base, token, `${giteaOwner}/${giteaRepoName}`);
 
   // Only the labeled issues can be advisories. Without the full list a
   // missing issue would be created a second time, so stop instead.
@@ -255,23 +256,18 @@ export async function mirrorSecurityAdvisoriesToGitea({
   return result;
 }
 
-/** The id of the `security-advisory` label, created when missing. */
-async function ensureAdvisoryLabel(base: string, token: string): Promise<number> {
-  const auth = { Authorization: `token ${token}` };
-  const labels = await listDestinationPages<{ id: number; name: string }>({ url: `${base}/labels`, token });
-  if (!labels.complete) throw new Error("Could not list the destination's labels");
-  const found = labels.items.find((label) => label.name === SECURITY_ADVISORY_LABEL);
-  if (found) return found.id;
-
-  const created = await httpPost<{ id: number }>(
-    `${base}/labels`,
-    {
-      name: SECURITY_ADVISORY_LABEL,
-      color: SECURITY_ADVISORY_LABEL_COLOR,
-      description: SECURITY_ADVISORY_LABEL_DESCRIPTION,
-    },
-    auth,
-  );
-  return created.data.id;
+/**
+ * The id of the `security-advisory` label, created when missing. The labels
+ * are read in full and with duplicates merged (#670), since the advisory
+ * issues are found by this label.
+ */
+async function ensureAdvisoryLabel(base: string, token: string, repository: string): Promise<number> {
+  const labels = await loadDestinationLabels({ base, token, repository });
+  const id = await labels.ensure(SECURITY_ADVISORY_LABEL, {
+    color: SECURITY_ADVISORY_LABEL_COLOR,
+    description: SECURITY_ADVISORY_LABEL_DESCRIPTION,
+  });
+  if (id === null) throw new Error(`Could not create the "${SECURITY_ADVISORY_LABEL}" label on ${repository}`);
+  return id;
 }
 

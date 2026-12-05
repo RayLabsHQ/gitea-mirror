@@ -111,7 +111,10 @@ function fakeGitea(
       });
 
     if (method === "GET" && url === DEST_API) return json({ id: 1, name: DEST_REPO });
-    if (method === "GET" && url === `${DEST_API}/labels`) return json(existingLabels);
+    if (method === "GET" && url.startsWith(`${DEST_API}/labels?`)) {
+      const page = Number(new URL(url).searchParams.get("page") ?? "1");
+      return json(page === 1 ? existingLabels : []);
+    }
     if (method === "POST" && url === `${DEST_API}/labels`) {
       // "pull-request" keeps the id the older tests expect.
       const name = JSON.parse(body ?? "{}").name;
@@ -1277,7 +1280,7 @@ describe.skipIf(!isChild)("labels on pull request issues (#631)", () => {
 
     await run(github);
 
-    expect(gitea.createdLabels()).toEqual([{ name: "ui", color: "#0e8a16" }]);
+    expect(gitea.createdLabels()).toEqual([{ name: "ui", color: "#0e8a16", description: "" }]);
     expect(gitea.createdIssues()[0].labels).toEqual([7, 8, 101]);
   });
 
@@ -1295,7 +1298,7 @@ describe.skipIf(!isChild)("labels on pull request issues (#631)", () => {
 
     await run(github, undefined, parallel);
 
-    expect(gitea.createdLabels()).toEqual([{ name: "ui", color: "#0e8a16" }]);
+    expect(gitea.createdLabels()).toEqual([{ name: "ui", color: "#0e8a16", description: "" }]);
     expect(gitea.createdIssues().map((issue) => issue.labels)).toEqual([[7, 101], [7, 101], [7, 101]]);
   });
 
