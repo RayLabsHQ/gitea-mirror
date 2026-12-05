@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { cn } from "@/lib/utils";
-import { ExternalLink } from "lucide-react";
+import { BookOpen, ExternalLink } from "lucide-react";
 import { links } from "@/data/Sidebar";
 import { VersionInfo } from "./VersionInfo";
+import { SupporterBanner } from "./SupporterBanner";
 import { ThemeSwitcher } from "@/components/theme/ThemeSwitcher";
 import {
   Tooltip,
@@ -11,6 +12,8 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { stripBasePath, withBase } from "@/lib/base-path";
+
+const DOCS_URL = "https://gitea-mirror.raylabs.io/docs/";
 
 interface SidebarProps {
   className?: string;
@@ -88,7 +91,7 @@ export function Sidebar({ className, onNavigate, isOpen, isCollapsed = false, on
           className
         )}
       >
-        <div className="flex flex-col h-full">
+        <div className="flex flex-col h-full overflow-y-auto overflow-x-hidden">
           <nav className={cn(
             "flex flex-col pt-4 flex-shrink-0",
             isCollapsed 
@@ -154,49 +157,41 @@ export function Sidebar({ className, onNavigate, isOpen, isCollapsed = false, on
             "py-4 flex-shrink-0",
             isCollapsed ? "md:px-2 xl:px-4 px-4" : "px-4"
           )}>
-            <div className={cn(
-              "rounded-md bg-muted transition-all duration-200",
-              isCollapsed ? "md:p-0 xl:p-3 p-3" : "p-3"
-            )}>
-              <div className={cn(
-                isCollapsed ? "md:hidden xl:block" : "block"
-              )}>
-                <h4 className="text-sm font-medium mb-2">Need Help?</h4>
-                <p className="text-xs text-muted-foreground mb-3 md:mb-2">
-                  Check out the documentation for help with setup and configuration.
-                </p>
-                <a
-                  href="https://gitea-mirror.raylabs.io/docs/"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 text-xs md:text-xs text-primary hover:underline py-2 md:py-0"
-                >
+            <SupporterBanner isCollapsed={isCollapsed} />
+            <TooltipProvider>
+              <Tooltip delayDuration={0}>
+                <TooltipTrigger asChild>
+                  <a
+                    href={DOCS_URL}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={cn(
+                      "flex items-center rounded-md text-sm font-medium text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground",
+                      isCollapsed
+                        ? "md:mx-auto md:h-12 md:w-12 md:justify-center md:p-0 xl:mx-0 xl:h-auto xl:w-full xl:justify-start xl:px-3 xl:py-2 w-full px-3 py-3"
+                        : "w-full px-3 py-3 md:py-2"
+                    )}
+                  >
+                    <BookOpen className={cn(
+                      "flex-shrink-0",
+                      isCollapsed
+                        ? "md:h-5 md:w-5 md:mr-0 xl:h-4 xl:w-4 xl:mr-3 h-5 w-5 mr-3"
+                        : "h-5 w-5 md:h-4 md:w-4 mr-3"
+                    )} />
+                    <span className={cn(isCollapsed ? "md:hidden xl:inline" : "inline")}>
+                      Documentation
+                    </span>
+                    <ExternalLink
+                      aria-hidden="true"
+                      className={cn("ml-auto h-3 w-3 opacity-60", isCollapsed ? "md:hidden xl:block" : "block")}
+                    />
+                  </a>
+                </TooltipTrigger>
+                <TooltipContent side="right" className={cn("hidden", isCollapsed && "md:block xl:hidden")}>
                   Documentation
-                  <ExternalLink className="h-3.5 w-3.5 md:h-3 md:w-3" />
-                </a>
-              </div>
-              {/* Icon-only help button for collapsed state on medium screens */}
-              <TooltipProvider>
-                <Tooltip delayDuration={0}>
-                  <TooltipTrigger asChild>
-                    <a
-                      href="https://gitea-mirror.raylabs.io/docs/"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className={cn(
-                        "flex items-center justify-center rounded-md hover:bg-accent transition-colors",
-                        isCollapsed ? "md:h-12 md:w-12 xl:hidden hidden" : "hidden"
-                      )}
-                    >
-                      <ExternalLink className="h-5 w-5" />
-                    </a>
-                  </TooltipTrigger>
-                  <TooltipContent side="right">
-                    Documentation
-                  </TooltipContent>
-                </Tooltip>
-              </TooltipProvider>
-            </div>
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
             <div className={cn(
               "mt-3 flex items-center justify-between",
               isCollapsed ? "md:hidden xl:flex" : "flex"

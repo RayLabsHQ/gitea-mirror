@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { healthApi } from "@/lib/api";
 import { openWhatsNew } from "./WhatsNewDialog";
+import { SupporterMark } from "./SupporterBanner";
 
 export function VersionInfo() {
   const [versionInfo, setVersionInfo] = useState<{
@@ -38,7 +39,7 @@ export function VersionInfo() {
   return (
     <div className="text-xs text-muted-foreground text-center pt-2 pb-3 border-t border-border mt-2">
       {versionInfo.updateAvailable ? (
-        <div className="flex flex-col gap-1">
+        <div className="flex flex-col items-center gap-1">
           <CurrentVersion version={versionInfo.current} />
           <span className="text-primary">v{versionInfo.latest} available</span>
         </div>
@@ -49,16 +50,19 @@ export function VersionInfo() {
   );
 }
 
-/** The running version, which opens What's new. */
+/** The running version, which opens What's new, and the supporter mark. */
 function CurrentVersion({ version }: { version: string }) {
   return (
-    <button
-      type="button"
-      onClick={openWhatsNew}
-      title="What's new"
-      className="underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm"
-    >
-      v{version}
-    </button>
+    <span className="inline-flex items-center gap-1.5">
+      <button
+        type="button"
+        onClick={openWhatsNew}
+        title="What's new"
+        className="rounded-sm underline-offset-4 hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        v{version}
+      </button>
+      <SupporterMark />
+    </span>
   );
 }

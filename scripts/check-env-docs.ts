@@ -27,7 +27,6 @@ const referencePage = "www/src/pages/docs/environment-variables.mdx";
  */
 const NOT_DOCUMENTED: Record<string, string> = {
   ASTRO_NODE_AUTOSTART: "internal: scripts/runtime-server.ts sets it for the Astro node adapter",
-  DEPLOYMENT_MODE: "internal",
   JWT_SECRET: "pre-v3 name of BETTER_AUTH_SECRET, still read as a fallback",
   DATABASE_PATH: "only read in src/lib/db/adapter.ts, which nothing imports",
   // Stored by the env loader, but no code acts on the value.
