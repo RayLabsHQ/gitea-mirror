@@ -15,6 +15,13 @@ export interface FakeRegistryOptions {
   credentials?: { username?: string; password: string };
   /** Name another host in the challenge, as Gitea names its ROOT_URL. */
   realmOrigin?: string;
+  /** Put this in the challenge as the token address instead. */
+  realm?: string;
+  /**
+   * Offer Basic too, after Bearer, as Gitea 1.26 and later do when signing
+   * in is required (#676).
+   */
+  alsoBasic?: boolean;
   /** Give upload addresses on another host, as Gitea does behind a proxy. */
   uploadOrigin?: string;
   /** Answer blob GETs with a redirect to this storage server. */
@@ -106,6 +113,13 @@ export function createFakeRegistry(options: FakeRegistryOptions = {}): FakeRegis
 
   const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
     new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
+  // Two WWW-Authenticate headers when Basic is offered too, as Gitea sends them.
+  const challenge = (body: unknown, service: string) => {
+    const realm = options.realm ?? `${options.realmOrigin ?? origin}/v2/token`;
+    const response = json(body, 401, { "www-authenticate": `Bearer realm="${realm}",${service}` });
+    if (options.alsoBasic) response.headers.append("www-authenticate", 'Basic realm="Gitea Container Registry"');
+    return response;
+  };
   const registryError = (status: number, code: string) => json({ errors: [{ code, message: code.toLowerCase() }] }, status);
 
   const store = (name: string) => {
@@ -145,8 +159,7 @@ export function createFakeRegistry(options: FakeRegistryOptions = {}): FakeRegis
       if (path === "/v2/" || path === "/v2") {
         if (options.noRegistry) return new Response("not found", { status: 404 });
         if (!options.credentials) return json({});
-        const realm = `${options.realmOrigin ?? origin}/v2/token`;
-        return json({}, 401, { "www-authenticate": `Bearer realm="${realm}",service="fake-registry",scope="*"` });
+        return challenge({}, 'service="fake-registry",scope="*"');
       }
 
       // Gitea's package API, for linking a package to a repository.
@@ -167,9 +180,7 @@ export function createFakeRegistry(options: FakeRegistryOptions = {}): FakeRegis
 
       if (options.credentials) {
         if (!authorization?.startsWith("Bearer token-for:")) {
-          return json({ errors: [{ code: "UNAUTHORIZED" }] }, 401, {
-            "www-authenticate": `Bearer realm="${options.realmOrigin ?? origin}/v2/token",service="fake-registry"`,
-          });
+          return challenge({ errors: [{ code: "UNAUTHORIZED" }] }, 'service="fake-registry"');
         }
       }
 
