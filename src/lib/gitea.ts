@@ -3152,8 +3152,29 @@ interface PullRequestBodyParts {
   };
   /** Null when GitHub did not give them. */
   commits: Array<{ sha: string; html_url: string; commit: { message: string } }> | null;
-  /** Null when GitHub did not give them. */
-  files: Array<{ filename: string; status?: string; additions: number; deletions: number }> | null;
+  /**
+   * Null when GitHub did not give them this time; "unavailable" when GitHub
+   * says it cannot make this pull request's diff, which a retry does not
+   * change (#678).
+   */
+  files: Array<{ filename: string; status?: string; additions: number; deletions: number }> | null | "unavailable";
+}
+
+/**
+ * Whether GitHub refused to list a pull request's changed files because it
+ * cannot make its diff: a 422 naming the diff as not available. GitHub says
+ * "Sorry, there was a problem generating this diff" when the repository no
+ * longer has the commits, and "this diff is taking too long to generate"
+ * for a very large one.
+ */
+export function isDiffNotAvailable(error: unknown): boolean {
+  const { status, response } = (error ?? {}) as { status?: unknown; response?: { data?: { errors?: unknown } } };
+  const errors = response?.data?.errors;
+  return (
+    status === 422 &&
+    Array.isArray(errors) &&
+    errors.some((entry) => entry?.field === "diff" && entry?.code === "not_available")
+  );
 }
 
 /**
@@ -3165,6 +3186,7 @@ export function buildPullRequestIssueBody({ pr, detail, commits, files }: PullRe
   body: string;
   kind: "full" | "partial";
 } {
+  // Changed files GitHub cannot show are a final answer, not a gap to fill.
   const kind = commits && files ? "full" : "partial";
   let body = `## 📋 Pull Request Information\n\n`;
   body += `${kind === "full" ? "**Original PR:**" : BASIC_PULL_REQUEST_BODY_START} ${pr.html_url}\n`;
@@ -3196,7 +3218,9 @@ export function buildPullRequestIssueBody({ pr, detail, commits, files }: PullRe
   }
 
   // File changes summary
-  if (!files || files.length > 0) {
+  if (files === "unavailable") {
+    body += `### 📊 Changes\n\n_GitHub cannot show the changed files of this pull request._\n\n`;
+  } else if (!files || files.length > 0) {
     const additions = detail.additions || 0;
     const deletions = detail.deletions || 0;
     const changedFiles = detail.changed_files || files?.length || 0;
@@ -6192,7 +6216,7 @@ export async function mirrorGitRepoPullRequestsToGitea({
           fetched
             ? { data: fetched.commits }
             : octokit.rest.pulls.listCommits({ owner, repo, pull_number: pr.number, per_page: 10 }),
-          fetched
+          fetched?.files
             ? { data: fetched.files }
             : octokit.rest.pulls.listFiles({ owner, repo, pull_number: pr.number, per_page: 100 }),
         ]);
@@ -6201,9 +6225,13 @@ export async function mirrorGitRepoPullRequestsToGitea({
         }
         if (detailResult.status === "rejected") throw detailResult.reason;
         const prDetail = detailResult.value;
+        const filesUnavailable = filesResult.status === "rejected" && isDiffNotAvailable(filesResult.reason);
+        if (filesUnavailable) {
+          console.debug(`[Pull Requests] GitHub cannot show the changed files of PR #${pr.number}`);
+        }
         const missing: string[] = [];
         for (const [what, result] of [["commits", commitsResult], ["changed files", filesResult]] as const) {
-          if (result.status === "rejected") {
+          if (result.status === "rejected" && !(what === "changed files" && filesUnavailable)) {
             missing.push(`${what} (${result.reason instanceof Error ? result.reason.message : String(result.reason)})`);
           }
         }
@@ -6221,7 +6249,7 @@ export async function mirrorGitRepoPullRequestsToGitea({
           pr: pr as unknown as PullRequestBodyParts["pr"],
           detail: prDetail.data,
           commits: commitsResult.status === "fulfilled" ? commitsResult.value.data : null,
-          files: filesResult.status === "fulfilled" ? filesResult.value.data : null,
+          files: filesResult.status === "fulfilled" ? filesResult.value.data : filesUnavailable ? "unavailable" : null,
         });
         if (missing.length > 0) {
           console.warn(

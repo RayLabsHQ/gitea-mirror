@@ -120,8 +120,13 @@ describe("toPullRequestDetails", () => {
     expect(commits).toEqual([
       { sha: "abc1234def", html_url: "https://github.com/acme/demo/commit/abc1234def", commit: { message: "Add it\n\nLonger text" } },
     ]);
-    expect(files.map((file) => file.status)).toEqual(["modified", "removed", "renamed"]);
-    expect(files[0]).toEqual({ filename: "src/a.ts", status: "modified", additions: 10, deletions: 1 });
+    expect(files?.map((file) => file.status)).toEqual(["modified", "removed", "renamed"]);
+    expect(files?.[0]).toEqual({ filename: "src/a.ts", status: "modified", additions: 10, deletions: 1 });
+  });
+
+  test("gives no files when GitHub lists none, so REST reads them (#678)", () => {
+    expect(toPullRequestDetails(pullNode({ files: null })).files).toBeNull();
+    expect(toPullRequestDetails(pullNode({ files: connection([]) })).files).toEqual([]);
   });
 
   test("an open pull request is open and has no merger", () => {
@@ -411,6 +416,26 @@ describe("the loaders", () => {
     const signedIn = { graphql: async () => ({}), auth: async () => ({ type: "token" }) };
     expect(await createIssueCommentsLoader({ octokit: signedIn as any, owner: "acme", repo: "demo", order: [] })).toBeUndefined();
     expect(await createIssueCommentsLoader({ octokit: signedIn as any, owner: "acme", repo: "demo", order: [1] })).toBeDefined();
+  });
+
+  test("leave a pull request in a shape they cannot read to REST and keep the rest of the batch (#678)", async () => {
+    const debug = spyOn(console, "debug").mockImplementation(() => {});
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    const octokit = {
+      graphql: async () => ({
+        rateLimit: { cost: 2, remaining: 4990 },
+        repository: { n7: pullNode({ comments: null }), n8: pullNode({ number: 8 }) },
+      }),
+    };
+    const loader = await createPullRequestDetailsLoader({ octokit: octokit as any, owner: "acme", repo: "demo", order: [7, 8, 9] });
+    expect(await loader!.take(7)).toBeUndefined();
+    expect((await loader!.take(8))?.detail.number).toBe(8);
+    expect(warn).not.toHaveBeenCalled();
+    expect(debug.mock.calls.map((call) => String(call[0]))).toContainEqual(
+      expect.stringContaining("Could not read pull request #7")
+    );
+    debug.mockRestore();
+    warn.mockRestore();
   });
 
   test("ask for each number under its own alias and keep the rest when GitHub cannot show one", async () => {
