@@ -95,9 +95,6 @@ export interface ContainerImageResult {
  */
 export const MAX_PUBLIC_TAG_PAGES = 50;
 
-/** Image and repository name parts the registry accepts. */
-const IMAGE_NAME_PART = CONTAINER_IMAGE_NAME_PART;
-
 /**
  * Tags that hold a signature or attestation for another image rather than an
  * image to run: cosign's `sha256-<digest>.sig` and the OCI referrers tags.
@@ -427,7 +424,7 @@ export async function mirrorContainerImagesToGitea({
     publicTags = new Map();
     const ownName = (repository.fullName.split("/")[1] || repository.name).toLowerCase();
     for (const imageName of new Set([ownName, ...namedImages])) {
-      if (!IMAGE_NAME_PART.test(owner) || !IMAGE_NAME_PART.test(imageName)) {
+      if (!CONTAINER_IMAGE_NAME_PART.test(owner) || !CONTAINER_IMAGE_NAME_PART.test(imageName)) {
         console.debug(`[Container images] ${owner}/${imageName} cannot be an image name`);
         continue;
       }
