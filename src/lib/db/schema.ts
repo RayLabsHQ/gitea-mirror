@@ -119,6 +119,11 @@ export type IssueStateFilter = z.infer<typeof issueStateFilterEnum>;
  * `mirrorPullRequestComments` what a pull request pass copies (#630); all
  * default to on when no tier pins them.
  *
+ * `containerImageNames` is repository-tier only (#680): images the repository
+ * publishes under other names than its own, copied along with what discovery
+ * finds. `z.unknown()` for the same reason as the tag patterns;
+ * `normalizeContainerImageNames` keeps the usable names.
+ *
  * `skipForks` is organization-tier only: it opts an organization out of
  * importing and mirroring forked repositories without touching the global
  * `githubConfig.skipForks` switch. Null/absent inherits that global value.
@@ -149,6 +154,7 @@ export const mirrorOverridesSchema = z.object({
   releaseType: z.string().nullable().optional(),
   releaseIncludeTags: z.unknown().nullable().optional(),
   releaseExcludeTags: z.unknown().nullable().optional(),
+  containerImageNames: z.unknown().nullable().optional(),
   skipForks: z.boolean().nullable().optional(),
 });
 
