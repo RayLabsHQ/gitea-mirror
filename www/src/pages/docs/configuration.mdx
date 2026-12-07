@@ -204,7 +204,7 @@ These are the ones that matter for nearly every deployment. The [environment var
 | Variable | Default | Description |
 | --- | --- | --- |
 | `BETTER_AUTH_SECRET` | generated in Docker and Nix | Signs session cookies. Generate with `openssl rand -base64 32`. Required for a bare metal install. |
-| `BETTER_AUTH_URL` | `http://localhost:4321` | The origin the auth server runs on. Scheme and host only, no path. |
+| `BETTER_AUTH_URL` | `http://localhost:` and `PORT`, so `http://localhost:4321` | The origin the auth server runs on. Scheme and host only, no path. |
 | `BETTER_AUTH_TRUSTED_ORIGINS` | none | Comma-separated list of additional origins allowed to make auth requests. |
 | `ENCRYPTION_SECRET` | generated in Docker and Nix | Key for AES-256-GCM encryption of stored GitHub and Gitea tokens. Generate with `openssl rand -base64 48`. Falls back to `BETTER_AUTH_SECRET` when unset. |
 
