@@ -574,7 +574,7 @@ export async function mirrorContainerImagesToGitea({
     if (storage) {
       await recordContainerImageStorage(repository.id, storage);
       console.debug(
-        `[Container images] ${repository.fullName}: ${storage.images} image${storage.images === 1 ? "" : "s"} take ${formatSize(storage.bytes)} on the destination`
+        `[Container images] ${repository.fullName}: ${storage.images === 1 ? "1 image takes" : `${storage.images} images take`} ${formatSize(storage.bytes)} on the destination`
       );
     } else {
       console.debug(`[Container images] ${repository.fullName}: could not measure the images on the destination; keeping the stored size`);

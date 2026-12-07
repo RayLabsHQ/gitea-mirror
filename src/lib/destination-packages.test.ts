@@ -72,6 +72,13 @@ describe.skipIf(!isolated)("destination packages (#679)", async () => {
     });
   });
 
+  test("reads Forgejo's file size, which it names Size", async () => {
+    files["forgejo/1.0"] = [{ name: "manifest.json", sha256: "f1", Size: 9 }, { name: "layer", sha256: "fl", Size: 500 }];
+    expect(
+      await measureContainerPackageVersions({ baseUrl, token: "dest", owner: "acme", versions: [{ name: "forgejo", version: "1.0" }] })
+    ).toEqual({ bytes: 509, images: 1 });
+  });
+
   test("an image the destination does not have adds nothing", async () => {
     expect(await measureContainerImages({ baseUrl, token: "dest", owner: "acme", names: ["gone"] })).toEqual({
       bytes: 0,

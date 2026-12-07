@@ -31,7 +31,14 @@ export interface DestinationPackageVersion {
 interface DestinationPackageFile {
   name?: string;
   size?: unknown;
+  /** Forgejo (17 and earlier at least) spells it with a capital S. */
+  Size?: unknown;
   sha256?: string | null;
+}
+
+function fileSize(file: DestinationPackageFile | null | undefined): number {
+  const size = file?.size ?? file?.Size;
+  return typeof size === "number" && Number.isFinite(size) && size > 0 ? size : 0;
 }
 
 function packagesUrl(baseUrl: string, owner: string): string {
@@ -92,8 +99,7 @@ export async function measureContainerPackageVersions({
         return;
       }
       for (const file of response.data) {
-        const size = typeof file?.size === "number" && Number.isFinite(file.size) && file.size > 0 ? file.size : 0;
-        sizes.set(file?.sha256 || `${name}\n${version.version}\n${file?.name ?? ""}`, size);
+        sizes.set(file?.sha256 || `${name}\n${version.version}\n${file?.name ?? ""}`, fileSize(file));
       }
     },
     CONCURRENCY
