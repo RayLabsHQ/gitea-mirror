@@ -90,8 +90,13 @@ export interface PullRequestDetails {
   detail: RestPullRequestDetail;
   /** The first 10 commits, as REST lists them with `per_page=10`. */
   commits: RestPullRequestCommit[];
-  /** The first 100 changed files, as REST lists them with `per_page=100`. */
-  files: RestPullRequestFile[];
+  /**
+   * The first 100 changed files, as REST lists them with `per_page=100`, or
+   * null when GitHub did not list them: GraphQL gives no files, and no
+   * error, for a pull request whose diff it cannot make. REST then reads
+   * them, and its error says why.
+   */
+  files: RestPullRequestFile[] | null;
   /**
    * Comments, reviews and line comments, or null when the pull request has
    * more of them than one query reads; REST then lists them.
@@ -284,12 +289,14 @@ export function toPullRequestDetails(node: any): PullRequestDetails {
       html_url: entry.commit.url,
       commit: { message: entry.commit.message },
     })),
-    files: node.files.nodes.map((file: any) => ({
-      filename: file.path,
-      status: FILE_STATUS[file.changeType] ?? String(file.changeType).toLowerCase(),
-      additions: file.additions,
-      deletions: file.deletions,
-    })),
+    files: node.files
+      ? node.files.nodes.map((file: any) => ({
+          filename: file.path,
+          status: FILE_STATUS[file.changeType] ?? String(file.changeType).toLowerCase(),
+          additions: file.additions,
+          deletions: file.deletions,
+        }))
+      : null,
     conversation:
       conversationComplete &&
       timeline.every((event) => event.id !== null) &&
@@ -377,7 +384,18 @@ fragment Fields on ${type} {${fields}
     const alias = `n${number}`;
     const node = data.repository[alias];
     if (!node || failed.has(alias)) continue;
-    const item = convert(node);
+    // An item in a shape the conversion does not expect goes to REST on its
+    // own, not the whole pass (#678).
+    let item: T | null;
+    try {
+      item = convert(node);
+    } catch (error) {
+      console.debug(
+        `[GraphQL] Could not read ${field === "pullRequest" ? "pull request" : "issue"} #${number} ` +
+          `(${error instanceof Error ? error.message : String(error)}); reading it through REST`
+      );
+      continue;
+    }
     if (item !== null) items.set(number, item);
   }
   return { items, cost: data.rateLimit?.cost, remaining: data.rateLimit?.remaining };

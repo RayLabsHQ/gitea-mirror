@@ -12,7 +12,7 @@
  * isolated child process (same harness as gitea-source-releases.test.ts).
  */
 
-import { afterEach, describe, expect, it, test } from "bun:test";
+import { afterEach, describe, expect, it, spyOn, test } from "bun:test";
 import type { Config } from "@/types/config";
 import type { Repository } from "@/lib/db/schema";
 import type { MetadataPassProgress, MetadataSyncCursor } from "@/lib/metadata-state";
@@ -222,6 +222,8 @@ interface GitHubData {
   failCommitsFor?: number[];
   /** pulls.listFiles throws for these numbers. */
   failFilesFor?: number[];
+  /** pulls.listFiles answers GitHub's 422 for a diff it cannot make (#678). */
+  diffNotAvailableFor?: number[];
   /** GitHub refuses pulls.listCommits for these numbers with a rate limit. */
   rateLimitCommitsFor?: number[];
   /** pulls.list answers 404, as it does when pull requests are turned off. */
@@ -326,6 +328,15 @@ function fakeOctokit(data: GitHubData) {
     listFiles: async (params: any) => {
       calls.push({ endpoint: "pulls.listFiles", params });
       if (data.failFilesFor?.includes(params.pull_number)) throw new Error("files unavailable");
+      if (data.diffNotAvailableFor?.includes(params.pull_number)) {
+        throw Object.assign(
+          new Error("Sorry, there was a problem generating this diff. The repository may be missing relevant data."),
+          {
+            status: 422,
+            response: { data: { errors: [{ resource: "PullRequest", field: "diff", code: "not_available" }] } },
+          }
+        );
+      }
       return { data: [{ filename: "src/a.ts", status: "modified", additions: 1, deletions: 0 }] };
     },
   };
@@ -1215,6 +1226,35 @@ describe.skipIf(!isChild)("pull request issues that are not complete (#629)", ()
     expect(pullRequestBodyKind(body)).toBe("partial");
   });
 
+  it("writes a full issue that says so when GitHub cannot make the diff (#678)", async () => {
+    const warn = spyOn(console, "warn");
+    const gitea = fakeGitea([]);
+    const github = fakeOctokit({ issueListing: [], pullListing: [ghPull(5)], diffNotAvailableFor: [5] });
+
+    await sync(github, null);
+
+    const [body] = gitea.createdBodies();
+    expect(body).toContain("### 📊 Changes\n\n_GitHub cannot show the changed files of this pull request._");
+    expect(body).not.toContain("file changed");
+    expect(body).toContain("Fix it");
+    expect(pullRequestBodyKind(body)).toBe("full");
+    expect(warn.mock.calls.map((call) => String(call[0])).filter((line) => line.includes("PR #5"))).toEqual([]);
+    warn.mockRestore();
+  });
+
+  it("completes a partial issue whose diff GitHub cannot make, and leaves it after that (#678)", async () => {
+    const partial =
+      "## 📋 Pull Request Information\n\n**Original Pull Request:** https://github.com/acme/demo/pull/5\n\n---\n\n### 📊 Changes\n\n_GitHub did not return the list of changed files this time._";
+    const gitea = fakeGitea([{ number: 21, title: "[PR #5] PR 5", body: partial }]);
+    const github = fakeOctokit({ issueListing: [], diffNotAvailableFor: [5] });
+
+    await sync(github);
+
+    const [edit] = editsOf(gitea, 21);
+    expect(pullRequestBodyKind(edit.body)).toBe("full");
+    expect(edit.body).toContain("GitHub cannot show the changed files of this pull request");
+  });
+
   it("completes a partial issue on the next sync", async () => {
     const partial =
       "## 📋 Pull Request Information\n\n**Original Pull Request:** https://github.com/acme/demo/pull/5\n\n---\n\n### 📝 Commits\n\n_GitHub did not return the commits this time._";
@@ -2017,6 +2057,27 @@ describe.skipIf(!isChild)("details read through GraphQL", () => {
 
     expect(github.callsTo("pulls.get").map((c) => c.params.pull_number)).toEqual([5]);
     expect(github.callsTo("issues.listEventsForTimeline").map((c) => c.params.issue_number)).toEqual([5]);
+  });
+
+  it("reads only the files through REST when GraphQL gives none, and keeps the rest of the pass on GraphQL (#678)", async () => {
+    const gitea = fakeGitea([]);
+    const github = fakeOctokit({
+      ...restData,
+      pullListing: [ghPull(5), ghPull(6), ghPull(7)],
+      graphqlPulls: { 5: pullNode(5, true, { files: null }), 6: pullNode(6, false), 7: pullNode(7, false) },
+      diffNotAvailableFor: [5],
+    });
+    await runPulls(github);
+
+    expect(github.callsTo("graphql")).toHaveLength(1);
+    expect(github.callsTo("pulls.listFiles").map((c) => c.params.pull_number)).toEqual([5]);
+    for (const endpoint of restOnly.filter((name) => name !== "pulls.listFiles")) {
+      expect(github.callsTo(endpoint)).toHaveLength(0);
+    }
+    const [first, second] = gitea.createdBodies();
+    expect(first).toContain("GitHub cannot show the changed files of this pull request");
+    expect(pullRequestBodyKind(first)).toBe("full");
+    expect(second).toContain("`src/a.ts`");
   });
 
   it("reads everything through REST when GraphQL's budget is used up", async () => {

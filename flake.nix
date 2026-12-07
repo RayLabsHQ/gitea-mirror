@@ -147,9 +147,9 @@ export PORT=''${PORT:-"4321"}
 export NODE_ENV=''${NODE_ENV:-"production"}
 
 # Better Auth configuration
-export BETTER_AUTH_URL=''${BETTER_AUTH_URL:-"http://localhost:4321"}
-export BETTER_AUTH_TRUSTED_ORIGINS=''${BETTER_AUTH_TRUSTED_ORIGINS:-"http://localhost:4321"}
-export PUBLIC_BETTER_AUTH_URL=''${PUBLIC_BETTER_AUTH_URL:-"http://localhost:4321"}
+export BETTER_AUTH_URL=''${BETTER_AUTH_URL:-"http://localhost:$PORT"}
+export BETTER_AUTH_TRUSTED_ORIGINS=''${BETTER_AUTH_TRUSTED_ORIGINS:-"http://localhost:$PORT"}
+export PUBLIC_BETTER_AUTH_URL=''${PUBLIC_BETTER_AUTH_URL:-"http://localhost:$PORT"}
 
 # Concurrency settings (match docker-compose.alt.yml)
 export MIRROR_ISSUE_CONCURRENCY=''${MIRROR_ISSUE_CONCURRENCY:-3}

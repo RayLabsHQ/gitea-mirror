@@ -48,7 +48,7 @@ To keep your tokens on the Configuration page and still set a few things through
 | Variable | Default | Description |
 | --- | --- | --- |
 | `BETTER_AUTH_SECRET` | none | Signs session cookies. Required, except with the Docker image and the Nix package, which generate one on first start. Generate with `openssl rand -base64 32`. |
-| `BETTER_AUTH_URL` | `http://localhost:4321` | Origin the auth server runs on. Scheme and host only, any path is stripped. |
+| `BETTER_AUTH_URL` | `http://localhost:` and `PORT`, so `http://localhost:4321` | Origin the auth server runs on. Scheme and host only, any path is stripped. |
 | `PUBLIC_BETTER_AUTH_URL` | none | Leave it unset. It is only read while building from source, and the value is fixed into that build. The published image and the Nix package are built without it, so the browser sends sign-in requests to whatever address it opened the page on, and setting it on a running container changes nothing. |
 | `BETTER_AUTH_TRUSTED_ORIGINS` | none | Comma-separated additional origins allowed to make auth requests. The origin of `BETTER_AUTH_URL` is always trusted. |
 | `BETTER_AUTH_LOG_LEVEL` | `warn` | Better Auth logger verbosity: `debug`, `info`, `warn`, or `error`. Use `debug` to trace SSO and OIDC sign-in problems. Better Auth does not read the `DEBUG` variable. |

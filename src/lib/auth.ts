@@ -80,26 +80,35 @@ export function extractSsoProviderOrigins(
 }
 
 /**
+ * The auth address when BETTER_AUTH_URL is not set: localhost on the port
+ * the app listens on (#677).
+ */
+export function defaultAuthUrl(): string {
+  const port = Number.parseInt(process.env.PORT ?? "", 10);
+  return `http://localhost:${Number.isInteger(port) && port > 0 ? port : 4321}`;
+}
+
+/** The origin of BETTER_AUTH_URL, or null when it is unset or not a URL. */
+function configuredAuthOrigin(): string | null {
+  const url = process.env.BETTER_AUTH_URL?.trim();
+  if (!url) return null;
+  try {
+    return new URL(url).origin;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Resolves the list of trusted origins for Better Auth CSRF validation.
  * Exported for testing. Called per-request with the incoming Request,
  * or at startup with no request (static origins only).
  */
 export async function resolveTrustedOrigins(request?: Request): Promise<string[]> {
-  const origins: string[] = [
-    "http://localhost:4321",
-    "http://localhost:8080", // Keycloak
-  ];
-
-  // Add the primary URL from BETTER_AUTH_URL
-  const primaryUrl = process.env.BETTER_AUTH_URL;
-  if (primaryUrl && typeof primaryUrl === 'string' && primaryUrl.trim() !== '') {
-    try {
-      const validatedUrl = new URL(primaryUrl.trim());
-      origins.push(validatedUrl.origin);
-    } catch {
-      // Skip if invalid
-    }
-  }
+  // The auth address, which Better Auth trusts as its baseURL anyway; it is
+  // listed so the startup line names it. Nothing else is trusted by default
+  // (#677): the address a request came to is added below.
+  const origins: string[] = [configuredAuthOrigin() ?? defaultAuthUrl()];
 
   // Add additional trusted origins from environment
   if (process.env.BETTER_AUTH_TRUSTED_ORIGINS) {
@@ -204,7 +213,7 @@ export const auth = betterAuth({
   // Base URL configuration - use the primary URL (Better Auth only supports single baseURL)
   baseURL: (() => {
     const url = process.env.BETTER_AUTH_URL;
-    const defaultUrl = "http://localhost:4321";
+    const defaultUrl = defaultAuthUrl();
     
     // Check if URL is provided and not empty
     if (!url || typeof url !== 'string' || url.trim() === '') {

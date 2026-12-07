@@ -1,5 +1,5 @@
 import { describe, test, expect, beforeEach, afterEach } from "bun:test";
-import { resolveTrustedOrigins, extractSsoProviderOrigins } from "./auth";
+import { defaultAuthUrl, resolveTrustedOrigins, extractSsoProviderOrigins } from "./auth";
 
 // Helper to create a mock Request with specific headers
 function mockRequest(headers: Record<string, string>): Request {
@@ -13,7 +13,7 @@ describe("resolveTrustedOrigins", () => {
 
   beforeEach(() => {
     // Save and clear relevant env vars
-    for (const key of ["BETTER_AUTH_URL", "BETTER_AUTH_TRUSTED_ORIGINS"]) {
+    for (const key of ["BETTER_AUTH_URL", "BETTER_AUTH_TRUSTED_ORIGINS", "PORT"]) {
       savedEnv[key] = process.env[key];
       delete process.env[key];
     }
@@ -27,16 +27,22 @@ describe("resolveTrustedOrigins", () => {
     }
   });
 
-  test("includes localhost defaults when called without request", async () => {
-    const origins = await resolveTrustedOrigins();
-    expect(origins).toContain("http://localhost:4321");
-    expect(origins).toContain("http://localhost:8080");
+  test("trusts only the default auth address when nothing is set (#677)", async () => {
+    expect(await resolveTrustedOrigins()).toEqual(["http://localhost:4321"]);
   });
 
-  test("includes BETTER_AUTH_URL from env", async () => {
+  test("the default auth address follows PORT (#677)", async () => {
+    process.env.PORT = "8000";
+    expect(defaultAuthUrl()).toBe("http://localhost:8000");
+    expect(await resolveTrustedOrigins()).toEqual(["http://localhost:8000"]);
+    process.env.PORT = "not-a-port";
+    expect(defaultAuthUrl()).toBe("http://localhost:4321");
+  });
+
+  test("includes BETTER_AUTH_URL from env, without the localhost default (#677)", async () => {
     process.env.BETTER_AUTH_URL = "https://gitea-mirror.example.com";
     const origins = await resolveTrustedOrigins();
-    expect(origins).toContain("https://gitea-mirror.example.com");
+    expect(origins).toEqual(["https://gitea-mirror.example.com"]);
   });
 
   test("includes BETTER_AUTH_TRUSTED_ORIGINS (comma-separated)", async () => {
