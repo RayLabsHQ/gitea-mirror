@@ -1451,6 +1451,97 @@ describe("Enhanced Gitea Operations", () => {
       });
     });
 
+    describe("a wiki the mirror does not have (#684)", () => {
+      const wikiConfig = (wiki: boolean) => ({
+        userId: "user123",
+        githubConfig: { username: "testuser", token: "github-token", privateRepositories: false, mirrorStarred: true },
+        giteaConfig: {
+          url: "https://gitea.example.com", token: "encrypted-token", defaultOwner: "testuser",
+          mirrorReleases: false, wiki,
+        },
+      }) as unknown as Partial<Config>;
+      const wikiRepository = (metadata?: object): Repository => ({
+        id: "repo-wiki", name: "test-repo", fullName: "ceph/test-repo", owner: "ceph",
+        cloneUrl: "https://github.com/ceph/test-repo.git", isPrivate: false, isStarred: true,
+        status: repoStatusEnum.parse("mirrored"), visibility: "public", userId: "user123",
+        mirroredLocation: "starred/test-repo", createdAt: new Date(), updatedAt: new Date(),
+        ...(metadata ? { metadata: JSON.stringify(metadata) } : {}),
+      } as unknown as Repository);
+      const dependencies = (sourceWikiMissingOnMirror: any) => ({
+        getGiteaRepoOwnerAsync: mockGetGiteaRepoOwnerAsync,
+        mirrorGitHubReleasesToGitea: mockMirrorGitHubReleasesToGitea,
+        mirrorGitRepoIssuesToGitea: mockMirrorGitRepoIssuesToGitea,
+        mirrorGitRepoPullRequestsToGitea: mockMirrorGitRepoPullRequestsToGitea,
+        mirrorGitRepoLabelsToGitea: mockMirrorGitRepoLabelsToGitea,
+        mirrorGitRepoMilestonesToGitea: mockMirrorGitRepoMilestonesToGitea,
+        syncRepositoryMetadataToGitea: mockSyncRepositoryMetadataToGitea,
+        sourceWikiMissingOnMirror,
+      });
+      const warningJobs = () =>
+        (mockCreateMirrorJob.mock.calls as any[]).map((call) => call[0]).filter((job) => job.status === "warning");
+      const savedMetadata = () => {
+        const saved = dbUpdateSetCalls.filter((set) => "metadata" in set).pop()?.metadata;
+        return typeof saved === "string" ? JSON.parse(saved) : saved;
+      };
+
+      test("warns, says so once in the activity log and remembers it", async () => {
+        const warn = spyOn(console, "warn");
+        const check = mock(async () => true);
+
+        const result = await syncGiteaRepoEnhanced({ config: wikiConfig(true), repository: wikiRepository() }, dependencies(check));
+
+        expect(result).toEqual({ success: true });
+        expect((check.mock.calls[0] as any[])[0]).toMatchObject({
+          destinationUrl: "https://gitea.example.com",
+          owner: "starred",
+          repoName: "test-repo",
+          cloneUrl: "https://github.com/ceph/test-repo.git",
+          source: { provider: "github", token: "github-token", username: "testuser", repositoryOwner: "ceph" },
+        });
+        expect(warn.mock.calls.map((call) => String(call[0]))).toContainEqual(
+          expect.stringContaining("[Wiki] starred/test-repo has no wiki, but the source has one.")
+        );
+        expect(warningJobs()).toHaveLength(1);
+        expect(warningJobs()[0]).toMatchObject({ message: "The wiki of test-repo is not mirrored", skipNotification: true });
+        expect(warningJobs()[0].details).toContain("delete starred/test-repo on the destination");
+        expect(savedMetadata().wikiMissingNoticedAt).toBeString();
+        warn.mockRestore();
+      });
+
+      test("keeps warning in the log but adds no second activity entry", async () => {
+        const warn = spyOn(console, "warn");
+        const repository = wikiRepository({ wikiMissingNoticedAt: "2026-12-01T00:00:00.000Z" });
+
+        await syncGiteaRepoEnhanced({ config: wikiConfig(true), repository }, dependencies(mock(async () => true)));
+
+        expect(warn.mock.calls.map((call) => String(call[0]))).toContainEqual(expect.stringContaining("[Wiki]"));
+        expect(warningJobs()).toHaveLength(0);
+        warn.mockRestore();
+      });
+
+      test("forgets the notice once the mirror has the wiki", async () => {
+        const repository = wikiRepository({ wikiMissingNoticedAt: "2026-12-01T00:00:00.000Z" });
+
+        await syncGiteaRepoEnhanced({ config: wikiConfig(true), repository }, dependencies(mock(async () => false)));
+
+        expect(warningJobs()).toHaveLength(0);
+        expect(savedMetadata().wikiMissingNoticedAt).toBeUndefined();
+      });
+
+      test("checks nothing with wiki mirroring off, and a failed check does not fail the sync", async () => {
+        const check = mock(async () => true);
+        await syncGiteaRepoEnhanced({ config: wikiConfig(false), repository: wikiRepository() }, dependencies(check));
+        expect(check).not.toHaveBeenCalled();
+
+        const failing = mock(async () => {
+          throw new Error("connection refused");
+        });
+        const result = await syncGiteaRepoEnhanced({ config: wikiConfig(true), repository: wikiRepository() }, dependencies(failing));
+        expect(result).toEqual({ success: true });
+        expect(warningJobs()).toHaveLength(0);
+      });
+    });
+
     describe("destination size (#479)", () => {
       const sizeConfig = {
         userId: "user123",

@@ -62,6 +62,7 @@ import {
   STUCK_MIRROR_QUEUE_HINT,
 } from "./mirror-sync-health";
 import { triggerMirrorSyncStalledNotification } from "./notification-service";
+import { sourceWikiMissingOnMirror, WIKI_AFTER_MIRROR_HINT } from "./wiki-check";
 import { sanitizeRepoNameAlphaDashDot, type GiteaMilestoneIds } from "./gitea";
 import {
   parseRepositoryMetadataState,
@@ -149,6 +150,8 @@ type SyncDependencies = {
   mirrorContainerImagesToGitea?: typeof import("./container-images")["mirrorContainerImagesToGitea"];
   /** Optional for the same reason as mirrorGiteaSourceReleasesToGitea; tests pass one that does not sleep. */
   waitForGiteaImport?: typeof waitForGiteaImport;
+  /** Optional for the same reason as mirrorGiteaSourceReleasesToGitea. */
+  sourceWikiMissingOnMirror?: typeof sourceWikiMissingOnMirror;
 };
 
 /**
@@ -1242,6 +1245,69 @@ export async function syncGiteaRepoEnhanced({
         config,
         repository,
       });
+
+      // Gitea and Forgejo copy a wiki only when they create the mirror, so a
+      // wiki the source gained later never arrives (#684). Said on every sync
+      // in the log, once in the activity log.
+      let wikiNoticeChanged = false;
+      if (mirrorOptions.wiki) {
+        const destination = `${repoOwner}/${repoName}`;
+        let wikiMissing = false;
+        try {
+          wikiMissing = await (deps?.sourceWikiMissingOnMirror ?? sourceWikiMissingOnMirror)({
+            destinationUrl: config.giteaConfig.url,
+            destinationToken: decryptedConfig.giteaConfig.token,
+            owner: repoOwner,
+            repoName,
+            cloneUrl: repository.cloneUrl,
+            source: repoSource
+              ? {
+                  provider: repoSource.provider,
+                  token: repoSourceToken,
+                  username: repoSource.username,
+                  repositoryOwner: repository.owner,
+                }
+              : null,
+          });
+        } catch (wikiError) {
+          console.debug(
+            `[Wiki] Could not check the wiki of ${destination}: ${
+              wikiError instanceof Error ? wikiError.message : String(wikiError)
+            }`
+          );
+        }
+        if (wikiMissing) {
+          console.warn(
+            `[Wiki] ${destination} has no wiki, but the source has one. ` +
+              WIKI_AFTER_MIRROR_HINT.replace("{destination}", destination)
+          );
+          if (!metadataState.wikiMissingNoticedAt) {
+            metadataState.wikiMissingNoticedAt = new Date().toISOString();
+            wikiNoticeChanged = true;
+            await createMirrorJob({
+              userId: config.userId,
+              repositoryId: repository.id,
+              repositoryName: repository.name,
+              status: "warning",
+              skipNotification: true,
+              skipDuplicateEvent: true,
+              message: `The wiki of ${repository.name} is not mirrored`,
+              details:
+                `The source has a wiki, but the mirror ${destination} has none. ` +
+                WIKI_AFTER_MIRROR_HINT.replace("{destination}", destination),
+            }).catch((activityError) => {
+              console.error(
+                `[Wiki] Failed to record the missing wiki activity for ${repository.name}: ${
+                  activityError instanceof Error ? activityError.message : String(activityError)
+                }`
+              );
+            });
+          }
+        } else if (metadataState.wikiMissingNoticedAt) {
+          delete metadataState.wikiMissingNoticedAt;
+          wikiNoticeChanged = true;
+        }
+      }
       let metadataOctokit: Octokit | null = null;
 
       const ensureOctokit = (): Octokit | null => {
@@ -1680,7 +1746,7 @@ export async function syncGiteaRepoEnhanced({
           lastMirrored: new Date(),
           ...(isArchivedRepo ? {} : { errorMessage: null }),
           mirroredLocation: `${repoOwner}/${repoName}`,
-          metadata: metadataUpdated || mirrorSyncRequestChanged
+          metadata: metadataUpdated || mirrorSyncRequestChanged || wikiNoticeChanged
             ? serializeRepositoryMetadataState(metadataState)
             : repository.metadata ?? null,
           // From the GET that resolved the target, so before this sync's

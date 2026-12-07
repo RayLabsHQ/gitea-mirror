@@ -112,6 +112,12 @@ export interface RepositoryMetadataState {
   syncCursors: MetadataSyncCursors;
   passProgress: MetadataPassProgressByKind;
   mirrorSyncRequest?: MirrorSyncRequestState;
+  /**
+   * When the activity log said the mirror has no wiki while the source has
+   * one (#684). Cleared once that no longer holds, so it is said once per
+   * occurrence; the log says it on every sync.
+   */
+  wikiMissingNoticedAt?: string;
 }
 
 /**
@@ -490,6 +496,8 @@ export function parseRepositoryMetadataState(
 
   const mirrorSyncRequest = parseMirrorSyncRequest(parsed.mirrorSyncRequest);
   if (mirrorSyncRequest) base.mirrorSyncRequest = mirrorSyncRequest;
+
+  if (typeof parsed.wikiMissingNoticedAt === "string") base.wikiMissingNoticedAt = parsed.wikiMissingNoticedAt;
 
   return base;
 }

@@ -92,9 +92,104 @@ export function resolveGitRepositoryPath(
   return { owner, repo };
 }
 
-interface ProbeResult {
+export interface ProbeResult {
   status: number;
   info: GitRemoteInfo | null;
+}
+
+/** Fetch the start of a URL as text, then close the connection. */
+async function fetchPrefix(
+  url: string,
+  authorization: string | null,
+  fetchImpl?: typeof fetch
+): Promise<{ status: number; contentType: string | null; body: string }> {
+  // Aborting is what closes the socket; cancelling the body alone leaves
+  // Bun reading whatever the server keeps sending.
+  const controller = new AbortController();
+  const signal = AbortSignal.any([
+    controller.signal,
+    AbortSignal.timeout(DEFAULT_SOURCE_TIMEOUT_MS),
+  ]);
+
+  try {
+    const response = await guardedFetch(
+      url,
+      {
+        method: "GET",
+        headers: {
+          Accept: "*/*",
+          "User-Agent": "git/2.0 (gitea-mirror)",
+          ...(authorization ? { Authorization: authorization } : {}),
+        },
+        signal,
+      },
+      { maxRedirects: MAX_REDIRECTS, fetchImpl }
+    );
+
+    const contentType = response.headers.get("content-type");
+    if (!response.ok || !response.body) {
+      return { status: response.status, contentType, body: "" };
+    }
+
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let received = 0;
+    while (received < ADVERTISEMENT_PREFIX_BYTES) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      received += value.byteLength;
+    }
+
+    const body = Buffer.concat(chunks)
+      .subarray(0, ADVERTISEMENT_PREFIX_BYTES)
+      .toString("latin1");
+    return { status: response.status, contentType, body };
+  } finally {
+    controller.abort();
+  }
+}
+
+/**
+ * Ask one clone URL for its refs, the way `git ls-remote` starts. `info` is
+ * null when no repository answers there.
+ */
+export async function probeGitRemote(
+  cloneUrl: string,
+  authorization: string | null,
+  fetchImpl?: typeof fetch
+): Promise<ProbeResult> {
+  const { status, contentType, body } = await fetchPrefix(
+    `${cloneUrl}/info/refs?service=git-upload-pack`,
+    authorization,
+    fetchImpl
+  );
+  if (status < 200 || status >= 300) return { status, info: null };
+
+  const info = parseRefAdvertisement(body, contentType);
+  // 200 with something that is not a ref listing: no repository here.
+  if (!info) return { status: 404, info: null };
+
+  if (!info.defaultBranch) {
+    info.defaultBranch = await readHeadFile(cloneUrl, authorization, fetchImpl);
+  }
+  return { status, info };
+}
+
+/** Dumb HTTP servers expose the HEAD file itself: "ref: refs/heads/<branch>". */
+async function readHeadFile(
+  cloneUrl: string,
+  authorization: string | null,
+  fetchImpl?: typeof fetch
+): Promise<string | null> {
+  try {
+    const { status, body } = await fetchPrefix(`${cloneUrl}/HEAD`, authorization, fetchImpl);
+    if (status !== 200) return null;
+    const match = body.match(/^ref: refs\/heads\/(\S+)/);
+    return match ? match[1] : null;
+  } catch {
+    return null;
+  }
 }
 
 export class GitSourceProvider implements SourceProvider {
@@ -121,88 +216,6 @@ export class GitSourceProvider implements SourceProvider {
     if (!token) return null;
     const username = this.connection.username.trim() || DEFAULT_GIT_AUTH_USERNAME;
     return `Basic ${Buffer.from(`${username}:${token}`).toString("base64")}`;
-  }
-
-  /** Fetch the start of a URL as text, then close the connection. */
-  private async fetchPrefix(
-    url: string,
-    authorization: string | null
-  ): Promise<{ status: number; contentType: string | null; body: string }> {
-    // Aborting is what closes the socket; cancelling the body alone leaves
-    // Bun reading whatever the server keeps sending.
-    const controller = new AbortController();
-    const signal = AbortSignal.any([
-      controller.signal,
-      AbortSignal.timeout(DEFAULT_SOURCE_TIMEOUT_MS),
-    ]);
-
-    try {
-      const response = await guardedFetch(
-        url,
-        {
-          method: "GET",
-          headers: {
-            Accept: "*/*",
-            "User-Agent": "git/2.0 (gitea-mirror)",
-            ...(authorization ? { Authorization: authorization } : {}),
-          },
-          signal,
-        },
-        { maxRedirects: MAX_REDIRECTS, fetchImpl: this.options.fetchImpl }
-      );
-
-      const contentType = response.headers.get("content-type");
-      if (!response.ok || !response.body) {
-        return { status: response.status, contentType, body: "" };
-      }
-
-      const reader = response.body.getReader();
-      const chunks: Uint8Array[] = [];
-      let received = 0;
-      while (received < ADVERTISEMENT_PREFIX_BYTES) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        chunks.push(value);
-        received += value.byteLength;
-      }
-
-      const body = Buffer.concat(chunks)
-        .subarray(0, ADVERTISEMENT_PREFIX_BYTES)
-        .toString("latin1");
-      return { status: response.status, contentType, body };
-    } finally {
-      controller.abort();
-    }
-  }
-
-  /** Ask one clone URL for its refs, the way `git ls-remote` starts. */
-  private async probe(cloneUrl: string, authorization: string | null): Promise<ProbeResult> {
-    const { status, contentType, body } = await this.fetchPrefix(
-      `${cloneUrl}/info/refs?service=git-upload-pack`,
-      authorization
-    );
-    if (status < 200 || status >= 300) return { status, info: null };
-
-    const info = parseRefAdvertisement(body, contentType);
-    // 200 with something that is not a ref listing: no repository here.
-    if (!info) return { status: 404, info: null };
-
-    if (!info.defaultBranch) {
-      info.defaultBranch = await this.readHeadFile(cloneUrl, authorization);
-    }
-    return { status, info };
-  }
-
-  /** Dumb HTTP servers expose the HEAD file itself: "ref: refs/heads/<branch>". */
-  private async readHeadFile(cloneUrl: string, authorization: string | null): Promise<string | null> {
-    try {
-      const { status, body } = await this.fetchPrefix(`${cloneUrl}/HEAD`, authorization);
-      if (status !== 200) return null;
-      const match = body.match(/^ref: refs\/heads\/(\S+)/);
-      return match ? match[1] : null;
-    } catch {
-      return null;
-    }
   }
 
   async listRepositories(
@@ -258,7 +271,7 @@ export class GitSourceProvider implements SourceProvider {
 
     for (const authorization of attempts) {
       for (const cloneUrl of candidates) {
-        const result = await this.probe(cloneUrl, authorization);
+        const result = await probeGitRemote(cloneUrl, authorization, this.options.fetchImpl);
         if (result.info) {
           const fullName = atRoot
             ? `${this.hostname}/${repoName}`
@@ -338,7 +351,7 @@ export class GitSourceProvider implements SourceProvider {
     if (!this.hostname) {
       throw new Error("A host URL is required, for example https://git.example.org");
     }
-    await this.fetchPrefix(`${this.connection.url}/`, null);
+    await fetchPrefix(`${this.connection.url}/`, null, this.options.fetchImpl);
     return { login: this.connection.username.trim() || this.hostname, name: null, avatarUrl: null };
   }
 
