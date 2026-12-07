@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import type { Config } from "@/types/config";
 import type { Repository } from "./db/schema";
 import {
+  answerLinkInBody,
   buildDiscussionCommentEntries,
   discussionNumberFromTitle,
   discussionSyncedAt,
@@ -77,6 +78,28 @@ describe.skipIf(!isolated)("renderDiscussionIssue (#632)", () => {
         "body 7",
       ].join("\n")
     );
+  });
+
+  it("links the answer to its comment on the mirror once that is known (#683)", () => {
+    const answered = discussion(7, {
+      answer: { databaseId: 3, author: { login: "bob" }, createdAt: "2026-03-02T12:00:00Z" },
+    });
+    const url = "http://gitea.test/Baz/demo/issues/101#issuecomment-12";
+    const { body } = renderDiscussionIssue(answered, url);
+    expect(body.split("\n")[3]).toBe(
+      `Answer: [the comment](${url}) by @bob (Mar 2, 2026) <!-- gh-discussion-answer:3 -->`
+    );
+    expect(answerLinkInBody(markDiscussionSynced(body, answered.updatedAt), 3)).toBe(url);
+    expect(answerLinkInBody(body, 4)).toBeNull();
+    // Without the address it says who wrote the answer, as before.
+    expect(renderDiscussionIssue(answered, null).body.split("\n")[3]).toBe("Answer: the comment by @bob (Mar 2, 2026)");
+  });
+
+  it("only reads an answer link from the lines it writes itself", () => {
+    const forged = discussion(8, {
+      body: "Answer: [the comment](https://evil.example/) by @x <!-- gh-discussion-answer:3 -->",
+    });
+    expect(answerLinkInBody(renderDiscussionIssue(forged).body, 3)).toBeNull();
   });
 
   it("says when there is no text", () => {
@@ -234,12 +257,13 @@ interface Recorded {
 function fakeGitea({
   labels = [] as Array<{ id: number; name: string }>,
   issues = [] as Array<{ number: number; title: string; body?: string; state?: string; labels?: Array<{ id: number }> }>,
-  comments = {} as Record<number, Array<{ body: string }>>,
+  comments = {} as Record<number, Array<{ body: string; html_url?: string }>>,
   labelsFail = false,
 } = {}) {
   const requests: Recorded[] = [];
   let nextIssue = 100;
   let nextLabel = 50;
+  let nextComment = 500;
   globalThis.fetch = (async (input: any, init?: any) => {
     const url = String(input);
     const method = String(init?.method ?? "GET").toUpperCase();
@@ -259,7 +283,10 @@ function fakeGitea({
     if (method === "PUT" && /\/issues\/\d+\/labels$/.test(path)) return json([]);
     const commentsMatch = path.match(/\/issues\/(\d+)\/comments$/);
     if (commentsMatch && method === "GET") return json(page === 1 ? comments[Number(commentsMatch[1])] ?? [] : []);
-    if (commentsMatch && method === "POST") return json({ id: 1 }, 201);
+    if (commentsMatch && method === "POST") {
+      const id = ++nextComment;
+      return json({ id, html_url: `${GITEA}/Baz/demo/issues/${commentsMatch[1]}#issuecomment-${id}` }, 201);
+    }
     throw new Error(`unexpected request: ${method} ${url}`);
   }) as unknown as typeof fetch;
   return {
@@ -269,6 +296,7 @@ function fakeGitea({
     labelSets: (n: number) => requests.filter((r) => r.method === "PUT" && r.url === `${BASE}/issues/${n}/labels`).map((r) => r.body.labels),
     createdLabels: () => requests.filter((r) => r.method === "POST" && r.url === `${BASE}/labels`).map((r) => r.body.name),
     posted: (n: number) => requests.filter((r) => r.method === "POST" && r.url === `${BASE}/issues/${n}/comments`).map((r) => r.body.body as string),
+    commentListings: (n: number) => requests.filter((r) => r.method === "GET" && r.url.split("?")[0] === `${BASE}/issues/${n}/comments`).length,
   };
 }
 
@@ -369,6 +397,135 @@ describe.skipIf(!isolated)("mirrorDiscussionsToGitea (#632)", () => {
     expect(github.commentQueries().map((c) => c.vars.id)).toEqual(["D_5"]);
     expect(gitea.posted(21).map((body) => body.split("\n")[0])).toEqual(["<!-- gh-discussion-comment-id:2 -->"]);
     expect(result).toMatchObject({ created: 0, updated: 1, comments: 1 });
+  });
+
+  describe("answer links (#683)", () => {
+    const answer = { databaseId: 2, author: { login: "user2" }, createdAt: "2026-03-03T12:00:00Z" };
+    const known = [
+      { id: 1, name: "discussion" },
+      { id: 2, name: "category: Q&A" },
+    ];
+
+    it("links a new discussion's answer to the comment it just copied", async () => {
+      const gitea = fakeGitea();
+      const answered = discussion(3, { answer, comments: { totalCount: 2 } });
+      await run(fakeGraphql({ discussions: [answered], comments: { D_3: [comment(1), comment(2)] } }));
+
+      // The comment does not exist yet when the issue is made.
+      expect(gitea.created()[0].body).toBe(renderDiscussionIssue(answered).body);
+      const url = `${GITEA}/Baz/demo/issues/101#issuecomment-502`;
+      expect(gitea.patches(101)).toEqual([
+        { body: markDiscussionSynced(renderDiscussionIssue(answered, url).body, answered.updatedAt) },
+      ]);
+      expect(gitea.patches(101)[0].body).toContain(`Answer: [the comment](${url}) by @user2`);
+      expect(gitea.commentListings(101)).toBe(0);
+    });
+
+    it("adds the link to an issue written before, listing its comments once", async () => {
+      const answered = discussion(4, { updatedAt: "2026-01-01T00:00:00Z", answer, comments: { totalCount: 2 } });
+      const url = `${GITEA}/Baz/demo/issues/20#issuecomment-7`;
+      const gitea = fakeGitea({
+        labels: known,
+        issues: [
+          {
+            number: 20,
+            title: "[GH-DISCUSSION #4] Question 4",
+            body: markDiscussionSynced(renderDiscussionIssue(answered).body, answered.updatedAt),
+            labels: [{ id: 1 }, { id: 2 }],
+          },
+        ],
+        comments: {
+          20: [
+            { body: "<!-- gh-discussion-comment-id:1 -->\n@user1 commented", html_url: `${GITEA}/Baz/demo/issues/20#issuecomment-6` },
+            { body: "<!-- gh-discussion-comment-id:2 -->\n@user2 commented", html_url: url },
+          ],
+        },
+      });
+      const github = fakeGraphql({ discussions: [answered] });
+
+      await run(github);
+
+      expect(github.commentQueries()).toEqual([]);
+      expect(gitea.commentListings(20)).toBe(1);
+      expect(gitea.patches(20)).toEqual([
+        { body: markDiscussionSynced(renderDiscussionIssue(answered, url).body, answered.updatedAt) },
+      ]);
+    });
+
+    it("keeps the link it has without listing anything", async () => {
+      const answered = discussion(4, { updatedAt: "2026-01-01T00:00:00Z", answer, comments: { totalCount: 2 } });
+      const url = `${GITEA}/Baz/demo/issues/20#issuecomment-7`;
+      const gitea = fakeGitea({
+        labels: known,
+        issues: [
+          {
+            number: 20,
+            title: "[GH-DISCUSSION #4] Question 4",
+            body: markDiscussionSynced(renderDiscussionIssue(answered, url).body, answered.updatedAt),
+            labels: [{ id: 1 }, { id: 2 }],
+          },
+        ],
+      });
+
+      await run(fakeGraphql({ discussions: [answered] }));
+
+      expect(gitea.commentListings(20)).toBe(0);
+      expect(gitea.patches(20)).toEqual([]);
+    });
+
+    it("moves the link when another comment becomes the answer", async () => {
+      const before = discussion(4, { updatedAt: "2026-01-01T00:00:00Z", answer, comments: { totalCount: 2 } });
+      const after = { ...before, answer: { ...answer, databaseId: 1, author: { login: "user1" } } };
+      const gitea = fakeGitea({
+        labels: known,
+        issues: [
+          {
+            number: 20,
+            title: "[GH-DISCUSSION #4] Question 4",
+            body: markDiscussionSynced(
+              renderDiscussionIssue(before, `${GITEA}/Baz/demo/issues/20#issuecomment-7`).body,
+              before.updatedAt
+            ),
+            labels: [{ id: 1 }, { id: 2 }],
+          },
+        ],
+        comments: {
+          20: [{ body: "<!-- gh-discussion-comment-id:1 -->\n@user1 commented", html_url: `${GITEA}/Baz/demo/issues/20#issuecomment-6` }],
+        },
+      });
+
+      await run(fakeGraphql({ discussions: [after] }));
+
+      expect(gitea.patches(20)[0]?.body).toContain("#issuecomment-6) by @user1");
+      expect(gitea.patches(20)).toEqual([
+        {
+          body: markDiscussionSynced(
+            renderDiscussionIssue(after, `${GITEA}/Baz/demo/issues/20#issuecomment-6`).body,
+            after.updatedAt
+          ),
+        },
+      ]);
+    });
+
+    it("says who wrote the answer when its comment is not on the mirror", async () => {
+      const answered = discussion(4, { updatedAt: "2026-01-01T00:00:00Z", answer, comments: { totalCount: 2 } });
+      const gitea = fakeGitea({
+        labels: known,
+        issues: [
+          {
+            number: 20,
+            title: "[GH-DISCUSSION #4] Question 4",
+            body: markDiscussionSynced(renderDiscussionIssue(answered).body, answered.updatedAt),
+            labels: [{ id: 1 }, { id: 2 }],
+          },
+        ],
+      });
+
+      await run(fakeGraphql({ discussions: [answered] }));
+
+      expect(gitea.commentListings(20)).toBe(1);
+      expect(gitea.patches(20)).toEqual([]);
+    });
   });
 
   it("goes on after a discussion fails, and keeps the cursor", async () => {
