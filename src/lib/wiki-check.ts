@@ -19,7 +19,7 @@ const DESTINATION_TIMEOUT_MS = 30_000;
 
 /** What to do about it, with `{destination}` for the mirror's owner/name. */
 export const WIKI_AFTER_MIRROR_HINT =
-  "Gitea and Forgejo copy a wiki only when they create a mirror. To copy it, delete {destination} on the destination and mirror the repository again in Gitea Mirror.";
+  "Gitea and Forgejo copy a wiki only when they create a mirror. To copy it, delete {destination} on the destination, then sync the repository in Gitea Mirror and, when that fails, click Retry, which creates the mirror again with its wiki.";
 
 /** The wiki's clone URL next to a repository's, where Gitea and Forgejo look for it. */
 export function wikiCloneUrl(cloneUrl: string): string {

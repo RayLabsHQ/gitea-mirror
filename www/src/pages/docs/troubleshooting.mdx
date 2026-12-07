@@ -63,6 +63,14 @@ Mirroring metadata starts with the next sync. Select the repositories on the Rep
 
 Issues, pull requests, labels, milestones, security advisories and discussions need a GitHub source; releases also work with Gitea and Forgejo sources. Push destinations (GitHub, GitLab) get no metadata at all.
 
+## A wiki is missing on the mirror
+
+Gitea and Forgejo copy a repository's wiki only when they create the mirror. A wiki started on the source after that, or **Wiki** turned on after the mirror was made, never reaches the mirror, and neither server's API can add it later. With **Wiki** on, each sync checks for this: the log says `[Wiki] <owner>/<name> has no wiki, but the source has one`, and the Activity Log shows a warning once.
+
+To copy the wiki, delete the repository on Gitea or Forgejo, then click **Sync** on its row on the Repositories page. The sync fails because the mirror is gone, and the row then offers **Retry**, which creates the mirror again, wiki included. With metadata mirroring on, issues, pull requests and releases are copied into the new mirror again. Stars, watchers and anything added on the destination itself go with the old repository.
+
+The check asks the destination for the wiki once per sync. Only when the mirror has none does it look at the source's wiki, over git rather than the API, so it costs no GitHub API requests.
+
 ## Container images are not copied
 
 The log says why, once, in a line starting with `[Container images]`:
