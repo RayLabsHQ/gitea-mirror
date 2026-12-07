@@ -28,6 +28,8 @@ export const GET: APIRoute = async (context) => {
         destinationSize: repositories.destinationSize,
         releaseAssetsSize: repositories.releaseAssetsSize,
         releaseAssetsCount: repositories.releaseAssetsCount,
+        containerImagesSize: repositories.containerImagesSize,
+        containerImagesCount: repositories.containerImagesCount,
         storageCheckedAt: repositories.storageCheckedAt,
       })
       .from(repositories)

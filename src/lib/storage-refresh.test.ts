@@ -34,6 +34,7 @@ let configRows: any[] = [];
 let repoRows: any[] = [];
 let updates: Array<{ id: unknown; values: Record<string, unknown> }> = [];
 let releasesFor = new Set<string>();
+let imagesFor = new Set<string>();
 const mockConfigs = { table: "configs" };
 const mockRepositories = { table: "repositories" };
 
@@ -101,6 +102,7 @@ if (isChild) {
   mock.module("@/lib/utils/mirror-overrides", () => ({
     resolveMirrorOptionsForRepository: async ({ repository }: any) => ({
       mirrorReleases: releasesFor.has(repository.id),
+      mirrorContainerImages: imagesFor.has(repository.id),
     }),
   }));
 
@@ -123,6 +125,10 @@ interface FakeDestination {
   single?: Record<string, Record<string, unknown> | number>;
   /** Releases by "owner/name"; a number is an error status. */
   releases?: Record<string, Array<Record<string, unknown>> | number>;
+  /** Container package versions per owner, as the owner's package listing returns them. */
+  packages?: Record<string, Array<Record<string, unknown>>>;
+  /** Files by "owner/name/version"; a number is an error status. */
+  files?: Record<string, Array<Record<string, unknown>> | number>;
   /** Held until released, to keep a run going. */
   gate?: Promise<void>;
 }
@@ -143,6 +149,18 @@ function serve(world: FakeDestination) {
     const page = Number(searchParams.get("page") ?? "1");
     const parts = pathname.split("/").map(decodeURIComponent);
 
+    // /api/v1/packages/{owner}/container/{name}/{version}/files
+    if (parts[3] === "packages" && parts[5] === "container" && parts[8] === "files") {
+      const answer = world.files?.[`${parts[4]}/${parts[6]}/${parts[7]}`] ?? 404;
+      if (typeof answer === "number") return new Response("boom", { status: answer, statusText: "Error" });
+      return json(answer);
+    }
+    // /api/v1/packages/{owner}?type=container
+    if (parts[3] === "packages" && parts.length === 5) {
+      expect(searchParams.get("type")).toBe("container");
+      const all = world.packages?.[parts[4]] ?? [];
+      return json(all.slice((page - 1) * 50, page * 50), all.length);
+    }
     // /api/v1/users/{owner}/repos
     if (parts[3] === "users" && parts[5] === "repos") {
       const all = world.owners?.[parts[4]];
@@ -200,6 +218,7 @@ beforeEach(() => {
   repoRows = [];
   updates = [];
   releasesFor = new Set();
+  imagesFor = new Set();
   mockGetOwner.mockClear();
 });
 
@@ -232,6 +251,80 @@ describe.skipIf(!isChild)("Refresh sizes", () => {
     expect(requestedUrls.filter((u) => u.includes("/releases"))).toHaveLength(1);
     // Only the destination is contacted.
     expect(requestedUrls.every((u) => u.startsWith(`${DEST}/api/v1/`))).toBe(true);
+  });
+
+  describe("container images (#679)", () => {
+    const owners = { archive: [destRepo("app", 1), destRepo("lib", 1), destRepo("tool", 1)] };
+
+    test("measures the images attached to each mirror, a shared layer once, with one package listing per owner", async () => {
+      repoRows = [repo("app"), repo("lib"), repo("tool")];
+      imagesFor = new Set(["app", "tool"]);
+      serve({
+        owners,
+        packages: {
+          archive: [
+            { name: "app", version: "latest", repository: { name: "app" } },
+            { name: "app", version: "sha256:m2", repository: { name: "app" } },
+            { name: "app-worker", version: "1.0", repository: { name: "app" } },
+            { name: "lib", version: "1.0", repository: { name: "lib" } },
+          ],
+        },
+        files: {
+          "archive/app/latest": [{ name: "manifest.json", sha256: "m1", size: 5 }, { name: "layer", sha256: "a", size: 100 }],
+          "archive/app/sha256:m2": [{ name: "manifest.json", sha256: "m2", size: 6 }, { name: "layer", sha256: "a", size: 100 }],
+          "archive/app-worker/1.0": [{ name: "manifest.json", sha256: "w1", size: 4 }, { name: "layer", sha256: "a", size: 100 }],
+        },
+      });
+
+      await refresh();
+
+      expect(writesFor("app")[0]).toMatchObject({ containerImagesSize: 115, containerImagesCount: 2 });
+      // Images off: its packages are not read.
+      expect(writesFor("lib")[0]).not.toHaveProperty("containerImagesSize");
+      expect(requestedUrls.some((url) => url.includes("/container/lib/"))).toBe(false);
+      // Images on but none on the destination: nothing written for them.
+      expect(writesFor("tool")[0]).not.toHaveProperty("containerImagesSize");
+      expect(requestedUrls.filter((url) => new URL(url).pathname === "/api/v1/packages/archive")).toHaveLength(1);
+    });
+
+    test("counts an image attached to nothing for the mirror of its name", async () => {
+      repoRows = [repo("app")];
+      imagesFor = new Set(["app"]);
+      serve({
+        owners,
+        packages: { archive: [{ name: "app", version: "latest", repository: null }, { name: "other", version: "1", repository: null }] },
+        files: { "archive/app/latest": [{ name: "layer", sha256: "a", size: 70 }] },
+      });
+
+      await refresh();
+
+      expect(writesFor("app")[0]).toMatchObject({ containerImagesSize: 70, containerImagesCount: 1 });
+    });
+
+    test("keeps the stored image size when a file list cannot be read", async () => {
+      repoRows = [repo("app")];
+      imagesFor = new Set(["app"]);
+      serve({
+        owners,
+        packages: { archive: [{ name: "app", version: "latest", repository: { name: "app" } }, { name: "app", version: "v1", repository: { name: "app" } }] },
+        files: { "archive/app/latest": [{ name: "layer", sha256: "a", size: 70 }], "archive/app/v1": 500 },
+      });
+
+      const { progress } = await refresh();
+
+      expect(writesFor("app")[0]).toMatchObject({ destinationSize: 1024 });
+      expect(writesFor("app")[0]).not.toHaveProperty("containerImagesSize");
+      expect(progress).toMatchObject({ measured: 1, failed: 0 });
+    });
+
+    test("asks for no packages when no mirror copies images", async () => {
+      repoRows = [repo("app")];
+      serve({ owners });
+
+      await refresh();
+
+      expect(requestedUrls.some((url) => url.includes("/packages/"))).toBe(false);
+    });
   });
 
   test("pages through an owner with more repositories than one page", async () => {

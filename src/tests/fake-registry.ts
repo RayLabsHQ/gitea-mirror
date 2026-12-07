@@ -39,6 +39,8 @@ export interface FakeRegistryOptions {
   privateNames?: Set<string>;
   /** Tags per page of the tag list, at most; ghcr.io stops at 1000. */
   tagPageSize?: number;
+  /** Answer the owner's package listing with 500. */
+  failPackageListing?: boolean;
 }
 
 export interface FakeRequest {
@@ -162,11 +164,49 @@ export function createFakeRegistry(options: FakeRegistryOptions = {}): FakeRegis
         return challenge({}, 'service="fake-registry",scope="*"');
       }
 
+      // Gitea's package listing of an owner: every stored reference of its
+      // images is a version, as Gitea lists tags and digests (#679).
+      const ownerPackages = /^\/api\/v1\/packages\/([^/]+)$/.exec(path);
+      if (ownerPackages && req.method === "GET") {
+        if (options.failPackageListing) return json({ message: "internal error" }, 500);
+        const owner = decodeURIComponent(ownerPackages[1]);
+        const query = url.searchParams.get("q") ?? "";
+        const versions: unknown[] = [];
+        for (const [name, byReference] of manifests) {
+          const slash = name.indexOf("/");
+          const image = name.slice(slash + 1);
+          if (name.slice(0, slash) !== owner.toLowerCase() || !image.includes(query)) continue;
+          const repository = links.get(`${owner}/${image}`);
+          for (const version of byReference.keys()) {
+            versions.push({ name: image, version, type: "container", repository: repository ? { name: repository } : null });
+          }
+        }
+        const limit = Number(url.searchParams.get("limit")) || 50;
+        const page = Number(url.searchParams.get("page")) || 1;
+        return json(versions.slice((page - 1) * limit, page * limit), 200, { "x-total-count": String(versions.length) });
+      }
+
       // Gitea's package API, for linking a package to a repository.
       const packageApi = /^\/api\/v1\/packages\/([^/]+)\/container\/([^/]+)\/(.+)$/.exec(path);
       if (packageApi) {
         const key = `${packageApi[1]}/${decodeURIComponent(packageApi[2])}`;
         const rest = packageApi[3];
+        // The files of a version: its manifest and the blobs it names.
+        if (req.method === "GET" && rest.endsWith("/files")) {
+          const version = decodeURIComponent(rest.slice(0, -"/files".length));
+          const stored = manifests.get(key.toLowerCase())?.get(version);
+          if (!stored) return json({ message: "package does not exist" }, 404);
+          const hex = (digest: string) => digest.replace(/^sha256:/, "");
+          const files = [{ name: "manifest.json", sha256: hex(digestOf(stored.bytes)), size: stored.bytes.length }];
+          const parsed = JSON.parse(new TextDecoder().decode(stored.bytes)) as {
+            config?: { digest: string; size: number };
+            layers?: Array<{ digest: string; size: number }>;
+          };
+          for (const blob of [parsed.config, ...(parsed.layers ?? [])]) {
+            if (blob) files.push({ name: blob.digest, sha256: hex(blob.digest), size: blob.size });
+          }
+          return json(files);
+        }
         if (req.method === "POST" && rest.startsWith("-/link/")) {
           if (links.has(key)) return json({ message: "invalid argument" }, 400);
           links.set(key, decodeURIComponent(rest.slice("-/link/".length)));

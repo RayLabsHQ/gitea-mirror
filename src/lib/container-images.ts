@@ -23,6 +23,9 @@
  * Nothing is ever deleted from the destination: tags that fall out of the
  * selection stay. Gitea and Forgejo have cleanup rules for packages (owner
  * settings, Packages) for whoever wants old ones gone.
+ *
+ * After a copy that sent something, or when nothing is recorded yet, the
+ * images are measured on the destination for the Storage page (#679).
  */
 import { rm } from "node:fs/promises";
 import type { Octokit } from "@octokit/rest";
@@ -40,6 +43,8 @@ import {
 } from "./utils/container-image-settings";
 import { compileReleaseTagPatterns, normalizeReleaseTagPatterns, releaseTagMatchesAny } from "./utils/mirror-overrides";
 import { createReleaseAssetDir } from "./utils/release-asset-files";
+import { measureContainerImages } from "./destination-packages";
+import { recordContainerImageStorage } from "./repository-storage-store";
 
 const PAGE_SIZE = 100;
 /** How long one owner's package list is reused by the repositories after it. */
@@ -453,6 +458,8 @@ export async function mirrorContainerImagesToGitea({
   }
 
   const rules = containerImageRules(config);
+  // Images the destination has a selected tag of, to measure afterwards.
+  const onDestination: string[] = [];
   let tempDir: string | undefined;
   try {
     for (const packageName of packages) {
@@ -535,6 +542,7 @@ export async function mirrorContainerImagesToGitea({
         }
         result.copied += copied.length;
         result.upToDate += upToDate;
+        if (copied.length + upToDate > 0) onDestination.push(packageName.toLowerCase());
       } catch (error) {
         if (isRateLimitError(error)) throw error;
         if (error instanceof RegistryError && error.refused && error.registry === destination.origin) {
@@ -551,6 +559,26 @@ export async function mirrorContainerImagesToGitea({
     }
   } finally {
     if (tempDir) await rm(tempDir, { recursive: true, force: true }).catch(() => {});
+  }
+
+  // Measured again only when this copy sent something or nothing is
+  // recorded; Refresh sizes covers changes made on the destination itself.
+  const unmeasured = repository.containerImagesSize === null || repository.containerImagesSize === undefined;
+  if (onDestination.length > 0 && (result.copied > 0 || unmeasured)) {
+    const storage = await measureContainerImages({
+      baseUrl: giteaUrl,
+      token: giteaToken,
+      owner: giteaOwner,
+      names: onDestination,
+    });
+    if (storage) {
+      await recordContainerImageStorage(repository.id, storage);
+      console.debug(
+        `[Container images] ${repository.fullName}: ${storage.images} image${storage.images === 1 ? "" : "s"} take ${formatSize(storage.bytes)} on the destination`
+      );
+    } else {
+      console.debug(`[Container images] ${repository.fullName}: could not measure the images on the destination; keeping the stored size`);
+    }
   }
   return result;
 }
