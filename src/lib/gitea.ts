@@ -81,6 +81,7 @@ import {
   type ReviewComment,
   type TimelineEvent,
 } from "./pull-request-comments";
+import { createUploadCopier, type UploadCopier } from "./issue-uploads";
 import {
   advanceMetadataSyncCursor,
   buildPassProgress,
@@ -1486,6 +1487,13 @@ export const mirrorGithubRepoToGitea = async ({
     // The underlying mirror* functions are idempotent: issues/PRs are
     // matched via [GH-ISSUE #N] / [GH-PR #N] markers and PATCHed in place,
     // labels are deduped by name, milestones by title.
+    // Copies of GitHub uploads (#682), used by the passes below and the
+    // sweep after them.
+    const uploads =
+      mirrorOptions.mirrorUploads && octokit !== null
+        ? await createUploadCopier({ config, octokit, repository, giteaOwner: repoOwner, giteaRepoName: targetRepoName })
+        : undefined;
+
     const shouldMirrorIssuesThisRun = mirrorOptions.mirrorIssues && octokit !== null;
 
     console.debug(
@@ -1504,6 +1512,7 @@ export const mirrorGithubRepoToGitea = async ({
           issueState: mirrorOptions.mirrorIssueState,
           includeComments: mirrorOptions.mirrorIssueComments,
           includeMedia: mirrorOptions.mirrorIssueMedia,
+          uploads,
           syncCursor: metadataState.syncCursors.issues,
           passProgress: metadataState.passProgress.issues,
           onPassProgress: async (progress) => {
@@ -1554,6 +1563,7 @@ export const mirrorGithubRepoToGitea = async ({
             await persistMetadataPassProgress(repository.id, metadataState, "pullRequests", progress);
           },
           includeComments: mirrorOptions.mirrorPullRequestComments,
+          uploads,
         });
         if (pullRequestsCursor) metadataState.syncCursors.pullRequests = pullRequestsCursor;
         metadataState.components.pullRequests = true;
@@ -1584,6 +1594,7 @@ export const mirrorGithubRepoToGitea = async ({
           repository,
           giteaOwner: repoOwner,
           giteaRepoName: targetRepoName,
+          uploads,
         });
         metadataState.components.securityAdvisories = true;
         metadataUpdated = true;
@@ -1611,6 +1622,7 @@ export const mirrorGithubRepoToGitea = async ({
           giteaOwner: repoOwner,
           giteaRepoName: targetRepoName,
           syncCursor: metadataState.syncCursors.discussions,
+          uploads,
         });
         if (discussions.cursor) metadataState.syncCursors.discussions = discussions.cursor;
         metadataState.components.discussions = true;
@@ -1623,6 +1635,13 @@ export const mirrorGithubRepoToGitea = async ({
           }`
         );
       }
+    }
+
+    // Copies of GitHub uploads (#682): the passes above linked the ones
+    // already copied; this copies the rest and records how far it got.
+    if (uploads) {
+      await uploads.sweep(metadataState);
+      metadataUpdated = true;
     }
 
     // Container images from GitHub Packages (#633).
@@ -2400,6 +2419,13 @@ export async function mirrorGitHubRepoToGiteaOrg({
 
     // Reconcile metadata on every sync. See note in mirrorGithubRepoToGitea
     // above. The underlying mirror* functions are idempotent.
+    // Copies of GitHub uploads (#682), used by the passes below and the
+    // sweep after them.
+    const uploads =
+      mirrorOptions.mirrorUploads && octokit !== null
+        ? await createUploadCopier({ config, octokit, repository, giteaOwner: orgName, giteaRepoName: targetRepoName })
+        : undefined;
+
     const shouldMirrorIssuesThisRun = mirrorOptions.mirrorIssues && octokit !== null;
 
     console.debug(
@@ -2418,6 +2444,7 @@ export async function mirrorGitHubRepoToGiteaOrg({
           issueState: mirrorOptions.mirrorIssueState,
           includeComments: mirrorOptions.mirrorIssueComments,
           includeMedia: mirrorOptions.mirrorIssueMedia,
+          uploads,
           syncCursor: metadataState.syncCursors.issues,
           passProgress: metadataState.passProgress.issues,
           onPassProgress: async (progress) => {
@@ -2468,6 +2495,7 @@ export async function mirrorGitHubRepoToGiteaOrg({
             await persistMetadataPassProgress(repository.id, metadataState, "pullRequests", progress);
           },
           includeComments: mirrorOptions.mirrorPullRequestComments,
+          uploads,
         });
         if (pullRequestsCursor) metadataState.syncCursors.pullRequests = pullRequestsCursor;
         metadataState.components.pullRequests = true;
@@ -2498,6 +2526,7 @@ export async function mirrorGitHubRepoToGiteaOrg({
           repository,
           giteaOwner: orgName,
           giteaRepoName: targetRepoName,
+          uploads,
         });
         metadataState.components.securityAdvisories = true;
         metadataUpdated = true;
@@ -2525,6 +2554,7 @@ export async function mirrorGitHubRepoToGiteaOrg({
           giteaOwner: orgName,
           giteaRepoName: targetRepoName,
           syncCursor: metadataState.syncCursors.discussions,
+          uploads,
         });
         if (discussions.cursor) metadataState.syncCursors.discussions = discussions.cursor;
         metadataState.components.discussions = true;
@@ -2537,6 +2567,13 @@ export async function mirrorGitHubRepoToGiteaOrg({
           }`
         );
       }
+    }
+
+    // Copies of GitHub uploads (#682): the passes above linked the ones
+    // already copied; this copies the rest and records how far it got.
+    if (uploads) {
+      await uploads.sweep(metadataState);
+      metadataUpdated = true;
     }
 
     // Container images from GitHub Packages (#633).
@@ -3402,6 +3439,7 @@ export const mirrorGitRepoIssuesToGitea = async ({
   issueState = "all",
   includeComments = true,
   includeMedia = true,
+  uploads,
 }: {
   config: Partial<Config>;
   octokit: Octokit;
@@ -3419,6 +3457,8 @@ export const mirrorGitRepoIssuesToGitea = async ({
   includeComments?: boolean;
   /** Keep images/videos/attachment links in issue bodies and comments. */
   includeMedia?: boolean;
+  /** Copies GitHub uploads into the mirror (#682); see issue-uploads.ts. */
+  uploads?: UploadCopier;
   /**
    * Gitea milestone ids by title from the milestones pass that ran just
    * before (#460). Without it the issues' milestones are left untouched.
@@ -3789,6 +3829,16 @@ export const mirrorGitRepoIssuesToGitea = async ({
             );
           }
         }
+      }
+
+      // Uploads already copied link to their copies without a download
+      // (#682), so a body that changed on neither side still compares equal.
+      if (uploads && existingIssue) {
+        issuePayload.body = await uploads.rewrite(issuePayload.body, {
+          kind: "issue",
+          number: existingIssue.number,
+          assets: existingIssue.assets,
+        });
       }
 
       // A full pass revisiting an issue that has not changed since the last
@@ -5659,6 +5709,7 @@ export async function mirrorGitRepoPullRequestsToGitea({
   onPassProgress,
   milestoneIds,
   includeComments = true,
+  uploads,
 }: {
   config: Partial<Config>;
   octokit: Octokit;
@@ -5677,6 +5728,8 @@ export async function mirrorGitRepoPullRequestsToGitea({
   onPassProgress?: (progress: MetadataPassProgress | undefined) => Promise<void> | void;
   /** Copy comments, reviews and review comments to each issue (#630). */
   includeComments?: boolean;
+  /** Copies GitHub uploads into the mirror (#682); see issue-uploads.ts. */
+  uploads?: UploadCopier;
 }): Promise<MetadataSyncCursor | undefined> {
   // The source client arrives as `octokit`; see mirrorGitRepoIssuesToGitea.
   if (
@@ -6301,6 +6354,13 @@ export async function mirrorGitRepoPullRequestsToGitea({
           }
         }
         if (existingPrIssue) {
+          if (uploads) {
+            issueData.body = await uploads.rewrite(issueData.body, {
+              kind: "issue",
+              number: existingPrIssue.number,
+              assets: existingPrIssue.assets,
+            });
+          }
           const milestoneChange = giteaMilestoneEdit(
             existingPrIssue,
             milestoneIds,
@@ -6447,6 +6507,13 @@ export async function mirrorGitRepoPullRequestsToGitea({
               : `[Pull Requests] Falling back to basic info for PR #${pr.number} due to error: ${apiError}`
           );
           if (existingPrIssue) {
+            if (uploads && !keepFullBody) {
+              basicIssueData.body = await uploads.rewrite(basicIssueData.body, {
+                kind: "issue",
+                number: existingPrIssue.number,
+                assets: existingPrIssue.assets,
+              });
+            }
             const milestoneChange = giteaMilestoneEdit(existingPrIssue, milestoneIds, listedPr.milestone);
             await httpPatch(
               `${config.giteaConfig!.url}/api/v1/repos/${giteaOwner}/${repoName}/issues/${existingPrIssue.number}`,

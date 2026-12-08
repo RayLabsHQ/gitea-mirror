@@ -62,6 +62,7 @@ interface FakeIssue {
   body: string;
   state: "open" | "closed";
   labels: number[];
+  assets?: Array<{ id: number; name: string; uuid: string; browser_download_url: string }>;
 }
 
 /** A fake destination: labels and issues of one repository. */
@@ -201,6 +202,36 @@ describe.skipIf(!isolated)("security advisories (#561)", () => {
     let gitea: ReturnType<typeof fakeGitea>;
     beforeEach(() => {
       gitea = fakeGitea();
+    });
+
+    test("an advisory whose uploads were copied compares equal and is not written again (#682)", async () => {
+      const upload = "https://github.com/user-attachments/assets/ff16258e-80ed-432e-8619-cc0401f42feb";
+      const withImage = advisory({ description: `Steps: ![shot](${upload})` });
+      const { title, body } = mod.renderSecurityAdvisoryIssue(withImage);
+      const copy = {
+        id: 3,
+        name: "ff16258e-80ed-432e-8619-cc0401f42feb.png",
+        uuid: "u1",
+        browser_download_url: "https://gitea.example.com/attachments/u1",
+      };
+      gitea = fakeGitea({
+        labels: [{ id: 1, name: "security-advisory" }],
+        issues: [{ number: 7, title, body: body.replace(upload, "/attachments/u1"), state: "open", labels: [1], assets: [copy] }],
+      });
+      const { createUploadCopier } = await import("./issue-uploads");
+      const uploads = await createUploadCopier({ config, octokit: null, repository, giteaOwner: "mirrors", giteaRepoName: "app" });
+
+      const result = await mod.mirrorSecurityAdvisoriesToGitea({
+        config,
+        octokit: fakeOctokit([withImage]).octokit,
+        repository,
+        giteaOwner: "mirrors",
+        giteaRepoName: "app",
+        uploads,
+      });
+
+      expect(result).toEqual({ created: 0, updated: 0, closed: 0 });
+      expect(gitea.requests.filter((request) => request.method !== "GET")).toEqual([]);
     });
 
     test("no advisories: the destination is not touched", async () => {

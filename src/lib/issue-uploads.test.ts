@@ -1,0 +1,404 @@
+/**
+ * Copies of GitHub uploads in mirrored issues and comments (#682).
+ *
+ * One fake stands in for github.com (which redirects an upload to a signed
+ * storage link, and wants the token for a private repository), the storage
+ * host, and the destination's API. No module mocks: http-client calls the
+ * global fetch when a request is made, so each test swaps it. Other files mock
+ * http-client and the listing helpers for the whole run, so this one runs in
+ * its own process.
+ */
+import { afterEach, describe, expect, it } from "bun:test";
+import type { Octokit } from "@octokit/rest";
+import {
+  attachmentTypeAllowed,
+  createUploadCopier,
+  findGitHubUploads,
+  linkCopies,
+  parseGitHubUpload,
+  type DestinationAttachment,
+} from "./issue-uploads";
+import { createDefaultMetadataState } from "./metadata-state";
+import type { Config } from "@/types/config";
+import { runsIsolated } from "@/tests/isolated";
+
+const isChild = runsIsolated(import.meta.path);
+
+const GITEA = "https://gitea.example.com";
+const BASE = `${GITEA}/api/v1/repos/mirror/demo`;
+const UUID_A = "ff16258e-80ed-432e-8619-cc0401f42feb";
+const UUID_B = "f39a0c8e-a37d-4b80-8725-1a2f53666176";
+const UPLOAD_A = `https://github.com/user-attachments/assets/${UUID_A}`;
+const UPLOAD_B = `https://github.com/user-attachments/assets/${UUID_B}`;
+const STORAGE = "https://github-production-user-asset-6210df.s3.amazonaws.com";
+const GITHUB_TOKEN = "github-source-token";
+
+const MIRROR_ACCOUNT = "mirror-bot";
+
+interface FakeIssue {
+  number: number;
+  title: string;
+  user?: { login: string };
+  body: string;
+  assets: DestinationAttachment[];
+  updatedAt: number;
+}
+
+interface FakeComment {
+  id: number;
+  user?: { login: string };
+  body: string;
+  assets: DestinationAttachment[];
+  updatedAt: number;
+}
+
+interface FakeUpload {
+  status?: number;
+  contentType?: string;
+  bytes?: number;
+  /** Answer 404 unless the token comes along, like a private repository. */
+  private?: boolean;
+}
+
+function fakeWorld({
+  uploads = {},
+  issues = [],
+  comments = [],
+  settings = { enabled: true, allowed_types: ".gif,.jpeg,.jpg,.mp4,.png,.txt,.zip", max_size: 100 },
+}: {
+  uploads?: Record<string, FakeUpload>;
+  issues?: FakeIssue[];
+  comments?: FakeComment[];
+  settings?: { enabled: boolean; allowed_types: string; max_size: number };
+}) {
+  const requests: Array<{ method: string; url: string; authorization: string | null }> = [];
+  let nextAttachment = 1;
+  for (const item of [...issues, ...comments]) item.user ??= { login: MIRROR_ACCOUNT };
+  const json = (data: unknown, headers: Record<string, string> = {}) =>
+    new Response(JSON.stringify(data), { status: 200, headers: { "content-type": "application/json", ...headers } });
+
+  const handler = async (input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> => {
+    const url = new URL(String(input instanceof Request ? input.url : input));
+    const method = (init.method ?? "GET").toUpperCase();
+    const headers = new Headers(init.headers);
+    requests.push({ method, url: url.toString(), authorization: headers.get("authorization") });
+
+    if (url.host === "github.com") {
+      const upload = uploads[url.pathname.split("/").pop()!];
+      if (!upload || (upload.private && headers.get("authorization") !== `token ${GITHUB_TOKEN}`)) {
+        return new Response("Not Found", { status: 404 });
+      }
+      return new Response(null, { status: 302, headers: { location: `${STORAGE}/1/${url.pathname.split("/").pop()}?sig=1` } });
+    }
+    if (url.origin === STORAGE) {
+      const upload = uploads[url.pathname.split("/").pop()!]!;
+      if (upload.status && upload.status !== 200) return new Response("nope", { status: upload.status });
+      const bytes = upload.bytes ?? 4;
+      return new Response(new Uint8Array(bytes), {
+        status: 200,
+        headers: { "content-type": upload.contentType ?? "image/png", "content-length": String(bytes) },
+      });
+    }
+    if (url.origin !== GITEA) throw new Error(`unexpected request to ${url}`);
+
+    const path = url.pathname;
+    if (path === "/api/v1/settings/attachment") return json(settings);
+    if (path === "/api/v1/user") return json({ login: MIRROR_ACCOUNT });
+
+    const since = url.searchParams.get("since");
+    const fresh = <T extends { updatedAt: number }>(items: T[]) =>
+      since ? items.filter((item) => item.updatedAt >= Date.parse(since)) : items;
+    if (method === "GET" && path === `${BASE.replace(GITEA, "")}/issues`) {
+      const page = Number(url.searchParams.get("page") ?? 1);
+      const listed = fresh(issues);
+      return json(page === 1 ? listed : [], { "x-total-count": String(listed.length) });
+    }
+    if (method === "GET" && path === `${BASE.replace(GITEA, "")}/issues/comments`) {
+      const page = Number(url.searchParams.get("page") ?? 1);
+      const listed = fresh(comments);
+      return json(page === 1 ? listed : [], { "x-total-count": String(listed.length) });
+    }
+
+    const issueAssets = path.match(/\/issues\/(\d+)\/assets$/);
+    const commentAssets = path.match(/\/issues\/comments\/(\d+)\/assets$/);
+    const owner = issueAssets
+      ? issues.find((issue) => issue.number === Number(issueAssets[1]))
+      : commentAssets
+        ? comments.find((comment) => comment.id === Number(commentAssets[1]))
+        : undefined;
+    if (owner && method === "GET") return json(owner.assets);
+    if (owner && method === "POST") {
+      await new Response(init.body).arrayBuffer();
+      const uuid = `00000000-0000-4000-8000-${String(nextAttachment).padStart(12, "0")}`;
+      const attachment = {
+        id: nextAttachment++,
+        name: url.searchParams.get("name")!,
+        uuid,
+        browser_download_url: `${GITEA}/attachments/${uuid}`,
+      };
+      owner.assets.push(attachment);
+      return new Response(JSON.stringify(attachment), { status: 201 });
+    }
+
+    const issueEdit = path.match(/\/issues\/(\d+)$/);
+    const commentEdit = path.match(/\/issues\/comments\/(\d+)$/);
+    if (method === "GET" && (issueEdit || commentEdit)) {
+      const found = issueEdit
+        ? issues.find((issue) => issue.number === Number(issueEdit[1]))
+        : comments.find((comment) => comment.id === Number(commentEdit![1]));
+      return found ? json(found) : new Response("{}", { status: 404 });
+    }
+    if (method === "PATCH" && (issueEdit || commentEdit)) {
+      const body = JSON.parse(String(init.body)).body as string;
+      const target = issueEdit
+        ? issues.find((issue) => issue.number === Number(issueEdit[1]))
+        : comments.find((comment) => comment.id === Number(commentEdit![1]));
+      target!.body = body;
+      target!.updatedAt = Date.now();
+      return json(target);
+    }
+    throw new Error(`unexpected ${method} ${url}`);
+  };
+
+  return { handler, requests, issues, comments };
+}
+
+const config = {
+  giteaConfig: { url: GITEA, token: "gitea-token", defaultOwner: "mirror", uploadMaxSizeMb: 25 },
+} as unknown as Partial<Config>;
+
+const octokit = (token?: string) =>
+  ({ auth: async () => (token ? { type: "token", token } : { type: "unauthenticated" }) }) as unknown as Octokit;
+
+const originalFetch = globalThis.fetch;
+afterEach(() => {
+  globalThis.fetch = originalFetch;
+});
+
+async function copierFor(
+  world: ReturnType<typeof fakeWorld>,
+  options: { token?: string; maxMb?: number; isPrivate?: boolean } = {}
+) {
+  globalThis.fetch = world.handler as typeof fetch;
+  return createUploadCopier({
+    config: options.maxMb
+      ? ({ giteaConfig: { ...config.giteaConfig, uploadMaxSizeMb: options.maxMb } } as unknown as Partial<Config>)
+      : config,
+    octokit: octokit(options.token),
+    repository: { fullName: "octo/demo", isPrivate: options.isPrivate ?? false },
+    giteaOwner: "mirror",
+    giteaRepoName: "demo",
+    fetchImpl: world.handler as typeof fetch,
+  });
+}
+
+describe.skipIf(!isChild)("finding GitHub uploads", () => {
+  it("knows the upload links and gives each a stable key", () => {
+    expect(parseGitHubUpload(UPLOAD_A)).toEqual({ url: UPLOAD_A, key: UUID_A, hasExtension: false });
+    expect(parseGitHubUpload(`https://github.com/octo/demo/assets/123/${UUID_B}`)).toMatchObject({
+      key: UUID_B,
+      repository: "octo/demo",
+    });
+    expect(parseGitHubUpload("https://github.com/user-attachments/files/17/crash%20log.txt")).toEqual({
+      url: "https://github.com/user-attachments/files/17/crash%20log.txt",
+      key: "17-crash-log.txt",
+      hasExtension: true,
+    });
+    expect(
+      parseGitHubUpload("https://user-images.githubusercontent.com/76732207/182021384-9a0e0f79-3b3a-4792-8c67-9ac2847a0127.png")?.key
+    ).toBe("182021384-9a0e0f79-3b3a-4792-8c67-9ac2847a0127.png");
+    // A full stop at the end of a sentence is not part of the link.
+    expect(parseGitHubUpload(`${UPLOAD_A}.`)?.url).toBe(UPLOAD_A);
+    expect(parseGitHubUpload("https://github.com/octo/demo/releases/download/v1/app.zip")).toBeNull();
+    expect(parseGitHubUpload("https://raw.githubusercontent.com/octo/demo/main/logo.png")).toBeNull();
+  });
+
+  it("finds each upload once, and none inside code", () => {
+    const text = [
+      `![shot](${UPLOAD_A})`,
+      `<img width="600" alt="x" src="${UPLOAD_A}" />`,
+      "`" + UPLOAD_B + "`",
+      "```",
+      UPLOAD_B,
+      "```",
+      "https://private-user-images.githubusercontent.com/1/2-a.png?jwt=abc",
+    ].join("\n");
+    expect(findGitHubUploads(text).map((upload) => upload.key)).toEqual([UUID_A]);
+  });
+
+  it("links copies in images, HTML and bare links, and leaves code alone", () => {
+    const text = `![shot](${UPLOAD_A})\n<img src="${UPLOAD_A}" />\nsee ${UPLOAD_A}.\n\`${UPLOAD_A}\``;
+    expect(linkCopies(text, new Map([[UPLOAD_A, "/attachments/u1"]]))).toBe(
+      `![shot](/attachments/u1)\n<img src="/attachments/u1" />\nsee /attachments/u1.\n\`${UPLOAD_A}\``
+    );
+  });
+
+  it("follows the destination's allowed types", () => {
+    expect(attachmentTypeAllowed([], ".exe", "application/octet-stream")).toBe(true);
+    expect(attachmentTypeAllowed([".png", ".jpg"], ".png", "image/png")).toBe(true);
+    expect(attachmentTypeAllowed([".png"], ".jpg", "image/jpeg")).toBe(false);
+    expect(attachmentTypeAllowed(["image/*"], ".jpg", "image/jpeg")).toBe(true);
+    expect(attachmentTypeAllowed(["*/*"], ".exe", "")).toBe(true);
+  });
+});
+
+describe.skipIf(!isChild)("copying uploads", () => {
+  const issue = (overrides: Partial<FakeIssue> = {}): FakeIssue => ({
+    number: 1,
+    title: "[GH-ISSUE #1] Crash",
+    body: "",
+    assets: [],
+    updatedAt: Date.now(),
+    ...overrides,
+  });
+
+  it("attaches the upload to the issue and links the copy, sending the token to github.com only", async () => {
+    const world = fakeWorld({ uploads: { [UUID_A]: { private: true, contentType: "image/jpeg" } }, issues: [issue()] });
+    const uploads = await copierFor(world, { token: GITHUB_TOKEN, isPrivate: true });
+
+    const text = await uploads.rewrite(`Look: ![shot](${UPLOAD_A})`, { kind: "issue", number: 1, assets: [] });
+
+    expect(world.issues[0].assets.map((asset) => asset.name)).toEqual([`${UUID_A}.jpg`]);
+    expect(text).toBe(`Look: ![shot](/attachments/${world.issues[0].assets[0].uuid})`);
+    const github = world.requests.find((request) => request.url.startsWith("https://github.com/"));
+    const storage = world.requests.find((request) => request.url.startsWith(STORAGE));
+    expect(github?.authorization).toBe(`token ${GITHUB_TOKEN}`);
+    expect(storage?.authorization).toBeNull();
+    expect(uploads.counts).toMatchObject({ copied: 1, failed: 0 });
+  });
+
+  it("sends no token for a public repository, or for a link naming another repository", async () => {
+    // Anyone can comment on a public repository: a link to a private upload
+    // the token could read must not end up on the mirror.
+    const world = fakeWorld({ uploads: { [UUID_A]: { private: true } }, issues: [issue()] });
+    const publicCopier = await copierFor(world, { token: GITHUB_TOKEN, isPrivate: false });
+    expect(await publicCopier.rewrite(UPLOAD_A, { kind: "issue", number: 1, assets: [] })).toBe(UPLOAD_A);
+
+    const otherRepository = `https://github.com/someone/secret/assets/1/${UUID_A}`;
+    const privateCopier = await copierFor(world, { token: GITHUB_TOKEN, isPrivate: true });
+    expect(await privateCopier.rewrite(otherRepository, { kind: "issue", number: 1, assets: [] })).toBe(otherRepository);
+
+    expect(world.requests.filter((request) => request.authorization === `token ${GITHUB_TOKEN}`)).toEqual([]);
+    expect(world.issues[0].assets).toHaveLength(0);
+  });
+
+  it("maps an upload already copied without downloading it again", async () => {
+    const world = fakeWorld({ uploads: { [UUID_A]: {} } });
+    const uploads = await copierFor(world);
+    const assets = [{ id: 9, name: `${UUID_A}.png`, uuid: "u9", browser_download_url: `${GITEA}/attachments/u9` }];
+
+    const text = await uploads.rewrite(`<img src="${UPLOAD_A}">`, { kind: "issue", number: 1, assets });
+
+    expect(text).toBe(`<img src="/attachments/u9">`);
+    expect(world.requests).toHaveLength(0);
+  });
+
+  it("keeps the GitHub link for an upload over the size limit, without reading it", async () => {
+    const world = fakeWorld({ uploads: { [UUID_A]: { bytes: 3 * 1024 * 1024 } }, issues: [issue()] });
+    const uploads = await copierFor(world, { maxMb: 2 });
+
+    const text = await uploads.rewrite(`![big](${UPLOAD_A})`, { kind: "issue", number: 1, assets: [] });
+
+    expect(text).toBe(`![big](${UPLOAD_A})`);
+    expect(world.issues[0].assets).toHaveLength(0);
+    expect(uploads.counts).toMatchObject({ copied: 0, tooLarge: 1 });
+  });
+
+  it("keeps the link for a type the destination refuses, and for an upload GitHub no longer has", async () => {
+    const world = fakeWorld({
+      uploads: { [UUID_A]: { contentType: "image/webp" } },
+      issues: [issue()],
+      settings: { enabled: true, allowed_types: ".png,.jpg", max_size: 100 },
+    });
+    const uploads = await copierFor(world);
+
+    const text = await uploads.rewrite(`![a](${UPLOAD_A}) ![b](${UPLOAD_B})`, { kind: "issue", number: 1, assets: [] });
+
+    expect(text).toBe(`![a](${UPLOAD_A}) ![b](${UPLOAD_B})`);
+    expect(world.requests.some((request) => request.method === "POST")).toBe(false);
+    expect(uploads.counts).toMatchObject({ copied: 0, notAllowed: 1, gone: 1, failed: 0 });
+  });
+
+  it("copies nothing when the destination has attachments turned off", async () => {
+    const world = fakeWorld({
+      uploads: { [UUID_A]: {} },
+      issues: [issue()],
+      settings: { enabled: false, allowed_types: "", max_size: 0 },
+    });
+    const uploads = await copierFor(world);
+
+    expect(await uploads.rewrite(UPLOAD_A, { kind: "issue", number: 1, assets: [] })).toBe(UPLOAD_A);
+    expect(world.requests.every((request) => request.url.startsWith(GITEA))).toBe(true);
+  });
+});
+
+describe.skipIf(!isChild)("the sweep", () => {
+  it("copies the uploads of mirrored issues and comments, leaves other issues alone, and records the time", async () => {
+    const now = Date.now();
+    const world = fakeWorld({
+      uploads: { [UUID_A]: {}, [UUID_B]: { contentType: "video/mp4" } },
+      issues: [
+        { number: 1, title: "[GH-ISSUE #1] Crash", body: `![a](${UPLOAD_A})`, assets: [], updatedAt: now },
+        { number: 2, title: "Written on Gitea", body: `![a](${UPLOAD_A})`, assets: [], updatedAt: now },
+      ],
+      comments: [
+        { id: 10, body: `<!-- gh-comment-id:5 -->\n@octo commented on GitHub:\n\n${UPLOAD_B}`, assets: [], updatedAt: now },
+        { id: 11, body: `A comment written on Gitea ${UPLOAD_B}`, assets: [], updatedAt: now },
+        // The markers alone are not enough: someone else wrote this one.
+        {
+          id: 12,
+          user: { login: "someone" },
+          body: `<!-- gh-comment-id:6 -->\n@octo commented on GitHub:\n\n${UPLOAD_B}`,
+          assets: [],
+          updatedAt: now,
+        },
+      ],
+    });
+    const uploads = await copierFor(world);
+    const state = createDefaultMetadataState();
+
+    await uploads.sweep(state);
+
+    const [mirrored, local] = world.issues;
+    expect(mirrored.body).toBe(`![a](/attachments/${mirrored.assets[0].uuid})`);
+    expect(local.body).toBe(`![a](${UPLOAD_A})`);
+    expect(local.assets).toHaveLength(0);
+    const [mirroredComment, localComment, forgedComment] = world.comments;
+    expect(mirroredComment.assets.map((asset) => asset.name)).toEqual([`${UUID_B}.mp4`]);
+    expect(mirroredComment.body.endsWith(`/attachments/${mirroredComment.assets[0].uuid}`)).toBe(true);
+    expect(localComment.assets).toHaveLength(0);
+    expect(forgedComment.assets).toHaveLength(0);
+    expect(forgedComment.body.endsWith(UPLOAD_B)).toBe(true);
+    expect(state.uploadsCheckedAt).toBeString();
+
+    // The next sweep only lists what changed since, less the margin.
+    world.requests.length = 0;
+    await uploads.sweep(state);
+    const listings = world.requests.filter((request) => request.method === "GET" && request.url.includes("/issues"));
+    expect(listings.length).toBeGreaterThan(0);
+    expect(listings.every((request) => new URL(request.url).searchParams.has("since"))).toBe(true);
+  });
+
+  it("remembers an item whose copy failed and tries it again, though it has not changed", async () => {
+    const uploads: Record<string, FakeUpload> = { [UUID_A]: { status: 500 } };
+    const world = fakeWorld({
+      uploads,
+      issues: [{ number: 1, title: "[PR #1] Fix", body: `![a](${UPLOAD_A})`, assets: [], updatedAt: Date.now() - 86_400_000 }],
+    });
+    const state = createDefaultMetadataState();
+
+    await (await copierFor(world)).sweep(state);
+
+    expect(world.issues[0].body).toBe(`![a](${UPLOAD_A})`);
+    expect(state.uploadsCheckedAt).toBeString();
+    expect(state.uploadsRetry).toEqual({ issues: [1], comments: [] });
+
+    // GitHub answers now. The issue is older than the sweep's window, so only
+    // the retry list brings it back.
+    delete uploads[UUID_A].status;
+    await (await copierFor(world)).sweep(state);
+
+    expect(world.issues[0].body).toBe(`![a](/attachments/${world.issues[0].assets[0].uuid})`);
+    expect(state.uploadsRetry).toBeUndefined();
+  });
+});

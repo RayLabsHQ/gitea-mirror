@@ -1467,6 +1467,19 @@ export async function syncGiteaRepoEnhanced({
 
       // Milestones go first so the issues and pull requests passes below
       // can assign each item to its milestone (#460).
+      // Copies of GitHub uploads (#682), used by the passes below and the
+      // sweep after them.
+      const uploadsOctokit = mirrorOptions.mirrorUploads && withSource ? ensureOctokit() : null;
+      const uploads = uploadsOctokit
+        ? await (await import("./issue-uploads")).createUploadCopier({
+            config,
+            octokit: uploadsOctokit,
+            repository,
+            giteaOwner: repoOwner,
+            giteaRepoName: repoName,
+          })
+        : undefined;
+
       let milestoneIds: GiteaMilestoneIds | undefined;
       if (shouldMirrorMilestones) {
         const octokit = ensureOctokit();
@@ -1521,6 +1534,7 @@ export async function syncGiteaRepoEnhanced({
               issueState: mirrorOptions.mirrorIssueState,
               includeComments: mirrorOptions.mirrorIssueComments,
               includeMedia: mirrorOptions.mirrorIssueMedia,
+              uploads,
               syncCursor: metadataState.syncCursors.issues,
               passProgress: metadataState.passProgress.issues,
               onPassProgress: async (progress) => {
@@ -1572,6 +1586,7 @@ export async function syncGiteaRepoEnhanced({
                 await persistMetadataPassProgress(repository.id, metadataState, "pullRequests", progress);
               },
               includeComments: mirrorOptions.mirrorPullRequestComments,
+              uploads,
             });
             if (pullRequestsCursor) metadataState.syncCursors.pullRequests = pullRequestsCursor;
             metadataState.components.pullRequests = true;
@@ -1610,6 +1625,7 @@ export async function syncGiteaRepoEnhanced({
               repository,
               giteaOwner: repoOwner,
               giteaRepoName: repoName,
+              uploads,
             });
             metadataState.components.securityAdvisories = true;
             metadataUpdated = true;
@@ -1645,6 +1661,7 @@ export async function syncGiteaRepoEnhanced({
               giteaOwner: repoOwner,
               giteaRepoName: repoName,
               syncCursor: metadataState.syncCursors.discussions,
+              uploads,
             });
             if (discussions.cursor) metadataState.syncCursors.discussions = discussions.cursor;
             metadataState.components.discussions = true;
@@ -1658,6 +1675,13 @@ export async function syncGiteaRepoEnhanced({
             );
           }
         }
+      }
+
+      // Copies of GitHub uploads (#682): the passes above linked the ones
+      // already copied; this copies the rest and records how far it got.
+      if (uploads) {
+        await uploads.sweep(metadataState);
+        metadataUpdated = true;
       }
 
       // Container images from GitHub Packages (#633).

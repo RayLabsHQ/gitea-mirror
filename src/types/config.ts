@@ -134,10 +134,14 @@ export interface MirrorOptions {
   issueState: IssueStateFilter;
   /** Copy comments along with each issue. */
   issueComments: boolean;
-  /** Keep images, videos and attachment links in issue bodies and comments. */
+  /** Keep images, videos and attachment links in issue bodies and comments; off removes them. */
   issueMedia: boolean;
   /** Copy comments, reviews and review comments along with each pull request (#630). */
   pullRequestComments?: boolean;
+  /** Attach copies of GitHub uploads to the mirrored issues and comments, and link those (#682). */
+  uploads?: boolean;
+  /** Uploads larger than this many MB keep their GitHub link. */
+  uploadMaxSizeMb?: number;
 }
 
 export interface AdvancedOptions {

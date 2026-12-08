@@ -34,6 +34,7 @@ import {
   planMetadataPass,
   type MetadataSyncCursor,
 } from "./metadata-state";
+import type { DestinationAttachment, UploadCopier } from "./issue-uploads";
 
 export const DISCUSSION_LABEL = "discussion";
 const DISCUSSION_LABEL_COLOR = "#8250df";
@@ -83,6 +84,8 @@ interface GiteaIssue {
   body?: string | null;
   state: "open" | "closed";
   labels?: Array<{ id: number; name?: string }> | null;
+  /** Attachments, which hold the copies of GitHub uploads (#682). */
+  assets?: DestinationAttachment[] | null;
 }
 
 const DISCUSSION_FIELDS = `
@@ -392,6 +395,7 @@ export async function mirrorDiscussionsToGitea({
   giteaOwner,
   giteaRepoName,
   syncCursor,
+  uploads,
 }: {
   config: Partial<Config>;
   octokit: Octokit;
@@ -399,6 +403,8 @@ export async function mirrorDiscussionsToGitea({
   giteaOwner: string;
   giteaRepoName: string;
   syncCursor?: MetadataSyncCursor;
+  /** Copies GitHub uploads into the mirror (#682); see issue-uploads.ts. */
+  uploads?: UploadCopier;
 }): Promise<DiscussionMirrorResult> {
   if (!config.giteaConfig?.url || !config.giteaConfig?.token) {
     throw new Error("Gitea config is required for mirroring discussions");
@@ -566,10 +572,15 @@ export async function mirrorDiscussionsToGitea({
         }
       }
       const syncedBody = markDiscussionSynced(renderDiscussionIssue(discussion, answerUrl).body, discussion.updatedAt);
-
+      // Uploads already copied link to their copies (#682); a new issue gets
+      // its uploads from the sweep after the passes.
+      const wantedBody =
+        uploads && !newIssue
+          ? await uploads.rewrite(syncedBody, { kind: "issue", number: issue.number, assets: issue.assets })
+          : syncedBody;
       const patch: Record<string, unknown> = {};
       if (issue.title !== title) patch.title = title;
-      if ((issue.body ?? "") !== syncedBody) patch.body = syncedBody;
+      if ((issue.body ?? "") !== wantedBody) patch.body = wantedBody;
       // Gitea may leave `closed` out on create, so a new issue is checked too.
       if ((issue.state === "closed") !== closed) patch.state = closed ? "closed" : "open";
       if (Object.keys(patch).length > 0) {

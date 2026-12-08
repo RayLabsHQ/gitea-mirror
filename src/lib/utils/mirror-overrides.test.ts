@@ -461,6 +461,7 @@ describe("UI_MIRROR_OVERRIDE_KEYS", () => {
       "mirrorMilestones",
       "mirrorSecurityAdvisories",
       "mirrorDiscussions",
+      "mirrorUploads",
       "mirrorContainerImages",
     ]);
   });
@@ -1926,6 +1927,27 @@ describe("pull request comments (#630)", () => {
       effective: { mirrorPullRequests: false },
     });
     expect(gating.mirrorPullRequestComments).toBe(MIRROR_GATING_REASONS.pullRequestsOff);
+  });
+});
+
+describe("uploaded images and files (#682)", () => {
+  test("are off when no tier turns them on, and follow a repository override", () => {
+    expect(resolveMirrorOptions({ config: makeConfig({}), repository: makeRepo() }).mirrorUploads).toBe(false);
+    const resolved = resolveMirrorOptions({
+      config: makeConfig({ mirrorIssues: true }),
+      repository: makeRepo({ mirrorOverrides: { mirrorUploads: true } }),
+    });
+    expect(resolved.mirrorUploads).toBe(true);
+  });
+
+  test("are disabled only while nothing that holds uploads is mirrored", () => {
+    const off = { mirrorIssues: false, mirrorPullRequests: false, mirrorDiscussions: false, mirrorSecurityAdvisories: false };
+    expect(getMirrorOverrideGating({ targetKind: "repository", effective: off }).mirrorUploads).toBe(
+      MIRROR_GATING_REASONS.nothingWithUploads
+    );
+    expect(
+      getMirrorOverrideGating({ targetKind: "repository", effective: { ...off, mirrorDiscussions: true } }).mirrorUploads
+    ).toBeUndefined();
   });
 });
 

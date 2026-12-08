@@ -111,6 +111,8 @@ export function ConfigTabs() {
       issueComments: true,
       issueMedia: true,
       pullRequestComments: true,
+      uploads: false,
+      uploadMaxSizeMb: 25,
     },
     advancedOptions: {
       skipForks: false,

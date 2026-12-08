@@ -7,6 +7,7 @@ import type { DestinationProviderKind } from "../destination-kinds";
 import { sqliteTable, text, integer, index, uniqueIndex } from "drizzle-orm/sqlite-core";
 import { sql } from "drizzle-orm";
 import { DEFAULT_CONTAINER_IMAGE_KEEP_TAGS, DEFAULT_CONTAINER_IMAGE_LIMIT } from "@/lib/utils/container-image-settings";
+import { DEFAULT_UPLOAD_MAX_SIZE_MB, MAX_UPLOAD_MAX_SIZE_MB } from "@/lib/utils/upload-settings";
 
 // ===== Zod Validation Schemas =====
 export const userSchema = z.object({
@@ -142,6 +143,7 @@ export const mirrorOverridesSchema = z.object({
   mirrorIssueState: z.string().nullable().optional(),
   mirrorPullRequests: z.boolean().nullable().optional(),
   mirrorPullRequestComments: z.boolean().nullable().optional(),
+  mirrorUploads: z.boolean().nullable().optional(),
   mirrorLabels: z.boolean().nullable().optional(),
   mirrorMilestones: z.boolean().nullable().optional(),
   mirrorSecurityAdvisories: z.boolean().nullable().optional(),
@@ -233,6 +235,11 @@ export const giteaConfigSchema = z.object({
   mirrorSecurityAdvisories: z.boolean().default(false),
   // GitHub discussions as issues (#632).
   mirrorDiscussions: z.boolean().default(false),
+  // Copies of the images and files uploaded to issues, pull requests,
+  // discussions and advisories, attached to the mirrored issue or comment
+  // (#682). Larger uploads keep their GitHub link.
+  mirrorUploads: z.boolean().default(false),
+  uploadMaxSizeMb: z.number().int().min(1).max(MAX_UPLOAD_MAX_SIZE_MB).default(DEFAULT_UPLOAD_MAX_SIZE_MB),
   // Container images from GitHub Packages into the destination's registry
   // (#633): the newest `containerImageLimit` images with their tags, minus
   // tags matching `containerImageSkipTags` (glob or /regex/), plus every tag
