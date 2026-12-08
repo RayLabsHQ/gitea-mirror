@@ -1022,7 +1022,7 @@ export function MirrorOverridesDialog({
           </div>
         </div>
 
-        <DialogFooter className="gap-2 sm:gap-0">
+        <DialogFooter>
           <Button
             variant="ghost"
             onClick={handleResetAll}
