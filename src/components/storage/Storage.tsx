@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowDown,
   ArrowUp,
+  Boxes,
   Database,
   HardDrive,
   Info,
@@ -51,7 +52,15 @@ type StoragePageCache = { overview: StorageOverview; refresh: StorageRefreshProg
 // While Refresh sizes runs, the page polls the overview for its progress.
 const REFRESH_POLL_MS = 2000;
 
-type SortKey = "fullName" | "owner" | "destinationSize" | "releaseAssetsSize" | "releaseAssetsCount" | "total" | "checkedAt";
+type SortKey =
+  | "fullName"
+  | "owner"
+  | "destinationSize"
+  | "releaseAssetsSize"
+  | "releaseAssetsCount"
+  | "containerImagesSize"
+  | "total"
+  | "checkedAt";
 
 const BAR_ROWS = 8;
 // Repositories where release assets are at least half the space, and enough
@@ -68,20 +77,21 @@ function isReleaseHeavy(repo: StorageRepository): boolean {
   return assets >= RELEASE_HEAVY_MIN_BYTES && assets >= repo.total * RELEASE_HEAVY_SHARE;
 }
 
-/** Git + LFS and release assets as one bar, scaled against the panel's largest row. */
-function SplitBar({ git, assets, max }: { git: number; assets: number; max: number }) {
+/** Git + LFS, release assets and container images as one bar, scaled against the panel's largest row. */
+function SplitBar({ git, assets, images, max }: { git: number; assets: number; images: number; max: number }) {
   const width = (value: number) => `${max > 0 ? (value / max) * 100 : 0}%`;
   return (
     <div className="flex h-2 w-full overflow-hidden rounded-full bg-muted">
       <div className="h-full bg-primary" style={{ width: width(git) }} />
       <div className="h-full bg-amber-500" style={{ width: width(assets) }} />
+      <div className="h-full bg-blue-500" style={{ width: width(images) }} />
     </div>
   );
 }
 
-function Legend() {
+function Legend({ showImages }: { showImages: boolean }) {
   return (
-    <div className="flex items-center gap-3 text-xs font-normal text-muted-foreground">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-normal text-muted-foreground">
       <span className="flex items-center gap-1.5">
         <span className="h-2 w-2 rounded-full bg-primary" />
         Git + LFS
@@ -90,6 +100,12 @@ function Legend() {
         <span className="h-2 w-2 rounded-full bg-amber-500" />
         Release assets
       </span>
+      {showImages && (
+        <span className="flex items-center gap-1.5">
+          <span className="h-2 w-2 rounded-full bg-blue-500" />
+          Container images
+        </span>
+      )}
     </div>
   );
 }
@@ -100,10 +116,21 @@ interface BarRow {
   detail?: string;
   git: number;
   assets: number;
+  images: number;
   total: number;
 }
 
-function BarPanel({ title, icon, rows }: { title: string; icon: React.ReactNode; rows: BarRow[] }) {
+function BarPanel({
+  title,
+  icon,
+  rows,
+  showImages,
+}: {
+  title: string;
+  icon: React.ReactNode;
+  rows: BarRow[];
+  showImages: boolean;
+}) {
   const max = rows.reduce((largest, row) => Math.max(largest, row.total), 0);
   return (
     <Card className="h-full w-full">
@@ -112,7 +139,7 @@ function BarPanel({ title, icon, rows }: { title: string; icon: React.ReactNode;
           {icon}
           {title}
         </CardTitle>
-        <Legend />
+        <Legend showImages={showImages} />
       </CardHeader>
       <CardContent className="flex flex-col gap-3.5">
         {rows.map((row) => (
@@ -126,7 +153,7 @@ function BarPanel({ title, icon, rows }: { title: string; icon: React.ReactNode;
               </span>
               <span className="shrink-0 tabular-nums text-muted-foreground">{formatBytes(row.total)}</span>
             </div>
-            <SplitBar git={row.git} assets={row.assets} max={max} />
+            <SplitBar git={row.git} assets={row.assets} images={row.images} max={max} />
           </div>
         ))}
       </CardContent>
@@ -382,6 +409,7 @@ export function Storage() {
     detail: `${owner.repositories} ${owner.repositories === 1 ? "repo" : "repos"}`,
     git: owner.destinationSize,
     assets: owner.releaseAssetsSize,
+    images: owner.containerImagesSize,
     total: owner.total,
   }));
   const largestRows: BarRow[] = overview.repositories.slice(0, BAR_ROWS).map((repo) => ({
@@ -389,19 +417,29 @@ export function Storage() {
     label: repo.location || repo.fullName,
     git: repo.destinationSize ?? 0,
     assets: repo.releaseAssetsSize ?? 0,
+    images: repo.containerImagesSize ?? 0,
     total: repo.total,
   }));
   const unmeasured = Math.max(0, totals.mirrored - totals.measured);
+  // Container images get their card, column and legend entry once any were
+  // measured; accounts that don't copy images see the page as before.
+  const showImages = overview.repositories.some((repo) => repo.containerImagesSize !== null);
 
   return (
     <TooltipProvider>
       <div className="flex flex-col gap-y-6">
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 md:gap-6">
+        <div
+          className={cn(
+            "grid grid-cols-2 gap-3 sm:gap-4 md:gap-6",
+            showImages ? "lg:grid-cols-3 xl:grid-cols-5" : "lg:grid-cols-4"
+          )}
+        >
           <StatusCard
             title="Total stored"
             value={formatBytes(totals.total)}
             icon={<HardDrive className="h-4 w-4" />}
             description="Your mirrors, not the whole destination"
+            className={showImages ? "col-span-2 xl:col-span-1" : undefined}
           />
           <StatusCard
             title="Git + LFS"
@@ -415,6 +453,14 @@ export function Storage() {
             icon={<Package className="h-4 w-4" />}
             description={`${percent(totals.releaseAssetsSize, totals.total)}% of the total, ${totals.releaseAssetsCount.toLocaleString()} files`}
           />
+          {showImages && (
+            <StatusCard
+              title="Container images"
+              value={formatBytes(totals.containerImagesSize)}
+              icon={<Boxes className="h-4 w-4" />}
+              description={`${percent(totals.containerImagesSize, totals.total)}% of the total, ${totals.containerImagesCount.toLocaleString()} ${totals.containerImagesCount === 1 ? "image" : "images"}`}
+            />
+          )}
           <StatusCard
             title="Measured"
             value={`${totals.measured} / ${totals.mirrored}`}
@@ -425,10 +471,10 @@ export function Storage() {
 
         <div className="flex flex-col lg:flex-row gap-6">
           <div className="w-full lg:w-1/2">
-            <BarPanel title="By owner" icon={<HardDrive className="h-5 w-5 text-muted-foreground" />} rows={ownerRows} />
+            <BarPanel title="By owner" icon={<HardDrive className="h-5 w-5 text-muted-foreground" />} rows={ownerRows} showImages={showImages} />
           </div>
           <div className="w-full lg:w-1/2">
-            <BarPanel title="Largest repositories" icon={<Database className="h-5 w-5 text-muted-foreground" />} rows={largestRows} />
+            <BarPanel title="Largest repositories" icon={<Database className="h-5 w-5 text-muted-foreground" />} rows={largestRows} showImages={showImages} />
           </div>
         </div>
 
@@ -468,7 +514,7 @@ export function Storage() {
           </div>
 
           <div className="overflow-x-auto" data-testid="storage-table">
-            <div className="min-w-[56rem] border rounded-md">
+            <div className={cn("border rounded-md", showImages ? "min-w-[62rem]" : "min-w-[56rem]")}>
               <div className="h-[45px] flex items-center border-b bg-muted/50 text-sm font-medium">
                 <div className="h-full p-3 flex items-center flex-[2.4] sticky left-0 z-10 bg-background before:absolute before:inset-0 before:-z-10 before:bg-muted/50">
                   <SortHeader label="Repository" sortKey="fullName" sort={sort} onSort={handleSort} />
@@ -485,6 +531,11 @@ export function Storage() {
                 <div className="h-full p-3 flex items-center justify-end flex-[0.7]">
                   <SortHeader label="Files" sortKey="releaseAssetsCount" sort={sort} onSort={handleSort} />
                 </div>
+                {showImages && (
+                  <div className="h-full p-3 flex items-center justify-end flex-[1]">
+                    <SortHeader label="Images" sortKey="containerImagesSize" sort={sort} onSort={handleSort} />
+                  </div>
+                )}
                 <div className="h-full p-3 flex items-center justify-end flex-[1]">
                   <SortHeader label="Total" sortKey="total" sort={sort} onSort={handleSort} />
                 </div>
@@ -558,6 +609,18 @@ export function Storage() {
                     <div className="h-full px-3 py-2 flex items-center justify-end flex-[0.7] tabular-nums text-muted-foreground">
                       {repo.releaseAssetsCount === null ? "-" : repo.releaseAssetsCount.toLocaleString()}
                     </div>
+                    {showImages && (
+                      <div
+                        className="h-full px-3 py-2 flex items-center justify-end flex-[1] tabular-nums"
+                        title={
+                          repo.containerImagesCount
+                            ? `${repo.containerImagesCount} ${repo.containerImagesCount === 1 ? "image" : "images"}`
+                            : undefined
+                        }
+                      >
+                        {repo.containerImagesSize === null ? <span className="text-muted-foreground">-</span> : formatBytes(repo.containerImagesSize)}
+                      </div>
+                    )}
                     <div className="h-full px-3 py-2 flex items-center justify-end flex-[1] tabular-nums font-medium">
                       {formatBytes(repo.total)}
                     </div>
@@ -574,9 +637,10 @@ export function Storage() {
             </div>
           </div>
           <p className="text-xs text-muted-foreground">
-            Sizes are what the destination reports: Git and LFS together, plus the release assets it stores. Each sync
-            records them from data it already fetches, and Refresh sizes reads them from the destination on demand. The
-            Git size a sync records is read before it pulls, so it trails by one sync. Only these mirrors are counted:
+            Sizes are what the destination reports: Git and LFS together, plus the release assets and container images it
+            stores. Each sync records them from data it already fetches, and container images are measured after a sync that
+            copies something new. Refresh sizes reads all of them from the destination on demand. The Git size a sync records
+            is read before it pulls, so it trails by one sync. Only these mirrors are counted:
             the destination's own database and search indexes, wikis, files attached to issues and repositories
             gitea-mirror doesn't manage are not, so its data folder on disk is bigger than the total.
           </p>

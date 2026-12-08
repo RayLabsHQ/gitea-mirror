@@ -143,6 +143,8 @@ beforeEach(() => {
       destinationSize: 4096,
       releaseAssetsSize: 1024,
       releaseAssetsCount: 2,
+      containerImagesSize: 2048,
+      containerImagesCount: 1,
       storageCheckedAt: new Date("2026-10-29T08:00:00Z"),
     },
   ];
@@ -155,9 +157,9 @@ describe.skipIf(!isChild)("GET /api/storage", () => {
     expect(response.status).toBe(200);
     const data = await response.json();
     expect(data.success).toBe(true);
-    expect(data.totals).toMatchObject({ total: 5120, measured: 1, mirrored: 1 });
+    expect(data.totals).toMatchObject({ total: 7168, containerImagesSize: 2048, containerImagesCount: 1, measured: 1, mirrored: 1 });
     expect(data.owners).toEqual([
-      { owner: "archive", destinationSize: 4096, releaseAssetsSize: 1024, total: 5120, repositories: 1 },
+      { owner: "archive", destinationSize: 4096, releaseAssetsSize: 1024, containerImagesSize: 2048, total: 7168, repositories: 1 },
     ]);
     expect(data.repositories[0]).toMatchObject({
       id: "repo-1",

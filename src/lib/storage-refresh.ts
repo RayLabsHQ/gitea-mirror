@@ -6,7 +6,10 @@
  * - one listing per destination owner carries every repository's `size`;
  * - a repository missing from its owner's listing gets the single GET, which
  *   follows a rename or transfer the way a sync does;
- * - repositories that mirror releases get their release listing read.
+ * - repositories that mirror releases get their release listing read;
+ * - for owners with a mirror that copies container images, one listing of
+ *   the owner's container packages, and the files of the versions that
+ *   belong to each such mirror (#679).
  *
  * Runs in the background, one run per user at a time. Progress lives in memory
  * and the storage overview reports it.
@@ -23,6 +26,12 @@ import { getGiteaRepoOwnerAsync } from "./gitea";
 import { resolveMirrorOptionsForRepository } from "./utils/mirror-overrides";
 import { listDestinationOwnerRepositories, listDestinationReleases } from "./destination-listing";
 import { countsAsStorageMirror, destinationSizeColumns, summarizeReleaseAssets } from "./repository-storage";
+import {
+  containerVersionsForMirror,
+  listContainerPackageVersions,
+  measureContainerPackageVersions,
+  type DestinationPackageVersion,
+} from "./destination-packages";
 import { processInParallel } from "./utils/concurrency";
 
 // Requests in flight against the destination at once.
@@ -57,6 +66,8 @@ interface Target {
   name: string;
   /** False when the location was not recorded and is only where a sync would look. */
   recorded: boolean;
+  releases: boolean;
+  images: boolean;
 }
 
 const runs = new Map<string, StorageRefreshProgress>();
@@ -127,6 +138,7 @@ export async function startStorageRefresh(userId: string): Promise<StartStorageR
         destinationProvider: row.destinationProvider ?? "gitea",
         destinationSize: row.destinationSize ?? null,
         releaseAssetsSize: row.releaseAssetsSize ?? null,
+        containerImagesSize: row.containerImagesSize ?? null,
       })
     );
   } catch (error) {
@@ -174,14 +186,16 @@ async function measureAll(
   // Where each mirror is, or where a sync would look for it.
   const targets: Target[] = [];
   for (const repository of rows) {
+    const options = await resolveMirrorOptionsForRepository({ config, repository });
+    const what = { releases: options.mirrorReleases, images: options.mirrorContainerImages };
     const recorded = parseLocation(repository.mirroredLocation);
     if (recorded) {
-      targets.push({ repository, ...recorded, recorded: true });
+      targets.push({ repository, ...recorded, recorded: true, ...what });
       continue;
     }
     const owner = await getGiteaRepoOwnerAsync({ config, repository }).catch(() => "");
     if (owner) {
-      targets.push({ repository, owner, name: repository.name, recorded: false });
+      targets.push({ repository, owner, name: repository.name, recorded: false, ...what });
     } else {
       progress.failed += 1;
       progress.done += 1;
@@ -206,11 +220,26 @@ async function measureAll(
     CONCURRENCY
   );
 
+  // One listing of container packages per owner that has a mirror copying
+  // images. A failed listing leaves those mirrors' image sizes as they were.
+  const imageOwners = [
+    ...new Map(targets.filter((t) => t.images).map((t) => [t.owner.toLowerCase(), t.owner])).values(),
+  ];
+  const packages = new Map<string, DestinationPackageVersion[]>();
+  await processInParallel(
+    imageOwners,
+    async (owner) => {
+      const listing = await listContainerPackageVersions({ baseUrl, token, owner });
+      if (listing.complete) packages.set(owner.toLowerCase(), listing.items);
+    },
+    CONCURRENCY
+  );
+
   await processInParallel(
     targets,
     async (target) => {
       try {
-        const outcome = await measureOne({ config, baseUrl, token, target, listings });
+        const outcome = await measureOne({ baseUrl, token, target, listings, packages });
         progress[outcome] += 1;
       } catch (error) {
         progress.failed += 1;
@@ -228,17 +257,17 @@ async function measureAll(
 }
 
 async function measureOne({
-  config,
   baseUrl,
   token,
   target,
   listings,
+  packages,
 }: {
-  config: Partial<Config>;
   baseUrl: string;
   token: string;
   target: Target;
   listings: Map<string, Map<string, DestinationRepository>>;
+  packages: Map<string, DestinationPackageVersion[]>;
 }): Promise<"measured" | "missing" | "failed"> {
   let info = listings.get(target.owner.toLowerCase())?.get(target.name.toLowerCase()) ?? null;
   if (!info) {
@@ -258,12 +287,19 @@ async function measureOne({
 
   const now = new Date();
   const columns: Partial<
-    Pick<Repository, "destinationSize" | "releaseAssetsSize" | "releaseAssetsCount" | "storageCheckedAt">
+    Pick<
+      Repository,
+      | "destinationSize"
+      | "releaseAssetsSize"
+      | "releaseAssetsCount"
+      | "containerImagesSize"
+      | "containerImagesCount"
+      | "storageCheckedAt"
+    >
   > = { ...destinationSizeColumns(info, now) };
 
-  const { mirrorReleases } = await resolveMirrorOptionsForRepository({ config, repository: target.repository });
-  if (mirrorReleases) {
-    const owner = (typeof info.owner === "string" ? info.owner : info.owner?.login) || target.owner;
+  const owner = (typeof info.owner === "string" ? info.owner : info.owner?.login) || target.owner;
+  if (target.releases) {
     const releases = await listDestinationReleases<{ assets?: Array<{ size?: unknown }> | null }>({
       baseUrl,
       token,
@@ -275,6 +311,22 @@ async function measureOne({
       columns.releaseAssetsSize = summary.bytes;
       columns.releaseAssetsCount = summary.count;
       columns.storageCheckedAt = now;
+    }
+  }
+
+  // Images are owned by the destination owner, not the repository. Only a
+  // mirror with images found is written, so one the server cannot attach
+  // packages to keeps what its last copy measured.
+  const ownerPackages = packages.get(target.owner.toLowerCase());
+  if (target.images && ownerPackages) {
+    const versions = containerVersionsForMirror(ownerPackages, info.name || target.name);
+    if (versions.length > 0) {
+      const storage = await measureContainerPackageVersions({ baseUrl, token, owner: target.owner, versions });
+      if (storage) {
+        columns.containerImagesSize = storage.bytes;
+        columns.containerImagesCount = storage.images;
+        columns.storageCheckedAt = now;
+      }
     }
   }
 

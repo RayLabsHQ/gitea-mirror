@@ -1051,7 +1051,44 @@ const latestUpgradeFixtures: Record<string, UpgradeFixture> = {
     seed: seedPre0031Database,
     verify: verify0031Migration,
   },
+  "0032_container_image_storage": {
+    seed: seedPre0032Database,
+    verify: verify0032Migration,
+  },
 };
+
+function seedPre0032Database(db: any) {
+  // A measured mirror from before container images were counted: its sizes
+  // stay, and its images are unmeasured until a copy or Refresh sizes.
+  db.run("INSERT INTO users (id, email, username, name) VALUES ('u-ci32', 'ci32@example.com', 'ci32', 'Container Images Thirty-Two')");
+  db.run(
+    "INSERT INTO configs (id, user_id, name, is_active, github_config, gitea_config, schedule_config, cleanup_config) " +
+      "VALUES ('cfg-ci32', 'u-ci32', 'Default', 1, '{\"provider\":\"github\",\"owner\":\"octocat\",\"token\":\"gh-token\",\"type\":\"personal\"}', '{}', '{}', '{}')",
+  );
+  db.run(
+    "INSERT INTO repositories (id, user_id, config_id, name, full_name, normalized_full_name, url, clone_url, owner, default_branch, status, mirrored_location, destination_size, release_assets_size, release_assets_count) " +
+      "VALUES ('repo-ci32', 'u-ci32', 'cfg-ci32', 'app', 'octocat/app', 'octocat/app', 'https://github.com/octocat/app', 'https://github.com/octocat/app.git', 'octocat', 'main', 'mirrored', 'octocat/app', 2048, 4096, 3)",
+  );
+}
+
+function verify0032Migration(db: any) {
+  for (const name of ["container_images_size", "container_images_count"]) {
+    const column = (db.query("PRAGMA table_info(repositories)").all() as TableInfoRow[]).find((c) => c.name === name);
+    assert(column, `Expected repositories.${name} to exist after migration`);
+    assert(column.notnull === 0 && column.dflt_value === null, `Expected repositories.${name} to be nullable with no default`);
+  }
+  const repo = db
+    .query("SELECT destination_size, release_assets_size, release_assets_count, container_images_size, container_images_count FROM repositories WHERE id = 'repo-ci32'")
+    .get() as Record<string, number | null> | null;
+  assert(
+    repo?.destination_size === 2048 &&
+      repo.release_assets_size === 4096 &&
+      repo.release_assets_count === 3 &&
+      repo.container_images_size === null &&
+      repo.container_images_count === null,
+    `Expected the existing sizes to stay and the image sizes to be unmeasured, got ${JSON.stringify(repo)}`,
+  );
+}
 
 function seedPre0029Database(db: any) {
   // An account from before What's new: it has seen no version, so it is

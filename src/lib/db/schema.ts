@@ -400,6 +400,8 @@ export const repositorySchema = z.object({
   destinationSize: z.number().optional().nullable(),
   releaseAssetsSize: z.number().optional().nullable(),
   releaseAssetsCount: z.number().optional().nullable(),
+  containerImagesSize: z.number().optional().nullable(),
+  containerImagesCount: z.number().optional().nullable(),
   storageCheckedAt: z.coerce.date().optional().nullable(),
   mirrorTokenSetAt: z.coerce.date().optional().nullable(),
   language: z.string().optional().nullable(),
@@ -739,9 +741,13 @@ export const repositories = sqliteTable("repositories", {
   // responses a sync already fetches (#479). NULL until a sync has seen it.
   // destinationSize is Git plus LFS as the destination reports it; the release
   // asset totals come from the listing the release retention pass reads.
+  // Container images are measured from the destination's package files after
+  // a copy that sent something, and by Refresh sizes (#679).
   destinationSize: integer("destination_size"),
   releaseAssetsSize: integer("release_assets_size"),
   releaseAssetsCount: integer("release_assets_count"),
+  containerImagesSize: integer("container_images_size"),
+  containerImagesCount: integer("container_images_count"),
   storageCheckedAt: integer("storage_checked_at", { mode: "timestamp" }),
   // When this app last gave the pull mirror its source's token: at creation,
   // or by replacing the mirror's credentials (Gitea 1.27+). Gitea keeps that

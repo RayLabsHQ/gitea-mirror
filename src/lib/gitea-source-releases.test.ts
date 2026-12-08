@@ -79,6 +79,7 @@ if (isChild) {
     ) => {
       storageRecords.push({ repositoryId, summary });
     },
+    recordContainerImageStorage: async () => {},
   }));
   mock.module("@/lib/notification-service", () => ({
     triggerAllReleasesRemovedNotification: async (notice: RemovalNotice) => {

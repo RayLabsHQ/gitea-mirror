@@ -2,8 +2,10 @@
  * Storage a mirror takes up on its destination (#479). A sync measures it from
  * responses it already fetches: the repository GET before `mirror-sync`
  * carries `size`, and the release listing the retention pass reads carries
- * every asset's size. Refresh sizes (storage-refresh.ts) reads the same fields
- * on request. Nothing here makes a request.
+ * every asset's size. Container images are read from the destination's
+ * package files after a copy that sent something (#679). Refresh sizes
+ * (storage-refresh.ts) reads the same on request. Nothing here makes a
+ * request.
  */
 
 import { isPushDestinationKind } from "./destination-kinds";
@@ -55,6 +57,8 @@ export interface StorageSourceRow {
   destinationSize: number | null;
   releaseAssetsSize: number | null;
   releaseAssetsCount: number | null;
+  containerImagesSize: number | null;
+  containerImagesCount: number | null;
   storageCheckedAt: Date | null;
 }
 
@@ -69,6 +73,8 @@ export interface StorageRepository {
   destinationSize: number | null;
   releaseAssetsSize: number | null;
   releaseAssetsCount: number | null;
+  containerImagesSize: number | null;
+  containerImagesCount: number | null;
   total: number;
   checkedAt: string | null;
 }
@@ -77,6 +83,7 @@ export interface StorageOwner {
   owner: string;
   destinationSize: number;
   releaseAssetsSize: number;
+  containerImagesSize: number;
   total: number;
   repositories: number;
 }
@@ -87,6 +94,8 @@ export interface StorageOverview {
     destinationSize: number;
     releaseAssetsSize: number;
     releaseAssetsCount: number;
+    containerImagesSize: number;
+    containerImagesCount: number;
     /** Repositories with at least one recorded number. */
     measured: number;
     /** Repositories with a mirror on a Gitea or Forgejo destination. */
@@ -100,8 +109,11 @@ export interface StorageOverview {
 // failed first mirror, so it only counts once it has been measured.
 const MIRROR_EXISTS_STATUSES = new Set(["mirrored", "synced", "syncing", "archived", "pending-approval"]);
 
-function isMeasured(row: Pick<StorageSourceRow, "destinationSize" | "releaseAssetsSize">): boolean {
-  return row.destinationSize !== null || row.releaseAssetsSize !== null;
+type MeasuredRow = Pick<StorageSourceRow, "destinationSize" | "releaseAssetsSize"> &
+  Partial<Pick<StorageSourceRow, "containerImagesSize">>;
+
+function isMeasured(row: MeasuredRow): boolean {
+  return row.destinationSize !== null || row.releaseAssetsSize !== null || (row.containerImagesSize ?? null) !== null;
 }
 
 /**
@@ -109,7 +121,7 @@ function isMeasured(row: Pick<StorageSourceRow, "destinationSize" | "releaseAsse
  * the overview counts as mirrored and Refresh sizes measures.
  */
 export function countsAsStorageMirror(
-  row: Pick<StorageSourceRow, "status" | "destinationProvider" | "destinationSize" | "releaseAssetsSize">
+  row: MeasuredRow & Pick<StorageSourceRow, "status" | "destinationProvider">
 ): boolean {
   if (isPushDestinationKind(row.destinationProvider)) return false;
   return isMeasured(row) || MIRROR_EXISTS_STATUSES.has(row.status);
@@ -130,7 +142,8 @@ export function buildStorageOverview(rows: ReadonlyArray<StorageSourceRow>): Sto
     const owner = location.includes("/") ? location.split("/")[0] : "";
     const destinationSize = row.destinationSize ?? 0;
     const releaseAssetsSize = row.releaseAssetsSize ?? 0;
-    const total = destinationSize + releaseAssetsSize;
+    const containerImagesSize = row.containerImagesSize ?? 0;
+    const total = destinationSize + releaseAssetsSize + containerImagesSize;
 
     repositories.push({
       id: row.id,
@@ -140,6 +153,8 @@ export function buildStorageOverview(rows: ReadonlyArray<StorageSourceRow>): Sto
       destinationSize: row.destinationSize,
       releaseAssetsSize: row.releaseAssetsSize,
       releaseAssetsCount: row.releaseAssetsCount,
+      containerImagesSize: row.containerImagesSize,
+      containerImagesCount: row.containerImagesCount,
       total,
       checkedAt: row.storageCheckedAt ? row.storageCheckedAt.toISOString() : null,
     });
@@ -148,11 +163,13 @@ export function buildStorageOverview(rows: ReadonlyArray<StorageSourceRow>): Sto
       owner,
       destinationSize: 0,
       releaseAssetsSize: 0,
+      containerImagesSize: 0,
       total: 0,
       repositories: 0,
     };
     group.destinationSize += destinationSize;
     group.releaseAssetsSize += releaseAssetsSize;
+    group.containerImagesSize += containerImagesSize;
     group.total += total;
     group.repositories += 1;
     owners.set(owner, group);
@@ -167,6 +184,8 @@ export function buildStorageOverview(rows: ReadonlyArray<StorageSourceRow>): Sto
       destinationSize: repositories.reduce((sum, repo) => sum + (repo.destinationSize ?? 0), 0),
       releaseAssetsSize: repositories.reduce((sum, repo) => sum + (repo.releaseAssetsSize ?? 0), 0),
       releaseAssetsCount: repositories.reduce((sum, repo) => sum + (repo.releaseAssetsCount ?? 0), 0),
+      containerImagesSize: repositories.reduce((sum, repo) => sum + (repo.containerImagesSize ?? 0), 0),
+      containerImagesCount: repositories.reduce((sum, repo) => sum + (repo.containerImagesCount ?? 0), 0),
       measured: repositories.length,
       mirrored,
     },

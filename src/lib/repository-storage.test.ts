@@ -60,6 +60,8 @@ function row(overrides: Partial<StorageSourceRow>): StorageSourceRow {
     destinationSize: null,
     releaseAssetsSize: null,
     releaseAssetsCount: null,
+    containerImagesSize: null,
+    containerImagesCount: null,
     storageCheckedAt: null,
     ...overrides,
   };
@@ -87,6 +89,8 @@ describe("buildStorageOverview", () => {
       destinationSize: 550,
       releaseAssetsSize: 700,
       releaseAssetsCount: 4,
+      containerImagesSize: 0,
+      containerImagesCount: 0,
       measured: 3,
       mirrored: 4,
     });
@@ -112,8 +116,29 @@ describe("buildStorageOverview", () => {
 
   test("groups by destination owner", () => {
     expect(buildStorageOverview(rows).owners).toEqual([
-      { owner: "archive", destinationSize: 500, releaseAssetsSize: 700, total: 1200, repositories: 2 },
-      { owner: "me", destinationSize: 50, releaseAssetsSize: 0, total: 50, repositories: 1 },
+      { owner: "archive", destinationSize: 500, releaseAssetsSize: 700, containerImagesSize: 0, total: 1200, repositories: 2 },
+      { owner: "me", destinationSize: 50, releaseAssetsSize: 0, containerImagesSize: 0, total: 50, repositories: 1 },
+    ]);
+  });
+
+  test("adds container images to the totals, and counts a mirror measured by its images alone (#679)", () => {
+    const overview = buildStorageOverview([
+      row({ id: "a", mirroredLocation: "archive/app", destinationSize: 300, containerImagesSize: 900, containerImagesCount: 2 }),
+      row({ id: "b", mirroredLocation: "archive/img", containerImagesSize: 100, containerImagesCount: 1 }),
+    ]);
+    expect(overview.totals).toMatchObject({
+      total: 1300,
+      destinationSize: 300,
+      containerImagesSize: 1000,
+      containerImagesCount: 3,
+      measured: 2,
+    });
+    expect(overview.repositories.map((repo) => [repo.id, repo.total, repo.containerImagesCount])).toEqual([
+      ["a", 1200, 2],
+      ["b", 100, 1],
+    ]);
+    expect(overview.owners).toEqual([
+      { owner: "archive", destinationSize: 300, releaseAssetsSize: 0, containerImagesSize: 1000, total: 1300, repositories: 2 },
     ]);
   });
 

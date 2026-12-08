@@ -4,7 +4,7 @@
  * Runs in its own process: other files mock http-client, outbound-url and
  * config-encryption, which the pass uses.
  */
-import { afterAll, afterEach, beforeAll, describe, expect, test } from "bun:test";
+import { afterAll, afterEach, beforeAll, describe, expect, mock, test } from "bun:test";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -14,6 +14,16 @@ import { addMultiPlatformImage, createFakeRegistry, type FakeRegistry } from "@/
 const isolated = runsIsolated(import.meta.path);
 
 describe.skipIf(!isolated)("container images (#633)", async () => {
+  // What the copy records for the Storage page (#679).
+  const recorded: Array<{ id: unknown; storage: { bytes: number; images: number } }> = [];
+  if (isolated) {
+    mock.module("./repository-storage-store", () => ({
+      recordReleaseAssetStorage: async () => {},
+      recordContainerImageStorage: async (id: unknown, storage: { bytes: number; images: number }) => {
+        recorded.push({ id, storage });
+      },
+    }));
+  }
   const {
     MAX_PUBLIC_TAG_PAGES,
     containerImageRules,
@@ -141,6 +151,7 @@ describe.skipIf(!isolated)("container images (#633)", async () => {
     const logs: string[] = [];
     const saved = { warn: console.warn, log: console.log };
     afterEach(() => {
+      recorded.length = 0;
       for (const server of running.splice(0)) server.stop();
       Object.assign(console, saved);
       warnings.length = 0;
@@ -264,6 +275,48 @@ describe.skipIf(!isolated)("container images (#633)", async () => {
       expect(manifestPuts()).toBe(puts);
       expect(destination.requests.filter((r) => r.method === "POST" && r.path.includes("/-/link/")).length).toBe(linkPosts);
       expect(source.requests.filter((r) => r.path.includes("/blobs/"))).toHaveLength(edge.blobCount + release.blobCount - 1);
+    });
+
+    test("measures the images on the destination after a copy, and not again until one sends something (#679)", async () => {
+      const { source, destination, run } = setup({ containerImageLimit: 2 });
+      // Both images share their base layer, which the destination stores once.
+      const edge = addMultiPlatformImage(source, "acme/tool", ["edge"], "e", "base");
+      const release = addMultiPlatformImage(source, "acme/tool", ["v1.0", "latest"], "r", "base");
+      const versions = { tool: [{ digest: release.digest, tags: ["v1.0", "latest"] }] };
+      const listings = () => destination.requests.filter((r) => r.method === "GET" && r.path.split("?")[0] === "/api/v1/packages/Mirror").length;
+
+      await run(fakeOctokit({ versions }).octokit);
+      expect(recorded).toEqual([{ id: "r1", storage: { bytes: storedBytes(destination, "mirror/tool"), images: 1 } }]);
+      expect(listings()).toBe(1);
+
+      // Up to date and measured: nothing is read.
+      recorded.length = 0;
+      await run(fakeOctokit({ versions }).octokit, repository({ containerImagesSize: 1 }));
+      expect(recorded).toEqual([]);
+      expect(listings()).toBe(1);
+
+      // Up to date but never measured, as after the upgrade: measured once.
+      await run(fakeOctokit({ versions }).octokit, repository({ containerImagesSize: null }));
+      expect(recorded).toHaveLength(1);
+
+      // A new tag is copied: measured again, the shared base layer once.
+      recorded.length = 0;
+      const before = storedBytes(destination, "mirror/tool");
+      await run(
+        fakeOctokit({ versions: { tool: [{ digest: edge.digest, tags: ["edge"] }, ...versions.tool] } }).octokit,
+        repository({ containerImagesSize: 1 })
+      );
+      const after = storedBytes(destination, "mirror/tool");
+      expect(after).toBeGreaterThan(before);
+      expect(recorded).toEqual([{ id: "r1", storage: { bytes: after, images: 1 } }]);
+    });
+
+    test("keeps the stored size when the destination cannot list its packages", async () => {
+      const { source, run } = setup({}, { failPackageListing: true });
+      const image = addMultiPlatformImage(source, "acme/tool", ["latest"], "a");
+
+      expect(await run(fakeOctokit({ versions: { tool: [{ digest: image.digest, tags: ["latest"] }] } }).octokit)).toMatchObject({ copied: 1 });
+      expect(recorded).toEqual([]);
     });
 
     test("a keep tag the listing did not reach is looked up in the registry", async () => {
@@ -431,6 +484,19 @@ describe.skipIf(!isolated)("container images (#633)", async () => {
       expect(warnings[0]).toContain("needs the write:package scope");
     });
   });
+
+  /** What the destination stores for an image: every manifest and blob once. */
+  function storedBytes(registry: FakeRegistry, name: string): number {
+    const sizes = new Map<string, number>();
+    for (const stored of registry.manifests.get(name)!.values()) {
+      sizes.set(digestOf(stored)!, stored.bytes.length);
+      const parsed = JSON.parse(new TextDecoder().decode(stored.bytes));
+      for (const blob of [parsed.config, ...(parsed.layers ?? [])]) {
+        if (blob) sizes.set(blob.digest, registry.blobs.get(blob.digest)!.length);
+      }
+    }
+    return [...sizes.values()].reduce((sum, size) => sum + size, 0);
+  }
 
   function digestOf(manifest: { bytes: Uint8Array } | undefined): string | undefined {
     return manifest ? `sha256:${new Bun.CryptoHasher("sha256").update(manifest.bytes).digest("hex")}` : undefined;
