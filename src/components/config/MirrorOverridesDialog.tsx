@@ -41,6 +41,11 @@ import {
   type MirrorOverrideKey,
   type OrgSelectionOverrideKey,
 } from "@/lib/utils/mirror-overrides";
+import {
+  normalizeContainerImageLimit,
+  normalizeContainerImageTags,
+  splitContainerImageTags,
+} from "@/lib/utils/container-image-settings";
 import { ReleaseTagRulesDialog } from "./ReleaseTagRulesDialog";
 
 /**
@@ -161,6 +166,31 @@ function readTagPatternDraft(text: string): {
   return { patterns: patterns.length > 0 ? patterns : undefined, unusable };
 }
 
+/** The stored container image options as the text their boxes edit (#694); empty means inherit. */
+function buildImageLimitDraft(value: MirrorOverrides | null | undefined): string {
+  const limit = normalizeContainerImageLimit(value?.containerImageLimit);
+  return limit === undefined ? "" : String(limit);
+}
+function buildImageKeepTagsDraft(value: MirrorOverrides | null | undefined): string {
+  return (normalizeContainerImageTags(value?.containerImageKeepTags) ?? []).join(", ");
+}
+function buildImageSkipTagsDraft(value: MirrorOverrides | null | undefined): string {
+  return (normalizeReleaseTagPatterns(value?.containerImageSkipTags) ?? []).join(", ");
+}
+
+/**
+ * Read the Always copy box. `tags` is what gets stored, undefined when the box
+ * is empty (inherit); `unusable` names the entries that cannot be a tag.
+ */
+function readImageKeepTagsDraft(text: string): { tags: string[] | undefined; unusable: string[] } {
+  const entries = splitContainerImageTags(text);
+  const tags = normalizeContainerImageTags(entries) ?? [];
+  return {
+    tags: tags.length > 0 ? tags : undefined,
+    unusable: entries.filter((entry) => !tags.includes(entry)),
+  };
+}
+
 /** The stored image names as the comma-separated text the box edits. */
 function buildImageNamesDraft(value: MirrorOverrides | null | undefined): string {
   return (normalizeContainerImageNames(value?.containerImageNames) ?? []).join(", ");
@@ -269,6 +299,9 @@ export function MirrorOverridesDialog({
     buildReleaseTagDraft(value, "releaseExcludeTags")
   );
   const [imageNamesDraft, setImageNamesDraft] = useState(() => buildImageNamesDraft(value));
+  const [imageLimitDraft, setImageLimitDraft] = useState(() => buildImageLimitDraft(value));
+  const [imageKeepTagsDraft, setImageKeepTagsDraft] = useState(() => buildImageKeepTagsDraft(value));
+  const [imageSkipTagsDraft, setImageSkipTagsDraft] = useState(() => buildImageSkipTagsDraft(value));
   const [isSaving, setIsSaving] = useState(false);
   const [tagRulesOpen, setTagRulesOpen] = useState(false);
   // The repositories an organization override covers. Its tag-rule preview needs
@@ -290,6 +323,9 @@ export function MirrorOverridesDialog({
       setIncludeTagsDraft(buildReleaseTagDraft(value, "releaseIncludeTags"));
       setExcludeTagsDraft(buildReleaseTagDraft(value, "releaseExcludeTags"));
       setImageNamesDraft(buildImageNamesDraft(value));
+      setImageLimitDraft(buildImageLimitDraft(value));
+      setImageKeepTagsDraft(buildImageKeepTagsDraft(value));
+      setImageSkipTagsDraft(buildImageSkipTagsDraft(value));
     }
   }, [open, value, dialogKeys]);
 
@@ -415,6 +451,13 @@ export function MirrorOverridesDialog({
   const includeTags = readTagPatternDraft(includeTagsDraft);
   const excludeTags = readTagPatternDraft(excludeTagsDraft);
   const imageNames = readImageNamesDraft(imageNamesDraft);
+  const pinnedImageLimit =
+    imageLimitDraft.trim() === "" ? undefined : normalizeContainerImageLimit(imageLimitDraft.trim());
+  const imageLimitInvalid = imageLimitDraft.trim() !== "" && pinnedImageLimit === undefined;
+  const imageKeepTags = readImageKeepTagsDraft(imageKeepTagsDraft);
+  const imageKeepTagsInvalid = imageKeepTags.unusable.length > 0;
+  const imageSkipTags = readTagPatternDraft(imageSkipTagsDraft);
+  const imageSkipTagsInvalid = imageSkipTags.unusable.length > 0;
   const includeTagsInvalid = includeTags.unusable.length > 0;
   const excludeTagsInvalid = excludeTags.unusable.length > 0;
   const tagPatternsInvalid = includeTagsInvalid || excludeTagsInvalid;
@@ -436,7 +479,10 @@ export function MirrorOverridesDialog({
     (pinnedReleaseAssetLimit !== undefined ? 1 : 0) +
     (includeTags.patterns !== undefined ? 1 : 0) +
     (excludeTags.patterns !== undefined ? 1 : 0) +
-    (targetKind === "repository" && imageNames.names ? 1 : 0);
+    (targetKind === "repository" && imageNames.names ? 1 : 0) +
+    (pinnedImageLimit !== undefined ? 1 : 0) +
+    (imageKeepTags.tags !== undefined ? 1 : 0) +
+    (imageSkipTags.patterns !== undefined ? 1 : 0);
 
   const handleSave = async () => {
     setIsSaving(true);
@@ -475,6 +521,9 @@ export function MirrorOverridesDialog({
       if (targetKind === "repository" && imageNames.names) {
         next.containerImageNames = imageNames.names;
       }
+      if (pinnedImageLimit !== undefined) next.containerImageLimit = pinnedImageLimit;
+      if (imageKeepTags.tags !== undefined) next.containerImageKeepTags = imageKeepTags.tags;
+      if (imageSkipTags.patterns !== undefined) next.containerImageSkipTags = imageSkipTags.patterns;
       await onSave(Object.keys(next).length > 0 ? next : null);
       onOpenChange(false);
     } finally {
@@ -492,6 +541,9 @@ export function MirrorOverridesDialog({
     setIncludeTagsDraft("");
     setExcludeTagsDraft("");
     setImageNamesDraft("");
+    setImageLimitDraft("");
+    setImageKeepTagsDraft("");
+    setImageSkipTagsDraft("");
   };
 
   const releaseLimitReason = gating.releaseLimit;
@@ -594,8 +646,94 @@ export function MirrorOverridesDialog({
   const showIssueStateHint =
     !inheritedLoading && !issueStateDisabled && issueStateDraft === "inherit";
 
+  // Rendered under the Container images row (#694), for organizations too.
+  // Each box is empty while it inherits, with the inherited value beside the
+  // label, like the release limits.
+  const imageOptionsReason = gating.containerImageLimit;
+  const showImageHints = !inheritedLoading && !imageOptionsReason;
+  const inheritedKeepTags = inheritedFrom?.containerImageKeepTags;
+  const inheritedSkipTags = inheritedFrom?.containerImageSkipTags;
+  const imageOptionRow = ({
+    id,
+    label,
+    hint,
+    placeholder,
+    value: text,
+    onChange,
+    error,
+  }: {
+    id: string;
+    label: string;
+    hint: string | undefined;
+    placeholder: string;
+    value: string;
+    onChange: (text: string) => void;
+    error: string | undefined;
+  }) => (
+    <div key={id} className="space-y-1">
+      <div className="flex items-center justify-between gap-4">
+        <Label htmlFor={id} className={imageOptionsReason ? "flex-1 text-muted-foreground" : "flex-1"}>
+          {label}
+          {showImageHints && hint !== undefined && text.trim() === "" && (
+            <span className="ml-2 text-xs font-normal text-muted-foreground">currently {hint}</span>
+          )}
+        </Label>
+        <Input
+          id={id}
+          placeholder={placeholder}
+          className="w-32"
+          autoComplete="off"
+          spellCheck={false}
+          disabled={!!imageOptionsReason}
+          value={text}
+          aria-invalid={error ? true : undefined}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      </div>
+      {!imageOptionsReason && error && <p className="text-xs text-destructive">{error}</p>}
+    </div>
+  );
+  const imageOptionRows = [
+    imageOptionRow({
+      id: "override-containerImageLimit",
+      label: MIRROR_OVERRIDE_LABELS.containerImageLimit,
+      hint: inheritedFrom?.containerImageLimit === undefined ? undefined : String(inheritedFrom.containerImageLimit),
+      placeholder: "Inherit",
+      value: imageLimitDraft,
+      onChange: setImageLimitDraft,
+      error: imageLimitInvalid ? "Enter a whole number of 0 or more, or leave it empty to inherit." : undefined,
+    }),
+    imageOptionRow({
+      id: "override-containerImageKeepTags",
+      label: MIRROR_OVERRIDE_LABELS.containerImageKeepTags,
+      hint: inheritedKeepTags === undefined ? undefined : inheritedKeepTags.length > 0 ? inheritedKeepTags.join(", ") : "none",
+      placeholder: "Inherit",
+      value: imageKeepTagsDraft,
+      onChange: setImageKeepTagsDraft,
+      error: imageKeepTagsInvalid ? `${imageKeepTags.unusable.join(", ")} cannot be a tag.` : undefined,
+    }),
+    imageOptionRow({
+      id: "override-containerImageSkipTags",
+      label: MIRROR_OVERRIDE_LABELS.containerImageSkipTags,
+      hint: inheritedSkipTags && inheritedSkipTags.length > 0 ? inheritedSkipTags.join(", ") : undefined,
+      placeholder: "Inherit",
+      value: imageSkipTagsDraft,
+      onChange: setImageSkipTagsDraft,
+      error: imageSkipTagsInvalid ? `${imageSkipTags.unusable.join(", ")} cannot be used as a tag pattern.` : undefined,
+    }),
+  ];
+
+  // Why the rows under Container images are greyed out, said once below them,
+  // unless the Container images row already says it.
+  const imageRowsNote =
+    imageOptionsReason && !gating.mirrorContainerImages ? (
+      <p key="containerImageReason" className="text-xs text-muted-foreground">
+        {imageOptionsReason}
+      </p>
+    ) : null;
+
   // Rendered under the Container images row of a repository (#680).
-  const imageNamesReason = gating.mirrorContainerImages;
+  const imageNamesReason = gating.containerImageNames;
   const imageNamesInvalid = imageNames.unusable.length > 0;
   const imageNamesRow = (
     <div key="containerImageNames" className="space-y-1">
@@ -1012,7 +1150,11 @@ export function MirrorOverridesDialog({
                 </div>
               );
               if (key === "mirrorIssues") return [row, issueStateRow];
-              if (key === "mirrorContainerImages" && targetKind === "repository") return [row, imageNamesRow];
+              if (key === "mirrorContainerImages") {
+                return targetKind === "repository"
+                  ? [row, ...imageOptionRows, imageNamesRow, imageRowsNote]
+                  : [row, ...imageOptionRows, imageRowsNote];
+              }
               return row;
             })}
 
@@ -1047,6 +1189,9 @@ export function MirrorOverridesDialog({
               prereleaseAssetLimitInvalid ||
               includeTagsInvalid ||
               excludeTagsInvalid ||
+              imageLimitInvalid ||
+              imageKeepTagsInvalid ||
+              imageSkipTagsInvalid ||
               (targetKind === "repository" && imageNamesInvalid)
             }
           >

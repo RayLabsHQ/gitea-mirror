@@ -1653,6 +1653,7 @@ export const mirrorGithubRepoToGitea = async ({
           repository,
           giteaOwner: repoOwner,
           giteaRepoName: targetRepoName,
+          imageOptions: mirrorOptions,
         });
       } catch (error) {
         if (isRateLimitError(error)) throw error;
@@ -2585,6 +2586,7 @@ export async function mirrorGitHubRepoToGiteaOrg({
           repository,
           giteaOwner: orgName,
           giteaRepoName: targetRepoName,
+          imageOptions: mirrorOptions,
         });
       } catch (error) {
         if (isRateLimitError(error)) throw error;

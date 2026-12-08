@@ -11,6 +11,12 @@ import {
   sourceKindSupportsReleases,
 } from "@/lib/source-providers/kinds";
 import { isPushDestinationKind, normalizeDestinationProviderKind } from "@/lib/destination-kinds";
+import {
+  DEFAULT_CONTAINER_IMAGE_KEEP_TAGS,
+  DEFAULT_CONTAINER_IMAGE_LIMIT,
+  normalizeContainerImageLimit,
+  normalizeContainerImageTags,
+} from "@/lib/utils/container-image-settings";
 
 /**
  * The mirror option flags that can be overridden per organization and per
@@ -92,6 +98,27 @@ export const MIRROR_OVERRIDE_PATTERN_KEYS = [
 
 export type MirrorOverridePatternKey =
   (typeof MIRROR_OVERRIDE_PATTERN_KEYS)[number];
+
+/**
+ * The container image options that can be overridden per organization and per
+ * repository (#694), since tag naming differs from one project to the next.
+ * Kept apart from the release limits and tag patterns, whose gating and dialog
+ * rows assume releases.
+ *
+ * `containerImageLimit` is Keep latest, how many of the newest images are
+ * copied (0 is a real value: only the Always copy tags).
+ * `containerImageKeepTags` is Always copy, tag names copied wherever they are.
+ * `containerImageSkipTags` is Skip tags, glob or /regex/ patterns for tags
+ * left out of the newest images. An empty list is not a pin for either list,
+ * so clearing a box means inherit.
+ */
+export const MIRROR_OVERRIDE_IMAGE_KEYS = [
+  "containerImageLimit",
+  "containerImageKeepTags",
+  "containerImageSkipTags",
+] as const;
+
+export type MirrorOverrideImageKey = (typeof MIRROR_OVERRIDE_IMAGE_KEYS)[number];
 
 /**
  * Organization-tier selection overrides: per-organization switches that steer
@@ -202,6 +229,9 @@ export type ResolvedMirrorOptions = Record<MirrorOverrideKey, boolean> & {
   releaseIncludeTags: string[];
   releaseExcludeTags: string[];
   mirrorIssueState: IssueStateFilter;
+  containerImageLimit: number;
+  containerImageKeepTags: string[];
+  containerImageSkipTags: string[];
 };
 
 /**
@@ -218,6 +248,9 @@ export type InheritedMirrorOptions = Partial<Record<MirrorOverrideKey, boolean>>
   releaseIncludeTags?: string[];
   releaseExcludeTags?: string[];
   mirrorIssueState?: IssueStateFilter;
+  containerImageLimit?: number;
+  containerImageKeepTags?: string[];
+  containerImageSkipTags?: string[];
   skipForks?: boolean;
 };
 
@@ -576,6 +609,22 @@ const CHOICE_NORMALIZERS: Record<
   mirrorIssueState: normalizeIssueState,
 };
 
+/**
+ * Always copy as an override: a list of tag names, where an empty list is not
+ * a pin (unlike the global setting, where it means no tags are kept).
+ */
+function normalizeContainerImageKeepTagsOverride(value: unknown): string[] | undefined {
+  const tags = normalizeContainerImageTags(value);
+  return tags && tags.length > 0 ? tags : undefined;
+}
+
+/** Per-key sanitizers for the container image overrides. */
+const IMAGE_NORMALIZERS: Record<MirrorOverrideImageKey, (value: unknown) => number | string[] | undefined> = {
+  containerImageLimit: normalizeContainerImageLimit,
+  containerImageKeepTags: normalizeContainerImageKeepTagsOverride,
+  containerImageSkipTags: normalizeReleaseTagPatterns,
+};
+
 /** Per-key sanitizers for the tag-pattern overrides. */
 const PATTERN_NORMALIZERS: Record<
   MirrorOverridePatternKey,
@@ -766,6 +815,9 @@ export function mirrorOptionsToFlags(
         releaseType?: ReleaseType;
         releaseIncludeTags?: string[];
         releaseExcludeTags?: string[];
+        containerImageLimit?: number;
+        containerImageKeepTags?: string[];
+        containerImageSkipTags?: string[];
         mirrorMetadata?: boolean;
         issueState?: IssueStateFilter;
         issueComments?: boolean;
@@ -818,6 +870,12 @@ export function mirrorOptionsToFlags(
       normalizeReleaseTagPatterns(mirrorOptions?.releaseIncludeTags) ?? [],
     releaseExcludeTags:
       normalizeReleaseTagPatterns(mirrorOptions?.releaseExcludeTags) ?? [],
+    containerImageLimit:
+      normalizeContainerImageLimit(mirrorOptions?.containerImageLimit) ?? DEFAULT_CONTAINER_IMAGE_LIMIT,
+    containerImageKeepTags:
+      normalizeContainerImageTags(mirrorOptions?.containerImageKeepTags) ?? DEFAULT_CONTAINER_IMAGE_KEEP_TAGS,
+    containerImageSkipTags:
+      normalizeReleaseTagPatterns(mirrorOptions?.containerImageSkipTags) ?? [],
   };
 }
 
@@ -830,6 +888,7 @@ export const MIRROR_GATING_REASONS = {
   pullRequestsOff: "Pull requests are not being mirrored",
   nothingWithUploads: "Issues, pull requests, discussions and advisories are not being mirrored",
   releasesOff: "Releases are not being mirrored",
+  containerImagesOff: "Container images are not being copied",
   stableOnly: "Only stable releases are mirrored (Release type)",
   pushTarget: "Not available for GitHub and GitLab destinations: only branches and tags are pushed",
 } as const;
@@ -837,7 +896,13 @@ export const MIRROR_GATING_REASONS = {
 /** key -> reason it cannot take effect. Absent key means editable. */
 export type MirrorOverrideGating = Partial<
   Record<
-    MirrorOverrideKey | MirrorOverrideLimitKey | MirrorOverrideChoiceKey | MirrorOverridePatternKey | OrgSelectionOverrideKey,
+    | MirrorOverrideKey
+    | MirrorOverrideLimitKey
+    | MirrorOverrideChoiceKey
+    | MirrorOverridePatternKey
+    | MirrorOverrideImageKey
+    | RepositoryListOverrideKey
+    | OrgSelectionOverrideKey,
     string
   >
 >;
@@ -890,6 +955,10 @@ export function getMirrorOverrideGating({
     gating.mirrorIssueState = MIRROR_GATING_REASONS.pushTarget;
     gating.releaseIncludeTags = MIRROR_GATING_REASONS.pushTarget;
     gating.releaseExcludeTags = MIRROR_GATING_REASONS.pushTarget;
+    gating.containerImageNames = MIRROR_GATING_REASONS.pushTarget;
+    for (const key of MIRROR_OVERRIDE_IMAGE_KEYS) {
+      gating[key] = MIRROR_GATING_REASONS.pushTarget;
+    }
     return gating;
   }
 
@@ -967,6 +1036,18 @@ export function getMirrorOverrideGating({
     gating.prereleaseAssetLimit = MIRROR_GATING_REASONS.stableOnly;
   }
 
+  // Image names and the tag options ride along with container images (#694):
+  // inherit the reason that disabled them, or say they are off.
+  const imagesReason =
+    gating.mirrorContainerImages ??
+    (effective.mirrorContainerImages === false ? MIRROR_GATING_REASONS.containerImagesOff : undefined);
+  if (imagesReason) {
+    gating.containerImageNames = imagesReason;
+    for (const key of MIRROR_OVERRIDE_IMAGE_KEYS) {
+      gating[key] = imagesReason;
+    }
+  }
+
   return gating;
 }
 
@@ -975,6 +1056,7 @@ export const MIRROR_OVERRIDE_LABELS: Record<
   | MirrorOverrideLimitKey
   | MirrorOverrideChoiceKey
   | MirrorOverridePatternKey
+  | MirrorOverrideImageKey
   | RepositoryListOverrideKey
   | OrgSelectionOverrideKey,
   string
@@ -1003,6 +1085,10 @@ export const MIRROR_OVERRIDE_LABELS: Record<
   releaseType: "Release type",
   releaseIncludeTags: "Include tags",
   releaseExcludeTags: "Exclude tags",
+  // Same words as the container image settings on the Configuration page.
+  containerImageLimit: "Keep latest",
+  containerImageKeepTags: "Always copy",
+  containerImageSkipTags: "Skip tags",
   containerImageNames: "Image names",
   skipForks: "Skip forks",
 };
@@ -1069,6 +1155,7 @@ export function listOverriddenKeys(
   | MirrorOverrideLimitKey
   | MirrorOverrideChoiceKey
   | MirrorOverridePatternKey
+  | MirrorOverrideImageKey
   | RepositoryListOverrideKey
   | OrgSelectionOverrideKey
 )[] {
@@ -1085,6 +1172,7 @@ export function listOverriddenKeys(
     ...MIRROR_OVERRIDE_PATTERN_KEYS.filter(
       (key) => PATTERN_NORMALIZERS[key](overrides[key]) !== undefined
     ),
+    ...MIRROR_OVERRIDE_IMAGE_KEYS.filter((key) => IMAGE_NORMALIZERS[key](overrides[key]) !== undefined),
     ...(normalizeContainerImageNames(overrides.containerImageNames) ? (["containerImageNames"] as const) : []),
     ...ORG_SELECTION_OVERRIDE_KEYS.filter((key) => overrides[key] != null),
   ];
@@ -1119,6 +1207,12 @@ export function normalizeMirrorOverrides(
     const patterns = PATTERN_NORMALIZERS[key](overrides[key]);
     if (patterns !== undefined) cleaned[key] = patterns;
   }
+  const imageLimit = normalizeContainerImageLimit(overrides.containerImageLimit);
+  if (imageLimit !== undefined) cleaned.containerImageLimit = imageLimit;
+  const keepTags = normalizeContainerImageKeepTagsOverride(overrides.containerImageKeepTags);
+  if (keepTags) cleaned.containerImageKeepTags = keepTags;
+  const skipTags = normalizeReleaseTagPatterns(overrides.containerImageSkipTags);
+  if (skipTags) cleaned.containerImageSkipTags = skipTags;
   const imageNames = normalizeContainerImageNames(overrides.containerImageNames);
   if (imageNames) cleaned.containerImageNames = imageNames;
   for (const key of ORG_SELECTION_OVERRIDE_KEYS) {
@@ -1247,6 +1341,25 @@ export function resolveMirrorOptions({
     normalizeReleaseTagPatterns(repo?.releaseExcludeTags) ??
     normalizeReleaseTagPatterns(org?.releaseExcludeTags) ??
     normalizeReleaseTagPatterns(globalConfig?.releaseExcludeTags) ??
+    [];
+
+  // The container image options (#694), same precedence. A pinned Keep latest
+  // of 0 is a real value (only the Always copy tags). An empty Always copy
+  // list is a real value globally (no tags kept) but not a pin at the tiers.
+  resolved.containerImageLimit =
+    normalizeContainerImageLimit(repo?.containerImageLimit) ??
+    normalizeContainerImageLimit(org?.containerImageLimit) ??
+    normalizeContainerImageLimit(globalConfig?.containerImageLimit) ??
+    DEFAULT_CONTAINER_IMAGE_LIMIT;
+  resolved.containerImageKeepTags =
+    normalizeContainerImageKeepTagsOverride(repo?.containerImageKeepTags) ??
+    normalizeContainerImageKeepTagsOverride(org?.containerImageKeepTags) ??
+    normalizeContainerImageTags(globalConfig?.containerImageKeepTags) ??
+    DEFAULT_CONTAINER_IMAGE_KEEP_TAGS;
+  resolved.containerImageSkipTags =
+    normalizeReleaseTagPatterns(repo?.containerImageSkipTags) ??
+    normalizeReleaseTagPatterns(org?.containerImageSkipTags) ??
+    normalizeReleaseTagPatterns(globalConfig?.containerImageSkipTags) ??
     [];
 
   // No per-repo or per-org tier for the pruning switch, and no stored value

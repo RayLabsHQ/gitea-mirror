@@ -93,7 +93,7 @@ An amber **at** badge with an owner name means the mirror is not where its label
 - Uploaded images and files, copied for issues, pull requests, discussions and advisories
 - Pull requests, with Pull request comments and reviews
 - Labels, Milestones, Security advisories, Discussions
-- Container images, with **Image names**: images the repository publishes under other names than its own, copied along with the one named after it. For `ghcr.io/linuxserver/mods`, published by `linuxserver/docker-mods`, enter `mods`; separate several with commas. Only names under the repository's owner work. See [Container images](/docs/configuration/#mirroring) for which images are found without it
+- Container images, with **Keep latest**, **Always copy** and **Skip tags**, the same settings as on the Configuration page, for a project whose tags are named differently. Leave a box empty to inherit; `0` in **Keep latest** copies only the **Always copy** tags. Then **Image names**: images the repository publishes under other names than its own, copied along with the one named after it. For `ghcr.io/linuxserver/mods`, published by `linuxserver/docker-mods`, enter `mods`; separate several with commas. Only names under the repository's owner work. See [Container images](/docs/configuration/#mirroring) for which images are found without it
 - Releases (all, stable only or off), **Releases to keep**, **Releases with assets**, **Pre-releases to keep**, **Pre-releases with assets** and **Custom tag rules** for which tags count as releases
 
 Inherit uses the organization's options, then the global ones on the Configuration page. A repository with overrides shows a **Custom** badge, and the **Custom options** filter finds them. Image names override nothing, so a repository whose only option is **Image names** shows an **Images** badge instead, which lists the names when you point at it. Changes apply from the next sync. Rows that cannot apply are greyed out with the reason, for example everything but code on GitHub and GitLab destinations. [Control release asset storage](/use-cases/control-release-asset-storage/) walks through the release limits.
@@ -151,7 +151,7 @@ With more than one source connected, an organization card has a **Source** setti
 
 ### Mirror options and forks per organization
 
-**Mirror Options** in the **⋮** menu works like the repository dialog, and the organization's repositories inherit from it. It has one extra row, **Skip forks**. With it on, **Mirror Organization** leaves forks out, and **Sync Organization** does not mirror forks for the first time but keeps updating forks that were mirrored earlier.
+**Mirror Options** in the **⋮** menu works like the repository dialog, and the organization's repositories inherit from it. It has one extra row, **Skip forks**, and no **Image names**, which are set per repository. With it on, **Mirror Organization** leaves forks out, and **Sync Organization** does not mirror forks for the first time but keeps updating forks that were mirrored earlier.
 
 ### Ignoring, including and removing
 
