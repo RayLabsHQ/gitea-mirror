@@ -31,6 +31,7 @@ export const MIRROR_OVERRIDE_KEYS = [
   "mirrorMilestones",
   "mirrorSecurityAdvisories",
   "mirrorDiscussions",
+  "mirrorUploads",
   "mirrorContainerImages",
 ] as const;
 
@@ -639,6 +640,7 @@ export const STARRED_CLAMPED_KEYS = [
   "mirrorMilestones",
   "mirrorSecurityAdvisories",
   "mirrorDiscussions",
+  "mirrorUploads",
   "mirrorContainerImages",
 ] as const satisfies readonly MirrorOverrideKey[];
 
@@ -665,6 +667,7 @@ export const GITHUB_ONLY_METADATA_KEYS = [
   "mirrorMilestones",
   "mirrorSecurityAdvisories",
   "mirrorDiscussions",
+  "mirrorUploads",
   "mirrorContainerImages",
 ] as const satisfies readonly MirrorOverrideKey[];
 
@@ -689,6 +692,7 @@ export const PUSH_TARGET_CLAMPED_KEYS = [
   "mirrorMilestones",
   "mirrorSecurityAdvisories",
   "mirrorDiscussions",
+  "mirrorUploads",
   "mirrorContainerImages",
 ] as const satisfies readonly MirrorOverrideKey[];
 
@@ -720,6 +724,7 @@ export const UI_MIRROR_OVERRIDE_KEYS: MirrorOverrideKey[] = [
   "mirrorMilestones",
   "mirrorSecurityAdvisories",
   "mirrorDiscussions",
+  "mirrorUploads",
   "mirrorContainerImages",
 ];
 
@@ -766,6 +771,7 @@ export function mirrorOptionsToFlags(
         issueComments?: boolean;
         issueMedia?: boolean;
         pullRequestComments?: boolean;
+        uploads?: boolean;
         metadataComponents?: {
           issues?: boolean;
           pullRequests?: boolean;
@@ -797,6 +803,7 @@ export function mirrorOptionsToFlags(
     mirrorMilestones: !!components?.milestones,
     mirrorSecurityAdvisories: !!components?.securityAdvisories,
     mirrorDiscussions: !!components?.discussions,
+    mirrorUploads: mirrorOptions?.uploads === true,
     mirrorContainerImages: !!mirrorOptions?.mirrorContainerImages,
     releaseLimit:
       normalizeReleaseLimit(mirrorOptions?.releaseLimit) ?? DEFAULT_RELEASE_LIMIT,
@@ -821,6 +828,7 @@ export const MIRROR_GATING_REASONS = {
   labelsFollowIssues: "Issues mirroring already syncs labels",
   issuesOff: "Issues are not being mirrored",
   pullRequestsOff: "Pull requests are not being mirrored",
+  nothingWithUploads: "Issues, pull requests, discussions and advisories are not being mirrored",
   releasesOff: "Releases are not being mirrored",
   stableOnly: "Only stable releases are mirrored (Release type)",
   pushTarget: "Not available for GitHub and GitLab destinations: only branches and tags are pushed",
@@ -921,6 +929,18 @@ export function getMirrorOverrideGating({
     gating.mirrorPullRequestComments = MIRROR_GATING_REASONS.pullRequestsOff;
   }
 
+  // Uploads live in issues, pull requests, discussions and advisories (#682):
+  // with all four off there is nothing to copy them from.
+  if (
+    !gating.mirrorUploads &&
+    effective.mirrorIssues === false &&
+    effective.mirrorPullRequests === false &&
+    effective.mirrorDiscussions === false &&
+    effective.mirrorSecurityAdvisories === false
+  ) {
+    gating.mirrorUploads = MIRROR_GATING_REASONS.nothingWithUploads;
+  }
+
   // The release limit and the release filters ride along with releases:
   // inherit the starred reason when that is what disabled releases, otherwise
   // report releases being off. Only an explicit `false` counts; an unknown
@@ -973,6 +993,7 @@ export const MIRROR_OVERRIDE_LABELS: Record<
   mirrorMilestones: "Milestones",
   mirrorSecurityAdvisories: "Security advisories",
   mirrorDiscussions: "Discussions",
+  mirrorUploads: "Uploaded images and files",
   mirrorContainerImages: "Container images",
   // Same words as the release table on the Configuration page.
   releaseLimit: "Releases to keep",

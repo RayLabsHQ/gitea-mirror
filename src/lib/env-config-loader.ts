@@ -21,6 +21,7 @@ import {
   normalizeContainerImageTags,
   splitContainerImageTags,
 } from '@/lib/utils/container-image-settings';
+import { DEFAULT_UPLOAD_MAX_SIZE_MB, normalizeUploadMaxSizeMb } from '@/lib/utils/upload-settings';
 import { STARRED_REPOS_MODES } from '@/lib/utils/starred-destination';
 
 interface EnvConfig {
@@ -89,6 +90,8 @@ interface EnvConfig {
     containerImageLimit?: string;
     containerImageSkipTags?: string[];
     containerImageKeepTags?: string[];
+    mirrorUploads?: boolean;
+    uploadMaxSizeMb?: string;
     issueConcurrency?: number;
     pullRequestConcurrency?: number;
   };
@@ -305,6 +308,8 @@ function parseEnvConfig(): EnvConfig {
       containerImageLimit: process.env.CONTAINER_IMAGE_LIMIT,
       containerImageSkipTags,
       containerImageKeepTags,
+      mirrorUploads: envFlag('MIRROR_UPLOADS'),
+      uploadMaxSizeMb: process.env.UPLOAD_MAX_SIZE_MB,
       issueConcurrency: process.env.MIRROR_ISSUE_CONCURRENCY ? parseInt(process.env.MIRROR_ISSUE_CONCURRENCY, 10) : undefined,
       pullRequestConcurrency: process.env.MIRROR_PULL_REQUEST_CONCURRENCY ? parseInt(process.env.MIRROR_PULL_REQUEST_CONCURRENCY, 10) : undefined,
     },
@@ -578,6 +583,13 @@ export async function initializeConfigFromEnv(): Promise<void> {
           : undefined) ??
         existingConfig?.[0]?.giteaConfig?.containerImageKeepTags ??
         DEFAULT_CONTAINER_IMAGE_KEEP_TAGS,
+      // Uploads to issues and the like (#682). An unset or unusable variable
+      // keeps what the UI stored.
+      mirrorUploads: envConfig.mirror.mirrorUploads ?? existingConfig?.[0]?.giteaConfig?.mirrorUploads ?? false,
+      uploadMaxSizeMb:
+        normalizeUploadMaxSizeMb(envConfig.mirror.uploadMaxSizeMb) ??
+        existingConfig?.[0]?.giteaConfig?.uploadMaxSizeMb ??
+        DEFAULT_UPLOAD_MAX_SIZE_MB,
       issueConcurrency: envConfig.mirror.issueConcurrency && envConfig.mirror.issueConcurrency > 0
         ? envConfig.mirror.issueConcurrency
         : existingConfig?.[0]?.giteaConfig?.issueConcurrency ?? 3,

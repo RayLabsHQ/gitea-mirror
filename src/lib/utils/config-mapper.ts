@@ -37,6 +37,7 @@ import {
   normalizeContainerImageLimit,
   normalizeContainerImageTags,
 } from "@/lib/utils/container-image-settings";
+import { DEFAULT_UPLOAD_MAX_SIZE_MB, normalizeUploadMaxSizeMb } from "@/lib/utils/upload-settings";
 
 // Use the actual database schema types
 type DbGitHubConfig = z.infer<typeof githubConfigSchema>;
@@ -221,6 +222,10 @@ export function mapUiToDbConfig(
     mirrorMilestones: mirrorOptions.mirrorMetadata && mirrorOptions.metadataComponents.milestones,
     mirrorSecurityAdvisories: mirrorOptions.mirrorMetadata && (mirrorOptions.metadataComponents.securityAdvisories ?? false),
     mirrorDiscussions: mirrorOptions.mirrorMetadata && (mirrorOptions.metadataComponents.discussions ?? false),
+    // Plain, not tied to the metadata switch: an organization or repository
+    // can turn issues on by itself, and its uploads follow this setting.
+    mirrorUploads: mirrorOptions.uploads === true,
+    uploadMaxSizeMb: normalizeUploadMaxSizeMb(mirrorOptions.uploadMaxSizeMb) ?? DEFAULT_UPLOAD_MAX_SIZE_MB,
     backupStrategy: giteaConfig.backupStrategy || "on-force-push",
     backupWatchBranches: giteaConfig.backupWatchBranches === "default" ? "default" : "all",
     backupBeforeSync: giteaConfig.backupBeforeSync ?? true,
@@ -320,6 +325,9 @@ export function mapDbToUiConfig(dbConfig: any): {
     issueComments: dbConfig.giteaConfig?.mirrorIssueComments ?? true,
     issueMedia: dbConfig.giteaConfig?.mirrorIssueMedia ?? true,
     pullRequestComments: dbConfig.giteaConfig?.mirrorPullRequestComments ?? true,
+    uploads: dbConfig.giteaConfig?.mirrorUploads === true,
+    uploadMaxSizeMb:
+      normalizeUploadMaxSizeMb(dbConfig.giteaConfig?.uploadMaxSizeMb) ?? DEFAULT_UPLOAD_MAX_SIZE_MB,
   };
 
   // Map advanced options

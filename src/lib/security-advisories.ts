@@ -21,6 +21,7 @@ import { listDestinationPages } from "./destination-listing";
 import { loadDestinationLabels } from "./destination-labels";
 import { decryptConfigTokens } from "./utils/config-encryption";
 import { isRateLimitError } from "./rate-limit-gate";
+import type { DestinationAttachment, UploadCopier } from "./issue-uploads";
 
 export const SECURITY_ADVISORY_LABEL = "security-advisory";
 const SECURITY_ADVISORY_LABEL_COLOR = "#d73a4a";
@@ -52,6 +53,8 @@ interface GiteaIssue {
   title: string;
   body?: string | null;
   state: "open" | "closed";
+  /** Attachments, which hold the copies of GitHub uploads (#682). */
+  assets?: DestinationAttachment[] | null;
 }
 
 const GHSA_MARKER = /\[(GHSA(?:-[23456789cfghjmpqrvwx]{4}){3})\]/i;
@@ -185,12 +188,15 @@ export async function mirrorSecurityAdvisoriesToGitea({
   repository,
   giteaOwner,
   giteaRepoName,
+  uploads,
 }: {
   config: Partial<Config>;
   octokit: Octokit;
   repository: Repository;
   giteaOwner: string;
   giteaRepoName: string;
+  /** Copies GitHub uploads into the mirror (#682); see issue-uploads.ts. */
+  uploads?: UploadCopier;
 }): Promise<SecurityAdvisoryMirrorResult> {
   const result: SecurityAdvisoryMirrorResult = { created: 0, updated: 0, closed: 0 };
   if (!config.giteaConfig?.url || !config.giteaConfig?.token) {
@@ -238,9 +244,14 @@ export async function mirrorSecurityAdvisoriesToGitea({
       continue;
     }
 
+    // Uploads already copied link to their copies (#682); a new issue gets
+    // its uploads from the sweep after the passes.
+    const wantedBody = uploads
+      ? await uploads.rewrite(body, { kind: "issue", number: existing.number, assets: existing.assets })
+      : body;
     const patch: Record<string, unknown> = {};
     if (existing.title !== title) patch.title = title;
-    if ((existing.body ?? "") !== body) patch.body = body;
+    if ((existing.body ?? "") !== wantedBody) patch.body = wantedBody;
     if (withdrawn && existing.state !== "closed") patch.state = "closed";
     if (Object.keys(patch).length === 0) continue;
 

@@ -29,6 +29,7 @@ import {
   FileText,
   MessageSquare,
   MessagesSquare,
+  Paperclip,
   Target,
   ShieldAlert,
   BookOpen,
@@ -71,6 +72,11 @@ import {
   normalizeContainerImageTags,
   splitContainerImageTags,
 } from "@/lib/utils/container-image-settings";
+import {
+  DEFAULT_UPLOAD_MAX_SIZE_MB,
+  MAX_UPLOAD_MAX_SIZE_MB,
+  normalizeUploadMaxSizeMb,
+} from "@/lib/utils/upload-settings";
 import {
   sourceKindSupportsReleases,
   SOURCE_PROVIDER_LABELS,
@@ -171,6 +177,7 @@ export function GitHubMirrorSettings({
   // The container image boxes keep what is typed while they have focus, so a
   // half typed list ("pr-*, ") is not tidied up under the cursor (#633).
   const [imageLimitDraft, setImageLimitDraft] = React.useState<string | null>(null);
+  const [uploadSizeDraft, setUploadSizeDraft] = React.useState<string | null>(null);
   const [imageKeepDraft, setImageKeepDraft] = React.useState<string | null>(null);
   const [imageSkipDraft, setImageSkipDraft] = React.useState<string | null>(null);
   const tagPatternCount =
@@ -614,7 +621,7 @@ export function GitHubMirrorSettings({
                     htmlFor="issue-media-popup"
                     className="text-xs font-normal cursor-pointer"
                   >
-                    Copy images and attachments
+                    Include images and attachments
                   </Label>
                 </div>
               </div>
@@ -1412,6 +1419,52 @@ export function GitHubMirrorSettings({
             checked={mirrorOptions.mirrorMetadata}
             onCheckedChange={(checked) => handleMirrorChange('mirrorMetadata', checked)}
             extra={mirrorOptions.mirrorMetadata ? metadataPopover : undefined}
+          />
+
+          <SwitchRow
+            icon={Paperclip}
+            align="start"
+            label="Uploaded images and files"
+            description={
+              isPushTarget
+                ? pushTargetReason
+                : !isGithubSource
+                  ? "Needs a GitHub source: uploads are copied from GitHub"
+                  : mirrorOptions.uploads
+                    ? `Copied into the issue or comment they appear in on ${destinationLabel}, which then links the copy`
+                    : "Images and files uploaded to issues, pull requests, discussions and advisories stay on GitHub"
+            }
+            disabled={isPushTarget || !isGithubSource}
+            checked={!!mirrorOptions.uploads}
+            onCheckedChange={(checked) => handleMirrorChange('uploads', checked)}
+            subContent={
+              mirrorOptions.uploads && isGithubSource && !isPushTarget ? (
+                <div className="max-w-md space-y-1 rounded-lg border bg-muted/30 p-3 pt-2">
+                  <div className="flex items-center justify-between gap-3">
+                    <label htmlFor="upload-max-size" className="text-[13px]">
+                      Largest file (MB)
+                    </label>
+                    <input
+                      id="upload-max-size"
+                      type="number"
+                      min="1"
+                      max={MAX_UPLOAD_MAX_SIZE_MB}
+                      value={uploadSizeDraft ?? String(mirrorOptions.uploadMaxSizeMb ?? DEFAULT_UPLOAD_MAX_SIZE_MB)}
+                      onChange={(e) => {
+                        setUploadSizeDraft(e.target.value);
+                        const value = normalizeUploadMaxSizeMb(e.target.value);
+                        if (value !== undefined) handleMirrorChange('uploadMaxSizeMb', value);
+                      }}
+                      onBlur={() => setUploadSizeDraft(null)}
+                      className={`${releaseNumberInput} max-w-20`}
+                    />
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Larger uploads keep their GitHub link.
+                  </p>
+                </div>
+              ) : undefined
+            }
           />
         </CardSection>
       </SettingsCard>

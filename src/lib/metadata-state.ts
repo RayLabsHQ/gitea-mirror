@@ -118,6 +118,14 @@ export interface RepositoryMetadataState {
    * occurrence; the log says it on every sync.
    */
   wikiMissingNoticedAt?: string;
+  /**
+   * When the last finished upload sweep started (#682): the next one copies
+   * the uploads of what the destination changed since then, less the safety
+   * margin. Absent means everything is looked at.
+   */
+  uploadsCheckedAt?: string;
+  /** Issues and comments where copying an upload failed, looked at again by the next sweep. */
+  uploadsRetry?: { issues: number[]; comments: number[] };
 }
 
 /**
@@ -498,6 +506,14 @@ export function parseRepositoryMetadataState(
   if (mirrorSyncRequest) base.mirrorSyncRequest = mirrorSyncRequest;
 
   if (typeof parsed.wikiMissingNoticedAt === "string") base.wikiMissingNoticedAt = parsed.wikiMissingNoticedAt;
+  if (typeof parsed.uploadsCheckedAt === "string") base.uploadsCheckedAt = parsed.uploadsCheckedAt;
+  if (parsed.uploadsRetry && typeof parsed.uploadsRetry === "object") {
+    const ids = (value: unknown) =>
+      Array.isArray(value) ? value.filter((id): id is number => Number.isInteger(id) && id > 0) : [];
+    const issues = ids(parsed.uploadsRetry.issues);
+    const comments = ids(parsed.uploadsRetry.comments);
+    if (issues.length > 0 || comments.length > 0) base.uploadsRetry = { issues, comments };
+  }
 
   return base;
 }
