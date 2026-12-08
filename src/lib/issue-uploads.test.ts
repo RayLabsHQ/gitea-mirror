@@ -31,6 +31,7 @@ const UUID_B = "f39a0c8e-a37d-4b80-8725-1a2f53666176";
 const UPLOAD_A = `https://github.com/user-attachments/assets/${UUID_A}`;
 const UPLOAD_B = `https://github.com/user-attachments/assets/${UUID_B}`;
 const STORAGE = "https://github-production-user-asset-6210df.s3.amazonaws.com";
+const origin = (url: string) => new URL(url).origin;
 const GITHUB_TOKEN = "github-source-token";
 
 const MIRROR_ACCOUNT = "mirror-bot";
@@ -260,8 +261,8 @@ describe.skipIf(!isChild)("copying uploads", () => {
 
     expect(world.issues[0].assets.map((asset) => asset.name)).toEqual([`${UUID_A}.jpg`]);
     expect(text).toBe(`Look: ![shot](/attachments/${world.issues[0].assets[0].uuid})`);
-    const github = world.requests.find((request) => request.url.startsWith("https://github.com/"));
-    const storage = world.requests.find((request) => request.url.startsWith(STORAGE));
+    const github = world.requests.find((request) => origin(request.url) === "https://github.com");
+    const storage = world.requests.find((request) => origin(request.url) === STORAGE);
     expect(github?.authorization).toBe(`token ${GITHUB_TOKEN}`);
     expect(storage?.authorization).toBeNull();
     expect(uploads.counts).toMatchObject({ copied: 1, failed: 0 });
@@ -328,7 +329,7 @@ describe.skipIf(!isChild)("copying uploads", () => {
     const uploads = await copierFor(world);
 
     expect(await uploads.rewrite(UPLOAD_A, { kind: "issue", number: 1, assets: [] })).toBe(UPLOAD_A);
-    expect(world.requests.every((request) => request.url.startsWith(GITEA))).toBe(true);
+    expect(world.requests.every((request) => origin(request.url) === GITEA)).toBe(true);
   });
 });
 
