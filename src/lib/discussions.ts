@@ -6,8 +6,9 @@
  * mirrored issues are titled `[GH-ISSUE #n]`, and labeled `discussion`,
  * `category: <name>` and the discussion's own labels. Its comments follow as
  * comments, each reply right after the comment it answers, and the accepted
- * answer is named in the issue's text so it stays right when the answer
- * changes. A closed discussion closes its issue.
+ * answer is named in the issue's text, linked to its comment there once that
+ * is posted (#683), so it stays right when the answer changes. A closed
+ * discussion closes its issue.
  *
  * Discussions are only offered through GitHub's GraphQL API, which has its
  * own budget. The listing is ordered by last update, and a new comment or
@@ -136,6 +137,7 @@ const REPLIES_QUERY = `
 const TITLE_MARKER = /^\[GH-DISCUSSION #(\d+)\]/i;
 const COMMENT_MARKER = /^<!--\s*gh-discussion-comment-id:(\d+)\s*-->/i;
 const SYNCED_MARKER = /^<!--\s*gh-discussion-synced:(\S+?)\s*-->\n/;
+const ANSWER_LINE = /^Answer: \[the comment\]\((\S+?)\) .*<!-- gh-discussion-answer:(\d+) -->$/;
 
 /**
  * An issue body that says its comments are copied as of this version of the
@@ -274,16 +276,29 @@ function excerpt(body: string | null | undefined): string {
   return line.length > 100 ? `${line.slice(0, 99)}…` : line;
 }
 
-/** The title and body of the issue that mirrors one discussion. */
-export function renderDiscussionIssue(discussion: SourceDiscussion): { title: string; body: string } {
+/**
+ * The title and body of the issue that mirrors one discussion. With
+ * `answerUrl`, the address of the answer's comment on the mirror, the answer
+ * line links to it, and says hidden which GitHub comment the link is for.
+ */
+export function renderDiscussionIssue(
+  discussion: SourceDiscussion,
+  answerUrl?: string | null
+): { title: string; body: string } {
   const title = `[GH-DISCUSSION #${discussion.number}] ${discussion.title.trim()}`;
   const lines = [
     `Originally created by ${author(discussion.author)} on GitHub${onDate(discussion.createdAt)}.`,
     `Original GitHub discussion: ${discussion.url}`,
   ];
   if (discussion.category?.name) lines.push(`Category: ${discussion.category.name}`);
-  if (discussion.answer) {
-    lines.push(`Answer: the comment by ${author(discussion.answer.author)}${onDate(discussion.answer.createdAt)}`);
+  const answer = discussion.answer;
+  if (answer) {
+    const by = `by ${author(answer.author)}${onDate(answer.createdAt)}`;
+    lines.push(
+      answerUrl && answer.databaseId
+        ? `Answer: [the comment](${answerUrl}) ${by} <!-- gh-discussion-answer:${answer.databaseId} -->`
+        : `Answer: the comment ${by}`
+    );
   }
   if (discussion.locked) lines.push("Locked on GitHub.");
   const body = discussion.body?.trim() ? discussion.body : "No description provided.";
@@ -324,6 +339,20 @@ export function buildDiscussionCommentEntries(comments: SourceDiscussionComment[
     }
   }
   return entries;
+}
+
+/**
+ * The answer link an issue body already has for this GitHub comment, or null.
+ * Only the lines before the discussion's own text are read, so text quoted in
+ * the discussion cannot pose as one.
+ */
+export function answerLinkInBody(body: string | null | undefined, answerId: number): string | null {
+  const header = String(body ?? "").replace(SYNCED_MARKER, "").split("\n\n")[0];
+  for (const line of header.split("\n")) {
+    const match = line.match(ANSWER_LINE);
+    if (match && Number.parseInt(match[2], 10) === answerId) return match[1];
+  }
+  return null;
 }
 
 /** The ids of the discussion comments a list of Gitea comments already holds. */
@@ -453,7 +482,6 @@ export async function mirrorDiscussionsToGitea({
   for (const discussion of [...discussions].sort((a, b) => a.number - b.number)) {
     try {
       const { title, body } = renderDiscussionIssue(discussion);
-      const syncedBody = markDiscussionSynced(body, discussion.updatedAt);
       const wantedLabels: number[] = [discussionLabelId];
       if (discussion.category?.name) {
         const id = await labelId(`category: ${discussion.category.name}`, CATEGORY_LABEL_COLOR);
@@ -476,7 +504,7 @@ export async function mirrorDiscussionsToGitea({
       const newIssue = !issue;
       if (!issue) {
         // Marked only once its comments are in, in case they fail.
-        const createdBody = needsComments ? body : syncedBody;
+        const createdBody = needsComments ? body : markDiscussionSynced(body, discussion.updatedAt);
         const created = await httpPost<GiteaIssue>(
           `${base}/issues`,
           { title, body: createdBody, labels: wantedLabels, closed },
@@ -486,26 +514,58 @@ export async function mirrorDiscussionsToGitea({
         result.created++;
       }
 
+      // Where each copied comment is on the mirror, for the answer's link.
+      const commentUrls = new Map<number, string>();
+      let commentsListed = newIssue;
+      const listMirroredComments = async () => {
+        const existing = await listDestinationPages<{ body?: string | null; html_url?: string | null }>({
+          url: `${base}/issues/${issue!.number}/comments`,
+          token,
+        });
+        commentsListed = true;
+        for (const item of existing.items) {
+          const match = String(item?.body ?? "").match(COMMENT_MARKER);
+          if (match && item.html_url) commentUrls.set(Number.parseInt(match[1], 10), item.html_url);
+        }
+        return existing;
+      };
+
       if (needsComments) {
         const entries = buildDiscussionCommentEntries(await listDiscussionComments(octokit, discussion.id));
         if (entries.length > 0) {
           let posted = new Set<number>();
           if (!newIssue) {
-            const existing = await listDestinationPages<{ body?: string | null }>({
-              url: `${base}/issues/${issue.number}/comments`,
-              token,
-            });
+            const existing = await listMirroredComments();
             if (!existing.complete) throw new Error("could not list the comments already in Gitea");
             posted = mirroredDiscussionCommentIds(existing.items);
           }
           for (const entry of entries) {
             if (posted.has(entry.id)) continue;
-            await httpPost(`${base}/issues/${issue.number}/comments`, { body: entry.body }, auth);
+            const created = await httpPost<{ html_url?: string | null }>(
+              `${base}/issues/${issue.number}/comments`,
+              { body: entry.body },
+              auth
+            );
+            if (created.data?.html_url) commentUrls.set(entry.id, created.data.html_url);
             posted.add(entry.id);
             result.comments++;
           }
         }
       }
+
+      // The answer links to its comment on the mirror (#683): one copied or
+      // listed above, else the link the issue already has for this answer,
+      // else the comments are listed once to find it.
+      const answerId = discussion.answer?.databaseId ?? null;
+      let answerUrl: string | null = null;
+      if (answerId) {
+        answerUrl = commentUrls.get(answerId) ?? answerLinkInBody(issue.body, answerId);
+        if (!answerUrl && !commentsListed) {
+          await listMirroredComments();
+          answerUrl = commentUrls.get(answerId) ?? null;
+        }
+      }
+      const syncedBody = markDiscussionSynced(renderDiscussionIssue(discussion, answerUrl).body, discussion.updatedAt);
 
       const patch: Record<string, unknown> = {};
       if (issue.title !== title) patch.title = title;
