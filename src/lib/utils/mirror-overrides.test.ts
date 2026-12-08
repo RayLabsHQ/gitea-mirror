@@ -7,6 +7,7 @@ import {
   DEFAULT_RELEASE_TYPE,
   getMirrorOverrideGating,
   hasMirrorOverrides,
+  listContainerImageNames,
   listOverriddenKeys,
   MAX_CONTAINER_IMAGE_NAMES,
   MAX_RELEASE_TAG_PATTERNS,
@@ -18,6 +19,7 @@ import {
   MIRROR_OVERRIDE_LIMIT_KEYS,
   MIRROR_OVERRIDE_PATTERN_KEYS,
   mirrorOptionsToFlags,
+  mirrorOverridesKind,
   normalizeIssueState,
   normalizeMirrorOverrides,
   normalizePrereleaseLimit,
@@ -276,6 +278,16 @@ describe("override helpers", () => {
     expect(hasMirrorOverrides({ lfs: null })).toBe(false);
     expect(hasMirrorOverrides({ lfs: false })).toBe(true);
     expect(hasMirrorOverrides({ lfs: true })).toBe(true);
+  });
+
+  test("Image names alone are not custom options (#693)", () => {
+    expect(mirrorOverridesKind(null)).toBeNull();
+    expect(mirrorOverridesKind({ containerImageNames: [] })).toBeNull();
+    expect(mirrorOverridesKind({ containerImageNames: ["mods"] })).toBe("images");
+    expect(mirrorOverridesKind({ containerImageNames: ["mods"], lfs: true })).toBe("custom");
+    expect(mirrorOverridesKind({ releaseLimit: 5 })).toBe("custom");
+    expect(listContainerImageNames({ containerImageNames: ["mods", "Not Valid"], lfs: true })).toEqual(["mods"]);
+    expect(listContainerImageNames({ lfs: true })).toEqual([]);
   });
 
   test("listOverriddenKeys reports which flags deviate", () => {

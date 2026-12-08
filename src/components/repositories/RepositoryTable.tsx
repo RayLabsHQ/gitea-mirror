@@ -11,7 +11,7 @@ import {
   type SortingState,
 } from "@tanstack/react-table";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { FlipHorizontal, GitFork, MoreVertical, RefreshCw, RotateCcw, Star, Lock, Ban, Check, ChevronDown, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { Container, FlipHorizontal, GitFork, MoreVertical, RefreshCw, RotateCcw, Star, Lock, Ban, Check, ChevronDown, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { SiGithub } from "react-icons/si";
 import type { MirrorOverrides, Repository } from "@/lib/db/schema";
 import { Button } from "@/components/ui/button";
@@ -37,8 +37,9 @@ import { countStatuses, isStatusFilterActive, matchesStatusFilter, parseStatusFi
 import { MarqueeText, MarqueeTrigger } from "@/components/ui/marquee-text";
 import { MirrorOverridesDialog } from "@/components/config/MirrorOverridesDialog";
 import {
-  hasMirrorOverrides,
+  listContainerImageNames,
   mirrorOptionsToFlags,
+  mirrorOverridesKind,
   normalizeIssueState,
   normalizePrereleaseAssetLimit,
   normalizePrereleaseLimit,
@@ -396,8 +397,9 @@ export default function RepositoryTable({
       },
       {
         id: "hasOverrides",
+        // Image names alone add images and override nothing (#693).
         accessorFn: (row) =>
-          hasMirrorOverrides(row.mirrorOverrides) ? "overridden" : "default",
+          mirrorOverridesKind(row.mirrorOverrides) === "custom" ? "overridden" : "default",
         filterFn: "equalsString",
         enableGlobalFilter: false,
       },
@@ -564,16 +566,7 @@ export default function RepositoryTable({
                   />
                 </div>
                 <h3 className="min-w-0 flex-1 truncate text-base font-medium">{repo.name}</h3>
-                {hasMirrorOverrides(repo.mirrorOverrides) && (
-                  <Badge
-                    variant="outline"
-                    className="h-6 shrink-0 text-xs"
-                    title="This repository overrides the global mirror options"
-                  >
-                    <SlidersHorizontal className="h-3 w-3" />
-                    Custom
-                  </Badge>
-                )}
+                <MirrorOptionsBadge overrides={repo.mirrorOverrides} variant="card" />
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
                     <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" disabled={isLoading}>
@@ -1265,21 +1258,7 @@ const RepositoryTableRow = memo(function RepositoryTableRow({
               Fork
             </span>
           )}
-          {hasMirrorOverrides(repo.mirrorOverrides) && (
-            <TooltipProvider>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <span className="ml-2 shrink-0 rounded-full bg-amber-500/10 px-2 py-0.5 text-xs text-amber-600 dark:text-amber-400">
-                    Custom
-                  </span>
-                </TooltipTrigger>
-                <TooltipContent>
-                  This repository overrides the global mirror
-                  options
-                </TooltipContent>
-              </Tooltip>
-            </TooltipProvider>
-          )}
+          <MirrorOptionsBadge overrides={repo.mirrorOverrides} variant="row" />
         </MarqueeTrigger>
         {/* Owner */}
         <div className="h-full p-3 flex items-center flex-[1]">
@@ -1407,6 +1386,56 @@ const RepositoryTableRow = memo(function RepositoryTableRow({
       </div>
   );
 });
+
+/**
+ * What a repository's Mirror options amount to (#693): "Custom" when it
+ * changes options it would otherwise inherit, "Images" when all it sets is
+ * Image names, which add images to copy and override nothing.
+ */
+function MirrorOptionsBadge({
+  overrides,
+  variant,
+}: {
+  overrides: Repository["mirrorOverrides"];
+  variant: "card" | "row";
+}) {
+  const kind = mirrorOverridesKind(overrides);
+  if (!kind) return null;
+  const names = listContainerImageNames(overrides);
+  const images = names.length > 0 ? `these container images: ${names.join(", ")}` : "";
+  const description =
+    kind === "custom"
+      ? `This repository overrides the global mirror options${images ? `. It also copies ${images}` : ""}`
+      : `Also copies ${images}`;
+  const label = kind === "custom" ? "Custom" : "Images";
+
+  if (variant === "card") {
+    const Icon = kind === "custom" ? SlidersHorizontal : Container;
+    return (
+      <Badge variant="outline" className="h-6 shrink-0 text-xs" title={description}>
+        <Icon className="h-3 w-3" />
+        {label}
+      </Badge>
+    );
+  }
+  return (
+    <TooltipProvider>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <span
+            className={cn(
+              "ml-2 shrink-0 rounded-full px-2 py-0.5 text-xs",
+              kind === "custom" ? "bg-amber-500/10 text-amber-600 dark:text-amber-400" : "bg-muted"
+            )}
+          >
+            {label}
+          </span>
+        </TooltipTrigger>
+        <TooltipContent className="max-w-xs">{description}</TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+}
 
 function RepoActionButton({
   repo,
