@@ -13,6 +13,7 @@ import type { Octokit } from "@octokit/rest";
 import {
   attachmentTypeAllowed,
   createUploadCopier,
+  describeUploadCounts,
   findGitHubUploads,
   linkCopies,
   parseGitHubUpload,
@@ -66,11 +67,14 @@ function fakeWorld({
   issues = [],
   comments = [],
   settings = { enabled: true, allowed_types: ".gif,.jpeg,.jpg,.mp4,.png,.txt,.zip", max_size: 100 },
+  accountStatus = 200,
 }: {
   uploads?: Record<string, FakeUpload>;
   issues?: FakeIssue[];
   comments?: FakeComment[];
   settings?: { enabled: boolean; allowed_types: string; max_size: number };
+  /** What /user answers: 403 for a token without read:user. */
+  accountStatus?: number;
 }) {
   const requests: Array<{ method: string; url: string; authorization: string | null }> = [];
   let nextAttachment = 1;
@@ -104,7 +108,9 @@ function fakeWorld({
 
     const path = url.pathname;
     if (path === "/api/v1/settings/attachment") return json(settings);
-    if (path === "/api/v1/user") return json({ login: MIRROR_ACCOUNT });
+    if (path === "/api/v1/user") {
+      return accountStatus === 200 ? json({ login: MIRROR_ACCOUNT }) : new Response("{}", { status: accountStatus });
+    }
 
     const since = url.searchParams.get("since");
     const fresh = <T extends { updatedAt: number }>(items: T[]) =>
@@ -172,9 +178,24 @@ const octokit = (token?: string) =>
   ({ auth: async () => (token ? { type: "token", token } : { type: "unauthenticated" }) }) as unknown as Octokit;
 
 const originalFetch = globalThis.fetch;
+const originalLog = console.log;
+const originalWarn = console.warn;
+const originalDebug = console.debug;
 afterEach(() => {
   globalThis.fetch = originalFetch;
+  console.log = originalLog;
+  console.warn = originalWarn;
+  console.debug = originalDebug;
 });
+
+/** Collects what the copier logs, by level. */
+function captureLogs() {
+  const lines = { debug: [] as string[], log: [] as string[], warn: [] as string[] };
+  console.debug = (...args: unknown[]) => void lines.debug.push(args.join(" "));
+  console.log = (...args: unknown[]) => void lines.log.push(args.join(" "));
+  console.warn = (...args: unknown[]) => void lines.warn.push(args.join(" "));
+  return lines;
+}
 
 async function copierFor(
   world: ReturnType<typeof fakeWorld>,
@@ -320,6 +341,42 @@ describe.skipIf(!isChild)("copying uploads", () => {
     expect(uploads.counts).toMatchObject({ copied: 0, notAllowed: 1, gone: 1, failed: 0 });
   });
 
+  it("counts files GitHub took down or cannot serve in one line, names each at debug, and does not try them again", async () => {
+    const world = fakeWorld({
+      uploads: { [UUID_A]: { status: 451 }, [UUID_B]: { status: 416 } },
+      // Last changed a day ago, so only the first sweep lists it.
+      issues: [issue({ body: `![a](${UPLOAD_A}) ![b](${UPLOAD_B})`, updatedAt: Date.now() - 86_400_000 })],
+    });
+    const logs = captureLogs();
+    const state = createDefaultMetadataState();
+
+    const uploads = await copierFor(world);
+    await uploads.sweep(state);
+
+    expect(world.issues[0].body).toBe(`![a](${UPLOAD_A}) ![b](${UPLOAD_B})`);
+    expect(uploads.counts).toMatchObject({ copied: 0, takenDown: 1, broken: 1, failed: 0 });
+    // Nothing to try again: GitHub gives the same answer next time.
+    expect(state.uploadsRetry).toBeUndefined();
+    expect(logs.warn).toEqual([]);
+    expect(logs.log).toEqual([
+      "[Uploads] 2 files stay linked to GitHub: 1 taken down by GitHub for legal reasons, 1 broken on GitHub itself. LOG_LEVEL=debug lists each file",
+    ]);
+    // Each link, with why, for whoever wants to open it on GitHub.
+    expect(logs.debug).toContain(
+      `[Uploads] Kept the GitHub link for ${UPLOAD_A}: GitHub took the file down for legal reasons, such as a DMCA notice (451)`
+    );
+    expect(logs.debug).toContain(
+      `[Uploads] Kept the GitHub link for ${UPLOAD_B}: the file is broken on GitHub itself; GitHub answers 416 for it to everyone, browsers included`
+    );
+
+    // The next sync does not download them again, or say anything.
+    world.requests.length = 0;
+    logs.log.length = 0;
+    await (await copierFor(world)).sweep(state);
+    expect(world.requests.some((request) => origin(request.url) === "https://github.com")).toBe(false);
+    expect([...logs.log, ...logs.warn]).toEqual([]);
+  });
+
   it("copies nothing when the destination has attachments turned off", async () => {
     const world = fakeWorld({
       uploads: { [UUID_A]: {} },
@@ -387,12 +444,20 @@ describe.skipIf(!isChild)("the sweep", () => {
       issues: [{ number: 1, title: "[PR #1] Fix", body: `![a](${UPLOAD_A})`, assets: [], updatedAt: Date.now() - 86_400_000 }],
     });
     const state = createDefaultMetadataState();
+    const logs = captureLogs();
 
     await (await copierFor(world)).sweep(state);
 
     expect(world.issues[0].body).toBe(`![a](${UPLOAD_A})`);
     expect(state.uploadsCheckedAt).toBeString();
     expect(state.uploadsRetry).toEqual({ issues: [1], comments: [] });
+    expect(logs.warn).toEqual([
+      "[Uploads] 1 file could not be copied this time because GitHub had a problem on its side (500 Internal Server Error); trying again next sync. LOG_LEVEL=debug lists each file",
+    ]);
+    expect(logs.log).toEqual([]);
+    expect(logs.debug).toContain(
+      `[Uploads] Could not download ${UPLOAD_A}: GitHub had a problem on its side (500 Internal Server Error). Trying again next sync`
+    );
 
     // GitHub answers now. The issue is older than the sweep's window, so only
     // the retry list brings it back.
@@ -401,5 +466,57 @@ describe.skipIf(!isChild)("the sweep", () => {
 
     expect(world.issues[0].body).toBe(`![a](/attachments/${world.issues[0].assets[0].uuid})`);
     expect(state.uploadsRetry).toBeUndefined();
+  });
+});
+
+describe.skipIf(!isChild)("problems with the destination itself", () => {
+  it("warns once that the token cannot read its account, not for every repository", async () => {
+    const world = fakeWorld({ accountStatus: 403 });
+    const logs = captureLogs();
+    const state = createDefaultMetadataState();
+
+    await (await copierFor(world)).sweep(state);
+    await (await copierFor(world)).sweep(state);
+
+    expect(logs.warn).toEqual([
+      "[Uploads] Could not read which Gitea account the mirror writes with (403 Forbidden), so uploaded files in new issues and comments are not copied. The Gitea token needs the read:user scope. Trying again every sync",
+    ]);
+    expect(logs.debug.filter((line) => line.includes("read:user"))).toHaveLength(1);
+    expect(state.uploadsCheckedAt).toBeUndefined();
+  });
+});
+
+describe.skipIf(!isChild)("the summary line", () => {
+  const none = { copied: 0, bytes: 0, tooLarge: 0, notAllowed: 0, attachmentsOff: 0, gone: 0, takenDown: 0, broken: 0, failed: 0 };
+
+  it("says what was copied and why the rest stays on GitHub, in words", () => {
+    expect(describeUploadCounts(none, { destination: "Gitea" })).toBeNull();
+    expect(
+      describeUploadCounts({ ...none, copied: 3, bytes: 1.5 * 1024 * 1024 }, { edited: 2, destination: "Forgejo" })
+    ).toBe("Copied 3 files uploaded on GitHub to Forgejo (1.5 MB) and pointed 2 issues and comments at the copies");
+    expect(
+      describeUploadCounts(
+        { ...none, copied: 1, bytes: 2048, gone: 1, tooLarge: 2, notAllowed: 1, failed: 3 },
+        {
+          destination: "Gitea",
+          sizeLimit: "25 MB",
+          failures: new Map([
+            ["GitHub had a problem on its side (502 Bad Gateway)", 2],
+            ["the download from GitHub stalled or took too long", 1],
+          ]),
+        }
+      )
+    ).toBe(
+      "Copied 1 file uploaded on GitHub to Gitea (2 KB). 4 files stay linked to GitHub: 1 no longer on GitHub, " +
+        "2 too large (over 25 MB), 1 of a type Gitea does not accept. 3 files could not be copied this time " +
+        "(2 because GitHub had a problem on its side (502 Bad Gateway), 1 because the download from GitHub stalled or took too long); " +
+        "trying again next sync. LOG_LEVEL=debug lists each file"
+    );
+    expect(describeUploadCounts({ ...none, attachmentsOff: 1 }, { destination: "Gitea" })).toBe(
+      "1 file stays linked to GitHub: 1 because attachments are turned off on Gitea. LOG_LEVEL=debug lists each file"
+    );
+    expect(describeUploadCounts(none, { destination: "Gitea", incomplete: true })).toBe(
+      "Could not read every issue and comment on Gitea; looking again next sync"
+    );
   });
 });
