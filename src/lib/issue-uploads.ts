@@ -20,7 +20,19 @@
  *
  * An attachment is named after the upload's id on GitHub, which is how a copy
  * is found again. Uploads larger than the configured size, of a type the
- * destination refuses, or gone from GitHub keep their link.
+ * destination refuses, or that GitHub cannot hand over for good (deleted,
+ * taken down, broken on GitHub) keep their link, and are not looked at again
+ * until their text changes or a full pass revisits it. Only failures that may
+ * pass (GitHub or the destination erroring, a stalled download) put the item
+ * on the retry list.
+ *
+ * Log lines say what happened in plain words, and a busy repository does not
+ * fill the log (#695, #696): each file gets a debug line with its link and the
+ * reason, and each sync that did anything gets one summary line that counts
+ * the files by reason, at info, or as a warning when something failed. A
+ * problem with the destination itself (attachments off, the token unable to
+ * read its account) is warned about once while the app runs, not for every
+ * repository and sync.
  *
  * Private repositories: github.com hands their uploads to the source's token,
  * redirecting to a signed storage link that needs none. The token goes along
@@ -33,6 +45,7 @@
  * anything that carries the markers.
  */
 import path from "node:path";
+import { STATUS_CODES } from "node:http";
 import { rm } from "node:fs/promises";
 import type { Octokit } from "@octokit/rest";
 import type { Config } from "@/types/config";
@@ -227,7 +240,7 @@ export function attachmentTypeAllowed(allowedTypes: string[], extension: string,
   });
 }
 
-type SkipReason = "tooLarge" | "notAllowed" | "gone";
+type SkipReason = "tooLarge" | "notAllowed" | "attachmentsOff" | "gone" | "takenDown" | "broken";
 
 class UploadSkipped extends Error {
   constructor(readonly reason: SkipReason, message: string) {
@@ -240,8 +253,139 @@ export interface UploadCopyCounts {
   bytes: number;
   tooLarge: number;
   notAllowed: number;
+  /** The destination has attachments turned off. */
+  attachmentsOff: number;
+  /** Deleted on GitHub, or private where the copier has no access (404, 410). */
   gone: number;
+  /** Taken down by GitHub for legal reasons (451). */
+  takenDown: number;
+  /** GitHub cannot serve the file, in a browser either (416, seen for files it stores as empty). */
+  broken: number;
   failed: number;
+}
+
+/**
+ * Statuses GitHub keeps giving for a file however often it is asked, with
+ * what the log says about it. 416 is what GitHub's storage answers, to any
+ * client, for a file it holds as empty (#695); the copier never asks for a
+ * range. The debug line names the link, so whoever reads it can open it and
+ * see the problem is on GitHub's side.
+ */
+const UNAVAILABLE_ON_GITHUB: Record<number, { reason: SkipReason; words: string }> = {
+  404: { reason: "gone", words: "GitHub has no file at this link; it was deleted, or it is private (404)" },
+  410: { reason: "gone", words: "GitHub deleted the file (410)" },
+  416: {
+    reason: "broken",
+    words: "the file is broken on GitHub itself; GitHub answers 416 for it to everyone, browsers included",
+  },
+  451: { reason: "takenDown", words: "GitHub took the file down for legal reasons, such as a DMCA notice (451)" },
+};
+
+/**
+ * Problems with the destination itself already warned about since the app
+ * started. They are the same for every repository, so each is warned about
+ * once and logged at debug after that.
+ */
+const destinationWarnings = new Set<string>();
+
+function warnOnce(key: string, message: string): void {
+  if (destinationWarnings.has(key)) {
+    console.debug(message);
+  } else {
+    destinationWarnings.add(key);
+    console.warn(message);
+  }
+}
+
+/**
+ * A download failure that may pass by the next sync, in words. The status
+ * gets its standard name: servers send their own reason text or, over
+ * HTTP/2, none (#695 showed Azure's "The range specified is invalid...").
+ */
+function downloadFailure(status: number): string {
+  const name = STATUS_CODES[status];
+  const code = name ? `${status} ${name}` : String(status);
+  if (status === 401 || status === 403) return `GitHub refused the download (${code})`;
+  if (status === 429) return `GitHub is limiting requests right now (${code})`;
+  if (status >= 500) return `GitHub had a problem on its side (${code})`;
+  return `GitHub answered ${code}`;
+}
+
+/** The message in a Gitea or Forgejo error body, or the start of the body. */
+function apiMessage(body: string): string {
+  try {
+    const message = (JSON.parse(body) as { message?: unknown })?.message;
+    if (typeof message === "string" && message.trim()) return message.trim();
+  } catch {
+    // Not JSON.
+  }
+  return body.trim().slice(0, 200);
+}
+
+function countOf(n: number): string {
+  return n === 1 ? "1 file" : `${n} files`;
+}
+
+export interface UploadSummaryDetails {
+  /** Gitea or Forgejo. */
+  destination: string;
+  /** How many issues and comments the sweep pointed at copies. */
+  edited?: number;
+  /** Why copies failed, in words, with how many failed for each reason. */
+  failures?: Map<string, number>;
+  /** The sweep could not list everything, so it looks again next sync. */
+  incomplete?: boolean;
+  /** The size limit copies ran under, as text. */
+  sizeLimit?: string;
+}
+
+/**
+ * One line on what a sync did with uploads, counted by reason, or null when
+ * it did nothing. Each file's own line, with its link, is at debug.
+ */
+export function describeUploadCounts(
+  counts: UploadCopyCounts,
+  { destination, edited = 0, failures = new Map(), incomplete = false, sizeLimit }: UploadSummaryDetails
+): string | null {
+  const parts: string[] = [];
+  const items = edited === 1 ? "1 issue or comment" : `${edited} issues and comments`;
+  if (counts.copied > 0) {
+    parts.push(
+      `Copied ${countOf(counts.copied)} uploaded on GitHub to ${destination} (${formatSize(counts.bytes)})` +
+        (edited > 0 ? ` and pointed ${items} at the copies` : "")
+    );
+  } else if (edited > 0) {
+    parts.push(`Pointed ${items} at copies made earlier`);
+  }
+  const kept = [
+    counts.takenDown && `${counts.takenDown} taken down by GitHub for legal reasons`,
+    counts.gone && `${counts.gone} no longer on GitHub`,
+    counts.broken && `${counts.broken} broken on GitHub itself`,
+    counts.tooLarge && `${counts.tooLarge} too large${sizeLimit ? ` (over ${sizeLimit})` : ""}`,
+    counts.notAllowed && `${counts.notAllowed} of a type ${destination} does not accept`,
+    counts.attachmentsOff && `${counts.attachmentsOff} because attachments are turned off on ${destination}`,
+  ].filter((part): part is string => Boolean(part));
+  const keptTotal =
+    counts.takenDown + counts.gone + counts.broken + counts.tooLarge + counts.notAllowed + counts.attachmentsOff;
+  if (keptTotal > 0) {
+    parts.push(`${countOf(keptTotal)} ${keptTotal === 1 ? "stays" : "stay"} linked to GitHub: ${kept.join(", ")}`);
+  }
+  if (counts.failed > 0) {
+    const reasons = [...failures];
+    const why =
+      reasons.length === 1
+        ? ` because ${reasons[0][0]}`
+        : reasons.length > 1
+          ? ` (${reasons.map(([reason, n]) => `${n} because ${reason}`).join(", ")})`
+          : "";
+    parts.push(`${countOf(counts.failed)} could not be copied this time${why}; trying again next sync`);
+  }
+  if (incomplete) {
+    parts.push(`Could not read every issue and comment on ${destination}; looking again next sync`);
+  }
+  if (parts.length === 0) return null;
+  if (keptTotal > 0 || counts.failed > 0) parts.push("LOG_LEVEL=debug lists each file");
+  return parts.join(". ");
 }
 
 export interface UploadCopier {
@@ -316,7 +460,9 @@ export async function createUploadCopier({
   const instance = config.giteaConfig.url.replace(/\/+$/, "");
   const base = `${instance}/api/v1/repos/${encodeURIComponent(giteaOwner)}/${encodeURIComponent(giteaRepoName)}`;
   const auth = { Authorization: `token ${token}` };
-  const repository = `${giteaOwner}/${giteaRepoName}`;
+  const destinationName = config.giteaConfig.provider === "forgejo" ? "Forgejo" : "Gitea";
+  const describeTarget = (target: UploadTarget) =>
+    target.kind === "issue" ? `issue #${target.number}` : `comment ${target.id}`;
 
   const ownLimit =
     (normalizeUploadMaxSizeMb(config.giteaConfig.uploadMaxSizeMb) ?? DEFAULT_UPLOAD_MAX_SIZE_MB) * 1024 * 1024;
@@ -347,15 +493,31 @@ export async function createUploadCopier({
       // An older server without the endpoint: try, and let it refuse.
       (): AttachmentSettings => ({ enabled: true, allowedTypes: [] })
     ));
-  let warnedDisabled = false;
 
-  const counts: UploadCopyCounts = { copied: 0, bytes: 0, tooLarge: 0, notAllowed: 0, gone: 0, failed: 0 };
+  const counts: UploadCopyCounts = {
+    copied: 0,
+    bytes: 0,
+    tooLarge: 0,
+    notAllowed: 0,
+    attachmentsOff: 0,
+    gone: 0,
+    takenDown: 0,
+    broken: 0,
+    failed: 0,
+  };
+  /** The size limit a copy last ran under, for the summary. */
+  let sizeLimit: number | undefined;
   /** Issues and comments where a copy failed for a reason that may pass, looked at again by the next sweep. */
   const retry = { issues: new Set<number>(), comments: new Set<number>() };
-  const failed = (target: UploadTarget) => {
+  /** Why copies failed, for the summary. */
+  const failures = new Map<string, number>();
+  /** Records a failure that may pass: `why` groups it in the summary, `detail` is its debug line. */
+  const failed = (target: UploadTarget, why: string, detail: string) => {
     counts.failed++;
+    failures.set(why, (failures.get(why) ?? 0) + 1);
     if (target.kind === "issue") retry.issues.add(target.number);
     else retry.comments.add(target.id);
+    console.debug(`[Uploads] ${detail}. Trying again next sync`);
   };
   /** Uploads already found impossible this run, so a second link to one costs nothing. */
   const skipped = new Map<string, SkipReason>();
@@ -363,7 +525,7 @@ export async function createUploadCopier({
   const skip = (upload: GitHubUpload, reason: SkipReason, message: string) => {
     skipped.set(upload.url, reason);
     counts[reason]++;
-    console.debug(`[Uploads] Keeping the GitHub link to ${upload.url}: ${message}`);
+    console.debug(`[Uploads] Kept the GitHub link for ${upload.url}: ${message}`);
   };
 
   /** Downloads one upload, attaches it to the target, and returns the attachment. */
@@ -371,14 +533,16 @@ export async function createUploadCopier({
     if (skipped.has(upload.url)) return null;
     const destination = await loadSettings();
     if (!destination.enabled) {
-      if (!warnedDisabled) {
-        console.warn("[Uploads] The destination has attachments turned off, so uploads keep their GitHub link");
-        warnedDisabled = true;
-      }
-      skip(upload, "notAllowed", "attachments are turned off on the destination");
+      warnOnce(
+        `attachments-off ${instance}`,
+        `[Uploads] Attachments are turned off on ${destinationName}, so uploaded files stay linked to GitHub. ` +
+          `They are turned on with ENABLED = true under [attachment] in ${destinationName}'s app.ini`
+      );
+      skip(upload, "attachmentsOff", `attachments are turned off on ${destinationName}`);
       return null;
     }
     const maxBytes = Math.min(ownLimit, destination.maxBytes ?? Infinity);
+    sizeLimit = maxBytes;
 
     let tempDir: string | undefined;
     let body: MultipartFileBody | undefined;
@@ -416,13 +580,19 @@ export async function createUploadCopier({
               finalPath.match(EXTENSION)?.[0].toLowerCase() ??
               EXTENSION_BY_TYPE[contentType.split(";")[0].trim().toLowerCase()];
             if (!extension) {
-              throw new UploadSkipped("notAllowed", `GitHub did not say what type of file it is (${contentType || "no type"})`);
+              throw new UploadSkipped(
+                "notAllowed",
+                `GitHub did not say what kind of file it is (${contentType || "no type given"}), so it would have no file extension on ${destinationName}`
+              );
             }
             name = `${upload.key}${extension}`;
           }
           const extension = name.match(EXTENSION)?.[0] ?? "";
           if (!attachmentTypeAllowed(destination.allowedTypes, extension, contentType)) {
-            throw new UploadSkipped("notAllowed", `the destination does not take ${extension || "these"} files`);
+            throw new UploadSkipped(
+              "notAllowed",
+              `${destinationName} does not accept ${extension || "these"} files (ALLOWED_TYPES under [attachment] in its app.ini)`
+            );
           }
           return response;
         },
@@ -430,11 +600,12 @@ export async function createUploadCopier({
         filePath
       );
       if (!download.ok) {
-        if (download.status === 404 || download.status === 410) {
-          skip(upload, "gone", `GitHub answered ${download.status}`);
+        const unavailable = UNAVAILABLE_ON_GITHUB[download.status];
+        if (unavailable) {
+          skip(upload, unavailable.reason, unavailable.words);
         } else {
-          failed(target);
-          console.warn(`[Uploads] Could not download ${upload.url}: ${download.status} ${download.statusText}`);
+          const why = downloadFailure(download.status);
+          failed(target, why, `Could not download ${upload.url}: ${why}`);
         }
         return null;
       }
@@ -449,36 +620,40 @@ export async function createUploadCopier({
         duplex: "half",
       } as RequestInit);
       if (!response.ok) {
-        const detail = (await response.text().catch(() => "")).slice(0, 200);
-        if (response.status === 422 || response.status === 413) {
-          skip(upload, response.status === 413 ? "tooLarge" : "notAllowed", `the destination refused it (${response.status} ${detail})`);
+        const detail = apiMessage(await response.text().catch(() => ""));
+        const why = `${response.status}${detail ? `: ${detail}` : ""}`;
+        if (response.status === 413) {
+          skip(upload, "tooLarge", `${destinationName} refused it as too large (${why})`);
+        } else if (response.status === 422) {
+          skip(upload, "notAllowed", `${destinationName} refused this file (${why})`);
         } else {
-          failed(target);
-          console.warn(`[Uploads] Could not attach ${name} on ${repository}: ${response.status} ${detail}`);
+          failed(
+            target,
+            `${destinationName} did not take the file (${response.status})`,
+            `${destinationName} did not take ${name} for ${describeTarget(target)} (${why})`
+          );
         }
         return null;
       }
       const attachment = (await response.json()) as DestinationAttachment;
       counts.copied++;
       counts.bytes += download.size;
-      console.debug(
-        `[Uploads] Copied ${upload.url} (${formatSize(download.size)}) to ${
-          target.kind === "issue" ? `issue #${target.number}` : `comment ${target.id}`
-        }`
-      );
+      console.debug(`[Uploads] Copied ${upload.url} (${formatSize(download.size)}) to ${describeTarget(target)}`);
       return attachment;
     } catch (error) {
       if (error instanceof UploadSkipped) {
         skip(upload, error.reason, error.message);
       } else if (error instanceof DownloadLimitError && /^Larger than/.test(error.message)) {
-        skip(upload, "tooLarge", error.message.replace(/^Larger/, "larger"));
+        skip(upload, "tooLarge", `the file is ${error.message.replace(/^Larger/, "larger")}, the size limit for copies`);
       } else if (error instanceof OutboundUrlError) {
-        skip(upload, "gone", error.message);
+        skip(upload, "gone", `GitHub sent the download to an address the app does not fetch from (${error.message})`);
       } else {
-        failed(target);
-        console.warn(
-          `[Uploads] Could not copy ${upload.url} on ${repository}: ${error instanceof Error ? error.message : String(error)}`
-        );
+        const message = error instanceof Error ? error.message : String(error);
+        const why =
+          error instanceof DownloadLimitError
+            ? "the download from GitHub stalled or took too long"
+            : `of an error (${message})`;
+        failed(target, why, `Could not copy ${upload.url}: ${message}`);
       }
       return null;
     } finally {
@@ -500,7 +675,11 @@ export async function createUploadCopier({
       );
       // Without the list a copy already there would be made again.
       if (!assets) {
-        failed(target);
+        failed(
+          target,
+          `${destinationName} did not list the attachments already there`,
+          `Could not list the attachments of ${describeTarget(target)} on ${destinationName}`
+        );
         return text;
       }
       target.assets = assets;
@@ -526,13 +705,41 @@ export async function createUploadCopier({
     const seen = { issues: new Set<number>(), comments: new Set<number>() };
     let edited = 0;
 
+    /** The one line per sync: a warning when something failed, else info, else debug. */
+    const summarize = (pointed = 0, incomplete = false) => {
+      const summary = describeUploadCounts(counts, {
+        destination: destinationName,
+        edited: pointed,
+        failures,
+        incomplete,
+        sizeLimit: sizeLimit === undefined ? undefined : formatSize(sizeLimit),
+      });
+      if (!summary) console.debug("[Uploads] Nothing new to copy");
+      else if (counts.failed > 0 || incomplete) console.warn(`[Uploads] ${summary}`);
+      else console.log(`[Uploads] ${summary}`);
+    };
+
     // Only what the mirror wrote is edited: the account of the token it writes with.
+    let accountError: { status?: number; message?: string } | undefined;
     const account = await httpGet<{ login?: string }>(`${instance}/api/v1/user`, auth).then(
       ({ data }) => data?.login?.toLowerCase(),
-      () => undefined
+      (error: { status?: number; message?: string }) => {
+        accountError = error;
+        return undefined;
+      }
     );
     if (!account) {
-      console.warn(`[Uploads] Could not tell which account writes to ${repository}; uploads are copied on a later sync`);
+      const scope =
+        accountError?.status === 401 || accountError?.status === 403 ? ` The ${destinationName} token needs the read:user scope.` : "";
+      const status = accountError?.status;
+      const reason = status ? `${status} ${STATUS_CODES[status] ?? ""}`.trim() : accountError?.message;
+      warnOnce(
+        `account ${instance}`,
+        `[Uploads] Could not read which ${destinationName} account the mirror writes with${
+          reason ? ` (${reason})` : ""
+        }, so uploaded files in new issues and comments are not copied.${scope} Trying again every sync`
+      );
+      summarize();
       return;
     }
     const byMirror = (item: { user?: { login?: string } | null }) => item.user?.login?.toLowerCase() === account;
@@ -545,11 +752,12 @@ export async function createUploadCopier({
           edited++;
         }
       } catch (error) {
-        failed(target);
-        console.warn(
-          `[Uploads] Could not update ${target.kind === "issue" ? `issue #${target.number}` : `comment ${target.id}`} on ${repository}: ${
+        failed(
+          target,
+          `${destinationName} did not save the new links`,
+          `Could not point ${describeTarget(target)} on ${destinationName} at the copies (${
             error instanceof Error ? error.message : String(error)
-          }`
+          })`
         );
       }
     };
@@ -600,11 +808,8 @@ export async function createUploadCopier({
       else if (comment) await relinkComment(comment);
     }
 
-    if (issues.complete && comments.complete) {
-      state.uploadsCheckedAt = startedAt.toISOString();
-    } else {
-      console.warn(`[Uploads] Could not list everything on ${repository} to copy uploads into; the next sync looks again`);
-    }
+    const complete = issues.complete && comments.complete;
+    if (complete) state.uploadsCheckedAt = startedAt.toISOString();
     if (retry.issues.size > 0 || retry.comments.size > 0) {
       state.uploadsRetry = {
         issues: [...retry.issues].slice(0, MAX_UPLOAD_RETRIES),
@@ -614,18 +819,7 @@ export async function createUploadCopier({
       delete state.uploadsRetry;
     }
 
-    const kept = [
-      counts.tooLarge && `${counts.tooLarge} too large`,
-      counts.notAllowed && `${counts.notAllowed} of a type the destination refuses`,
-      counts.gone && `${counts.gone} gone from GitHub`,
-      counts.failed && `${counts.failed} that failed (tried again next sync)`,
-    ].filter(Boolean);
-    (counts.copied > 0 || counts.failed > 0 ? console.log : console.debug)(
-      `[Uploads] ${counts.copied === 1 ? "1 upload" : `${counts.copied} uploads`} copied` +
-        (counts.copied > 0 ? ` (${formatSize(counts.bytes)})` : "") +
-        (edited > 0 ? `, ${edited === 1 ? "1 issue or comment" : `${edited} issues and comments`} relinked` : "") +
-        (kept.length > 0 ? `; kept the GitHub link for ${kept.join(", ")}` : "")
-    );
+    summarize(edited, !complete);
   };
 
   return {
