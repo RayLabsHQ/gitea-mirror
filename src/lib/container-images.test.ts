@@ -319,6 +319,25 @@ describe.skipIf(!isolated)("container images (#633)", async () => {
       expect(recorded).toEqual([]);
     });
 
+    test("with the packages API, Image names are added to the linked packages and read through it (#680)", async () => {
+      const { source, destination, run } = setup({ containerImageLimit: 1 });
+      const tool = addMultiPlatformImage(source, "acme/tool", ["v1"], "t");
+      const other = addMultiPlatformImage(source, "acme/other", ["v9"], "o");
+      const { octokit, requests } = fakeOctokit({
+        versions: { tool: [{ digest: tool.digest, tags: ["v1"] }], other: [{ digest: other.digest, tags: ["v9"] }] },
+      });
+
+      expect(await run(octokit, repository({ mirrorOverrides: { containerImageNames: ["other", "tool"] } }))).toMatchObject({
+        packages: 2,
+        copied: 2,
+        failed: 0,
+      });
+      expect(digestOf(destination.manifests.get("mirror/other")!.get("v9"))).toBe(other.digest);
+      expect(requests).toContain("GET /orgs/Acme/packages/container/other/versions page=1");
+      // Pulled with the token, so a private image under a listed name works too.
+      expect(source.tokenRequests.every((r) => r.authorization !== null)).toBe(true);
+    });
+
     test("a keep tag the listing did not reach is looked up in the registry", async () => {
       const { source, destination, run } = setup({ containerImageLimit: 1, containerImageKeepTags: ["stable", "gone"] });
       const newest = addMultiPlatformImage(source, "acme/tool", ["edge"], "e");
@@ -429,8 +448,48 @@ describe.skipIf(!isolated)("container images (#633)", async () => {
         expect(warnings).toEqual([]);
         // Only the note that explains the fallback, once.
         expect(logs.filter((line) => line.includes("[Container images]"))).toEqual([
-          "[Container images] This GitHub source has no token, so only public images named after their repository are copied",
+          "[Container images] This GitHub source has no token, so only public images named after their repository or listed in its Image names are copied",
         ]);
+      });
+
+      test("Image names are copied too, anonymously, and a name with no public image is skipped (#680)", async () => {
+        const { source, destination, run } = setup(rules, {}, { anonymousPull: true });
+        const { edge } = publicImage(source);
+        const mods = addMultiPlatformImage(source, "acme/mods", ["latest"], "m");
+        const { octokit, requests } = fakeOctokit({ tokenless: true });
+        const repo = repository({ mirrorOverrides: { containerImageNames: ["Mods", "gone", "tool"] } });
+
+        expect(await run(octokit, repo)).toEqual({ packages: 2, copied: 4, upToDate: 0, failed: 0 });
+        expect(digestOf(destination.manifests.get("mirror/tool")!.get("edge"))).toBe(edge.digest);
+        expect(digestOf(destination.manifests.get("mirror/mods")!.get("latest"))).toBe(mods.digest);
+        expect(destination.links.get("Mirror/mods")).toBe("Tool");
+        expect(destination.manifests.has("mirror/gone")).toBe(false);
+        expect(requests).toEqual([]);
+        expect(source.tokenRequests.every((r) => r.authorization === null)).toBe(true);
+      });
+
+      test("a listed name the registry answers 404 for is skipped without asking GitHub (#680)", async () => {
+        // No sign-in at all, so a missing image is a 404 on its tag list rather than a refused token.
+        const { source, destination, run } = setup(rules, {}, { credentials: undefined });
+        const { edge } = publicImage(source);
+        const { octokit, requests } = fakeOctokit({ tokenless: true });
+
+        expect(await run(octokit, repository({ mirrorOverrides: { containerImageNames: ["gone"] } }))).toMatchObject({
+          packages: 1,
+          failed: 0,
+        });
+        expect(digestOf(destination.manifests.get("mirror/tool")!.get("edge"))).toBe(edge.digest);
+        expect(requests).toEqual([]);
+      });
+
+      test("Image names find an image when none is named after the repository (#680)", async () => {
+        const { source, destination, run } = setup(rules, {}, { anonymousPull: true });
+        const mods = addMultiPlatformImage(source, "acme/mods", ["v2", "latest"], "m");
+        const { octokit } = fakeOctokit({ tokenless: true });
+        const repo = repository({ fullName: "Acme/docker-mods", name: "docker-mods", mirrorOverrides: { containerImageNames: ["mods"] } });
+
+        expect(await run(octokit, repo)).toMatchObject({ packages: 1, copied: 2, failed: 0 });
+        expect(digestOf(destination.manifests.get("mirror/mods")!.get("v2"))).toBe(mods.digest);
       });
 
       test("past the tag page limit only the keep tags are copied", async () => {

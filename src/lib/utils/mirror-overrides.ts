@@ -104,6 +104,38 @@ export const ORG_SELECTION_OVERRIDE_KEYS = ["skipForks"] as const;
 
 export type OrgSelectionOverrideKey = (typeof ORG_SELECTION_OVERRIDE_KEYS)[number];
 
+/**
+ * Repository-tier list overrides. `containerImageNames` (#680) names the
+ * images a repository publishes under other names than its own, which GitHub
+ * only links to it for a classic token with read:packages. They mean nothing
+ * for an organization, whose repositories each publish their own images.
+ */
+export type RepositoryListOverrideKey = "containerImageNames";
+
+/** One part of a container image name, as the distribution spec allows it. */
+export const CONTAINER_IMAGE_NAME_PART = /^[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*$/;
+
+export const MAX_CONTAINER_IMAGE_NAMES = 20;
+
+/**
+ * The usable image names of a stored list: lowercased, valid as one name part
+ * (an image under the repository's owner), without repeats, at most
+ * MAX_CONTAINER_IMAGE_NAMES. Undefined when none is usable, so an empty list
+ * is not a pin.
+ */
+export function normalizeContainerImageNames(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const names: string[] = [];
+  for (const entry of value) {
+    if (typeof entry !== "string") continue;
+    const name = entry.trim().toLowerCase();
+    if (!CONTAINER_IMAGE_NAME_PART.test(name) || names.includes(name)) continue;
+    names.push(name);
+    if (names.length >= MAX_CONTAINER_IMAGE_NAMES) break;
+  }
+  return names.length > 0 ? names : undefined;
+}
+
 /** Matches `giteaConfigSchema.releaseLimit`'s default. */
 export const DEFAULT_RELEASE_LIMIT = 10;
 
@@ -919,7 +951,12 @@ export function getMirrorOverrideGating({
 }
 
 export const MIRROR_OVERRIDE_LABELS: Record<
-  MirrorOverrideKey | MirrorOverrideLimitKey | MirrorOverrideChoiceKey | MirrorOverridePatternKey | OrgSelectionOverrideKey,
+  | MirrorOverrideKey
+  | MirrorOverrideLimitKey
+  | MirrorOverrideChoiceKey
+  | MirrorOverridePatternKey
+  | RepositoryListOverrideKey
+  | OrgSelectionOverrideKey,
   string
 > = {
   lfs: "Git LFS files",
@@ -945,6 +982,7 @@ export const MIRROR_OVERRIDE_LABELS: Record<
   releaseType: "Release type",
   releaseIncludeTags: "Include tags",
   releaseExcludeTags: "Exclude tags",
+  containerImageNames: "Image names",
   skipForks: "Skip forks",
 };
 
@@ -988,7 +1026,14 @@ export function hasMirrorOverrides(value: unknown): boolean {
 /** The keys an overrides object pins, for badges and summaries. */
 export function listOverriddenKeys(
   value: unknown
-): (MirrorOverrideKey | MirrorOverrideLimitKey | MirrorOverrideChoiceKey | MirrorOverridePatternKey | OrgSelectionOverrideKey)[] {
+): (
+  | MirrorOverrideKey
+  | MirrorOverrideLimitKey
+  | MirrorOverrideChoiceKey
+  | MirrorOverridePatternKey
+  | RepositoryListOverrideKey
+  | OrgSelectionOverrideKey
+)[] {
   const overrides = parseMirrorOverrides(value);
   if (!overrides) return [];
   return [
@@ -1002,6 +1047,7 @@ export function listOverriddenKeys(
     ...MIRROR_OVERRIDE_PATTERN_KEYS.filter(
       (key) => PATTERN_NORMALIZERS[key](overrides[key]) !== undefined
     ),
+    ...(normalizeContainerImageNames(overrides.containerImageNames) ? (["containerImageNames"] as const) : []),
     ...ORG_SELECTION_OVERRIDE_KEYS.filter((key) => overrides[key] != null),
   ];
 }
@@ -1035,6 +1081,8 @@ export function normalizeMirrorOverrides(
     const patterns = PATTERN_NORMALIZERS[key](overrides[key]);
     if (patterns !== undefined) cleaned[key] = patterns;
   }
+  const imageNames = normalizeContainerImageNames(overrides.containerImageNames);
+  if (imageNames) cleaned.containerImageNames = imageNames;
   for (const key of ORG_SELECTION_OVERRIDE_KEYS) {
     const flag = overrides[key];
     if (typeof flag === "boolean") cleaned[key] = flag;

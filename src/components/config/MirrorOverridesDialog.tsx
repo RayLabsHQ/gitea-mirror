@@ -22,7 +22,9 @@ import { cn } from "@/lib/utils";
 import { withBase } from "@/lib/base-path";
 import type { IssueStateFilter, MirrorOverrides, ReleaseType } from "@/lib/db/schema";
 import {
+  CONTAINER_IMAGE_NAME_PART,
   compileReleaseTagPattern,
+  normalizeContainerImageNames,
   DEFAULT_ISSUE_STATE,
   getMirrorOverrideGating,
   MIRROR_OVERRIDE_LABELS,
@@ -159,6 +161,27 @@ function readTagPatternDraft(text: string): {
   return { patterns: patterns.length > 0 ? patterns : undefined, unusable };
 }
 
+/** The stored image names as the comma-separated text the box edits. */
+function buildImageNamesDraft(value: MirrorOverrides | null | undefined): string {
+  return (normalizeContainerImageNames(value?.containerImageNames) ?? []).join(", ");
+}
+
+/**
+ * Read the image names box (#680). `names` is what gets stored, undefined
+ * when the box is empty; `unusable` names the entries that cannot be an image
+ * name, so a typo shows before saving.
+ */
+function readImageNamesDraft(text: string): { names: string[] | undefined; unusable: string[] } {
+  const entries = text
+    .split(/[,\s]+/)
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+  return {
+    names: normalizeContainerImageNames(entries),
+    unusable: entries.filter((entry) => !CONTAINER_IMAGE_NAME_PART.test(entry.toLowerCase())),
+  };
+}
+
 export interface MirrorOverridesDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -245,6 +268,7 @@ export function MirrorOverridesDialog({
   const [excludeTagsDraft, setExcludeTagsDraft] = useState(() =>
     buildReleaseTagDraft(value, "releaseExcludeTags")
   );
+  const [imageNamesDraft, setImageNamesDraft] = useState(() => buildImageNamesDraft(value));
   const [isSaving, setIsSaving] = useState(false);
   const [tagRulesOpen, setTagRulesOpen] = useState(false);
   // The repositories an organization override covers. Its tag-rule preview needs
@@ -265,6 +289,7 @@ export function MirrorOverridesDialog({
       setIssueStateDraft(buildIssueStateDraft(value));
       setIncludeTagsDraft(buildReleaseTagDraft(value, "releaseIncludeTags"));
       setExcludeTagsDraft(buildReleaseTagDraft(value, "releaseExcludeTags"));
+      setImageNamesDraft(buildImageNamesDraft(value));
     }
   }, [open, value, dialogKeys]);
 
@@ -389,6 +414,7 @@ export function MirrorOverridesDialog({
 
   const includeTags = readTagPatternDraft(includeTagsDraft);
   const excludeTags = readTagPatternDraft(excludeTagsDraft);
+  const imageNames = readImageNamesDraft(imageNamesDraft);
   const includeTagsInvalid = includeTags.unusable.length > 0;
   const excludeTagsInvalid = excludeTags.unusable.length > 0;
   const tagPatternsInvalid = includeTagsInvalid || excludeTagsInvalid;
@@ -409,7 +435,8 @@ export function MirrorOverridesDialog({
     (pinnedReleaseLimit !== undefined ? 1 : 0) +
     (pinnedReleaseAssetLimit !== undefined ? 1 : 0) +
     (includeTags.patterns !== undefined ? 1 : 0) +
-    (excludeTags.patterns !== undefined ? 1 : 0);
+    (excludeTags.patterns !== undefined ? 1 : 0) +
+    (targetKind === "repository" && imageNames.names ? 1 : 0);
 
   const handleSave = async () => {
     setIsSaving(true);
@@ -445,6 +472,9 @@ export function MirrorOverridesDialog({
       if (excludeTags.patterns !== undefined) {
         next.releaseExcludeTags = excludeTags.patterns;
       }
+      if (targetKind === "repository" && imageNames.names) {
+        next.containerImageNames = imageNames.names;
+      }
       await onSave(Object.keys(next).length > 0 ? next : null);
       onOpenChange(false);
     } finally {
@@ -461,6 +491,7 @@ export function MirrorOverridesDialog({
     setIssueStateDraft("inherit");
     setIncludeTagsDraft("");
     setExcludeTagsDraft("");
+    setImageNamesDraft("");
   };
 
   const releaseLimitReason = gating.releaseLimit;
@@ -562,6 +593,42 @@ export function MirrorOverridesDialog({
     pinnedIssueState ?? inheritedFrom?.mirrorIssueState ?? DEFAULT_ISSUE_STATE;
   const showIssueStateHint =
     !inheritedLoading && !issueStateDisabled && issueStateDraft === "inherit";
+
+  // Rendered under the Container images row of a repository (#680).
+  const imageNamesReason = gating.mirrorContainerImages;
+  const imageNamesInvalid = imageNames.unusable.length > 0;
+  const imageNamesRow = (
+    <div key="containerImageNames" className="space-y-1">
+      <div className="flex items-center justify-between gap-4">
+        <Label
+          htmlFor="override-containerImageNames"
+          className={imageNamesReason ? "flex-1 text-muted-foreground" : "flex-1"}
+        >
+          {MIRROR_OVERRIDE_LABELS.containerImageNames}
+        </Label>
+        <Input
+          id="override-containerImageNames"
+          placeholder="None"
+          className="w-32"
+          autoComplete="off"
+          spellCheck={false}
+          disabled={!!imageNamesReason}
+          value={imageNamesDraft}
+          onChange={(event) => setImageNamesDraft(event.target.value)}
+        />
+      </div>
+      {imageNamesReason ? null : imageNamesInvalid ? (
+        <p className="text-xs text-destructive">
+          {imageNames.unusable.join(", ")} cannot be an image name.
+        </p>
+      ) : (
+        <p className="text-xs text-muted-foreground">
+          Other images it publishes on ghcr.io/{targetName.split("/")[0].toLowerCase()}, by name, copied
+          along with the one named after it. Separate names with commas.
+        </p>
+      )}
+    </div>
+  );
 
   // Rendered under the Issues row, with the other issue options.
   const issueStateRow = (
@@ -944,7 +1011,9 @@ export function MirrorOverridesDialog({
                   )}
                 </div>
               );
-              return key === "mirrorIssues" ? [row, issueStateRow] : row;
+              if (key === "mirrorIssues") return [row, issueStateRow];
+              if (key === "mirrorContainerImages" && targetKind === "repository") return [row, imageNamesRow];
+              return row;
             })}
 
             <p className="text-xs text-muted-foreground">
@@ -953,7 +1022,7 @@ export function MirrorOverridesDialog({
           </div>
         </div>
 
-        <DialogFooter className="gap-2 sm:gap-0">
+        <DialogFooter>
           <Button
             variant="ghost"
             onClick={handleResetAll}
@@ -977,7 +1046,8 @@ export function MirrorOverridesDialog({
               prereleaseLimitInvalid ||
               prereleaseAssetLimitInvalid ||
               includeTagsInvalid ||
-              excludeTagsInvalid
+              excludeTagsInvalid ||
+              (targetKind === "repository" && imageNamesInvalid)
             }
           >
             {isSaving ? "Saving..." : "Save"}

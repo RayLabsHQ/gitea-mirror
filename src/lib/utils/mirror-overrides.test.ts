@@ -2,11 +2,13 @@ import { describe, expect, test } from "bun:test";
 import {
   compileReleaseTagPattern,
   compileReleaseTagPatterns,
+  normalizeContainerImageNames,
   DEFAULT_RELEASE_LIMIT,
   DEFAULT_RELEASE_TYPE,
   getMirrorOverrideGating,
   hasMirrorOverrides,
   listOverriddenKeys,
+  MAX_CONTAINER_IMAGE_NAMES,
   MAX_RELEASE_TAG_PATTERNS,
   MAX_RELEASE_TAG_PATTERN_LENGTH,
   MIRROR_GATING_REASONS,
@@ -1582,6 +1584,20 @@ describe("release type filter", () => {
       expect(hasMirrorOverrides({ releaseIncludeTags: [] })).toBe(false);
       expect(hasMirrorOverrides({ releaseExcludeTags: null })).toBe(false);
       expect(listOverriddenKeys({ releaseExcludeTags: [7, ""] })).toEqual([]);
+    });
+
+    test("Image names (#680): usable names only, lowercased and once, and they count as an override", () => {
+      expect(normalizeContainerImageNames([" Mods ", "mods", "a/b", "", 7, "tool-cli", "-bad"])).toEqual(["mods", "tool-cli"]);
+      expect(normalizeContainerImageNames([])).toBeUndefined();
+      expect(normalizeContainerImageNames("mods")).toBeUndefined();
+      expect(normalizeContainerImageNames(Array.from({ length: 30 }, (_, i) => `img${i}`))).toHaveLength(MAX_CONTAINER_IMAGE_NAMES);
+      expect(normalizeMirrorOverrides({ containerImageNames: ["Mods", "x y"], lfs: false })).toEqual({
+        containerImageNames: ["mods"],
+        lfs: false,
+      });
+      expect(normalizeMirrorOverrides({ containerImageNames: ["/"] })).toBeNull();
+      expect(listOverriddenKeys({ containerImageNames: ["mods"] })).toEqual(["containerImageNames"]);
+      expect(hasMirrorOverrides({ containerImageNames: [] })).toBe(false);
     });
 
     test("normalizeMirrorOverrides keeps the usable patterns", () => {

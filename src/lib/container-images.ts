@@ -3,9 +3,12 @@
  * container registry (#633). Gitea and Forgejo both have one.
  *
  * Which images belong to a repository, and which of their tags are newest,
- * only GitHub's packages API knows, and it needs a classic token with the
- * read:packages scope. Fine-grained tokens and GitHub Apps cannot use it, and
- * a source without a token cannot either. Each of those gets one warning.
+ * GitHub's packages API knows, and it needs a classic token with the
+ * read:packages scope. Fine-grained tokens, GitHub Apps and a source without
+ * a token cannot use it (#658): they get the public image named after the
+ * repository, its newest tags read from the registry in the order they were
+ * pushed. Either way the images in the repository's Image names option are
+ * added (#680), for a repository that publishes under other names.
  *
  * Images grow like releases do, a build for every commit on busy projects, so
  * only some tags are copied:
@@ -41,7 +44,14 @@ import {
   normalizeContainerImageLimit,
   normalizeContainerImageTags,
 } from "./utils/container-image-settings";
-import { compileReleaseTagPatterns, normalizeReleaseTagPatterns, releaseTagMatchesAny } from "./utils/mirror-overrides";
+import {
+  CONTAINER_IMAGE_NAME_PART,
+  compileReleaseTagPatterns,
+  normalizeContainerImageNames,
+  normalizeReleaseTagPatterns,
+  parseMirrorOverrides,
+  releaseTagMatchesAny,
+} from "./utils/mirror-overrides";
 import { createReleaseAssetDir } from "./utils/release-asset-files";
 import { measureContainerImages } from "./destination-packages";
 import { recordContainerImageStorage } from "./repository-storage-store";
@@ -84,9 +94,6 @@ export interface ContainerImageResult {
  * copy tags are copied.
  */
 export const MAX_PUBLIC_TAG_PAGES = 50;
-
-/** Image and repository name parts the registry accepts. */
-const IMAGE_NAME_PART = /^[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*$/;
 
 /**
  * Tags that hold a signature or attestation for another image rather than an
@@ -382,7 +389,9 @@ export async function mirrorContainerImagesToGitea({
   // private ones and other names included, newest first by date. It only
   // takes a classic token with read:packages. Public images pull without any
   // token, so otherwise look for the one named after the repository, which is
-  // what GitHub's own publishing workflow calls it.
+  // what GitHub's own publishing workflow calls it. The repository's Image
+  // names (#680) are added either way, for images named otherwise.
+  const namedImages = normalizeContainerImageNames(parseMirrorOverrides(repository.mirrorOverrides)?.containerImageNames) ?? [];
   let packages: string[] | null = null;
   if (token && !NO_PACKAGES_API.test(token)) {
     try {
@@ -397,8 +406,8 @@ export async function mirrorContainerImagesToGitea({
       `public-only:${config.userId ?? ""}`,
       "log",
       token
-        ? "[Container images] GitHub lists packages only for a classic token with the read:packages scope, so only public images named after their repository are copied"
-        : "[Container images] This GitHub source has no token, so only public images named after their repository are copied"
+        ? "[Container images] GitHub lists packages only for a classic token with the read:packages scope, so only public images named after their repository or listed in its Image names are copied"
+        : "[Container images] This GitHub source has no token, so only public images named after their repository or listed in its Image names are copied"
     );
   }
 
@@ -409,24 +418,29 @@ export async function mirrorContainerImagesToGitea({
       : { url: registryUrl, actions: "pull", fetchImpl }
   );
 
-  let publicTags: { tags: string[]; complete: boolean } | null = null;
+  // Without the packages API, the tags of each public image, from the registry.
+  let publicTags: Map<string, { tags: string[]; complete: boolean }> | null = null;
   if (!packages) {
-    const imageName = (repository.fullName.split("/")[1] || repository.name).toLowerCase();
-    if (!IMAGE_NAME_PART.test(owner) || !IMAGE_NAME_PART.test(imageName)) {
-      console.debug(`[Container images] ${repository.fullName} cannot be an image name`);
-      return result;
+    publicTags = new Map();
+    const ownName = (repository.fullName.split("/")[1] || repository.name).toLowerCase();
+    for (const imageName of new Set([ownName, ...namedImages])) {
+      if (!CONTAINER_IMAGE_NAME_PART.test(owner) || !CONTAINER_IMAGE_NAME_PART.test(imageName)) {
+        console.debug(`[Container images] ${owner}/${imageName} cannot be an image name`);
+        continue;
+      }
+      let listed: { tags: string[]; complete: boolean } | null = null;
+      try {
+        listed = await source.listTags(`${owner}/${imageName}`, MAX_PUBLIC_TAG_PAGES);
+      } catch (error) {
+        // The registry refuses a token for an image that is private or missing.
+        if (!(error instanceof RegistryError && error.refused)) throw error;
+      }
+      if (listed) publicTags.set(imageName, listed);
+      else console.debug(`[Container images] No public image at ${source.origin}/${owner}/${imageName}`);
     }
-    try {
-      publicTags = await source.listTags(`${owner}/${imageName}`, MAX_PUBLIC_TAG_PAGES);
-    } catch (error) {
-      // The registry refuses a token for an image that is private or missing.
-      if (!(error instanceof RegistryError && error.refused)) throw error;
-    }
-    if (!publicTags) {
-      console.debug(`[Container images] No public image at ${source.origin}/${owner}/${imageName}`);
-      return result;
-    }
-    packages = [imageName];
+    packages = [...publicTags.keys()];
+  } else {
+    packages = [...new Set([...packages, ...namedImages])];
   }
   if (packages.length === 0) {
     console.debug(`[Container images] No container images on GitHub for ${repository.fullName}`);
@@ -473,9 +487,10 @@ export async function mirrorContainerImagesToGitea({
 
       try {
         let versions: ContainerImageVersion[] = [];
-        if (rules.limit > 0 && publicTags) {
-          if (publicTags.complete) {
-            versions = await registryImageVersions(publicTags.tags, rules, (tag) => source.manifestDigest(sourceName, tag));
+        const listed = publicTags?.get(packageName);
+        if (rules.limit > 0 && listed) {
+          if (listed.complete) {
+            versions = await registryImageVersions(listed.tags, rules, (tag) => source.manifestDigest(sourceName, tag));
           } else {
             once(
               `tag-pages:${sourceName}`,
