@@ -51,13 +51,13 @@ Everything else lands in the not managed group: repositories that are not mirror
 
 ### 3. Adopt
 
-Tick **Adopt** and apply. For each untracked mirror the app creates a row from the mirror's source URL, preferring the source's own metadata and falling back to what Gitea reports if the source lookup returns nothing (a private repository without a token, for example, takes its private flag from Gitea).
+Tick **Adopt the N untracked mirrors** and apply. For each untracked mirror the app creates a row from the mirror's source URL, preferring the source's own metadata and falling back to what Gitea reports if the source lookup returns nothing (a private repository without a token, for example, takes its private flag from Gitea).
 
 The new row records where the mirror already lives and pins it there, even when your mirror strategy would put a new mirror somewhere else. That is deliberate: the next sync updates the existing mirror instead of creating a second copy in the "right" organization. Adoption inserts with the existing unique index on user and full name, so it cannot create duplicates.
 
 ### 4. Reset
 
-Tick **Reset** and apply. Each missing row goes back to `imported` with a note in its error field, and the next mirror run recreates the mirror on Gitea. A row is only called missing after a direct lookup of its expected location returned 404. A failed check leaves the row alone and lists it under could not be verified.
+Tick **Reset the N missing rows** and apply. Each missing row goes back to `imported` with a note in its error field, and the next mirror run recreates the mirror on Gitea. A row is only called missing after a direct lookup of its expected location returned 404. A failed check leaves the row alone and lists it under could not be verified.
 
 ### 5. Run it again
 
