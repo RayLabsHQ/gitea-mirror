@@ -11,6 +11,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Bell, Activity, Send, Info } from "lucide-react";
 import { toast } from "sonner";
+import { useTranslations } from "use-intl";
 import type { NotificationConfig } from "@/types/config";
 import { withBase } from "@/lib/base-path";
 import { cn } from "@/lib/utils";
@@ -33,7 +34,7 @@ interface NotificationSettingsProps {
 type Provider = "ntfy" | "apprise" | "gotify" | "webhook";
 
 const providerOptions: { value: Provider; label: string }[] = [
-  { value: "ntfy", label: "Ntfy.sh" },
+  { value: "ntfy", label: "Ntfy.sh" }, // i18n-ignore
   { value: "apprise", label: "Apprise" },
   { value: "gotify", label: "Gotify" },
   { value: "webhook", label: "Webhook" },
@@ -72,13 +73,8 @@ function Field({
   );
 }
 
-// Secrets are write-only: the API sends them empty with hasToken or
-// hasSecret set. An empty field keeps the saved one, null removes it.
-function secretPlaceholder(saved: boolean | undefined, fallback: string): string {
-  return saved ? "Saved. Leave empty to keep it" : fallback;
-}
-
 function RemoveSecretButton({ onClick }: { onClick: () => void }) {
+  const tCommon = useTranslations("common");
   return (
     <Button
       type="button"
@@ -86,7 +82,7 @@ function RemoveSecretButton({ onClick }: { onClick: () => void }) {
       className="h-auto p-0 text-[11px] text-muted-foreground"
       onClick={onClick}
     >
-      Remove
+      {tCommon("remove")}
     </Button>
   );
 }
@@ -96,7 +92,13 @@ export function NotificationSettings({
   onNotificationChange,
   isAutoSaving,
 }: NotificationSettingsProps) {
+  const t = useTranslations("config.notifications");
   const [isTesting, setIsTesting] = useState(false);
+
+  // Secrets are write-only: the API sends them empty with hasToken or
+  // hasSecret set. An empty field keeps the saved one, null removes it.
+  const secretPlaceholder = (saved: boolean | undefined, fallback: string): string =>
+    saved ? t("secretSaved") : fallback;
 
   const handleTestNotification = async () => {
     setIsTesting(true);
@@ -108,13 +110,13 @@ export function NotificationSettings({
       });
       const result = await resp.json();
       if (result.success) {
-        toast.success("Test notification sent successfully!");
+        toast.success(t("testSent"));
       } else {
-        toast.error(`Test failed: ${result.error || "Unknown error"}`);
+        toast.error(t("testFailed", { error: result.error || t("unknownError") }));
       }
     } catch (error) {
       toast.error(
-        `Test failed: ${error instanceof Error ? error.message : String(error)}`
+        t("testFailed", { error: error instanceof Error ? error.message : String(error) })
       );
     } finally {
       setIsTesting(false);
@@ -125,7 +127,7 @@ export function NotificationSettings({
     <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-2">
       <SettingsCard
         icon={Bell}
-        title="Notifications"
+        title={t("title")}
         enabled={notificationConfig.enabled}
         onEnabledChange={(checked) =>
           onNotificationChange({ ...notificationConfig, enabled: checked })
@@ -140,7 +142,7 @@ export function NotificationSettings({
             <>
               <StatusFooterItem
                 icon={Info}
-                label="Sends a test message with your current settings"
+                label={t("testHint")}
               />
               <Button
                 size="sm"
@@ -151,12 +153,12 @@ export function NotificationSettings({
                 {isTesting ? (
                   <>
                     <Activity className="mr-2 h-3.5 w-3.5 animate-spin" />
-                    Sending...
+                    {t("sending")}
                   </>
                 ) : (
                   <>
                     <Send className="mr-2 h-3.5 w-3.5" />
-                    Send test
+                    {t("sendTest")}
                   </>
                 )}
               </Button>
@@ -164,14 +166,14 @@ export function NotificationSettings({
           ) : (
             <StatusFooterItem
               icon={Info}
-              label="Get alerted when mirror jobs complete or fail"
+              label={t("offHint")}
             />
           )
         }
       >
         {notificationConfig.enabled && (
           <CardSection>
-            <SectionTitle>Provider</SectionTitle>
+            <SectionTitle>{t("provider")}</SectionTitle>
             <SegmentedControl
               options={providerOptions}
               value={notificationConfig.provider}
@@ -184,8 +186,8 @@ export function NotificationSettings({
               <div className="space-y-4 pt-2">
                 <Field
                   id="ntfy-url"
-                  label="Server URL"
-                  helper="Use https://ntfy.sh for the public server or your self-hosted instance URL"
+                  label={t("serverUrl")}
+                  helper={t("ntfyUrlHelp")}
                 >
                   <Input
                     id="ntfy-url"
@@ -207,9 +209,9 @@ export function NotificationSettings({
                 </Field>
                 <Field
                   id="ntfy-topic"
-                  label="Topic"
+                  label={t("topic")}
                   required
-                  helper="Choose a unique topic name. Anyone with the topic name can subscribe."
+                  helper={t("topicHelp")}
                 >
                   <Input
                     id="ntfy-topic"
@@ -230,8 +232,8 @@ export function NotificationSettings({
                 </Field>
                 <Field
                   id="ntfy-token"
-                  label="Access token (optional)"
-                  helper="Required if your ntfy server uses authentication"
+                  label={t("accessTokenOptional")}
+                  helper={t("ntfyTokenHelp")}
                   action={
                     notificationConfig.ntfy?.hasToken && !notificationConfig.ntfy?.token ? (
                       <RemoveSecretButton
@@ -267,8 +269,8 @@ export function NotificationSettings({
                 </Field>
                 <Field
                   id="ntfy-priority"
-                  label="Default priority"
-                  helper='Error notifications always use "high" priority regardless of this setting'
+                  label={t("defaultPriority")}
+                  helper={t("ntfyPriorityHelp")}
                 >
                   <Select
                     value={notificationConfig.ntfy?.priority || "default"}
@@ -288,11 +290,11 @@ export function NotificationSettings({
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="min">Min</SelectItem>
-                      <SelectItem value="low">Low</SelectItem>
-                      <SelectItem value="default">Default</SelectItem>
-                      <SelectItem value="high">High</SelectItem>
-                      <SelectItem value="urgent">Urgent</SelectItem>
+                      <SelectItem value="min">{t("priority.min")}</SelectItem>
+                      <SelectItem value="low">{t("priority.low")}</SelectItem>
+                      <SelectItem value="default">{t("priority.default")}</SelectItem>
+                      <SelectItem value="high">{t("priority.high")}</SelectItem>
+                      <SelectItem value="urgent">{t("priority.urgent")}</SelectItem>
                     </SelectContent>
                   </Select>
                 </Field>
@@ -303,9 +305,9 @@ export function NotificationSettings({
               <div className="space-y-4 pt-2">
                 <Field
                   id="apprise-url"
-                  label="Server URL"
+                  label={t("serverUrl")}
                   required
-                  helper="URL of your Apprise API server (e.g., http://apprise:8000)"
+                  helper={t("appriseUrlHelp")}
                 >
                   <Input
                     id="apprise-url"
@@ -326,9 +328,9 @@ export function NotificationSettings({
                 </Field>
                 <Field
                   id="apprise-token"
-                  label="Token / path"
+                  label={t("tokenPath")}
                   required
-                  helper="The Apprise API configuration token or key"
+                  helper={t("appriseTokenHelp")}
                 >
                   <Input
                     id="apprise-token"
@@ -348,8 +350,8 @@ export function NotificationSettings({
                 </Field>
                 <Field
                   id="apprise-tag"
-                  label="Tag filter (optional)"
-                  helper="Optional tag to filter which Apprise services receive notifications"
+                  label={t("tagFilterOptional")}
+                  helper={t("appriseTagHelp")}
                 >
                   <Input
                     id="apprise-tag"
@@ -375,9 +377,9 @@ export function NotificationSettings({
               <div className="space-y-4 pt-2">
                 <Field
                   id="gotify-url"
-                  label="Server URL"
+                  label={t("serverUrl")}
                   required
-                  helper="URL of your Gotify server"
+                  helper={t("gotifyUrlHelp")}
                 >
                   <Input
                     id="gotify-url"
@@ -399,9 +401,9 @@ export function NotificationSettings({
                 </Field>
                 <Field
                   id="gotify-token"
-                  label="Application token"
+                  label={t("applicationToken")}
                   required
-                  helper="Create an application in Gotify and paste its token here"
+                  helper={t("gotifyTokenHelp")}
                 >
                   <Input
                     id="gotify-token"
@@ -424,8 +426,8 @@ export function NotificationSettings({
                 </Field>
                 <Field
                   id="gotify-priority"
-                  label="Default priority (0-10)"
-                  helper="Error notifications always use priority 8 regardless of this setting"
+                  label={t("defaultPriorityRange")}
+                  helper={t("gotifyPriorityHelp")}
                 >
                   <Input
                     id="gotify-priority"
@@ -453,9 +455,9 @@ export function NotificationSettings({
               <div className="space-y-4 pt-2">
                 <Field
                   id="webhook-url"
-                  label="Webhook URL"
+                  label={t("webhookUrl")}
                   required
-                  helper="Notifications are sent as a JSON POST with title, message, type, and timestamp fields"
+                  helper={t("webhookUrlHelp")}
                 >
                   <Input
                     id="webhook-url"
@@ -475,8 +477,8 @@ export function NotificationSettings({
                 </Field>
                 <Field
                   id="webhook-secret"
-                  label="Signing secret (optional)"
-                  helper="If set, requests include an X-Webhook-Signature header with an HMAC-SHA256 hex digest of the body (sha256=...)"
+                  label={t("signingSecretOptional")}
+                  helper={t("webhookSecretHelp")}
                   action={
                     notificationConfig.webhook?.hasSecret && !notificationConfig.webhook?.secret ? (
                       <RemoveSecretButton
@@ -522,21 +524,21 @@ export function NotificationSettings({
       {notificationConfig.enabled && (
         <SettingsCard
           icon={Activity}
-          title="Notification Events"
+          title={t("eventsTitle")}
           footer={
             // as tall as the footer beside it, which holds a button
             <div className="flex min-h-8 items-center">
               <StatusFooterItem
                 icon={Info}
-                label="Error notifications are always sent at high priority"
+                label={t("eventsFooter")}
               />
             </div>
           }
         >
           <CardSection>
             <SwitchRow
-              label="Sync errors"
-              description="Notify when a mirror job fails or needs attention"
+              label={t("syncErrors")}
+              description={t("syncErrorsDescription")}
               checked={notificationConfig.notifyOnSyncError}
               onCheckedChange={(checked) =>
                 onNotificationChange({
@@ -549,8 +551,8 @@ export function NotificationSettings({
           <CardDivider />
           <CardSection>
             <SwitchRow
-              label="Sync success"
-              description="Notify when a mirror job completes successfully"
+              label={t("syncSuccess")}
+              description={t("syncSuccessDescription")}
               checked={notificationConfig.notifyOnSyncSuccess}
               onCheckedChange={(checked) =>
                 onNotificationChange({
@@ -563,8 +565,8 @@ export function NotificationSettings({
           <CardDivider />
           <CardSection>
             <SwitchRow
-              label="New repositories discovered"
-              description="Notify when new repositories are discovered and imported; choose below which ones"
+              label={t("newRepos")}
+              description={t("newReposDescription")}
               checked={notificationConfig.notifyOnNewRepo}
               onCheckedChange={(checked) =>
                 onNotificationChange({
@@ -581,8 +583,8 @@ export function NotificationSettings({
               )}
             >
               <SwitchRow
-                label="In your account"
-                description="Repositories owned by your account"
+                label={t("ownRepos")}
+                description={t("ownReposDescription")}
                 checked={notificationConfig.notifyOnNewOwnRepo}
                 disabled={!notificationConfig.notifyOnNewRepo}
                 onCheckedChange={(checked) =>
@@ -593,8 +595,8 @@ export function NotificationSettings({
                 }
               />
               <SwitchRow
-                label="In an organization"
-                description="Repositories of one of your organizations"
+                label={t("orgRepos")}
+                description={t("orgReposDescription")}
                 checked={notificationConfig.notifyOnNewOrgRepo}
                 disabled={!notificationConfig.notifyOnNewRepo}
                 onCheckedChange={(checked) =>
@@ -605,8 +607,8 @@ export function NotificationSettings({
                 }
               />
               <SwitchRow
-                label="Starred repositories"
-                description="Repositories you starred; all stars share one notification"
+                label={t("starredRepos")}
+                description={t("starredReposDescription")}
                 checked={notificationConfig.notifyOnNewStarredRepo}
                 disabled={!notificationConfig.notifyOnNewRepo}
                 onCheckedChange={(checked) =>
@@ -621,8 +623,8 @@ export function NotificationSettings({
           <CardDivider />
           <CardSection>
             <SwitchRow
-              label="Repository cleanup"
-              description="Notify when Repository Cleanup archives or removes a repository whose source is gone, or fails to"
+              label={t("cleanup")}
+              description={t("cleanupDescription")}
               checked={notificationConfig.notifyOnCleanup === true}
               onCheckedChange={(checked) =>
                 onNotificationChange({

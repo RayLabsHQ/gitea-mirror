@@ -7,6 +7,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { API_BASE, apiRequest, showErrorToast } from '@/lib/utils';
 import { toast } from 'sonner';
+import { useTranslations } from 'use-intl';
 import { Plus, Trash2, Loader2, AlertCircle, Info, KeyRound, Shield, ShieldCheck, Edit2 } from 'lucide-react';
 import { Skeleton } from '../ui/skeleton';
 import { Badge } from '../ui/badge';
@@ -15,7 +16,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { MultiSelect } from '@/components/ui/multi-select';
 import { withBase } from '@/lib/base-path';
 import { SwitchRow } from './settings-ui';
-import { domainIsIssuerHost, ISSUER_HOST_DOMAIN_WARNING } from '@/lib/sso/domain-check';
+import { domainIsIssuerHost } from '@/lib/sso/domain-check';
 
 function isTrustedIssuer(issuer: string, allowedHosts: string[]): boolean {
   try {
@@ -69,6 +70,8 @@ interface SSOProvider {
 }
 
 export function SSOSettings() {
+  const t = useTranslations('config.sso');
+  const tCommon = useTranslations('common');
   const [providers, setProviders] = useState<SSOProvider[]>([]);
   // Only the instance owner (the first account) can see and manage
   // providers; everyone else gets a 403 from the API.
@@ -130,7 +133,7 @@ export function SSOSettings() {
         setCanManageProviders(false);
         setProviders([]);
       } else if (!providersRes.ok) {
-        throw new Error(`Could not load SSO providers (HTTP ${providersRes.status})`);
+        throw new Error(t('loadFailed', { status: String(providersRes.status) }));
       } else {
         const body = (await providersRes.json()) as SSOProvider[] | { providers: SSOProvider[] };
         setCanManageProviders(true);
@@ -146,7 +149,7 @@ export function SSOSettings() {
 
   const discoverOIDC = async () => {
     if (!providerForm.issuer) {
-      toast.error('Please enter an issuer URL');
+      toast.error(t('issuerRequired'));
       return;
     }
 
@@ -166,7 +169,7 @@ export function SSOSettings() {
         discoveryEndpoint: discovered.discoveryEndpoint || `${providerForm.issuer}/.well-known/openid-configuration`,
       }));
 
-      toast.success('OIDC configuration discovered successfully');
+      toast.success(t('discovered'));
     } catch (error) {
       showErrorToast(error, toast);
     } finally {
@@ -213,7 +216,7 @@ export function SSOSettings() {
           data: requestData,
         });
         setProviders(providers.map(p => p.id === editingProvider.id ? updatedProvider : p));
-        toast.success('SSO provider updated successfully');
+        toast.success(t('updated'));
       } else {
         // Create new provider
         const newProvider = await apiRequest<SSOProvider>('/sso/providers', {
@@ -221,7 +224,7 @@ export function SSOSettings() {
           data: requestData,
         });
         setProviders([...providers, newProvider]);
-        toast.success('SSO provider created successfully');
+        toast.success(t('created'));
       }
 
       setShowProviderDialog(false);
@@ -286,7 +289,7 @@ export function SSOSettings() {
     try {
       await apiRequest(`/sso/providers?id=${id}`, { method: 'DELETE' });
       setProviders(providers.filter(p => p.id !== id));
-      toast.success('Provider deleted successfully');
+      toast.success(t('deleted'));
     } catch (error) {
       showErrorToast(error, toast);
     }
@@ -309,7 +312,7 @@ export function SSOSettings() {
       <div className="flex flex-col overflow-hidden rounded-xl border border-border bg-card">
         <div className="flex items-center gap-3 px-6 py-4">
           <KeyRound className="h-5 w-5 text-muted-foreground" />
-          <h3 className="text-base font-semibold">Sign-in Methods</h3>
+          <h3 className="text-base font-semibold">{t('signInMethods')}</h3>
         </div>
         <div className="border-t border-border" />
         <div className="flex-1 divide-y divide-border p-6">
@@ -317,24 +320,24 @@ export function SSOSettings() {
               reflect real state and explain where each is controlled. */}
           <SwitchRow
             className="py-4 first:pt-0 last:pb-0"
-            label="Email & Password"
-            badge="DEFAULT"
-            description="Built-in accounts, always available"
-            info="Always enabled so you can never lock yourself out."
+            label={t('emailPassword')}
+            badge={t('defaultBadge')}
+            description={t('emailPasswordDescription')}
+            info={t('emailPasswordInfo')}
             checked
             disabled
             onCheckedChange={() => {}}
           />
           <SwitchRow
             className="py-4 first:pt-0 last:pb-0"
-            label="Single Sign-On (OIDC)"
-            description="Sign in through an external identity provider"
+            label={t('ssoOidc')}
+            description={t('ssoOidcDescription')}
             info={
               !canManageProviders
-                ? "Identity providers are managed by the instance owner, the first account created on this instance."
+                ? t('ssoOidcOwnerOnly')
                 : providers.length > 0
-                ? `${providers.length} provider${providers.length !== 1 ? 's' : ''} configured`
-                : "Turns on automatically when you add an identity provider."
+                ? t('providersConfigured', { count: providers.length })
+                : t('ssoOidcEmpty')
             }
             checked={providers.length > 0}
             disabled
@@ -342,9 +345,9 @@ export function SSOSettings() {
           />
           <SwitchRow
             className="py-4 first:pt-0 last:pb-0"
-            label="Header Authentication"
-            description="Trust identity headers from your reverse proxy"
-            info="Controlled by the HEADER_AUTH environment variables. See the environment variable docs."
+            label={t('headerAuth')}
+            description={t('headerAuthDescription')}
+            info={t('headerAuthInfo')}
             checked={headerAuthEnabled}
             disabled
             onCheckedChange={() => {}}
@@ -353,7 +356,7 @@ export function SSOSettings() {
         <div className="border-t border-border" />
         <div className="flex items-center gap-2 px-6 py-3.5 text-xs text-muted-foreground/70">
           <Shield className="h-3.5 w-3.5" />
-          Only enable header auth behind a trusted reverse proxy
+          {t('headerAuthFooter')}
         </div>
       </div>
 
@@ -364,7 +367,7 @@ export function SSOSettings() {
         <div className="flex items-center justify-between gap-3 px-6 py-3">
           <div className="flex items-center gap-3">
             <ShieldCheck className="h-5 w-5 text-muted-foreground" />
-            <h3 className="text-base font-semibold">Identity Providers</h3>
+            <h3 className="text-base font-semibold">{t('identityProviders')}</h3>
           </div>
           <Dialog open={showProviderDialog} onOpenChange={setShowProviderDialog}>
             <DialogTrigger asChild>
@@ -374,16 +377,16 @@ export function SSOSettings() {
                 disabled={!canManageProviders}
               >
                 <Plus className="h-4 w-4" />
-                Add provider
+                {t('addProvider')}
               </Button>
             </DialogTrigger>
             <DialogContent className="max-w-2xl max-h-[90vh] md:max-h-[85vh] lg:max-h-[90vh] overflow-hidden flex flex-col">
               <DialogHeader className="flex-shrink-0">
-                <DialogTitle>{editingProvider ? 'Edit SSO Provider' : 'Add SSO Provider'}</DialogTitle>
+                <DialogTitle>{editingProvider ? t('editTitle') : t('addTitle')}</DialogTitle>
                 <DialogDescription>
                   {editingProvider 
-                    ? 'Update the configuration for this identity provider'
-                    : 'Configure an external identity provider for user authentication'}
+                    ? t('editDescription')
+                    : t('addDescription')}
                 </DialogDescription>
               </DialogHeader>
               <div className="flex-1 overflow-y-auto px-1 -mx-1 [&_label]:text-xs [&_label]:font-medium [&_label]:text-muted-foreground">
@@ -393,6 +396,7 @@ export function SSOSettings() {
                       value="oidc"
                       className="rounded-md text-xs text-muted-foreground data-[state=active]:bg-background data-[state=active]:font-medium data-[state=active]:text-foreground data-[state=active]:shadow-sm"
                     >
+                      {/* i18n-ignore */}
                       OIDC / OAuth2
                     </TabsTrigger>
                     <TabsTrigger
@@ -407,7 +411,7 @@ export function SSOSettings() {
                   <div className="space-y-4 mt-4">
                   <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-2">
-                      <Label htmlFor="providerId">Provider ID</Label>
+                      <Label htmlFor="providerId">{t('providerId')}</Label>
                       <Input
                         id="providerId"
                         value={providerForm.providerId}
@@ -417,7 +421,7 @@ export function SSOSettings() {
                       />
                     </div>
                     <div className="space-y-2">
-                      <Label htmlFor="domain">Email Domain</Label>
+                      <Label htmlFor="domain">{t('emailDomain')}</Label>
                       <Input
                         id="domain"
                         value={providerForm.domain}
@@ -427,18 +431,18 @@ export function SSOSettings() {
                       />
                       {domainIsIssuerHost(providerForm.domain, providerForm.issuer) ? (
                         <p id="domain-help" className="text-xs text-amber-600 dark:text-amber-400">
-                          {ISSUER_HOST_DOMAIN_WARNING}
+                          {t('issuerHostWarning')}
                         </p>
                       ) : (
                         <p id="domain-help" className="text-xs text-muted-foreground">
-                          Your users' email domain. Separate several with commas. New accounts and account linking through SSO only work for these.
+                          {t('emailDomainHelp')}
                         </p>
                       )}
                     </div>
                   </div>
 
                   <div className="space-y-2">
-                    <Label htmlFor="issuer">Issuer URL</Label>
+                    <Label htmlFor="issuer">{t('issuerUrl')}</Label>
                     <div className="flex gap-2">
                       <Input
                         id="issuer"
@@ -452,28 +456,28 @@ export function SSOSettings() {
                           onClick={discoverOIDC}
                           disabled={isDiscovering}
                         >
-                          {isDiscovering ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Discover'}
+                          {isDiscovering ? <Loader2 className="h-4 w-4 animate-spin" /> : t('discover')}
                         </Button>
                       )}
                     </div>
                   </div>
 
                   <div className="space-y-2">
-                    <Label htmlFor="organizationId">Organization ID (Optional)</Label>
+                    <Label htmlFor="organizationId">{t('organizationIdOptional')}</Label>
                     <Input
                       id="organizationId"
                       value={providerForm.organizationId}
                       onChange={e => setProviderForm(prev => ({ ...prev, organizationId: e.target.value }))}
                       placeholder="org_123"
                     />
-                    <p className="text-xs text-muted-foreground">Link this provider to an organization for automatic user provisioning</p>
+                    <p className="text-xs text-muted-foreground">{t('organizationIdHelp')}</p>
                   </div>
                 </div>
 
                 <TabsContent value="oidc" className="space-y-4">
                   <div className="grid grid-cols-2 gap-4">
                     <div className="space-y-2">
-                      <Label htmlFor="clientId">Client ID</Label>
+                      <Label htmlFor="clientId">{t('clientId')}</Label>
                       <Input
                         id="clientId"
                         value={providerForm.clientId}
@@ -481,12 +485,12 @@ export function SSOSettings() {
                       />
                     </div>
                     <div className="space-y-2">
-                      <Label htmlFor="clientSecret">Client Secret</Label>
+                      <Label htmlFor="clientSecret">{t('clientSecret')}</Label>
                       <Input
                         id="clientSecret"
                         type="password"
                         autoComplete="new-password"
-                        placeholder={editingProvider ? "Leave blank to keep the current secret" : ""}
+                        placeholder={editingProvider ? t('clientSecretKeep') : ""}
                         value={providerForm.clientSecret}
                         onChange={e => setProviderForm(prev => ({ ...prev, clientSecret: e.target.value }))}
                       />
@@ -494,7 +498,7 @@ export function SSOSettings() {
                   </div>
 
                   <div className="space-y-2">
-                    <Label htmlFor="authEndpoint">Authorization Endpoint</Label>
+                    <Label htmlFor="authEndpoint">{t('authorizationEndpoint')}</Label>
                     <Input
                       id="authEndpoint"
                       value={providerForm.authorizationEndpoint}
@@ -504,7 +508,7 @@ export function SSOSettings() {
                   </div>
 
                   <div className="space-y-2">
-                    <Label htmlFor="tokenEndpoint">Token Endpoint</Label>
+                    <Label htmlFor="tokenEndpoint">{t('tokenEndpoint')}</Label>
                     <Input
                       id="tokenEndpoint"
                       value={providerForm.tokenEndpoint}
@@ -514,20 +518,20 @@ export function SSOSettings() {
                   </div>
 
                   <div className="space-y-2">
-                    <Label htmlFor="scopes">OAuth Scopes</Label>
+                    <Label htmlFor="scopes">{t('oauthScopes')}</Label>
                     <MultiSelect
                       options={[
-                        { label: "OpenID", value: "openid" },
-                        { label: "Email", value: "email" },
-                        { label: "Profile", value: "profile" },
-                        { label: "Offline Access", value: "offline_access" },
+                        { label: "OpenID", value: "openid" }, // i18n-ignore
+                        { label: t('scopeEmail'), value: "email" },
+                        { label: t('scopeProfile'), value: "profile" },
+                        { label: t('scopeOfflineAccess'), value: "offline_access" },
                       ]}
                       selected={providerForm.scopes}
                       onChange={(scopes) => setProviderForm(prev => ({ ...prev, scopes }))}
-                      placeholder="Select scopes..."
+                      placeholder={t('selectScopes')}
                     />
                     <p className="text-xs text-muted-foreground">
-                      Select the OAuth scopes to request from the provider
+                      {t('scopesHelp')}
                     </p>
                   </div>
 
@@ -537,17 +541,17 @@ export function SSOSettings() {
                       checked={providerForm.pkce}
                       onCheckedChange={(checked) => setProviderForm(prev => ({ ...prev, pkce: checked }))}
                     />
-                    <Label htmlFor="pkce">Enable PKCE</Label>
+                    <Label htmlFor="pkce">{t('enablePkce')}</Label>
                   </div>
 
                   <Alert>
                     <AlertCircle className="h-4 w-4" />
                     <AlertDescription>
                       <div className="space-y-2">
-                        <p>Redirect URL: {buildAbsoluteAppUrl(`/api/auth/sso/callback/${providerForm.providerId || '{provider-id}'}`)}</p>
+                        <p>{t('redirectUrl', { url: buildAbsoluteAppUrl(`/api/auth/sso/callback/${providerForm.providerId || '{provider-id}'}`) })}</p>
                         {isTrustedIssuer(providerForm.issuer, ['google.com']) && (
                           <p className="text-xs text-muted-foreground">
-                            Note: Google doesn't support the "offline_access" scope. Make sure to exclude it from the selected scopes.
+                            {t('googleOfflineNote')}
                           </p>
                         )}
                       </div>
@@ -557,7 +561,7 @@ export function SSOSettings() {
 
                 <TabsContent value="saml" className="space-y-4">
                   <div className="space-y-2">
-                    <Label htmlFor="entryPoint">SAML Entry Point</Label>
+                    <Label htmlFor="entryPoint">{t('samlEntryPoint')}</Label>
                     <Input
                       id="entryPoint"
                       value={providerForm.entryPoint}
@@ -567,7 +571,7 @@ export function SSOSettings() {
                   </div>
 
                   <div className="space-y-2">
-                    <Label htmlFor="cert">X.509 Certificate</Label>
+                    <Label htmlFor="cert">{t('certificate')}</Label>
                     <Textarea
                       id="cert"
                       value={providerForm.cert}
@@ -583,15 +587,15 @@ export function SSOSettings() {
                       checked={providerForm.wantAssertionsSigned}
                       onCheckedChange={(checked) => setProviderForm(prev => ({ ...prev, wantAssertionsSigned: checked }))}
                     />
-                    <Label htmlFor="wantAssertionsSigned">Require Signed Assertions</Label>
+                    <Label htmlFor="wantAssertionsSigned">{t('requireSignedAssertions')}</Label>
                   </div>
 
                   <Alert>
                     <AlertCircle className="h-4 w-4" />
                     <AlertDescription>
                       <div className="space-y-1">
-                        <p>Callback URL: {buildAbsoluteAppUrl(`/api/auth/sso/saml2/callback/${providerForm.providerId || '{provider-id}'}`)}</p>
-                        <p>SP Metadata: {buildAbsoluteAppUrl(`/api/auth/sso/saml2/sp/metadata?providerId=${providerForm.providerId || '{provider-id}'}`)}</p>
+                        <p>{t('callbackUrl', { url: buildAbsoluteAppUrl(`/api/auth/sso/saml2/callback/${providerForm.providerId || '{provider-id}'}`) })}</p>
+                        <p>{t('spMetadata', { url: buildAbsoluteAppUrl(`/api/auth/sso/saml2/sp/metadata?providerId=${providerForm.providerId || '{provider-id}'}`) })}</p>
                       </div>
                     </AlertDescription>
                   </Alert>
@@ -630,7 +634,7 @@ export function SSOSettings() {
                     });
                   }}
                 >
-                  Cancel
+                  {tCommon('cancel')}
                 </Button>
                 <Button
                   onClick={createProvider}
@@ -639,10 +643,10 @@ export function SSOSettings() {
                   {addingProvider ? (
                     <>
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      {editingProvider ? 'Updating...' : 'Creating...'}
+                      {editingProvider ? t('updating') : tCommon('creating')}
                     </>
                   ) : (
-                    editingProvider ? 'Update Provider' : 'Create Provider'
+                    editingProvider ? t('updateProvider') : t('createProvider')
                   )}
                 </Button>
               </DialogFooter>
@@ -654,9 +658,9 @@ export function SSOSettings() {
           {!canManageProviders ? (
             <div className="text-center py-12">
               <ShieldCheck className="mx-auto h-12 w-12 text-muted-foreground/50" />
-              <h3 className="mt-4 text-lg font-medium">Managed by the instance owner</h3>
+              <h3 className="mt-4 text-lg font-medium">{t('ownerOnlyTitle')}</h3>
               <p className="mt-2 text-sm text-muted-foreground max-w-sm mx-auto">
-                Only the first account created on this instance can add or change identity providers. Ask them if you need one.
+                {t('ownerOnlyDescription')}
               </p>
             </div>
           ) : providers.length === 0 ? (
@@ -666,14 +670,14 @@ export function SSOSettings() {
                   <path strokeLinecap="round" strokeLinejoin="round" d="M15.75 5.25a3 3 0 013 3m3 0a6 6 0 01-7.029 5.912c-.563-.097-1.159.026-1.563.43L10.5 17.25H8.25v2.25H6v2.25H2.25v-2.818c0-.597.237-1.17.659-1.591l6.499-6.499c.404-.404.527-1 .43-1.563A6 6 0 1121.75 8.25z" />
                 </svg>
               </div>
-              <h3 className="mt-4 text-lg font-medium">No SSO providers configured</h3>
+              <h3 className="mt-4 text-lg font-medium">{t('emptyTitle')}</h3>
               <p className="mt-2 text-sm text-muted-foreground max-w-sm mx-auto">
-                Enable Single Sign-On by adding an external identity provider like Google, Azure AD, or any OIDC-compliant service.
+                {t('emptyDescription')}
               </p>
               <div className="mt-6">
                 <Button onClick={() => setShowProviderDialog(true)}>
                   <Plus className="h-4 w-4" />
-                  Add Your First Provider
+                  {t('addFirstProvider')}
                 </Button>
               </div>
             </div>
@@ -692,31 +696,31 @@ export function SSOSettings() {
                       <p className="text-sm text-muted-foreground mb-3">{provider.domain}</p>
                       {provider.domainVerified === false && (
                         <p className="text-xs text-amber-600 dark:text-amber-400 -mt-2 mb-3">
-                          Added by another account before only the instance owner could manage providers, so nobody can sign in with it right now. If you recognize it, edit and save it to turn it back on. If not, delete it.
+                          {t('unverifiedProvider')}
                         </p>
                       )}
                       {domainIsIssuerHost(provider.domain, provider.issuer) && (
                         <p className="text-xs text-amber-600 dark:text-amber-400 -mt-2 mb-3">
-                          {ISSUER_HOST_DOMAIN_WARNING}
+                          {t('issuerHostWarning')}
                         </p>
                       )}
 
                       <div className="space-y-2">
                         <div className="flex items-start gap-2 text-sm">
-                          <span className="w-24 shrink-0 font-medium text-foreground">Issuer:</span>
+                          <span className="w-24 shrink-0 font-medium text-foreground">{t('issuerLabel')}</span>
                           <span className="text-muted-foreground break-all">{provider.issuer}</span>
                         </div>
 
                         {provider.oidcConfig && (
                           <>
                             <div className="flex items-start gap-2 text-sm">
-                              <span className="w-24 shrink-0 font-medium text-foreground">Client ID:</span>
+                              <span className="w-24 shrink-0 font-medium text-foreground">{t('clientIdLabel')}</span>
                               <span className="font-mono text-xs text-muted-foreground break-all">{provider.oidcConfig.clientId}</span>
                             </div>
 
                             {provider.oidcConfig.scopes && provider.oidcConfig.scopes.length > 0 && (
                               <div className="flex items-start gap-2 text-sm">
-                                <span className="w-24 shrink-0 font-medium text-foreground">Scopes:</span>
+                                <span className="w-24 shrink-0 font-medium text-foreground">{t('scopesLabel')}</span>
                                 <div className="flex flex-wrap gap-1">
                                   {provider.oidcConfig.scopes.map(scope => (
                                     <Badge key={scope} variant="secondary" className="text-xs">
@@ -731,14 +735,14 @@ export function SSOSettings() {
 
                         {provider.samlConfig && (
                           <div className="flex items-start gap-2 text-sm">
-                            <span className="w-24 shrink-0 font-medium text-foreground">Entry Point:</span>
+                            <span className="w-24 shrink-0 font-medium text-foreground">{t('entryPointLabel')}</span>
                             <span className="text-muted-foreground break-all">{provider.samlConfig.entryPoint}</span>
                           </div>
                         )}
 
                         {provider.organizationId && (
                           <div className="flex items-start gap-2 text-sm">
-                            <span className="w-24 shrink-0 font-medium text-foreground">Organization:</span>
+                            <span className="w-24 shrink-0 font-medium text-foreground">{t('organizationLabel')}</span>
                             <span className="text-muted-foreground">{provider.organizationId}</span>
                           </div>
                         )}
@@ -772,7 +776,7 @@ export function SSOSettings() {
         <div className="border-t border-border" />
         <div className="flex items-center gap-2 px-6 py-3.5 text-xs text-muted-foreground/70">
           <Info className="h-3.5 w-3.5" />
-          Users are matched to existing accounts by email address
+          {t('footer')}
         </div>
       </div>
     </div>

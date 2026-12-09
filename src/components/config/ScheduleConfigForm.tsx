@@ -11,6 +11,7 @@ import {
   SelectValue,
 } from "../ui/select";
 import { RefreshCw } from "lucide-react";
+import { useTranslations } from "use-intl";
 
 interface ScheduleConfigFormProps {
   config: ScheduleConfig;
@@ -25,6 +26,8 @@ export function ScheduleConfigForm({
   onAutoSave,
   isAutoSaving = false,
 }: ScheduleConfigFormProps) {
+  const t = useTranslations("config.schedule");
+  const tCommon = useTranslations("common");
   // Re-render timestamps when the user changes the 12h/24h preference.
   useTimeFormat();
 
@@ -46,15 +49,15 @@ export function ScheduleConfigForm({
   };
 
   // Predefined intervals
-  const intervals: { value: number; label: string }[] = [
-    { value: 3600, label: "1 hour" },
-    { value: 7200, label: "2 hours" },
-    { value: 14400, label: "4 hours" },
-    { value: 28800, label: "8 hours" },
-    { value: 43200, label: "12 hours" },
-    { value: 86400, label: "1 day" },
-    { value: 172800, label: "2 days" },
-    { value: 604800, label: "1 week" },
+  const intervals: { value: number; unit: "hour" | "day" | "week"; count: number }[] = [
+    { value: 3600, unit: "hour", count: 1 },
+    { value: 7200, unit: "hour", count: 2 },
+    { value: 14400, unit: "hour", count: 4 },
+    { value: 28800, unit: "hour", count: 8 },
+    { value: 43200, unit: "hour", count: 12 },
+    { value: 86400, unit: "day", count: 1 },
+    { value: 172800, unit: "day", count: 2 },
+    { value: 604800, unit: "week", count: 1 },
   ];
 
   return (
@@ -63,7 +66,7 @@ export function ScheduleConfigForm({
         {isAutoSaving && (
           <div className="absolute top-4 right-4 flex items-center text-sm text-muted-foreground">
             <RefreshCw className="h-3 w-3 animate-spin mr-1" />
-            <span className="text-xs">Auto-saving...</span>
+            <span className="text-xs">{t("autoSaving")}</span>
           </div>
         )}
         <div className="flex flex-col gap-y-4">
@@ -87,7 +90,7 @@ export function ScheduleConfigForm({
               htmlFor="enabled"
               className="select-none ml-2 block text-sm font-medium"
             >
-              Enable Automatic Syncing
+              {t("enable")}
             </label>
           </div>
 
@@ -97,7 +100,7 @@ export function ScheduleConfigForm({
                 htmlFor="interval"
                 className="block text-sm font-medium mb-1.5"
               >
-                Sync Interval
+                {t("interval")}
               </label>
 
               <Select
@@ -110,7 +113,7 @@ export function ScheduleConfigForm({
                 }
               >
                 <SelectTrigger className="w-full border border-input dark:bg-background dark:hover:bg-background">
-                  <SelectValue placeholder="Select interval" />
+                  <SelectValue placeholder={t("selectInterval")} />
                 </SelectTrigger>
                 <SelectContent className="bg-background text-foreground border border-input shadow-sm">
                   {intervals.map((interval) => (
@@ -119,19 +122,18 @@ export function ScheduleConfigForm({
                       value={interval.value.toString()}
                       className="cursor-pointer text-sm px-3 py-2 hover:bg-accent focus:bg-accent focus:text-accent-foreground"
                     >
-                      {interval.label}
+                      {t("intervalOption", { unit: interval.unit, count: interval.count })}
                     </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
 
               <p className="text-xs text-muted-foreground mt-1">
-                How often the sync process should run.
+                {t("intervalHelp")}
               </p>
               <div className="mt-2 p-2 bg-muted/50 rounded-md">
                 <p className="text-xs text-muted-foreground">
-                  <strong>Sync Schedule:</strong> Repositories will be synchronized at the specified interval.
-                  Choose shorter intervals for frequently updated repositories, longer intervals for stable ones.
+                  {t.rich("scheduleNote", { strong: (chunks) => <strong>{chunks}</strong> })}
                 </p>
               </div>
             </div>
@@ -139,17 +141,17 @@ export function ScheduleConfigForm({
 
           <div className="flex gap-x-4">
             <div className="flex-1">
-              <label className="block text-sm font-medium mb-1">Last Sync</label>
+              <label className="block text-sm font-medium mb-1">{t("lastSync")}</label>
               <div className="text-sm">
-                {config.lastRun ? formatDate(config.lastRun) : "Never"}
+                {config.lastRun ? formatDate(config.lastRun) : tCommon("never")}
               </div>
             </div>
 
             {config.enabled && (
               <div className="flex-1">
-                <label className="block text-sm font-medium mb-1">Next Sync</label>
+                <label className="block text-sm font-medium mb-1">{t("nextSync")}</label>
                 <div className="text-sm">
-                  {config.nextRun ? formatDate(config.nextRun) : "Never"}
+                  {config.nextRun ? formatDate(config.nextRun) : tCommon("never")}
                 </div>
               </div>
             )}
