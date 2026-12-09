@@ -28,6 +28,7 @@ import {
   SOURCE_PROVIDER_DEFAULT_URLS,
   SOURCE_PROVIDER_KINDS,
   sourceKindAddsUsers,
+  sourceKindListsPublicOrganizations,
   sourceKindListsRepositories,
   SOURCE_PROVIDER_LABELS,
   SOURCE_PROVIDER_ORG_NOUNS,
@@ -336,7 +337,7 @@ export default function AddOrganizationDialog({
                       <SelectValue placeholder="Select provider" />
                     </SelectTrigger>
                     <SelectContent>
-                      {SOURCE_PROVIDER_KINDS.filter(sourceKindListsRepositories).map((kind) => {
+                      {SOURCE_PROVIDER_KINDS.filter(sourceKindListsPublicOrganizations).map((kind) => {
                         const ProviderIcon = SOURCE_PROVIDER_ICONS[kind];
                         return (
                           <SelectItem key={kind} value={kind}>

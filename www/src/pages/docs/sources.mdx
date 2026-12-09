@@ -13,10 +13,10 @@ A source is the host Gitea Mirror pulls repositories from. Each account can conn
 | GitHub | github.com and GitHub Enterprise | `https://github.com` |
 | GitLab | gitlab.com and self-hosted GitLab | `https://gitlab.com` |
 | Gitea / Forgejo | Codeberg and any self-hosted Gitea or Forgejo | `https://codeberg.org` |
-| Gitee | gitee.com and self-hosted Gitee Enterprise | `https://gitee.com` |
+| Gitee (beta) | gitee.com | `https://gitee.com` |
 | Git URL (beta) | Any host that can be cloned over http(s): cgit, gitweb, Gitflic, kernel.org and the like | none, the host is required |
 
-GitHub, GitLab, Gitea / Forgejo and Gitee are supported. Git URL carries a BETA pill in the dropdown: it is tested end to end against real hosts, but has had little time in the field. Sources other than GitHub also carry a short note under the dropdown saying what they cannot mirror.
+GitHub, GitLab and Gitea / Forgejo are supported. Gitee and Git URL carry a BETA pill in the dropdown: they work end to end against the real hosts, but have had little time in the field. Sources other than GitHub also carry a short note under the dropdown saying what they cannot mirror.
 
 <img src="/assets/sources.png" alt="The Add source editor on the Sources card, with the Source dropdown, instance URL, username and token fields" class="dark:hidden" />
 <img src="/assets/sources_dark.png" alt="The Add source editor on the Sources card, with the Source dropdown, instance URL, username and token fields" class="hidden dark:block" />
@@ -79,7 +79,7 @@ The code itself is copied by the destination: Gitea and Forgejo pull from the so
 | Scheduled sync | yes | yes | yes | yes | yes |
 | Auto import of new repositories | yes | yes | yes | yes | no |
 | Cleanup of repositories deleted upstream | yes | yes | yes | yes | no |
-| Entire organizations (GitLab: top level groups) | yes | yes | yes | yes | no |
+| Entire organizations (GitLab: top level groups) | yes | yes | yes | with a token | no |
 | Starred repositories | yes | yes | yes | yes | no |
 | Private repositories | yes | yes | yes | yes | yes, with a login |
 | Add a single repository by URL | yes | yes | yes | yes | yes |

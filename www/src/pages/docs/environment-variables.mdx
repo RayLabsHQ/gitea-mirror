@@ -81,7 +81,7 @@ The variable names are historical: `GITHUB_USERNAME` and `GITHUB_TOKEN` hold the
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `SOURCE_PROVIDER` | `github` | Which host repositories are pulled from: `github`, `gitlab`, `gitea`, `gitee` or `git`. `gitea` also covers Forgejo and Codeberg, and `git` is a plain git host. `git` is beta. |
+| `SOURCE_PROVIDER` | `github` | Which host repositories are pulled from: `github`, `gitlab`, `gitea`, `gitee` or `git`. `gitea` also covers Forgejo and Codeberg, and `git` is a plain git host. `gitee` and `git` are beta. |
 | `SOURCE_URL` | per source | Base URL of the GitLab, Gitea / Forgejo or Gitee instance (`https://gitlab.com`, `https://codeberg.org`, or `https://gitee.com`). Ignored for GitHub, which uses `GH_API_URL`. |
 | `GITLAB_PAGE_SIZE` | `100` | How many projects a GitLab listing asks for at a time, from 10 to 100. Gitea Mirror starts at 100 and drops to 50, 20, then 10 when a page times out, which costs about 30 s per step on every import. Set a lower value for a slow GitLab so it starts there; it still steps down below it. |
 | `GITHUB_USERNAME` | none | Your username on the source host. |

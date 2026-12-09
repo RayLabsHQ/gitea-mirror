@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   isBetaSourceProvider,
+  sourceKindListsPublicOrganizations,
   isValidSourceOrgName,
   SOURCE_PROVIDER_DEFAULT_URLS,
   getRepositorySource,
@@ -17,7 +18,7 @@ describe("isBetaSourceProvider", () => {
     expect(isBetaSourceProvider("github")).toBe(false);
     expect(isBetaSourceProvider("gitlab")).toBe(false);
     expect(isBetaSourceProvider("gitea")).toBe(false);
-    expect(isBetaSourceProvider("gitee")).toBe(false);
+    expect(isBetaSourceProvider("gitee")).toBe(true);
     expect(isBetaSourceProvider("git")).toBe(true);
   });
 });
@@ -125,5 +126,15 @@ describe("sourceHostOf", () => {
     expect(sourceHostOf("https://Codeberg.org")).toBe("codeberg.org");
     expect(sourceHostOf("http://gitea.local:3000/gitea")).toBe("gitea.local:3000");
     expect(sourceHostOf("nonsense")).toBe("");
+  });
+});
+
+describe("sourceKindListsPublicOrganizations", () => {
+  test("Gitee needs a token to list an organization, and a plain git host has nothing to list", () => {
+    expect(sourceKindListsPublicOrganizations("github")).toBe(true);
+    expect(sourceKindListsPublicOrganizations("gitlab")).toBe(true);
+    expect(sourceKindListsPublicOrganizations("gitea")).toBe(true);
+    expect(sourceKindListsPublicOrganizations("gitee")).toBe(false);
+    expect(sourceKindListsPublicOrganizations("git")).toBe(false);
   });
 });

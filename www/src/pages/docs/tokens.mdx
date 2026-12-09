@@ -42,6 +42,10 @@ A personal access token with `read_api` and `read_repository`. Without a token, 
 
 An access token with `read:repository`, `read:user` and `read:organization` (in Gitea and Forgejo: Settings, Applications). Without a token, only the configured user's public repositories and stars are visible. Releases are read with this token too.
 
+## Gitee source (beta)
+
+A personal access token with `projects`, `user_info` and `groups` (on Gitee: Settings, Personal access tokens). Without a token, only the configured user's public repositories, organizations and stars are visible, and an organization's repositories cannot be imported, because Gitee refuses to list them anonymously. Releases are read with this token too.
+
 ## Git URL source
 
 No token. Enter a username and password only if the host asks for a login to clone.

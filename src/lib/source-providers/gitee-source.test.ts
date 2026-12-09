@@ -27,7 +27,6 @@ function repo(
   return {
     id: 1,
     name: overrides.path,
-    path: overrides.path,
     full_name: `${owner}/${overrides.path}`,
     html_url: `https://gitee.com/${owner}/${overrides.path}.git`,
     namespace: { type: namespaceType, path: owner, name: owner },
@@ -360,6 +359,22 @@ describe("GiteeSourceProvider", () => {
     expect(repos.map((r) => r.fullName)).toEqual(["oschina/gitee"]);
     expect(repos[0].organization).toBe("oschina");
     expect(repos[0].sourceProvider).toBe("gitee");
+  });
+
+  test("without a token it says an organization needs one instead of asking Gitee, which answers 500", async () => {
+    installFetch((url) => {
+      if (url.includes("/api/v5/users/me/orgs?")) {
+        return json([{ login: "oschina" }], { headers: { total_page: "1" } });
+      }
+      return json({ message: "500 Internal Server Error" }, { status: 500 });
+    });
+    const anonymous = new GiteeSourceProvider({ ...connection, token: "" });
+
+    await expect(anonymous.listOrganizationRepositories("oschina")).rejects.toThrow("only with a token");
+    const { organizations, failedOrgs } = await anonymous.listOrganizations({});
+    expect(organizations).toEqual([]);
+    expect(failedOrgs.map((org) => org.reason)).toEqual([expect.stringContaining("only with a token")]);
+    expect(calls.some((c) => c.url.includes("/orgs/oschina/repos"))).toBe(false);
   });
 
   test("listReleases requests newest first with direction=desc and respects limit and enough", async () => {

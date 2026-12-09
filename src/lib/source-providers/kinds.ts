@@ -16,9 +16,9 @@ export const DEFAULT_SOURCE_PROVIDER: SourceProviderKind = "github";
 /**
  * Sources still in beta: they work end to end but have had little time in the
  * field. GitLab and Gitea / Forgejo left beta after three months of use and
- * fixes (#506, #440); Git URL arrived in 3.52.
+ * fixes (#506, #440); Git URL arrived in 3.52 and Gitee in #713.
  */
-const BETA_SOURCE_PROVIDERS: readonly SourceProviderKind[] = ["git"];
+const BETA_SOURCE_PROVIDERS: readonly SourceProviderKind[] = ["gitee", "git"];
 
 export function isBetaSourceProvider(kind: SourceProviderKind): boolean {
   return BETA_SOURCE_PROVIDERS.includes(kind);
@@ -52,6 +52,15 @@ export function sourceKindSupportsReleases(kind: unknown): boolean {
  */
 export function sourceKindListsRepositories(kind: unknown): boolean {
   return normalizeSourceProviderKind(kind) !== "git";
+}
+
+/**
+ * Whether an organization on this kind of host can be mirrored without an
+ * account ("Public only" on the Organizations page). Gitee answers 500 to an
+ * anonymous listing of an organization's repositories, so it needs a token.
+ */
+export function sourceKindListsPublicOrganizations(kind: unknown): boolean {
+  return sourceKindListsRepositories(kind) && normalizeSourceProviderKind(kind) !== "gitee";
 }
 
 /**

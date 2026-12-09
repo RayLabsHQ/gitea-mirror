@@ -1,9 +1,11 @@
 /**
- * Gitee source adapter (gitee.com and self hosted Gitee Enterprise).
+ * Gitee source adapter for gitee.com.
  *
  * Talks to the v5 REST API with a personal access token in the Authorization
  * header (`Bearer <token>`). Without a token only the configured user's public
- * repositories, public organizations and starred repositories are visible.
+ * repositories, organizations and starred repositories are visible. An
+ * organization's repositories need a token: Gitee answers 500 to an anonymous
+ * GET /orgs/{org}/repos.
  */
 import type { Config } from "@/lib/db/schema";
 import type { GitRepo, RepositoryVisibility } from "@/types/Repository";
@@ -282,6 +284,15 @@ export class GiteeSourceProvider implements SourceProvider {
     return encodeURIComponent(username);
   }
 
+  /** Gitee answers 500 to an anonymous GET /orgs/{org}/repos, so say why up front. */
+  private requireTokenForOrganization(name: string): void {
+    if (!this.hasToken) {
+      throw new Error(
+        `Gitee lists the repositories of ${name} only with a token. Add one to this source.`
+      );
+    }
+  }
+
   private async paginate<T>(
     path: string,
     params: Record<string, string | number | boolean | undefined> = {},
@@ -401,6 +412,7 @@ export class GiteeSourceProvider implements SourceProvider {
       }
 
       try {
+        this.requireTokenForOrganization(name);
         const count = await this.total(`/orgs/${encodeURIComponent(name)}/repos`, { type: "all" });
         organizations.push(mapGiteeOrganization(org, count));
       } catch (error) {
@@ -420,10 +432,12 @@ export class GiteeSourceProvider implements SourceProvider {
         { headers: this.headers() }
       );
       let count = (data.public_repos ?? 0) + (data.private_repos ?? 0);
-      try {
-        count = await this.total(`/orgs/${encodeURIComponent(name)}/repos`, { type: "all" });
-      } catch {
-        // The count is informational only; keep the org payload's count.
+      if (this.hasToken) {
+        try {
+          count = await this.total(`/orgs/${encodeURIComponent(name)}/repos`, { type: "all" });
+        } catch {
+          // The count is informational only; keep the org payload's count.
+        }
       }
       return mapGiteeOrganization(data, count);
     } catch (error) {
@@ -433,6 +447,7 @@ export class GiteeSourceProvider implements SourceProvider {
   }
 
   async listOrganizationRepositories(name: string): Promise<GitRepo[]> {
+    this.requireTokenForOrganization(name);
     const repos = await this.paginate<GiteeRepository>(
       `/orgs/${encodeURIComponent(name)}/repos`,
       { type: "all" }
