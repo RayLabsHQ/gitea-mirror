@@ -4,8 +4,10 @@ name: Env Docs
 # does not list, or the page lists one nothing reads.
 # See scripts/check-env-docs.ts.
 on:
+  # Branches are checked by the pull_request run; a push trigger on them too
+  # ran every check twice per PR.
   push:
-    branches: ['**']
+    branches: [main]
     paths:
       - 'src/**'
       - 'scripts/**'
