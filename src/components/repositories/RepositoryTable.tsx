@@ -872,7 +872,7 @@ export default function RepositoryTable({
             })
           }
         >
-          <SelectTrigger className="h-10 w-[170px]">
+          <SelectTrigger className="h-10 w-auto min-w-[170px]">
             <SelectValue placeholder={tFilter("allMirrorOptions")} />
           </SelectTrigger>
           <SelectContent>
@@ -886,7 +886,7 @@ export default function RepositoryTable({
           value={filter.sort || "imported-desc"}
           onValueChange={(value) => setFilter({ ...filter, sort: value })}
         >
-          <SelectTrigger className="h-10 w-[190px]">
+          <SelectTrigger className="h-10 w-auto min-w-[190px]">
             <SelectValue placeholder={tFilter("sortPlaceholder")} />
           </SelectTrigger>
           <SelectContent>
@@ -929,7 +929,7 @@ export default function RepositoryTable({
 
         {/* Desktop skeleton */}
         <div className="hidden lg:block border rounded-md">
-          <div className="h-[45px] flex items-center justify-between border-b bg-muted/50">
+          <div className="min-h-[45px] flex items-center justify-between border-b bg-muted/50">
             <div className="h-full p-3 flex items-center justify-center flex-[0.3]">
               <Skeleton className="h-4 w-4" />
             </div>
@@ -1041,7 +1041,7 @@ export default function RepositoryTable({
           {isDesktop && (
           <div className="hidden lg:flex min-h-0 flex-1 flex-col border rounded-md">
             {/* Table header */}
-            <div className="h-[45px] flex items-center justify-between border-b bg-muted/50">
+            <div className="min-h-[45px] flex items-center justify-between border-b bg-muted/50">
               <div className="h-full p-3 flex items-center justify-center flex-[0.3]">
                 <Checkbox
                   checked={isAllSelected}

@@ -890,7 +890,7 @@ export function Organization() {
                 }))
               }
             >
-              <SelectTrigger className="w-[140px] h-10">
+              <SelectTrigger className="w-auto min-w-[140px] h-10">
                 <SelectValue placeholder={t("page.allRoles")} />
               </SelectTrigger>
               <SelectContent>
@@ -929,7 +929,7 @@ export function Organization() {
                 }))
               }
             >
-              <SelectTrigger className="w-[140px] h-10">
+              <SelectTrigger className="w-auto min-w-[140px] h-10">
                 <SelectValue placeholder={t("page.allStatuses")} />
               </SelectTrigger>
               <SelectContent>
@@ -970,7 +970,7 @@ export function Organization() {
                 }))
               }
             >
-              <SelectTrigger className="w-[170px] h-10">
+              <SelectTrigger className="w-auto min-w-[170px] h-10">
                 <SelectValue placeholder={t("page.allMirrorOptions")} />
               </SelectTrigger>
               <SelectContent>

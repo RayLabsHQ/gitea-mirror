@@ -811,7 +811,7 @@ export function ActivityLog() {
               setFilter((p) => ({ ...p, type: v === 'all' ? '' : v }))
             }
           >
-            <SelectTrigger className="w-[140px] h-10">
+            <SelectTrigger className="w-auto min-w-[140px] h-10">
               <SelectValue placeholder={t('allTypes')} />
             </SelectTrigger>
             <SelectContent>
