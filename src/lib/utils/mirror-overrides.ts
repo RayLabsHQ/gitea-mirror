@@ -1207,12 +1207,10 @@ export function normalizeMirrorOverrides(
     const patterns = PATTERN_NORMALIZERS[key](overrides[key]);
     if (patterns !== undefined) cleaned[key] = patterns;
   }
-  const imageLimit = normalizeContainerImageLimit(overrides.containerImageLimit);
-  if (imageLimit !== undefined) cleaned.containerImageLimit = imageLimit;
-  const keepTags = normalizeContainerImageKeepTagsOverride(overrides.containerImageKeepTags);
-  if (keepTags) cleaned.containerImageKeepTags = keepTags;
-  const skipTags = normalizeReleaseTagPatterns(overrides.containerImageSkipTags);
-  if (skipTags) cleaned.containerImageSkipTags = skipTags;
+  for (const key of MIRROR_OVERRIDE_IMAGE_KEYS) {
+    const value = IMAGE_NORMALIZERS[key](overrides[key]);
+    if (value !== undefined) (cleaned as Record<string, unknown>)[key] = value;
+  }
   const imageNames = normalizeContainerImageNames(overrides.containerImageNames);
   if (imageNames) cleaned.containerImageNames = imageNames;
   for (const key of ORG_SELECTION_OVERRIDE_KEYS) {

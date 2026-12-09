@@ -36,6 +36,7 @@ import {
   normalizeReleaseLimit,
   normalizeReleaseTagPatterns,
   normalizeReleaseType,
+  splitReleaseTagEntries,
   UI_MIRROR_OVERRIDE_KEYS,
   type InheritedMirrorOptions,
   type MirrorOverrideKey,
@@ -154,10 +155,8 @@ function readTagPatternDraft(text: string): {
   patterns: string[] | undefined;
   unusable: string[];
 } {
-  const entries = text
-    .split(",")
-    .map((entry) => entry.trim())
-    .filter(Boolean);
+  // Commas inside a /.../ regex are part of it, as on the Configuration page.
+  const entries = splitReleaseTagEntries(text);
   const patterns = normalizeReleaseTagPatterns(entries) ?? [];
   const kept = new Set(patterns.map((pattern) => pattern.toLowerCase()));
   const unusable = entries.filter(
@@ -452,7 +451,7 @@ export function MirrorOverridesDialog({
   const excludeTags = readTagPatternDraft(excludeTagsDraft);
   const imageNames = readImageNamesDraft(imageNamesDraft);
   const pinnedImageLimit =
-    imageLimitDraft.trim() === "" ? undefined : normalizeContainerImageLimit(imageLimitDraft.trim());
+    imageLimitDraft.trim() === "" ? undefined : normalizeContainerImageLimit(imageLimitDraft);
   const imageLimitInvalid = imageLimitDraft.trim() !== "" && pinnedImageLimit === undefined;
   const imageKeepTags = readImageKeepTagsDraft(imageKeepTagsDraft);
   const imageKeepTagsInvalid = imageKeepTags.unusable.length > 0;

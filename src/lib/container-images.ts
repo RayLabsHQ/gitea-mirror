@@ -379,8 +379,8 @@ export async function mirrorContainerImagesToGitea({
   repository: Repository;
   giteaOwner: string;
   giteaRepoName: string;
-  /** The repository's resolved options, with its overrides; the global settings when absent. */
-  imageOptions?: ContainerImageOptions;
+  /** The repository's resolved options, with its organization's and its own overrides (#694). */
+  imageOptions: ContainerImageOptions;
   /** Injected in tests; otherwise derived from the GitHub API address. */
   sourceRegistryUrl?: string;
   fetchImpl?: typeof fetch;
@@ -482,7 +482,7 @@ export async function mirrorContainerImagesToGitea({
     throw error;
   }
 
-  const rules = containerImageRules(imageOptions ?? config.giteaConfig);
+  const rules = containerImageRules(imageOptions);
   // Images the destination has a selected tag of, to measure afterwards.
   const onDestination: string[] = [];
   let tempDir: string | undefined;

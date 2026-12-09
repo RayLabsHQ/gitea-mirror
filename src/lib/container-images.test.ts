@@ -227,7 +227,7 @@ describe.skipIf(!isolated)("container images (#633)", async () => {
           repository: repo,
           giteaOwner: "Mirror",
           giteaRepoName: "Tool",
-          imageOptions,
+          imageOptions: imageOptions ?? config.giteaConfig,
           sourceRegistryUrl: source.url,
         });
       return { source, destination, run };
