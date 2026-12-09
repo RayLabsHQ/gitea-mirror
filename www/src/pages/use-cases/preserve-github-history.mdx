@@ -25,7 +25,7 @@ GitHub accounts get banned, repos go private, and owners rage-delete history. If
 In **Configuration → Mirroring**, open **Mirror Content**:
 
 - Enable **Repository metadata** and choose the components you care about (issues, pull requests, labels, milestones, wiki). See [how each piece transfers](/use-cases/mirror-github-issues-pull-requests/), including the shape pull requests arrive in.
-- Enable **Mirror releases** and raise the **Latest releases** limit if you need a deeper history of release assets.
+- Turn on **Releases & tags** and raise **Keep latest** if you need a deeper history of release assets.
 - Toggle **Git LFS objects** so binaries follow the repository, assuming LFS is enabled in your Gitea instance. Old repositories sometimes have [broken LFS stores that fail the whole migration](/use-cases/mirror-git-lfs-repositories/); turn LFS off per repository when that happens.
 
 ### 2. Create an "Archive" organization in Gitea
@@ -56,7 +56,7 @@ In **Configuration → Mirroring**, open **Mirror Content**:
 
 - In **Configuration → Automation**, enable **Automatic syncing** and set the interval (`1h` keeps fast-moving repos current; `12h` is usually enough for archives).
 - Turn on the **Repository Cleanup** card and leave the action on **Archive** so anything deleted upstream is preserved locally but marked read-only.
-- Bump the **Latest releases** limit or run an occasional manual sync from the **Repositories** table when you need older release assets.
+- Raise **Keep latest** or run an occasional manual sync from the **Repositories** table when you need older release assets.
 
 ### 4. Record provenance
 
