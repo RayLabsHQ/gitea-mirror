@@ -1,0 +1,67 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: es
+title: "Replicar repositorios con Git LFS en Gitea (y resolver los fallos de LFS)"
+description: "Cómo funciona la réplica de Git LFS en Gitea, por qué un solo repositorio LFS defectuoso puede hacer fallar toda su migración y cómo los ajustes por repositorio te permiten replicar el código de todos modos."
+canonical: "https://gitea-mirror.raylabs.io/es/use-cases/mirror-git-lfs-repositories/"
+---
+
+# Replicar repositorios con Git LFS en Gitea
+
+## LFS cambia lo que significa "una copia del repositorio"
+
+Git LFS guarda los archivos grandes fuera de la base de datos de objetos normal de git. El repositorio en sí solo contiene pequeños archivos puntero; el contenido real vive en un servidor LFS, que para los repositorios alojados en GitHub es el almacenamiento LFS de GitHub.
+
+Esa separación tiene una consecuencia directa para la réplica: un `git clone --mirror` de un repositorio LFS te da todos los commits y todos los punteros, pero nada del contenido real de los archivos. Si GitHub desapareciera mañana, tu "copia de seguridad" tendría archivos de texto de tres líneas donde antes estaban tus conjuntos de datos, binarios y archivos multimedia. Para que una [estrategia de copias de seguridad](/es/use-cases/backup-github-repositories/) esté completa, los objetos LFS tienen que venir también.
+
+## Cómo gestiona Gitea Mirror LFS
+
+Cuando LFS está activado, Gitea Mirror pasa `lfs: true` a la API de migración de Gitea. Gitea descarga entonces los objetos LFS por su cuenta durante la migración y los guarda en su propio almacenamiento LFS. A partir de ahí, un clon desde tu réplica en Gitea entrega contenido real, no punteros.
+
+Este diseño tiene un punto delicado que conviene entender: **la descarga de LFS ocurre dentro de la migración de Gitea, no en Gitea Mirror**. Si la descarga falla a medias, Gitea abandona toda la migración. No queda ningún resultado parcial que conservar, ningún estado de "el código funcionó, LFS falló". El repositorio simplemente no se replica, y fallará igual en cada reintento.
+
+## Por qué fallan las descargas de LFS
+
+Los fallos suelen estar en el lado del origen, no en el tuyo:
+
+- **Objetos que faltan**: el historial del repositorio hace referencia a objetos LFS que ya no existen en el servidor LFS de GitHub. Es habitual en repositorios antiguos y en forks, donde el almacenamiento LFS del fork nunca tuvo los objetos del repositorio padre.
+- **Cuotas de ancho de banda de LFS**: GitHub mide el ancho de banda de LFS. Un repositorio grande puede agotar la cuota del propietario del origen en mitad de la descarga.
+- **Tamaño**: los almacenes LFS de varios gigabytes pueden agotar el tiempo de espera en conexiones lentas.
+
+Puedes comprobar si un repositorio está afectado migrándolo a mano en la interfaz de Gitea con LFS desmarcado. Si eso funciona donde la migración de la réplica falla, el problema es la descarga de LFS.
+
+## La solución: desactiva LFS solo para ese repositorio
+
+Hasta la v3.27.0, el interruptor de LFS era global. Eso obligaba a un mal compromiso: desactivar LFS en todas partes y perder el contenido LFS de los repositorios donde importa, o mantenerlo activado y perder para siempre los repositorios cuya descarga de LFS falla.
+
+Ahora la opción es por repositorio. Abre el menú de tres puntos en la fila de cualquier repositorio, elige **Mirror Options** y pon Git LFS en **Off** para el repositorio que sigue fallando. Tu valor global por defecto sigue activado, todos los demás repositorios conservan sus objetos LFS, y el repositorio problemático replica todo su historial de git con archivos puntero en lugar del contenido que no se puede descargar.
+
+El mismo ajuste existe a nivel de organización, así que "todo lo de esta organización omite LFS" es un solo ajuste y no cincuenta. Los ajustes se resuelven opción por opción: primero el repositorio, luego la organización y luego tu valor global por defecto. Todo lo que se deja en "Inherit" pasa al nivel siguiente.
+
+Las demás opciones de réplica (incidencias, pull requests, lanzamientos, wiki) se pueden ajustar de la misma forma, lo que resulta útil más allá de LFS: un repositorio con archivos de lanzamiento enormes puede omitir los lanzamientos, y un repositorio cuyo [historial de incidencias importa más que sus binarios](/es/use-cases/mirror-github-issues-pull-requests/) puede replicar solo los metadatos.
+
+## Planificar el almacenamiento
+
+Los objetos LFS viven dos veces en una configuración con réplicas: una en GitHub y otra en el almacenamiento LFS de tu instancia de Gitea. Antes de activar LFS en una cuenta grande:
+
+- Revisa la configuración del backend de almacenamiento de Gitea. El disco local es el predeterminado; MinIO o un almacenamiento compatible con S3 escala mejor para almacenes LFS grandes.
+- Cuenta con que la primera sincronización de un repositorio con mucho LFS tarde bastante más de lo que sugiere su tamaño solo en git.
+- Gitea deduplica los objetos LFS por hash de contenido dentro de un repositorio, pero cada fork replicado guarda sus propias copias.
+
+## Preguntas frecuentes
+
+### ¿Cómo sé cuáles de mis repositorios usan LFS?
+
+La tabla de repositorios de Gitea Mirror lo registra. Los repositorios en los que se detecta contenido LFS se marcan durante el descubrimiento, así que puedes decidir antes de la primera réplica si activar la descarga.
+
+### Un repositorio no se replica con LFS activado. ¿Cuál es la solución más rápida?
+
+Pon Git LFS en Off en las Mirror Options de ese repositorio y vuelve a intentarlo. La migración se completará sin el contenido LFS. Si más adelante se resuelve el problema en el origen, vuelve a ponerlo en Inherit y replícalo de nuevo.
+
+### ¿Los objetos LFS se sincronizan continuamente como los commits?
+
+Sí. Cuando la migración inicial termina bien, la sincronización periódica de la réplica de Gitea descarga los objetos LFS nuevos junto con los commits nuevos según el [intervalo de sincronización](/es/use-cases/sync-github-to-self-hosted-gitea/) que hayas configurado.
+
+### ¿Replicar LFS cuenta para el límite de solicitudes de la API de GitHub?
+
+No. Las transferencias de LFS usan los endpoints de LFS de GitHub, no la API REST, así que se miden por el ancho de banda de LFS y no por los [límites de solicitudes de la API](/es/use-cases/github-api-rate-limits/). Las dos cuotas son independientes.
