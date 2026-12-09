@@ -32,6 +32,7 @@ If you plan something large, open an issue first so we can agree on the approach
 - TypeScript everywhere. Import with the `@/` alias.
 - There is no formatter configured. Match the style of the file you are editing: two spaces, and its existing quotes and semicolons.
 - Add tests for new logic. They sit next to the code as `*.test.ts` and run with `bun test`. Read the Testing section of [CLAUDE.md](CLAUDE.md) before mocking modules, because module mocks leak between test files.
+- Interface text goes through the message catalogs in `src/i18n/messages/`, in all seven languages; `bun test` fails on hardcoded text in components. If you can't translate a new message, say so in the pull request and a maintainer fills it in. See [docs/TRANSLATIONS.md](docs/TRANSLATIONS.md).
 - New settings need a Zod schema, a type, a UI control and, if they have an environment variable, a row on the [environment variables page](www/src/pages/docs/environment-variables.mdx). CI fails when the code reads a variable the page does not list.
 
 ## Pull requests
