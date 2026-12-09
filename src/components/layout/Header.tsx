@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 
 import { TimeFormatToggle } from "@/components/layout/TimeFormatToggle";
 import { LanguageMenu } from "@/i18n/LanguageMenu";
+import { headerControl } from "@/components/layout/header-controls";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { useConfigStatus } from "@/hooks/useConfigStatus";
@@ -105,16 +106,16 @@ export function Header({ currentPage, onNavigate, onMenuClick, onToggleCollapse,
           </button>
         </div>
 
-        <div className="flex items-center gap-2 sm:gap-4">
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-0.5 rounded-lg bg-muted p-1">
           {showLiveButton && (
             <Button
-              variant="outline"
-              size="lg"
-              className="flex items-center gap-1.5 px-3 sm:px-4"
+              variant="ghost"
+              className={headerControl}
               onClick={toggleLive}
               title={getTooltip()}
             >
-              <div className={`size-4 sm:size-3 rounded-full ${
+              <div className={`size-3 rounded-full ${
                 configLoading
                   ? 'bg-yellow-400 animate-pulse'
                   : isLiveActive
@@ -123,13 +124,14 @@ export function Header({ currentPage, onNavigate, onMenuClick, onToggleCollapse,
                       ? 'bg-orange-400'
                       : 'bg-gray-500'
               }`} />
-              <span className="text-sm font-medium hidden sm:inline">{t("live")}</span>
+              <span className="text-[13px] font-medium hidden sm:inline">{t("live")}</span>
             </Button>
           )}
 
           <TimeFormatToggle />
 
           <LanguageMenu />
+          </div>
 
           {isLoading ? <AuthButtonsSkeleton /> : <AccountMenu />}
         </div>

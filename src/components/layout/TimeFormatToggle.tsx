@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 import { useTimeFormat } from "@/hooks/useTimeFormat";
 import type { TimeFormatPreference } from "@/lib/utils/time-format";
 import { formatLocale } from "@/i18n/format-locale";
+import { headerControl, useMenuFocusReturn } from "@/components/layout/header-controls";
 
 function formatNow(now: Date, preference: TimeFormatPreference): string {
   const options: Intl.DateTimeFormatOptions = {
@@ -29,6 +30,7 @@ function formatNow(now: Date, preference: TimeFormatPreference): string {
 export function TimeFormatToggle() {
   const t = useTranslations("timeFormat");
   const { preference, setPreference } = useTimeFormat();
+  const focusReturn = useMenuFocusReturn();
   const [now, setNow] = React.useState(() => new Date());
   const locale =
     formatLocale() ?? (typeof navigator !== "undefined" ? navigator.language : undefined);
@@ -59,20 +61,20 @@ export function TimeFormatToggle() {
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
-          variant="outline"
-          size="lg"
-          className="gap-2 px-3"
+          variant="ghost"
+          className={headerControl}
           title={t("label")}
+          {...focusReturn.trigger}
         >
-          <Clock className="h-[1.1rem] w-[1.1rem]" />
+          <Clock className="h-4 w-4" />
           {/* The narrowest phones need the room for the language button. */}
-          <span className="font-mono text-xs text-muted-foreground max-[374px]:hidden">
+          <span className="font-mono text-xs max-[359px]:hidden">
             {formatNow(now, preference)}
           </span>
           <span className="sr-only">{t("toggle")}</span>
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-70 p-1.5">
+      <DropdownMenuContent align="end" className="w-70 p-1.5" {...focusReturn.content}>
         <DropdownMenuLabel className="flex items-center justify-between gap-3">
           <span className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
             {t("label")}

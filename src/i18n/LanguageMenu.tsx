@@ -10,6 +10,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
+import { headerControl, useMenuFocusReturn } from "@/components/layout/header-controls";
 import { LOCALES, LOCALE_NAMES } from "./config";
 import { switchLocale } from "./LanguageSelect";
 
@@ -17,16 +18,17 @@ import { switchLocale } from "./LanguageSelect";
 export function LanguageMenu() {
   const locale = useLocale();
   const t = useTranslations("language");
+  const focusReturn = useMenuFocusReturn();
 
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="outline" size="lg" className="px-3" title={t("label")}>
-          <Languages className="h-[1.1rem] w-[1.1rem]" />
+        <Button variant="ghost" className={headerControl} title={t("label")} {...focusReturn.trigger}>
+          <Languages className="h-4 w-4" />
           <span className="sr-only">{t("label")}</span>
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56 p-1.5">
+      <DropdownMenuContent align="end" className="w-56 p-1.5" {...focusReturn.content}>
         <DropdownMenuLabel className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
           {t("label")}
         </DropdownMenuLabel>

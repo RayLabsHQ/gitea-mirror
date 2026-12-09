@@ -20,10 +20,12 @@ import { ChangeEmailDialog } from "./ChangeEmailDialog";
 import { TwoFactorDialog } from "./TwoFactorDialog";
 import { Switch } from "@/components/ui/switch";
 import { openWhatsNew } from "@/components/layout/WhatsNewDialog";
+import { useMenuFocusReturn } from "@/components/layout/header-controls";
 
 export function AccountMenu() {
   const t = useTranslations("account");
   const { user, logout, refreshUser } = useAuth();
+  const focusReturn = useMenuFocusReturn();
   const [hasPassword, setHasPassword] = useState<boolean | null>(null);
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [emailOpen, setEmailOpen] = useState(false);
@@ -76,6 +78,7 @@ export function AccountMenu() {
             variant="outline"
             size="lg"
             className="relative h-10 w-10 rounded-full p-0"
+            {...focusReturn.trigger}
           >
             <Avatar className="h-full w-full">
               <AvatarImage src={user.image || ""} alt={user.name || user.email} />
@@ -85,7 +88,7 @@ export function AccountMenu() {
             </Avatar>
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-60">
+        <DropdownMenuContent align="end" className="w-60" {...focusReturn.content}>
           <DropdownMenuLabel className="font-normal">
             <div className="flex flex-col gap-0.5">
               {user.name && (
