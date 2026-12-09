@@ -284,7 +284,7 @@ export function MirrorDestinationEditor({
                   disabled={isLoading}
                 />
                 <p className="text-xs text-muted-foreground">
-                  {t("leaveEmptyHint", { default: defaultDestination })}
+                  {t("leaveEmptyHint", { owner: defaultDestination })}
                 </p>
               </div>
 
@@ -315,7 +315,7 @@ export function MirrorDestinationEditor({
                   className="w-full h-8 text-xs"
                 >
                   <RotateCcw className="h-3 w-3 mr-2" />
-                  {t("resetToDefault", { default: defaultDestination })}
+                  {t("resetToDefault", { owner: defaultDestination })}
                 </Button>
               )}
             </div>

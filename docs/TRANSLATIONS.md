@@ -16,7 +16,7 @@ Server logs, API error messages, the activity log, notification texts and releas
 
 1. Add the English message to `en.json` under the component's area, and use it with `t("key")`.
 2. Add the same key to every other locale file. If you can't translate, say so in the pull request and a maintainer will fill it in before merging.
-3. Run `bun test src/i18n`. It fails when a locale has missing or extra keys, a message doesn't parse, arguments or tags differ from English, a plural uses a form the language doesn't have, or a component under `src/components` still has hardcoded interface text (`bun src/i18n/hardcoded-text.ts <file>` checks one file).
+3. Run `bun test src/i18n`. It fails when a locale has missing or extra keys, a message doesn't parse, arguments or tags differ from English, a plural uses a form the language doesn't have, a `t()` call passes different arguments than its English message uses, or a component under `src/components` still has hardcoded interface text (`bun src/i18n/hardcoded-text.ts <file>` checks one file).
 
 Text that reads the same in every language (a product name, an environment variable, a code sample) can stay in the component: put it in `<code>`, or add an `// i18n-ignore` comment on the line or the line above.
 
