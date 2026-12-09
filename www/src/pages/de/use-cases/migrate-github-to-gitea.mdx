@@ -1,0 +1,101 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: de
+title: "Von GitHub zu Gitea migrieren: die vollständige Anleitung"
+description: "Zieh deine Repositories, Issues, Pull Requests, Releases und Wikis von GitHub auf eine selbst gehostete Gitea-Instanz um. Mit Organisationsstruktur, LFS und der Synchronisierung beider Seiten während des Übergangs."
+canonical: "https://gitea-mirror.raylabs.io/de/use-cases/migrate-github-to-gitea/"
+---
+
+# Von GitHub zu Gitea migrieren: die vollständige Anleitung
+
+## Eine Migration ist keine Sache von einem Tag
+
+Die meisten Migrationen von GitHub zu Gitea scheitern auf dieselbe Weise: Jemand klont an einem Wochenende alle Repositories, erklärt die Sache für erledigt, und drei Wochen später pusht das Team immer noch zu GitHub, weil Issues, Releases und Gewohnheiten nie mit umgezogen sind. Der Code wurde migriert. Das Projekt nicht.
+
+Eine Migration, die hält, lässt beide Plattformen eine Weile parallel laufen. Gitea Mirror ist genau für diese Phase gebaut: Es hält eine vollständige, laufend aktualisierte Kopie deiner GitHub-Repositories auf deiner Gitea-Instanz, Metadaten eingeschlossen, bis du bereit bist, den Standard umzustellen. Und wenn du dich entscheidest, GitHub dauerhaft für die Zusammenarbeit zu behalten, wird dasselbe Setup einfach zu deiner [Backup-Strategie](/de/use-cases/backup-github-repositories/).
+
+## Was wirklich umziehen muss
+
+Eine ehrliche Bestandsaufnahme ist der erste Schritt. Zu jedem Repository gehören:
+
+- **Git-Daten**: Branches, Tags, die vollständige Historie. Einfach, das erledigt `git clone --mirror`.
+- **Issues**: Titel, Texte, Kommentare, Labels, Meilensteine, zugewiesene Personen. Liegen gar nicht in Git.
+- **Pull Requests**: Diskussionsverlauf und Review-Kontext, den du später durchsuchen willst.
+- **Releases**: Tags liegen in Git, Release Notes und hochgeladene Assets nicht.
+- **Wikis**: ein eigenes Git-Repository pro Projekt, das die meisten manuellen Migrationen vergessen.
+- **LFS-Objekte**: Binärdateien außerhalb der normalen Git-Objektdatenbank.
+
+Das eingebaute Migrationswerkzeug von Gitea kann das meiste davon einmal holen. Das Problem ist das Wort „einmal“: Alles, was sich nach diesem Import auf GitHub ändert, geht verloren, wenn du nicht von vorn neu importierst. Für archivierte Projekte geht das, für aktive nicht.
+
+## Schritt 1: Den Mirror aufsetzen
+
+Installiere Gitea Mirror neben deiner Gitea-Instanz ([Docker](/docs/quickstart/), [Helm](/de/use-cases/deploy-with-helm-chart/), [Proxmox LXC](/de/use-cases/proxmox-lxc-homelab/) oder [Unraid](/de/use-cases/unraid-github-backup/)) und verbinde dann beide Seiten:
+
+1. Erstelle ein GitHub Personal Access Token mit dem Scope `repo` (Lesezugriff auf alles, was du migrierst).
+2. Erstelle ein Gitea-Zugriffstoken mit dem Recht, Repositories und Organisationen anzulegen.
+3. Trag beide im Tab **Verbindungen** der Seite **Konfiguration** ein: GitHub unter **Quellen**, Gitea im Formular für das Ziel. Tokens werden mit AES-256-GCM verschlüsselt gespeichert.
+
+Wähle eine Mirror-Strategie, bevor du etwas importierst, denn sie bestimmt die Aufteilung der Namensräume in Gitea:
+
+- **Struktur beibehalten**: GitHub-Organisationen werden zu Gitea-Organisationen mit denselben Namen. Der richtige Standard für eine vollständige Migration.
+- **Eine Organisation**: Alles landet in einer einzigen Gitea-Organisation.
+- **Benutzer-Repositories**: Alle Repositories liegen unter deinem Benutzerkonto.
+- **Gemischter Modus**: Persönliche Repositories kommen in eine Organisation, Repositories von Organisationen behalten ihre Struktur.
+
+## Schritt 2: Alles importieren und spiegeln
+
+Aktiviere in der Konfiguration die Metadaten-Optionen: Issues, Pull Requests, Labels, Meilensteine, Releases und Wiki. Importiere dann deine Repositories und lass den ersten Mirror-Lauf durchlaufen.
+
+Zwei Dinge solltest du darüber wissen, wie die Metadaten ankommen:
+
+- Issues kommen als echte Gitea-Issues an, mit Kommentaren, Labels und dem ursprünglichen Autor im Text.
+- Pull Requests werden zu Gitea-Issues mit dem Label `pull-request`, betitelt mit `[PR #123]` und ihrem Status. Die API von Gitea kann keine echten Pull Requests aus externen Repositories anlegen, das ist also die ehrliche Darstellung: Diskussion und Review-Historie bleiben durchsuchbar neben dem Code, zu dem sie gehören. Die Details stehen unter [Issues und Pull Requests spiegeln](/de/use-cases/mirror-github-issues-pull-requests/).
+
+Nutzen einige Repositories Git LFS, lies die [LFS-Anleitung](/de/use-cases/mirror-git-lfs-repositories/), bevor du es global einschaltest. Ein Repository, dessen LFS-Objekte sich nicht abrufen lassen, lässt seine gesamte Migration scheitern, und seit v3.27.0 kannst du LFS nur für dieses Repository ausschalten, statt es zu verlieren.
+
+## Schritt 3: Parallel arbeiten
+
+In dieser Phase wird die Migration echt. Setz ein Intervall (`8h` passt für die meisten Teams, `30m`, wenn der Mirror ganz aktuell sein soll) und arbeite wie gewohnt auf GitHub weiter. Die automatische Erkennung übernimmt neue Repositories, sobald sie auftauchen, niemand muss also daran denken, sie hinzuzufügen.
+
+Verlagere in der Zwischenzeit die Lesezugriffe des Teams auf Gitea: Richte CI-Checkouts, Verweise auf Abhängigkeiten und Links in der Dokumentation auf den Mirror. Lesezugriffe sind die einfachen 80 Prozent des Umstiegs, und jeder verlagerte Lesezugriff stärkt das Vertrauen, dass der Mirror vollständig ist.
+
+## Schritt 4: Den Standard umstellen
+
+Wenn du bereit bist, Gitea zum Hauptsystem zu machen:
+
+1. Friere Pushes zu GitHub ein (Branch-Schutz auf allen Branches ist der einfache Weg).
+2. Lass eine letzte Synchronisierung laufen.
+3. Wandle in Gitea die gespiegelten Repositories in normale Repositories um (Settings, dann „Convert to regular repository“). Bis dahin sind Mirrors schreibgeschützt.
+4. Aktualisiere die Remotes: `git remote set-url origin https://gitea.example.com/org/repo.git`.
+5. Zieh CI, Webhooks und Deploy-Keys um.
+
+Behalte die GitHub-Repositories ein Quartal lang archiviert. Sie kosten nichts und beantworten jede Frage der Art „Moment, wo ist eigentlich X hin?“.
+
+## Und die umgekehrte Richtung?
+
+Teams, die von GitHub weggehen, brauchen dort manchmal weiter eine öffentliche Präsenz. Es gibt zwei Möglichkeiten, beide in eine Richtung:
+
+- Das eingebaute Push-Mirroring von Gitea: Dein Gitea-Repository pusht bei jeder Änderung zu einem GitHub-Remote. Das ist eine native Gitea-Funktion und funktioniert problemlos neben Gitea Mirror.
+- Die eigene Push-Engine von Gitea Mirror (Beta seit 3.31): Ein zweites Konto in Gitea Mirror mit deinem Gitea als Quelle und **GitHub** als Ziel hält einen Bare-Klon und pusht Branches und Tags nach Zeitplan mit Force und Prune. Es legt die Ziel-Repositories für dich an und führt die Bereinigung über die GitHub-API aus. Siehe [Nach GitHub oder GitLab spiegeln](/de/use-cases/mirror-to-github-or-gitlab/).
+
+Keine der beiden holt etwas zurück. Spiegeln in beide Richtungen ist bewusst nicht vorgesehen.
+
+Hast du schon vor dem Einrichten der App einige Mirrors von Hand in Gitea angelegt, führ einmal **Mit dem Ziel abgleichen** auf der Karte **Repository-Bereinigung** aus. Damit werden diese Mirrors in die Datenbank übernommen, sodass geplante Synchronisierung und Bereinigung sie abdecken, ohne dass etwas verschoben oder gelöscht wird. Siehe [Vorhandene Gitea-Mirrors übernehmen](/de/use-cases/adopt-existing-gitea-mirrors/).
+
+## Häufige Fragen
+
+### Kann ich ohne Ausfallzeit migrieren?
+
+Ja. Genau dafür ist die parallele Phase da: GitHub bleibt voll nutzbar, während der Mirror aktuell bleibt. Eingefroren wird nur in den Minuten zwischen der letzten Synchronisierung und dem Aktualisieren der Remotes.
+
+### Verliere ich die Historie der Pull Requests?
+
+Nein, aber sie ändert ihre Form. PR-Diskussionen bleiben als durchsuchbare Gitea-Issues mit Label erhalten, samt Commit-Listen und Merge-Status. Offene PRs, an denen du weiterarbeiten willst, solltest du vor dem Umstellen auf GitHub mergen oder schließen.
+
+### Wie lange dauert der erste Import?
+
+Das hängt von der Zahl der Repositories und der Menge an Metadaten ab. Git-Daten gehen schnell; Repositories mit vielen Issues dauern länger, weil jedes Issue und jeder Kommentar über die API kopiert wird, ein paar gleichzeitig. Rechne bei einer typischen Organisation mit Stunden, nicht Tagen. Die [API-Ratenlimits](/de/use-cases/github-api-rate-limits/) von GitHub werden automatisch eingehalten, ein großer erster Import bremst sich also selbst, statt zu scheitern.
+
+### Was, wenn ich nur einige Repositories will?
+
+Importiere gezielt oder setz in der Konfiguration Muster zum Ein- und Ausschließen. Du kannst auch [nur deine Repositories mit Stern](/de/use-cases/starred-repos-collection/) spiegeln.

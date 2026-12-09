@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
+import { useTranslations } from 'use-intl';
 import type { MirrorJob } from '@/lib/db/schema';
 import { Button } from '../ui/button';
 import {
@@ -27,15 +28,36 @@ import {
   TooltipTrigger,
 } from '../ui/tooltip';
 
+type StatusLabelKey =
+  | 'synced'
+  | 'mirrored'
+  | 'failed'
+  | 'syncing'
+  | 'mirroring'
+  | 'imported'
+  | 'warning'
+  | 'mirroringStarted'
+  | 'syncingStarted';
+
+type StatusShortKey =
+  | 'synced'
+  | 'mirrored'
+  | 'failed'
+  | 'syncing'
+  | 'mirroring'
+  | 'imported'
+  | 'warning';
+
 /** How each status presents itself. Previously this was a chain of ternaries
  *  written out twice, once for mobile and once for desktop. */
 export const STATUS_PRESENTATION: Record<
   string,
   {
     Icon: typeof Check;
-    label: string;
-    /** One word, for the stat chips. */
-    short: string;
+    /** Key under activity.statusLabel. */
+    labelKey: StatusLabelKey;
+    /** One word, for the stat chips: a key under activity.statusShort. */
+    short: StatusShortKey;
     tone: string;
     wash: string;
     spin?: boolean;
@@ -43,28 +65,28 @@ export const STATUS_PRESENTATION: Record<
 > = {
   synced: {
     Icon: Check,
-    label: 'Sync successful',
+    labelKey: 'synced',
     short: 'synced',
     tone: 'text-teal-600 dark:text-teal-400',
     wash: 'bg-teal-500/10',
   },
   mirrored: {
     Icon: Check,
-    label: 'Mirror successful',
+    labelKey: 'mirrored',
     short: 'mirrored',
     tone: 'text-emerald-600 dark:text-emerald-400',
     wash: 'bg-emerald-500/10',
   },
   failed: {
     Icon: X,
-    label: 'Operation failed',
+    labelKey: 'failed',
     short: 'failed',
     tone: 'text-rose-600 dark:text-rose-400',
     wash: 'bg-rose-500/10',
   },
   syncing: {
     Icon: Loader2,
-    label: 'Syncing in progress',
+    labelKey: 'syncing',
     short: 'syncing',
     tone: 'text-indigo-600 dark:text-indigo-400',
     wash: 'bg-indigo-500/10',
@@ -72,7 +94,7 @@ export const STATUS_PRESENTATION: Record<
   },
   mirroring: {
     Icon: Loader2,
-    label: 'Mirroring in progress',
+    labelKey: 'mirroring',
     short: 'mirroring',
     tone: 'text-yellow-600 dark:text-yellow-400',
     wash: 'bg-yellow-500/10',
@@ -80,32 +102,39 @@ export const STATUS_PRESENTATION: Record<
   },
   imported: {
     Icon: Import,
-    label: 'Imported',
+    labelKey: 'imported',
     short: 'imported',
     tone: 'text-blue-600 dark:text-blue-400',
     wash: 'bg-blue-500/10',
   },
   warning: {
     Icon: TriangleAlert,
-    label: 'Configuration warning',
+    labelKey: 'warning',
     short: 'warning',
     tone: 'text-amber-600 dark:text-amber-400',
     wash: 'bg-amber-500/10',
   },
 };
 
-const FALLBACK_PRESENTATION = {
+const FALLBACK_PRESENTATION: {
+  Icon: typeof Check;
+  labelKey: StatusLabelKey | null;
+  short: StatusShortKey | null;
+  tone: string;
+  wash: string;
+  spin?: boolean;
+} = {
   Icon: ActivityIcon,
-  label: '',
-  short: '',
+  labelKey: null,
+  short: null,
   tone: 'text-foreground',
   wash: 'bg-muted',
   spin: false,
 };
 
-const STARTED_LABEL: Record<string, string> = {
-  mirroring: 'Mirroring started',
-  syncing: 'Sync started',
+const STARTED_LABEL: Record<string, StatusLabelKey> = {
+  mirroring: 'mirroringStarted',
+  syncing: 'syncingStarted',
 };
 
 /**
@@ -117,12 +146,13 @@ export function presentationFor(activity: {
   status: string;
   inProgress?: boolean | null;
 }) {
-  const base = STATUS_PRESENTATION[activity.status] ?? FALLBACK_PRESENTATION;
+  const base: typeof FALLBACK_PRESENTATION =
+    STATUS_PRESENTATION[activity.status] ?? FALLBACK_PRESENTATION;
   if (base.spin && !activity.inProgress) {
     return {
       ...base,
       Icon: Play,
-      label: STARTED_LABEL[activity.status] ?? base.label,
+      labelKey: STARTED_LABEL[activity.status] ?? base.labelKey,
       spin: false,
     };
   }
@@ -145,10 +175,11 @@ function RowBody({
   isExpanded: boolean;
   onToggle: () => void;
 }) {
+  const t = useTranslations('activity.statusLabel');
   const presentation = presentationFor(activity);
   const { Icon, tone, wash, spin } = presentation;
   // Unknown statuses have no label of their own, so the message stands in.
-  const label = presentation.label || activity.message;
+  const label = presentation.labelKey ? t(presentation.labelKey) : activity.message;
   const name = activity.repositoryName || activity.organizationName;
   const NameIcon = activity.repositoryName ? GitFork : Building2;
   const hasDetails = !!activity.details;
@@ -250,6 +281,7 @@ export default function ActivityList({
   setFilter,
   className,
 }: ActivityListProps) {
+  const t = useTranslations('activity');
   // Re-render timestamps when the user changes the 12h/24h preference.
   useTimeFormat();
 
@@ -298,11 +330,9 @@ export default function ActivityList({
     return (
       <div className={cn('flex flex-col items-center justify-center py-12 text-center', className)}>
         <RefreshCw className='mb-4 h-12 w-12 text-muted-foreground' />
-        <h3 className='text-lg font-medium'>No activities found</h3>
+        <h3 className='text-lg font-medium'>{t('emptyTitle')}</h3>
         <p className='mt-1 mb-4 max-w-md text-sm text-muted-foreground'>
-          {hasFilter
-            ? 'Try adjusting your search or filter criteria.'
-            : 'No mirroring activities have been recorded yet.'}
+          {hasFilter ? t('emptyFiltered') : t('emptyNone')}
         </p>
         {hasFilter && (
           <Button
@@ -311,7 +341,7 @@ export default function ActivityList({
               setFilter({ searchTerm: '', status: '', type: '', name: '' })
             }
           >
-            Clear Filters
+            {t('emptyClearFilters')}
           </Button>
         )}
       </div>

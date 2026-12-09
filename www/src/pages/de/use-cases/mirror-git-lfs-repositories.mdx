@@ -1,0 +1,67 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: de
+title: "Git-LFS-Repositories nach Gitea spiegeln (und LFS-Fehler beheben)"
+description: "Wie das Spiegeln mit Git LFS in Gitea funktioniert, warum ein einziges fehlerhaftes LFS-Repository seine ganze Migration scheitern lässt und wie du den Code mit Einstellungen pro Repository trotzdem spiegelst."
+canonical: "https://gitea-mirror.raylabs.io/de/use-cases/mirror-git-lfs-repositories/"
+---
+
+# Git-LFS-Repositories nach Gitea spiegeln
+
+## LFS ändert, was „eine Kopie des Repositorys“ bedeutet
+
+Git LFS speichert große Dateien außerhalb der normalen Git-Objektdatenbank. Das Repository selbst enthält nur kleine Pointer-Dateien; der eigentliche Inhalt liegt auf einem LFS-Server, bei Repositories auf GitHub also im LFS-Speicher von GitHub.
+
+Diese Trennung hat eine direkte Folge fürs Spiegeln: Ein `git clone --mirror` eines LFS-Repositorys liefert dir jeden Commit und jeden Pointer, aber keinen einzigen echten Dateiinhalt. Wäre GitHub morgen weg, enthielte dein „Backup“ dreizeilige Textdateien, wo vorher deine Datensätze, Binärdateien und Medien waren. Damit eine [Backup-Strategie](/de/use-cases/backup-github-repositories/) vollständig ist, müssen die LFS-Objekte mitkommen.
+
+## Wie Gitea Mirror mit LFS umgeht
+
+Ist LFS aktiviert, übergibt Gitea Mirror `lfs: true` an die Migrations-API von Gitea. Gitea holt die LFS-Objekte dann während der Migration selbst und legt sie in seinem eigenen LFS-Speicher ab. Ab da liefert ein Klon von deinem Gitea-Mirror echte Inhalte statt Pointer.
+
+Dieses Design hat eine Tücke, die du verstehen solltest: **Das Abrufen der LFS-Objekte passiert in der Migration von Gitea, nicht in Gitea Mirror.** Scheitert der Abruf mittendrin, bricht Gitea die gesamte Migration ab. Es gibt kein Teilergebnis, das erhalten bleibt, keinen Zustand „Code geklappt, LFS gescheitert“. Das Repository wird schlicht nicht gespiegelt, und das passiert bei jedem neuen Versuch genauso.
+
+## Warum LFS-Abrufe scheitern
+
+Die Ursache liegt meist auf der Seite der Quelle, nicht bei dir:
+
+- **Fehlende Objekte**: Die Historie des Repositorys verweist auf LFS-Objekte, die es auf dem LFS-Server von GitHub nicht mehr gibt. Das ist häufig bei alten Repositories und Forks, deren LFS-Speicher die Objekte des Originals nie hatte.
+- **LFS-Bandbreitenkontingente**: GitHub misst die LFS-Bandbreite. Ein großes Repository kann das Kontingent des Besitzers der Quelle mitten im Abruf aufbrauchen.
+- **Größe**: LFS-Speicher mit mehreren Gigabyte können über langsame Leitungen in Timeouts laufen.
+
+Ob ein Repository betroffen ist, prüfst du, indem du es in der Oberfläche von Gitea von Hand migrierst, ohne Häkchen bei LFS. Klappt das, während die gespiegelte Migration scheitert, liegt das Problem am LFS-Abruf.
+
+## Die Lösung: LFS nur für dieses eine Repository ausschalten
+
+Bis v3.27.0 war der LFS-Schalter global. Das erzwang einen schlechten Kompromiss: LFS überall ausschalten und die LFS-Inhalte der Repositories verlieren, in denen es darauf ankommt, oder es eingeschaltet lassen und die Repositories, deren LFS-Abruf scheitert, dauerhaft verlieren.
+
+Heute gibt es die Option pro Repository. Öffne in der Zeile eines Repositorys das Drei-Punkte-Menü, wähle **Mirror-Optionen** und setz **Git-LFS-Dateien** für das Repository, das immer wieder scheitert, auf **Aus**. Dein globaler Standard bleibt an, alle anderen Repositories behalten ihre LFS-Objekte, und das Problem-Repository spiegelt seine vollständige Git-Historie mit Pointer-Dateien anstelle der Inhalte, die sich nicht abrufen lassen.
+
+Dieselbe Einstellung gibt es auf Ebene der Organisation, „alles in dieser Organisation ohne LFS“ ist also eine Einstellung statt fünfzig. Die Einstellungen werden pro Option aufgelöst: zuerst das Repository, dann die Organisation, dann dein globaler Standard. Was auf „Erben“ steht, fällt zur nächsten Ebene durch.
+
+Die anderen Mirror-Optionen (Issues, Pull Requests, Releases, Wiki) lassen sich genauso überschreiben, was auch jenseits von LFS nützlich ist: Ein Repository mit riesigen Release-Assets kann die Releases auslassen, ein Repository, bei dem [die Issue-Historie mehr zählt als die Binärdateien](/de/use-cases/mirror-github-issues-pull-requests/), kann nur die Metadaten spiegeln.
+
+## Speicher planen
+
+In einem gespiegelten Setup liegen LFS-Objekte doppelt: einmal auf GitHub und einmal im LFS-Speicher deiner Gitea-Instanz. Bevor du LFS für ein großes Konto komplett einschaltest:
+
+- Prüfe die Konfiguration des Speicher-Backends von Gitea. Standard ist die lokale Festplatte; MinIO oder S3-kompatibler Speicher skaliert bei großen LFS-Beständen besser.
+- Rechne damit, dass die erste Synchronisierung eines Repositorys mit viel LFS deutlich länger dauert, als seine reine Git-Größe vermuten lässt.
+- Gitea dedupliziert LFS-Objekte innerhalb eines Repositorys anhand des Inhalts-Hashes, aber gespiegelte Forks speichern jeweils eigene Kopien.
+
+## Häufige Fragen
+
+### Woran erkenne ich, welche meiner Repositories LFS nutzen?
+
+Die Tabelle der Repositories in Gitea Mirror hält das fest. Repositories mit LFS-Inhalten werden bei der Erkennung markiert, sodass du vor dem ersten Mirror entscheiden kannst, ob der Abruf aktiviert werden soll.
+
+### Ein Repository lässt sich mit aktiviertem LFS nicht spiegeln. Was ist die schnellste Lösung?
+
+Setz **Git-LFS-Dateien** in den **Mirror-Optionen** dieses Repositorys auf **Aus** und versuch es erneut. Die Migration läuft dann ohne die LFS-Inhalte durch. Behebst du das Problem in der Quelle später, stell die Option zurück auf **Erben** und spiegle das Repository neu.
+
+### Werden LFS-Objekte laufend synchronisiert wie Commits?
+
+Ja. Sobald die erste Migration geklappt hat, holt die regelmäßige Mirror-Synchronisierung von Gitea neue LFS-Objekte zusammen mit neuen Commits, im eingestellten [Synchronisierungsintervall](/de/use-cases/sync-github-to-self-hosted-gitea/).
+
+### Zählt das Spiegeln von LFS gegen mein Ratenlimit bei der GitHub-API?
+
+Nein. LFS-Übertragungen laufen über die LFS-Endpunkte von GitHub, nicht über die REST-API. Sie werden also über die LFS-Bandbreite gemessen, nicht über die [Limits für API-Anfragen](/de/use-cases/github-api-rate-limits/). Die beiden Kontingente sind voneinander unabhängig.

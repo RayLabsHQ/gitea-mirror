@@ -1,4 +1,5 @@
 import { useMemo, type ReactNode } from "react";
+import { useTranslations } from "use-intl";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -47,7 +48,7 @@ import {
   useDatabaseMaintenanceRun,
   useRepositoryCleanupRun,
 } from "./CleanupRunButtons";
-import { cleanupFrequencyText } from "@/lib/utils/cleanup-schedule";
+import { cleanupFrequency } from "@/lib/utils/cleanup-schedule";
 
 interface AutomationSettingsProps {
   scheduleConfig: ScheduleConfig;
@@ -78,81 +79,41 @@ function RunTimesFooter({ children }: { children: ReactNode }) {
   );
 }
 
-const clockFrequencies = [
-  { label: "Every hour", value: 1 },
-  { label: "Every 2 hours", value: 2 },
-  { label: "Every 4 hours", value: 4 },
-  { label: "Every 8 hours", value: 8 },
-  { label: "Every 12 hours", value: 12 },
-  { label: "Daily", value: 24 },
+/** Hours between syncs; 24 reads as "Daily". */
+const clockFrequencies = [1, 2, 4, 8, 12, 24];
+
+type RetentionUnit = "day" | "week" | "month";
+
+const retentionPeriods: { value: number; unit: RetentionUnit; count: number }[] = [
+  { value: 86400, unit: "day", count: 1 },
+  { value: 259200, unit: "day", count: 3 },
+  { value: 604800, unit: "week", count: 1 },
+  { value: 1209600, unit: "week", count: 2 },
+  { value: 2592000, unit: "month", count: 1 },
+  { value: 5184000, unit: "month", count: 2 },
+  { value: 7776000, unit: "month", count: 3 },
 ];
 
-const retentionPeriods = [
-  { label: "1 day", value: 86400 },
-  { label: "3 days", value: 259200 },
-  { label: "1 week", value: 604800 },
-  { label: "2 weeks", value: 1209600 },
-  { label: "1 month", value: 2592000 },
-  { label: "2 months", value: 5184000 },
-  { label: "3 months", value: 7776000 },
-];
-
-/** "every 8 hours", "every 30 minutes", "every 2 days" for a plain interval. */
-function formatIntervalSeconds(interval: number | string | undefined): string {
+/**
+ * A plain interval as a count of its largest fitting unit: every 8 hours,
+ * every 30 minutes, every 2 days. `none` when there is no usable interval.
+ */
+function intervalParts(
+  interval: number | string | undefined
+): { unit: "day" | "hour" | "minute" | "second" | "none"; count: number } {
   const seconds = typeof interval === "number" ? interval : Number(interval);
-  if (!Number.isFinite(seconds) || seconds <= 0) return "on a fixed interval";
-  const units: [number, string][] = [
+  if (!Number.isFinite(seconds) || seconds <= 0) return { unit: "none", count: 0 };
+  const units: [number, "day" | "hour" | "minute"][] = [
     [86400, "day"],
     [3600, "hour"],
     [60, "minute"],
   ];
-  for (const [size, name] of units) {
+  for (const [size, unit] of units) {
     if (seconds % size === 0 || seconds >= size * 2) {
-      const count = Math.round(seconds / size);
-      return `every ${count === 1 ? name : `${count} ${name}s`}`;
+      return { unit, count: Math.round(seconds / size) };
     }
   }
-  return `every ${seconds} seconds`;
-}
-
-/**
- * The three choices for a repository whose source is gone. What archive and
- * delete do depends on the destination switch right under them: with it off
- * only gitea-mirror's own list changes (#558), so the tiles say so instead of
- * promising a change on the destination.
- */
-function orphanActions(applyToDestination: boolean) {
-  return [
-    {
-      value: "skip" as const,
-      label: "Skip",
-      description: "Leave the mirror untouched",
-      icon: CircleOff,
-      info: "Orphaned mirrors stay exactly as they are and keep their sync settings.",
-    },
-    {
-      value: "archive" as const,
-      label: "Archive",
-      description: applyToDestination
-        ? "Kept read-only with an archived prefix"
-        : "Marked archived in gitea-mirror only",
-      icon: Archive,
-      info: applyToDestination
-        ? "Renames the mirror with an archived- prefix and disables automatic syncs. Nothing is lost; use Sync on the Repositories page to refresh."
-        : "The repository is marked archived in gitea-mirror. The copy on the destination stays as it is. Turn on Archive on the destination too, under these choices, to archive it there as well.",
-    },
-    {
-      value: "delete" as const,
-      label: "Delete",
-      description: applyToDestination
-        ? "Remove the mirror from the destination"
-        : "Removed from gitea-mirror only",
-      icon: Trash2,
-      info: applyToDestination
-        ? "Permanently deletes the mirror repository from the destination."
-        : "The repository is removed from gitea-mirror. The copy on the destination stays as it is. Turn on Delete from the destination too, under these choices, to delete it there as well.",
-    },
-  ];
+  return { unit: "second", count: seconds };
 }
 
 export function AutomationSettings({
@@ -165,8 +126,48 @@ export function AutomationSettings({
   onCleanupRunRecorded,
   protectionCard,
 }: AutomationSettingsProps) {
+  const t = useTranslations("config.automation");
+  const tCommon = useTranslations("common");
   // Re-render timestamps when the user changes the 12h/24h preference.
   useTimeFormat();
+
+  /**
+   * The three choices for a repository whose source is gone. What archive and
+   * delete do depends on the destination switch right under them: with it off
+   * only gitea-mirror's own list changes (#558), so the tiles say so instead of
+   * promising a change on the destination.
+   */
+  const orphanActions = (applyToDestination: boolean) => [
+    {
+      value: "skip" as const,
+      label: t("orphanSkip"),
+      description: t("orphanSkipDescription"),
+      icon: CircleOff,
+      info: t("orphanSkipInfo"),
+    },
+    {
+      value: "archive" as const,
+      label: t("orphanArchive"),
+      description: applyToDestination
+        ? t("orphanArchiveDescription")
+        : t("orphanArchiveDescriptionLocal"),
+      icon: Archive,
+      info: applyToDestination
+        ? t("orphanArchiveInfo")
+        : t("orphanArchiveInfoLocal"),
+    },
+    {
+      value: "delete" as const,
+      label: t("orphanDelete"),
+      description: applyToDestination
+        ? t("orphanDeleteDescription")
+        : t("orphanDeleteDescriptionLocal"),
+      icon: Trash2,
+      info: applyToDestination
+        ? t("orphanDeleteInfo")
+        : t("orphanDeleteInfoLocal"),
+    },
+  ];
 
   const browserTimezone =
     typeof Intl !== "undefined"
@@ -217,9 +218,15 @@ export function AutomationSettings({
   // shows progress while a run is going.
   const maintenanceRun = useDatabaseMaintenanceRun(onCleanupRunRecorded);
   const repositoryRun = useRepositoryCleanupRun();
-  const retentionLabel =
-    retentionPeriods.find((option) => option.value === cleanupConfig.retentionDays)?.label ??
-    `${Math.round(cleanupConfig.retentionDays / 86400)} days`;
+  // A period outside the list (set through the API or an environment
+  // variable) is shown in days.
+  const retention =
+    retentionPeriods.find((option) => option.value === cleanupConfig.retentionDays) ??
+    { unit: "day" as const, count: Math.round(cleanupConfig.retentionDays / 86400) };
+  // As it reads after "older than", which some languages inflect.
+  const retentionAge = t("retentionAge", { unit: retention.unit, count: retention.count });
+  const cleanupRuns = cleanupFrequency(cleanupConfig.retentionDays);
+  const interval = intervalParts(scheduleConfig.interval);
 
   const savingSpinner = (saving?: boolean) =>
     saving ? (
@@ -243,7 +250,7 @@ export function AutomationSettings({
         {/* Automatic Syncing */}
         <SettingsCard
           icon={RefreshCw}
-          title="Automatic Syncing"
+          title={t("automaticSyncing")}
           enabled={scheduleConfig.enabled}
           onEnabledChange={(checked) =>
             onScheduleChange({
@@ -260,29 +267,29 @@ export function AutomationSettings({
             <RunTimesFooter>
               <StatusFooterItem
                 icon={History}
-                label="Last sync"
+                label={t("lastSync")}
                 value={
                   scheduleConfig.lastRun
                     ? formatDate(scheduleConfig.lastRun)
-                    : "Never"
+                    : tCommon("never")
                 }
               />
               {scheduleConfig.enabled ? (
                 <StatusFooterItem
                   icon={Calendar}
-                  label="Next sync"
+                  label={t("nextSync")}
                   value={
                     scheduleConfig.nextRun
                       ? formatDate(scheduleConfig.nextRun)
                       : nextScheduledRun
                         ? formatDate(nextScheduledRun)
-                        : "Calculating..."
+                        : t("calculating")
                   }
                   valueClassName="text-foreground"
                 />
               ) : (
                 <span className="text-xs text-muted-foreground/70">
-                  Enable syncing to schedule updates
+                  {t("syncingOffHint")}
                 </span>
               )}
             </RunTimesFooter>
@@ -297,12 +304,12 @@ export function AutomationSettings({
                       <button
                         type="button"
                         onClick={switchToBrowserTimezone}
-                        title={`Switch the schedule to ${browserTimezone}`}
+                        title={t("switchTimezone", { timezone: browserTimezone })}
                         className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-[11px] text-muted-foreground hover:bg-muted/70 hover:text-foreground"
                       >
                         <Globe className="h-3 w-3" />
                         {effectiveTimezone}
-                        <span className="text-muted-foreground/60">· use {browserTimezone}</span>
+                        <span className="text-muted-foreground/60">· {t("useTimezone", { timezone: browserTimezone })}</span>
                       </button>
                     ) : (
                       <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-[11px] text-muted-foreground">
@@ -312,16 +319,16 @@ export function AutomationSettings({
                     )
                   }
                 >
-                  Schedule
+                  {t("schedule")}
                 </SectionTitle>
 
                 {isIntervalSchedule && (
                   <p className="flex items-start gap-2 rounded-md border border-dashed border-border px-3 py-2 text-xs text-muted-foreground">
                     <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                     <span>
-                      Syncing {formatIntervalSeconds(scheduleConfig.interval)}, counted from the last run.
-                      {" "}This interval comes from SCHEDULE_INTERVAL or GITEA_MIRROR_INTERVAL, which is applied again on every restart while it is set, or from an older version.
-                      {" "}Pick a frequency or start time to switch to a clock schedule.
+                      {t("intervalSyncing", { unit: interval.unit, count: interval.count })}
+                      {" "}{t("intervalSource")}
+                      {" "}{t("intervalSwitch")}
                     </span>
                   </p>
                 )}
@@ -332,7 +339,7 @@ export function AutomationSettings({
                       htmlFor="clock-frequency"
                       className="text-xs font-medium text-muted-foreground"
                     >
-                      Frequency
+                      {t("frequency")}
                     </Label>
                     <Select
                       value={isIntervalSchedule ? "" : String(scheduleConfig.clockFrequencyHours || 24)}
@@ -347,15 +354,15 @@ export function AutomationSettings({
                       }
                     >
                       <SelectTrigger id="clock-frequency" className="w-full">
-                        <SelectValue placeholder="Choose a frequency" />
+                        <SelectValue placeholder={t("chooseFrequency")} />
                       </SelectTrigger>
                       <SelectContent>
-                        {clockFrequencies.map((option) => (
+                        {clockFrequencies.map((hours) => (
                           <SelectItem
-                            key={option.value}
-                            value={option.value.toString()}
+                            key={hours}
+                            value={hours.toString()}
                           >
-                            {option.label}
+                            {hours === 24 ? t("daily") : t("everyHours", { hours })}
                           </SelectItem>
                         ))}
                       </SelectContent>
@@ -367,7 +374,7 @@ export function AutomationSettings({
                       htmlFor="clock-start-time"
                       className="text-xs font-medium text-muted-foreground"
                     >
-                      Start time
+                      {t("startTime")}
                     </Label>
                     <div className="relative">
                       <div className="text-muted-foreground pointer-events-none absolute inset-y-0 left-0 flex items-center justify-center pl-3">
@@ -396,18 +403,18 @@ export function AutomationSettings({
               <CardDivider />
               <CardSection>
                 <SwitchRow
-                  label="Auto-import new repositories"
-                  description="Look for new repos on your sources during each sync"
-                  info="When off, syncs only update the repos you already have. Use the Import button at the top of this page when you want new ones. AUTO_IMPORT_REPOS, when set, replaces this on every restart."
+                  label={t("autoImport")}
+                  description={t("autoImportDescription")}
+                  info={t("autoImportInfo")}
                   checked={scheduleConfig.autoImport !== false}
                   onCheckedChange={(checked) =>
                     onScheduleChange({ ...scheduleConfig, autoImport: checked })
                   }
                 />
                 <SwitchRow
-                  label="Auto-mirror new repositories"
-                  description="Mirror repos discovered during sync automatically"
-                  info="When off, newly discovered repos are imported for browsing and wait for a manual mirror click. Starred repos have their own toggle in GitHub settings."
+                  label={t("autoMirror")}
+                  description={t("autoMirrorDescription")}
+                  info={t("autoMirrorInfo")}
                   checked={scheduleConfig.autoMirror ?? false}
                   onCheckedChange={(checked) =>
                     onScheduleChange({ ...scheduleConfig, autoMirror: checked })
@@ -421,7 +428,7 @@ export function AutomationSettings({
         {/* Database Maintenance */}
         <SettingsCard
           icon={Database}
-          title="Database Maintenance"
+          title={t("databaseMaintenance")}
           enabled={cleanupConfig.enabled}
           onEnabledChange={(checked) =>
             onCleanupChange({ ...cleanupConfig, enabled: checked })
@@ -432,25 +439,25 @@ export function AutomationSettings({
             <RunTimesFooter>
               <StatusFooterItem
                 icon={History}
-                label="Last run"
+                label={t("lastRun")}
                 value={
                   cleanupConfig.lastRun
                     ? formatDate(cleanupConfig.lastRun)
-                    : "Never"
+                    : tCommon("never")
                 }
               />
               {cleanupConfig.enabled && cleanupConfig.nextRun ? (
                 <StatusFooterItem
                   icon={Calendar}
-                  label="Next run"
+                  label={t("nextRun")}
                   value={formatDate(cleanupConfig.nextRun)}
                   valueClassName="text-foreground"
                 />
               ) : (
                 <span className="text-xs text-muted-foreground/70">
                   {cleanupConfig.enabled
-                    ? "Old activity logs are removed automatically"
-                    : "Enable maintenance to remove old activity"}
+                    ? t("maintenanceOnHint")
+                    : t("maintenanceOffHint")}
                 </span>
               )}
             </RunTimesFooter>
@@ -459,7 +466,7 @@ export function AutomationSettings({
           {cleanupConfig.enabled && (
             <>
               <CardSection>
-                <SectionTitle>Data retention</SectionTitle>
+                <SectionTitle>{t("dataRetention")}</SectionTitle>
                 <div className="flex items-center gap-3">
                   <Select
                     value={cleanupConfig.retentionDays.toString()}
@@ -479,20 +486,17 @@ export function AutomationSettings({
                           key={option.value}
                           value={option.value.toString()}
                         >
-                          {option.label}
+                          {t("retentionPeriod", { unit: option.unit, count: option.count })}
                         </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
                   <p className="text-xs text-muted-foreground">
-                    Log cleanup runs {cleanupFrequencyText(cleanupConfig.retentionDays)}
+                    {t("cleanupRuns", { unit: cleanupRuns.unit, count: cleanupRuns.count })}
                   </p>
                 </div>
                 <p className="max-w-md text-[13px] leading-relaxed text-muted-foreground">
-                  Activity logs and events older than the retention period are
-                  removed. How often this runs adapts to the period you pick.
-                  Repositories are not touched here, see Repository Cleanup
-                  below.
+                  {t("retentionHelp")}
                 </p>
               </CardSection>
               {/* Sits at the bottom of the card, above the footer, like the rows on
@@ -502,8 +506,8 @@ export function AutomationSettings({
                 <CardSection>
                   <DatabaseMaintenanceRunRow
                     state={maintenanceRun.state}
-                    retentionLabel={retentionLabel}
-                    onRun={() => maintenanceRun.run(retentionLabel)}
+                    retentionAge={retentionAge}
+                    onRun={() => maintenanceRun.run(retentionAge)}
                   />
                 </CardSection>
               </div>
@@ -517,7 +521,7 @@ export function AutomationSettings({
       {/* Repository Cleanup */}
       <SettingsCard
         icon={ArchiveRestore}
-        title="Repository Cleanup"
+        title={t("repositoryCleanup")}
         enabled={Boolean(cleanupConfig.deleteIfNotInGitHub)}
         onEnabledChange={(checked) =>
           onCleanupChange({ ...cleanupConfig, deleteIfNotInGitHub: checked })
@@ -545,7 +549,7 @@ export function AutomationSettings({
         {cleanupConfig.deleteIfNotInGitHub && (
           <>
             <CardSection>
-              <SectionTitle>When the source repository is gone</SectionTitle>
+              <SectionTitle>{t("whenSourceGone")}</SectionTitle>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                 {orphanActions(Boolean(cleanupConfig.deleteFromGitea)).map((action) => (
                   <OptionTile
@@ -574,15 +578,15 @@ export function AutomationSettings({
                 <SwitchRow
                   label={
                     cleanupConfig.orphanedRepoAction === "delete"
-                      ? "Delete from the destination too"
-                      : "Archive on the destination too"
+                      ? t("deleteOnDestination")
+                      : t("archiveOnDestination")
                   }
                   description={
                     cleanupConfig.orphanedRepoAction === "delete"
-                      ? "When off, the repository is only removed from gitea-mirror's list, and the copy on the destination stays as it is"
-                      : "When off, the repository is only marked archived in gitea-mirror, which stops syncing it, and the copy on the destination stays as it is"
+                      ? t("deleteOnDestinationDescription")
+                      : t("archiveOnDestinationDescription")
                   }
-                  info="Archiving keeps everything: a Gitea or Forgejo mirror gets an archived- prefix and stops syncing automatically, and GitHub or GitLab use their own archive. Deleting cannot be undone. CLEANUP_DELETE_FROM_GITEA, when set, replaces this on every restart."
+                  info={t("onDestinationInfo")}
                   checked={Boolean(cleanupConfig.deleteFromGitea)}
                   onCheckedChange={(checked) =>
                     onCleanupChange({ ...cleanupConfig, deleteFromGitea: checked })
@@ -594,9 +598,9 @@ export function AutomationSettings({
             <CardSection>
               {(cleanupConfig.orphanedRepoAction ?? "archive") !== "skip" && (
                 <OptionRow
-                  label="Wait before acting"
-                  description="Act only once the source has been gone this many days. 0 acts on the first check that finds it gone"
-                  info="Counted from the first check that finds the source gone. If the source comes back during the wait, nothing happens and the count starts over. With cleanup notifications on, you hear about it when the wait starts. CLEANUP_ORPHANED_REPO_GRACE_DAYS, when set, replaces this on every restart."
+                  label={t("waitBeforeActing")}
+                  description={t("waitDescription")}
+                  info={t("waitInfo")}
                   right={
                     <div className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
                       <input
@@ -615,15 +619,15 @@ export function AutomationSettings({
                         className="w-16 rounded border border-input bg-background px-2 py-1 text-xs text-foreground"
                       />
                       <label htmlFor="cleanup-grace-days">
-                        {(cleanupConfig.orphanedRepoGraceDays ?? 0) === 1 ? "day" : "days"}
+                        {t("graceDaysUnit", { count: cleanupConfig.orphanedRepoGraceDays ?? 0 })}
                       </label>
                     </div>
                   }
                 />
               )}
               <SwitchRow
-                label="Dry run"
-                description="Log planned actions without changing anything"
+                label={t("dryRun")}
+                description={t("dryRunDescription")}
                 checked={Boolean(cleanupConfig.dryRun)}
                 onCheckedChange={(checked) =>
                   onCleanupChange({ ...cleanupConfig, dryRun: checked })

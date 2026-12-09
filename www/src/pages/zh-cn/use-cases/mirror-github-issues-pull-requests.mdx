@@ -1,0 +1,75 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: zh-CN
+title: "把 GitHub Issue 和 Pull Request 镜像到 Gitea"
+description: "Issue 和 PR 镜像实际是怎么工作的：哪些内容能完整迁移，Pull Request 如何变成可搜索的 Gitea Issue，以及每次同时复制多少条。"
+canonical: "https://gitea-mirror.raylabs.io/zh-cn/use-cases/mirror-github-issues-pull-requests/"
+---
+
+# 把 GitHub Issue 和 Pull Request 镜像到 Gitea
+
+## 代码只是项目中最小的一部分
+
+随便克隆一个成熟的仓库，您拿到的大概只有项目真正知识的十分之一。其余的都在 Issue 里：某个决定是为什么做的，哪些 Bug 报告其实是同一个 Bug，维护者在 2021 年对您刚碰到的那个边界情况说过什么。Pull Request 的讨论里记录着审查时的考量，而提交信息只把它压缩成了一行。
+
+这些都不在 Git 里。只复制提交的镜像，[保住了代码，却丢掉了代码周围的历史](/zh-cn/use-cases/preserve-github-history/)。本页说明 Gitea Mirror 会迁移哪些内容，以及同样重要的：这些内容到达后是什么样子。
+
+## Issue：接近原生的迁移
+
+Issue 能干净地对应到 Gitea 的 Issue 模型，所以它们会成为真正的原生 Issue：
+
+- 标题和正文，原作者和时间戳记录在正文中（镜像是以您的 Gitea 账号运行的，所以作者信息保存在内容里，而不是伪造出来的）。
+- 每一条评论，按顺序排列。
+- 标签，连同颜色，按需在 Gitea 端创建。
+- 里程碑，按标题匹配。
+- 打开和关闭状态。
+
+镜像是幂等的：每个镜像过来的 Issue 都带有一个标记，把它和 GitHub 上对应的 Issue 关联起来，所以重新同步时会就地更新已有的 Issue，而不会重复创建。GitHub 上的新评论会在下一次同步时过来。
+
+### 顺序比速度更重要
+
+Issue 和 Pull Request 每次复制几个：默认同时处理 3 个 Issue 和 5 个 Pull Request。Gitea 是按到达顺序给 Issue 编号的，所以并行创建的条目可能不按源仓库的顺序落地。把 `MIRROR_ISSUE_CONCURRENCY` 和 `MIRROR_PULL_REQUEST_CONCURRENCY` 设为 `1` 可以保持源仓库的顺序，代价是首次导入会慢一些。配合[基于 ETag 的条件请求](/zh-cn/use-cases/github-api-rate-limits/)，之后的同步只处理有变化的内容，所以慢的部分只发生一次。
+
+## Pull Request：如实转换，而不是模仿
+
+Gitea 的 API 无法创建引用外部仓库分支的真正 Pull Request。PR 是一个与分支状态绑定的活对象，而镜像的分支属于 GitHub。任何声称能把 PR“镜像”到 Gitea 的工具，实际上都是把它们转换成了别的东西；唯一的问题是这种转换是否如实。
+
+Gitea Mirror 把每个 Pull Request 转换成一个形态一致、可搜索的 Gitea Issue：
+
+- 带有 `pull-request` 标签，所以只需一次筛选就能找到它们，也绝不会意外混进您真正的 Issue 列表；另外还带有这个 Pull Request 在 GitHub 上的标签。
+- 标题以 PR 编号和状态开头：`[PR #482] [MERGED] Add retry logic to sync jobs`。
+- 正文包含 PR 描述、提交列表、文件变更摘要和合并状态。
+- 对话以评论的形式跟在后面：普通评论、审查，以及针对代码行的评论。行评论会附上文件、在镜像中链接到的那一行，以及评论时所针对的 diff 行。
+
+您得到的是代码审查历史，可以在它所描述的代码旁边搜索。您得不到的是可点击的 diff 或可合并的对象，任何镜像工具都无法如实地提供这些。在[迁移到 Gitea](/zh-cn/use-cases/migrate-github-to-gitea/) 的过程中，请在切换前在 GitHub 上合并或关闭进行中的 PR；转换后的记录是用来留存历史的，不是用来继续审查的。
+
+## Release 和 Wiki 补齐其余部分
+
+启用后，还有两部分不在 Git 中的项目状态会一起过来：
+
+- **Release**：发布说明和上传的附件，镜像时可以配置保留最近多少个 Release 的上限（默认 10 个，因为 Release 附件往往是仓库中体积最大的部分）。
+- **Wiki**：每个 GitHub Wiki 都是一个独立的 Git 仓库，会被克隆到 Gitea 项目的 Wiki 中。
+
+## 选择镜像什么、镜像到哪里
+
+以上内容都需要逐项开启：Issue、Pull Request、标签、里程碑、Release 和 Wiki 各有各的开关。从 v3.27.0 起，这些开关也可以按仓库和按组织设置，解析顺序是先看仓库，再看组织，最后是全局默认值。这样就能做出实用的组合：除了那个有 40,000 个 Issue 的组织，其余都镜像元数据；只为需要用其附件来部署的仓库镜像 Release；[只为 LFS 存储损坏的那一个仓库关闭 LFS](/zh-cn/use-cases/mirror-git-lfs-repositories/)。
+
+对于加星的仓库，还有一个更粗粒度但非常有用的开关：**已加星仓库的内容** 中的 **轻量模式**。它会镜像[您加星的所有仓库](/zh-cn/use-cases/starred-repos-collection/)的代码并跳过元数据，因为您很少需要把别人的 Issue 跟踪器私下复制一份。
+
+## 常见问题
+
+### 镜像过来的 Issue 能在 Gitea 端编辑吗？
+
+它们是普通的 Gitea Issue，所以没有什么能阻止您编辑，但下一次同步从 GitHub 更新这个 Issue 时，您的修改会被覆盖。在[转换为普通仓库](/zh-cn/use-cases/migrate-github-to-gitea/)之前，请把镜像当作只读。
+
+### GitHub 和 Gitea 的 Issue 编号一致吗？
+
+每个镜像过来的 Issue 都记录了它在源仓库中的编号。两个并发设置都为 `1` 时，条目按源仓库的顺序创建，所以对一个全新的镜像，如果源仓库的 Issue 全都能镜像，编号通常是对得上的。使用默认值时，有些可能会乱序。无论如何，记录下来的标记才是可靠的对应关系。
+
+### 新评论多快会出现在镜像中？
+
+下一次定时同步时。由于条件请求让安静时的检查几乎不花额度，`30m` 这样的短间隔完全负担得起，所以镜像可以按您的需要，只落后几分钟到几小时。
+
+### 可以只镜像 Issue，不镜像 Pull Request 吗？
+
+可以，它们是相互独立的开关，全局和按仓库都可以设置。

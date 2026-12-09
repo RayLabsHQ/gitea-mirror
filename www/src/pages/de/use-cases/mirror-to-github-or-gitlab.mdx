@@ -1,0 +1,119 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: de
+title: "Repositories nach GitHub oder GitLab spiegeln"
+description: "GitHub oder GitLab als Ziel mit der Push-Engine: was sie bei jeder Synchronisierung tut, wo Repositories angelegt werden, welche Token-Scopes sie braucht und was noch nicht übertragen wird."
+canonical: "https://gitea-mirror.raylabs.io/de/use-cases/mirror-to-github-or-gitlab/"
+---
+
+# Repositories nach GitHub oder GitLab spiegeln
+
+## Wenn die Kopie bei einem gehosteten Dienst liegen soll
+
+Das übliche Setup von Gitea Mirror kopiert GitHub in ein Gitea, das du betreibst. Manchmal ist die Richtung umgekehrt: Die Repositories liegen auf deinem eigenen Gitea oder Forgejo, und du willst eine Kopie auf GitHub, damit andere sie finden, oder dein Team arbeitet auf GitHub, und du willst sicherheitshalber eine zweite Kopie in einer GitLab-Gruppe.
+
+Seit Version 3.31 bietet das Dropdown **Ziel** die Optionen **GitHub** und **GitLab** an, beide als **beta** markiert. Keiner der beiden Hosts hat eine Pull-Mirror-API, die die App nutzen kann (GitHub hat keine, GitLab behält sie kostenpflichtigen Tarifen vor). Deshalb betreibt die App für diese beiden eine Push-Engine, statt das Ziel zum Abrufen aufzufordern.
+
+## Was die Push-Engine tut
+
+Für jedes Repository mit GitHub oder GitLab als Ziel macht jede Synchronisierung Folgendes:
+
+1. **Sie hält einen Bare-Klon auf der Platte.** Er liegt unter `<data dir>/mirrors/<source host>/<owner>/<name>.git`, neben der SQLite-Datenbank. Der erste Lauf klont, spätere Läufe holen mit Prune, sodass ein in der Quelle gelöschter Branch oder Tag auch aus dem Klon verschwindet.
+2. **Sie legt das Ziel-Repository an, falls es fehlt.** Auf GitHub unter dem Konto aus der Verbindungskarte oder unter einer Organisation, die die Mirror-Strategie wählt. Auf GitLab unter dem Benutzer oder in einer Gruppe; eine fehlende Gruppe auf oberster Ebene wird angelegt, eine verschachtelte nicht.
+3. **Sie pusht Branches und Tags** mit Force und Prune. Am Ende entspricht das Ziel der Quelle, inklusive umgeschriebener Historie und gelöschter Branches.
+4. **Sie setzt den Standard-Branch** des Ziels passend zur Quelle.
+
+Status, Mirror-Jobs und Einträge im Aktivitätsprotokoll sind dieselben wie bei einem Gitea-Mirror, Dashboard, Scheduler, Wiederherstellung und Bereinigung behandeln also beide gleich. Die Tabelle der Repositories zeigt das Symbol des Ziels und verlinkt auf das Ziel-Repository.
+
+## Das Ziel wird bei jeder Synchronisierung überschrieben
+
+Diesen Satz solltest du dir merken. Jeder Push nutzt Force und Prune. Ein Commit direkt auf dem Ziel, ein dort angelegter Branch, ein dort verschobener Tag: All das wird bei der nächsten Synchronisierung durch den Stand der Quelle ersetzt. Behandle ein Push-Ziel als schreibgeschützt, genauso wie ein Pull-Mirror in Gitea schreibgeschützt ist.
+
+## Was nicht gepusht wird
+
+Push-Ziele bekommen nur Branches und Tags. Folgendes ist in den Einstellungen für Push-Ziele deaktiviert, mit einem Hinweis, warum:
+
+- Issues, Pull Requests, Labels und Meilensteine
+- Releases und Release-Assets (die Tags selbst werden übertragen)
+- das Wiki
+- LFS-Objekte
+- der Force-Push-Schutz und seine Backup-Strategien
+
+Auch die Refs von Pull Requests auf GitHub und von Merge Requests auf GitLab werden nicht gepusht, weil die Hosts Schreibzugriffe auf ihre eigenen Namensräume ablehnen.
+
+Gespiegelt wird weiterhin in eine Richtung, und ein Repository hat ein Ziel. Vom Ziel wird nichts zurückgeholt.
+
+## Voraussetzungen
+
+- Gitea Mirror 3.31 oder neuer mit `git` im Container (das offizielle Image hat es)
+- Speicherplatz neben der Datenbank, ungefähr so groß wie die Git-Objekte von allem, was du auf diese Weise spiegelst
+- Ein Token auf dem Ziel mit den folgenden Scopes
+
+| Ziel | Scopes | Hinweise |
+|---|---|---|
+| GitHub | `repo`, `workflow` | `workflow` ist nötig, sobald ein Repository Dateien für GitHub Actions enthält, sonst wird der Push abgelehnt. Füge `delete_repo` nur hinzu, wenn die Bereinigung Repositories auf GitHub löschen soll. |
+| GitLab | `api`, `write_repository` | Pushes authentifizieren sich als Benutzer `oauth2` mit dem Token, wie GitLab es dokumentiert. |
+
+Tokens tauchen nie in einer URL auf und werden nie auf die Platte geschrieben. Jeder Git-Prozess bekommt einen Inline-Credential-Helper, der das Token aus einer Umgebungsvariable liest, die nur für diesen Prozess gesetzt ist: das Token der Quelle für den Fetch, das Token des Ziels für den Push.
+
+## Schritt für Schritt
+
+### 1. Das Ziel einrichten
+
+Öffne **Konfiguration → Verbindungen**. Stell auf der Zielkarte **Ziel** auf **GitHub** oder **GitLab**. Die Instanz-URL ist mit github.com bzw. gitlab.com vorausgefüllt; ändere sie für GitHub Enterprise Server oder ein selbst gehostetes GitLab. Trag das Konto ein, dem das Token gehört, dann das Token, und klicke auf **Testen**.
+
+Für die Strategie mit einer einzigen Organisation trägst du den Namen der Organisation oder Gruppe ein. GitHub-Organisationen lassen sich nicht über die API anlegen. Leg die Organisation also vorher an und mach den Benutzer des Tokens zum Mitglied mit dem Recht, Repositories anzulegen. Auf GitLab wird eine fehlende Gruppe auf oberster Ebene für dich angelegt.
+
+### 2. Ein Repository spiegeln
+
+Füge Repositories wie gewohnt hinzu und spiegle sie. Der erste Lauf für ein Repository klont die Quelle und pusht alles. Große erste Pushes zu GitHub können das Limit für einen einzelnen Push überschreiten; die Engine versucht es dann in Paketen von 50 Refs erneut, erst Branches, dann Tags, dann ein Prune. Ein frisch angelegtes GitLab-Projekt meldet manchmal noch ein, zwei Sekunden nach dem Anlegen „not found“. Deshalb wird der erste Push in ein Repository, das der Lauf gerade angelegt hat, ein paarmal wiederholt, bevor er als Fehlschlag zählt.
+
+### 3. Das Ergebnis prüfen
+
+Öffne das Ziel-Repository über den Link in der Tabelle der Repositories und vergleiche Branches und Tags mit der Quelle. Eine zweite Synchronisierung eines unveränderten Repositorys meldet, dass das Ziel schon aktuell war.
+
+### 4. Zeitplan
+
+Schalte im Tab **Automatisierung** die Option **Automatische Synchronisierung** ein. Jede geplante Synchronisierung holt und pusht erneut. Beide Schritte sind idempotent, ein unterbrochener Lauf läuft also einfach noch einmal.
+
+## Vorsicht beim automatischen Spiegeln
+
+Bei einem Push-Ziel legt **Neue Repositories automatisch spiegeln** für alles, was der Import findet, ein Repository auf dem Ziel an. Kann das Token der Quelle ein paar hundert Repositories sehen, sind das ein paar hundert neue Repositories auf GitHub oder in deiner GitLab-Gruppe. Importiere zuerst, sieh dir die Liste an und schalte das automatische Spiegeln erst dann ein.
+
+## Bereinigung und Wechsel
+
+Löscht die Quelle ein Repository, führt der Bereinigungsdienst die eingestellte Aktion über die API des Ziels aus: archivieren oder löschen. Löschen auf GitHub braucht den Scope `delete_repo`; ohne ihn scheitert der Bereinigungslauf mit einer Meldung, die den Scope nennt, und das Repository bleibt. Auf gitlab.com und Instanzen mit verzögertem Löschen wird ein gelöschtes Projekt umbenannt und für die eingestellte Anzahl von Tagen aufbewahrt. Der Bare-Klon wird mit der Zeile entfernt.
+
+Sobald etwas gespiegelt wurde, wird das Ziel gesperrt, und eine Änderung verlangt eine Bestätigung. Zeilen merken sich, auf welches Ziel sie gespiegelt wurden, und eine Zeile, die auf einen Host gespiegelt wurde, wird auf einem anderen abgelehnt, bis sie entfernt und neu gespiegelt wurde.
+
+Die Aktion **Mit dem Ziel abgleichen** ist für Gitea und Forgejo gedacht. Push-Ziele haben keinen serverseitigen Mirror-Zustand, mit dem sich vergleichen ließe, deshalb wird die Schaltfläche für sie nicht angeboten.
+
+## Feinabstimmung
+
+| Variable | Standard | Bedeutung |
+|---|---|---|
+| `MIRROR_CLONE_DIR` | `<data dir>/mirrors` | Wo die Bare-Klone liegen. Richte die Variable auf eine größere Platte, wenn das Datenverzeichnis klein ist. |
+| `PUSH_CONCURRENCY` | `2` | Wie viele Git-Fetch- oder Push-Vorgänge über alle Repositories hinweg gleichzeitig laufen. |
+| `DESTINATION_PROVIDER` | `gitea` | `github` oder `gitlab`, um ein Push-Ziel über die Umgebung zu wählen. |
+
+Dass pro Repository immer nur ein Git-Prozess läuft, sichert eine Lock-Datei neben dem Klon. Ein Lock, das älter als eine Stunde ist, gehört zu einem abgebrochenen Lauf und wird übernommen; ein halb geschriebener Klon wird entfernt und neu geklont.
+
+## Häufige Fragen
+
+### Kann ich nach GitHub pushen und meinen Gitea-Mirror behalten?
+
+Nicht aus einem Konto: Jedes Konto in Gitea Mirror hat ein Ziel. Leg für das zweite Ziel ein zweites Konto an. Beide können dieselbe Quelle nutzen.
+
+### Muss die Quelle dafür Gitea sein?
+
+Nein. Jede Quelle funktioniert: GitHub in eine GitLab-Gruppe, ein GitLab-Projekt nach GitHub, ein Forgejo-Repository nach GitHub. Jedes Paar aus Quelle und Ziel wird vor einem Release gegen echte Hosts getestet.
+
+### Wo landen die Release Notes?
+
+Vorerst nirgends. Tags werden gepusht, Releases werden auf dem Ziel nicht angelegt. Sind dir Releases wichtig, behalte für dieses Repository ein Gitea als Ziel.
+
+## Weitere Anleitungen
+
+- [Referenz zu den Zielen](/docs/destinations/)
+- [Repositories von Codeberg und Forgejo sichern](/de/use-cases/backup-codeberg-forgejo-repositories/)
+- [Bereit sein, GitHub zu verlassen](/de/use-cases/vendor-lock-in-prevention/)

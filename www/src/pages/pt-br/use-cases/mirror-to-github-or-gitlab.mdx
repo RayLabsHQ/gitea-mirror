@@ -1,0 +1,119 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: pt-BR
+title: "Espelhe repositórios para o GitHub ou o GitLab"
+description: "Use o GitHub ou o GitLab como destino com o push engine: o que ele faz a cada sincronização, onde os repositórios são criados, de quais escopos de token ele precisa e o que ainda não é enviado."
+canonical: "https://gitea-mirror.raylabs.io/pt-br/use-cases/mirror-to-github-or-gitlab/"
+---
+
+# Espelhe repositórios para o GitHub ou o GitLab
+
+## Quando a cópia deve ficar em um serviço hospedado
+
+A configuração mais comum do Gitea Mirror copia o GitHub para um Gitea que você mantém. Às vezes a direção é a contrária: os repositórios vivem no seu próprio Gitea ou Forgejo e você quer uma cópia no GitHub para as pessoas encontrarem, ou a sua equipe vive no GitHub e você quer uma segunda cópia em um grupo do GitLab, por garantia.
+
+Desde a versão 3.31, a lista **Destino** oferece **GitHub** e **GitLab**, ambos marcados como **beta**. Nenhum dos dois hosts tem uma API de pull mirror que o aplicativo possa usar (o GitHub não tem nenhuma, o GitLab reserva a dele para os planos pagos), então, para esses dois, o aplicativo roda um push engine em vez de pedir ao destino que busque os dados.
+
+## O que o push engine faz
+
+Para cada repositório cujo destino é o GitHub ou o GitLab, cada sincronização faz o seguinte:
+
+1. **Mantém um clone bare em disco.** Ele fica em `<data dir>/mirrors/<source host>/<owner>/<name>.git`, ao lado do banco SQLite. A primeira execução clona, as seguintes fazem fetch com prune, então um branch ou uma tag excluídos na origem também somem do clone.
+2. **Cria o repositório no destino se ele não existir.** No GitHub, na conta do cartão de conexão ou em uma organização escolhida pela estratégia de espelhamento. No GitLab, no usuário ou em um grupo; um grupo de nível mais alto que não exista é criado, um grupo aninhado não.
+3. **Faz push de branches e tags** com force e prune. O destino acaba igual à origem, incluindo histórico reescrito e branches excluídos.
+4. **Define o branch padrão** no destino igual ao da origem.
+
+Status, jobs de espelhamento e linhas de atividade são os mesmos de um espelho do Gitea, então o painel, o agendador, a recuperação e a limpeza tratam os dois do mesmo jeito. A tabela de repositórios mostra o ícone do destino e tem link para o repositório no destino.
+
+## O destino é sobrescrito a cada sincronização
+
+Esta é a frase para lembrar. Todo push usa force e prune. Um commit feito direto no destino, um branch criado lá, uma tag movida lá, tudo é substituído pelo que a origem tem na próxima sincronização. Trate um destino push como somente leitura, do mesmo jeito que um pull mirror do Gitea é somente leitura.
+
+## O que não é enviado
+
+Os destinos push recebem só branches e tags. Estes itens ficam desativados nas configurações para destinos push, com uma nota explicando o motivo:
+
+- issues, pull requests, etiquetas e marcos
+- releases e arquivos das releases (as tags em si são enviadas)
+- a wiki
+- objetos LFS
+- a proteção contra force push e as estratégias de backup dela
+
+As refs de pull requests no GitHub e as refs de merge requests no GitLab também não são enviadas, porque os hosts recusam escrita nos próprios namespaces.
+
+O espelhamento continua de mão única, e um repositório tem um destino. Nada é trazido de volta do destino.
+
+## Requisitos
+
+- Gitea Mirror 3.31 ou mais recente com `git` disponível no contêiner (a imagem oficial já tem)
+- Espaço em disco ao lado do banco de dados, mais ou menos o tamanho dos objetos Git de tudo o que você espelha desse jeito
+- Um token no destino com os escopos abaixo
+
+| Destino | Escopos | Observações |
+|---|---|---|
+| GitHub | `repo`, `workflow` | `workflow` é obrigatório assim que um repositório contém arquivos do GitHub Actions; sem ele o push é rejeitado. Adicione `delete_repo` só se a limpeza deve excluir repositórios no GitHub. |
+| GitLab | `api`, `write_repository` | Os pushes se autenticam como o usuário `oauth2` com o token, como o GitLab documenta. |
+
+Os tokens nunca aparecem em uma URL e nunca são gravados em disco. Cada processo do Git recebe um credential helper inline que lê o token de uma variável de ambiente definida só para aquele processo: o token da origem para o fetch, o token do destino para o push.
+
+## Passo a passo
+
+### 1. Configure o destino
+
+Abra **Configuração → Conexões**. No cartão de destino, defina **Destino** como **GitHub** ou **GitLab**. A URL da instância já vem preenchida com github.com ou gitlab.com; troque-a para o GitHub Enterprise Server ou um GitLab auto-hospedado. Informe a conta dona do token, o token, e clique em **Testar**.
+
+Para a estratégia de organização única, informe o nome da organização ou do grupo. Organizações do GitHub não podem ser criadas pela API, então crie a organização antes e torne o usuário do token membro dela com permissão para criar repositórios. No GitLab, um grupo de nível mais alto que não exista é criado para você.
+
+### 2. Espelhe um repositório
+
+Adicione e espelhe os repositórios normalmente. A primeira execução de um repositório clona a origem e envia tudo. Primeiros pushes grandes para o GitHub podem passar do limite de um único push; nesse caso o engine tenta de novo em lotes de 50 refs, primeiro os branches, depois as tags, depois um prune. Um projeto recém-criado no GitLab às vezes responde "not found" por um ou dois segundos depois que a chamada de criação retorna, então o primeiro push para um repositório que a execução acabou de criar é repetido algumas vezes antes de contar como falha.
+
+### 3. Confira o resultado
+
+Abra o repositório no destino pelo link na tabela de repositórios e compare os branches e as tags com a origem. Uma segunda sincronização de um repositório sem mudanças informa que o destino já estava atualizado.
+
+### 4. Agende
+
+Ative **Sincronização automática** na aba **Automação**. Cada sincronização agendada faz fetch e push de novo. As duas etapas são idempotentes, então uma execução interrompida simplesmente roda de novo.
+
+## Cuidado com o espelhamento automático
+
+Com um destino push, **Espelhar novos repositórios automaticamente** cria um repositório no destino para tudo o que a importação encontrar. Se o token da origem enxerga algumas centenas de repositórios, são algumas centenas de repositórios novos no GitHub ou no seu grupo do GitLab. Importe primeiro, olhe a lista e só depois ative o espelhamento automático.
+
+## Limpeza e troca de destino
+
+Quando a origem exclui um repositório, o serviço de limpeza aplica a ação configurada pela API do destino: arquivar ou excluir. Excluir no GitHub exige o escopo `delete_repo`; sem ele, a execução da limpeza falha com uma mensagem que cita o escopo, e o repositório continua lá. No gitlab.com e em instâncias com exclusão adiada, um projeto excluído é renomeado e mantido pelo número de dias configurado. O clone bare é removido junto com a linha.
+
+Depois que qualquer coisa foi espelhada, o destino fica bloqueado, e mudá-lo pede confirmação. As linhas lembram para qual destino foram espelhadas, e uma linha espelhada em um host é recusada em outro até ser removida e espelhada de novo.
+
+A ação **Reconciliar com o destino** é para o Gitea e o Forgejo. Destinos push não têm estado de espelho no servidor para comparar, então o botão não aparece para eles.
+
+## Ajustes
+
+| Variável | Padrão | Significado |
+|---|---|---|
+| `MIRROR_CLONE_DIR` | `<data dir>/mirrors` | Onde ficam os clones bare. Aponte para um disco maior se o diretório de dados for pequeno. |
+| `PUSH_CONCURRENCY` | `2` | Quantas operações de fetch ou push do Git rodam ao mesmo tempo, somando todos os repositórios. |
+| `DESTINATION_PROVIDER` | `gitea` | `github` ou `gitlab` para escolher um destino push pelo ambiente. |
+
+Um único processo do Git por repositório de cada vez é garantido por um arquivo de lock ao lado do clone. Um lock com mais de uma hora pertence a uma execução que morreu e é assumido; um clone gravado pela metade é removido e clonado de novo.
+
+## Perguntas frequentes
+
+### Posso fazer push para o GitHub e manter meu espelho no Gitea?
+
+Não a partir de uma única conta: cada conta do Gitea Mirror tem um destino. Crie uma segunda conta para o segundo destino. As duas podem compartilhar a mesma origem.
+
+### A origem precisa ser o Gitea para isso?
+
+Não. Qualquer origem funciona: GitHub para um grupo do GitLab, um projeto do GitLab para o GitHub, um repositório do Forgejo para o GitHub. Cada par de origem e destino é testado contra hosts reais antes de uma release.
+
+### Para onde vão as notas de release?
+
+Para lugar nenhum, por enquanto. As tags são enviadas, mas as releases não são criadas no destino. Se as releases importam, mantenha um destino Gitea para esse repositório.
+
+## Guias relacionados
+
+- [Referência de destinos](/docs/destinations/)
+- [Backup de repositórios do Codeberg e do Forgejo](/pt-br/use-cases/backup-codeberg-forgejo-repositories/)
+- [Esteja pronto para sair do GitHub](/pt-br/use-cases/vendor-lock-in-prevention/)

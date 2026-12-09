@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import { useEffect, useRef, useState } from 'react';
+import { useTranslations } from 'use-intl';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { useAuth } from '@/hooks/useAuth';
@@ -24,6 +25,9 @@ import {
 
 
 export function LoginForm() {
+  const t = useTranslations('login');
+  const tCommon = useTranslations('common');
+  const tNav = useTranslations('nav');
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [ssoEmail, setSsoEmail] = useState('');
@@ -62,7 +66,7 @@ export function LoginForm() {
     const password = formData.get('password') as string | null;
 
     if (!email || !password) {
-      toast.error('Please enter both email and password');
+      toast.error(t('missingCredentials'));
       setIsLoading(false);
       return;
     }
@@ -83,7 +87,7 @@ export function LoginForm() {
   }
 
   function finishLogin(redirecting: boolean) {
-    toast.success('Login successful!');
+    toast.success(t('success'));
     // An app signing in through Gitea Mirror (OIDC) gets the browser back:
     // Better Auth's client is already going to its callback or the consent
     // page, and a redirect to the dashboard would cut that off.
@@ -98,7 +102,7 @@ export function LoginForm() {
     setIsLoading(true);
     try {
       if (!domain && !ssoEmail) {
-        toast.error('Please enter your email or select a provider');
+        toast.error(t('missingSsoEmail'));
         return;
       }
 
@@ -120,7 +124,7 @@ export function LoginForm() {
       // hostname resolves to a private address) never reaches the catch below.
       if (result?.error) {
         showErrorToast(
-          new Error(result.error.message || `SSO sign-in failed (HTTP ${result.error.status})`),
+          new Error(result.error.message || t('ssoFailed', { status: String(result.error.status) })),
           toast
         );
       }
@@ -138,15 +142,13 @@ export function LoginForm() {
           <div className="flex justify-center mb-4">
             <img
               src={withBase('/logo.png')}
-              alt="Gitea Mirror Logo"
+              alt={tNav("logoAlt")}
               className="h-8 w-10"
             />
           </div>
           <CardTitle className="text-2xl">Gitea Mirror</CardTitle>
           <CardDescription>
-            {twoFactorPending
-              ? 'One more step to log in'
-              : 'Log in to manage your GitHub to Gitea mirroring'}
+            {twoFactorPending ? t('twoFactorSubtitle') : t('subtitle')}
           </CardDescription>
         </CardHeader>
         
@@ -173,11 +175,11 @@ export function LoginForm() {
                 <TabsList className="grid w-full grid-cols-2 mx-6" style={{ width: 'calc(100% - 3rem)' }}>
                   <TabsTrigger value="email">
                     <Mail className="h-4 w-4 mr-2" />
-                    Email
+                    {t('email')}
                   </TabsTrigger>
                   <TabsTrigger value="sso">
                     <Globe className="h-4 w-4 mr-2" />
-                    SSO
+                    {t('ssoTab')}
                   </TabsTrigger>
                 </TabsList>
 
@@ -187,7 +189,7 @@ export function LoginForm() {
                       <div className="space-y-4">
                         <div>
                           <label htmlFor="email" className="block text-sm font-medium mb-1">
-                            Email
+                            {t('email')}
                           </label>
                           <input
                             id="email"
@@ -195,13 +197,13 @@ export function LoginForm() {
                             type="email"
                             required
                             className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                            placeholder="Enter your email"
+                            placeholder={t('emailPlaceholder')}
                             disabled={isLoading}
                           />
                         </div>
                         <div>
                           <label htmlFor="password" className="block text-sm font-medium mb-1">
-                            Password
+                            {t('password')}
                           </label>
                           <div className="relative">
                             <input
@@ -210,7 +212,7 @@ export function LoginForm() {
                               type={showPassword ? "text" : "password"}
                               required
                               className="w-full rounded-md border border-input bg-background px-3 py-2 pr-10 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                              placeholder="Enter your password"
+                              placeholder={t('passwordPlaceholder')}
                               disabled={isLoading}
                             />
                             <button
@@ -218,6 +220,7 @@ export function LoginForm() {
                               className="absolute inset-y-0 right-0 flex items-center pr-3"
                               onClick={() => setShowPassword(!showPassword)}
                               tabIndex={-1}
+                              aria-label={showPassword ? tCommon('hidePassword') : tCommon('showPassword')}
                             >
                               {showPassword ? (
                                 <EyeOff className="h-4 w-4 text-muted-foreground hover:text-foreground transition-colors" />
@@ -232,7 +235,7 @@ export function LoginForm() {
                   </CardContent>
                   <CardFooter>
                     <Button type="submit" form="login-form" className="w-full" disabled={isLoading}>
-                      {isLoading ? 'Logging in...' : 'Log In'}
+                      {isLoading ? t('loggingIn') : t('logIn')}
                     </Button>
                   </CardFooter>
                 </TabsContent>
@@ -244,7 +247,7 @@ export function LoginForm() {
                         <>
                           <div className="space-y-2">
                             <p className="text-sm text-muted-foreground text-center">
-                              Sign in with your organization account
+                              {t('ssoOrganization')}
                             </p>
                             {authMethods.sso.providers.map(provider => (
                               <Button
@@ -255,7 +258,7 @@ export function LoginForm() {
                                 disabled={isLoading}
                               >
                                 <Globe className="h-4 w-4 mr-2" />
-                                Sign in with {provider.domain}
+                                {t('ssoSignInWith', { domain: provider.domain })}
                               </Button>
                             ))}
                           </div>
@@ -265,7 +268,7 @@ export function LoginForm() {
                               <Separator />
                             </div>
                             <div className="relative flex justify-center text-xs uppercase">
-                              <span className="bg-background px-2 text-muted-foreground">Or</span>
+                              <span className="bg-background px-2 text-muted-foreground">{tCommon('or')}</span>
                             </div>
                           </div>
                         </>
@@ -273,7 +276,7 @@ export function LoginForm() {
                       
                       <div>
                         <label htmlFor="sso-email" className="block text-sm font-medium mb-1">
-                          Work Email
+                          {t('workEmail')}
                         </label>
                         <input
                           id="sso-email"
@@ -281,11 +284,11 @@ export function LoginForm() {
                           value={ssoEmail}
                           onChange={(e) => setSsoEmail(e.target.value)}
                           className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                          placeholder="Enter your work email"
+                          placeholder={t('workEmailPlaceholder')}
                           disabled={isLoading}
                         />
                         <p className="text-xs text-muted-foreground mt-1">
-                          We'll redirect you to your organization's SSO provider
+                          {t('ssoRedirectHint')}
                         </p>
                       </div>
                     </div>
@@ -296,7 +299,7 @@ export function LoginForm() {
                       onClick={() => handleSSOLogin(undefined, undefined)}
                       disabled={isLoading || !ssoEmail}
                     >
-                      {isLoading ? 'Redirecting...' : 'Continue with SSO'}
+                      {isLoading ? t('redirecting') : t('continueWithSso')}
                     </Button>
                   </CardFooter>
                 </TabsContent>
@@ -309,7 +312,7 @@ export function LoginForm() {
                     <div className="space-y-4">
                       <div>
                         <label htmlFor="email" className="block text-sm font-medium mb-1">
-                          Email
+                          {t('email')}
                         </label>
                         <input
                           id="email"
@@ -317,13 +320,13 @@ export function LoginForm() {
                           type="email"
                           required
                           className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                          placeholder="Enter your email"
+                          placeholder={t('emailPlaceholder')}
                           disabled={isLoading}
                         />
                       </div>
                       <div>
                         <label htmlFor="password" className="block text-sm font-medium mb-1">
-                          Password
+                          {t('password')}
                         </label>
                         <input
                           id="password"
@@ -331,7 +334,7 @@ export function LoginForm() {
                           type="password"
                           required
                           className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                          placeholder="Enter your password"
+                          placeholder={t('passwordPlaceholder')}
                           disabled={isLoading}
                         />
                       </div>
@@ -340,7 +343,7 @@ export function LoginForm() {
                 </CardContent>
                 <CardFooter>
                   <Button type="submit" form="login-form" className="w-full" disabled={isLoading}>
-                    {isLoading ? 'Logging in...' : 'Log In'}
+                    {isLoading ? t('loggingIn') : t('logIn')}
                   </Button>
                 </CardFooter>
               </>
@@ -351,7 +354,7 @@ export function LoginForm() {
         {!twoFactorPending && (
           <div className="px-6 pb-6 text-center">
             <p className="text-sm text-muted-foreground">
-              Don't have an account? Contact your administrator.
+              {t('noAccount')}
             </p>
           </div>
         )}

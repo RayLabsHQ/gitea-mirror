@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { toast } from "sonner";
+import { useTranslations } from "use-intl";
 import { authClient } from "@/lib/auth-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,6 +21,8 @@ interface ChangePasswordDialogProps {
 }
 
 export function ChangePasswordDialog({ open, onOpenChange }: ChangePasswordDialogProps) {
+  const t = useTranslations("password");
+  const tCommon = useTranslations("common");
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -43,15 +46,15 @@ export function ChangePasswordDialog({ open, onOpenChange }: ChangePasswordDialo
     e.preventDefault();
 
     if (!currentPassword || !newPassword) {
-      toast.error("Please fill in all fields");
+      toast.error(t("fillAllFields"));
       return;
     }
     if (newPassword !== confirmPassword) {
-      toast.error("New passwords do not match");
+      toast.error(t("mismatch"));
       return;
     }
     if (newPassword === currentPassword) {
-      toast.error("New password must differ from current password");
+      toast.error(t("sameAsCurrent"));
       return;
     }
 
@@ -63,17 +66,13 @@ export function ChangePasswordDialog({ open, onOpenChange }: ChangePasswordDialo
         revokeOtherSessions,
       });
       if (error) {
-        toast.error(error.message || "Failed to change password");
+        toast.error(error.message || t("failed"));
         return;
       }
-      toast.success(
-        revokeOtherSessions
-          ? "Password updated. Other sessions signed out."
-          : "Password updated."
-      );
+      toast.success(revokeOtherSessions ? t("updatedSignedOut") : t("updated"));
       handleOpenChange(false);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to change password");
+      toast.error(err instanceof Error ? err.message : t("failed"));
     } finally {
       setIsSubmitting(false);
     }
@@ -83,14 +82,14 @@ export function ChangePasswordDialog({ open, onOpenChange }: ChangePasswordDialo
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Change password</DialogTitle>
+          <DialogTitle>{t("title")}</DialogTitle>
           <DialogDescription>
-            Enter your current password and a new one. You'll stay signed in on this device.
+            {t("description")}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="current-password">Current password</Label>
+            <Label htmlFor="current-password">{t("currentPassword")}</Label>
             <Input
               id="current-password"
               type="password"
@@ -102,7 +101,7 @@ export function ChangePasswordDialog({ open, onOpenChange }: ChangePasswordDialo
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="new-password">New password</Label>
+            <Label htmlFor="new-password">{t("newPassword")}</Label>
             <Input
               id="new-password"
               type="password"
@@ -115,7 +114,7 @@ export function ChangePasswordDialog({ open, onOpenChange }: ChangePasswordDialo
             />
           </div>
           <div className="space-y-2">
-            <Label htmlFor="confirm-password">Confirm new password</Label>
+            <Label htmlFor="confirm-password">{t("confirmPassword")}</Label>
             <Input
               id="confirm-password"
               type="password"
@@ -135,7 +134,7 @@ export function ChangePasswordDialog({ open, onOpenChange }: ChangePasswordDialo
               disabled={isSubmitting}
             />
             <Label htmlFor="revoke-sessions" className="text-sm font-normal cursor-pointer">
-              Sign out other devices
+              {t("signOutOthers")}
             </Label>
           </div>
           <DialogFooter>
@@ -145,10 +144,10 @@ export function ChangePasswordDialog({ open, onOpenChange }: ChangePasswordDialo
               onClick={() => handleOpenChange(false)}
               disabled={isSubmitting}
             >
-              Cancel
+              {tCommon("cancel")}
             </Button>
             <Button type="submit" disabled={isSubmitting}>
-              {isSubmitting ? "Updating..." : "Update password"}
+              {isSubmitting ? t("submitting") : t("submit")}
             </Button>
           </DialogFooter>
         </form>

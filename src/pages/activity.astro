@@ -4,6 +4,7 @@ import App from '@/components/layout/MainLayout';
 import { db, mirrorJobs } from '@/lib/db';
 import ThemeScript from '@/components/theme/ThemeScript.astro';
 import { withBase } from '@/lib/base-path';
+import { pageI18n } from '@/i18n/page';
 
 // Fetch activity data from the database
 let activityData = [];
@@ -48,18 +49,20 @@ const handleRefresh = () => {
   console.log('Refreshing activity log');
   // In a real implementation, this would call the API to refresh the activity log
 };
+
+const { locale, messages, t } = pageI18n(Astro);
 ---
 
-<html lang="en">
+<html lang={locale}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width" />
     <link rel="icon" type="image/svg+xml" href={withBase('/favicon.svg')} />
     <meta name="generator" content={Astro.generator} />
-    <title>Activity Log - Gitea Mirror</title>
+    <title>{t("activity")}</title>
     <ThemeScript />
   </head>
   <body>
-    <App page='activity-log'client:load />
+    <App page="activity-log" locale={locale} messages={messages} client:load />
   </body>
 </html>

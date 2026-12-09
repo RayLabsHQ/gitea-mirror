@@ -1,4 +1,5 @@
 import React from "react";
+import { useTranslations } from "use-intl";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Star, Globe, Lock, Shield, Info, MonitorCog } from "lucide-react";
@@ -17,25 +18,11 @@ import { normalizeStarredReposMode } from "@/lib/utils/starred-destination";
  * keeps the GitHub owner's name whatever the strategy says, which is not the
  * same as following the strategy; the descriptions spell that out.
  */
-const STARRED_MODE_OPTIONS: { value: StarredReposMode; label: string; description: string }[] = [
-  {
-    value: "dedicated-org",
-    label: "Dedicated organization",
-    description: "All starred repositories go to one organization of their own",
-  },
-  {
-    value: "preserve-owner",
-    label: "Preserve source owner",
-    description:
-      "Each starred repository goes under its GitHub owner's name, whatever the mirror strategy says",
-  },
-  {
-    value: "follow-strategy",
-    label: "Same as other repos",
-    description:
-      "Starred repositories go wherever the mirror strategy and destination settings put any other repository",
-  },
-];
+const STARRED_MODE_OPTIONS = [
+  { value: "dedicated-org", messageKey: "dedicatedOrg" },
+  { value: "preserve-owner", messageKey: "preserveOwner" },
+  { value: "follow-strategy", messageKey: "followStrategy" },
+] as const satisfies readonly { value: StarredReposMode; messageKey: string }[];
 
 interface OrganizationConfigurationProps {
   strategy: MirrorStrategy;
@@ -52,10 +39,10 @@ interface OrganizationConfigurationProps {
 }
 
 const visibilityOptions = [
-  { value: "public" as GiteaOrgVisibility, label: "Public", icon: Globe, description: "Visible to everyone" },
-  { value: "private" as GiteaOrgVisibility, label: "Private", icon: Lock, description: "Visible to members only" },
-  { value: "limited" as GiteaOrgVisibility, label: "Limited", icon: Shield, description: "Visible to logged-in users" },
-];
+  { value: "public", icon: Globe },
+  { value: "private", icon: Lock },
+  { value: "limited", icon: Shield },
+] as const satisfies readonly { value: GiteaOrgVisibility; icon: typeof Globe }[];
 
 export const OrganizationConfiguration: React.FC<OrganizationConfigurationProps> = ({
   strategy,
@@ -70,26 +57,29 @@ export const OrganizationConfiguration: React.FC<OrganizationConfigurationProps>
   onPersonalReposOrgChange,
   onVisibilityChange,
 }) => {
+  const t = useTranslations("config.orgConfig");
+  const tc = useTranslations("common");
   const activeStarredMode = normalizeStarredReposMode(starredReposMode);
+  const activeStarredOption = STARRED_MODE_OPTIONS.find((option) => option.value === activeStarredMode);
   const showStarredReposOrgInput = activeStarredMode === "dedicated-org";
   const showDestinationOrgInput = strategy === "single-org" || strategy === "mixed";
 
   return (
     <div className="space-y-4">
       <span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-        Organization configuration
+        {t("heading")}
       </span>
 
       <div className="space-y-2">
         <Label className="text-xs font-medium text-muted-foreground flex items-center gap-2">
-          Starred repository destination
+          {t("starredDestination")}
           <TooltipProvider>
             <Tooltip>
               <TooltipTrigger>
                 <Info className="h-3.5 w-3.5 text-muted-foreground" />
               </TooltipTrigger>
               <TooltipContent>
-                <p>Where starred repositories are mirrored to</p>
+                <p>{t("starredDestinationTooltip")}</p>
               </TooltipContent>
             </Tooltip>
           </TooltipProvider>
@@ -109,12 +99,12 @@ export const OrganizationConfiguration: React.FC<OrganizationConfigurationProps>
                   : "text-muted-foreground hover:text-foreground"
               )}
             >
-              {option.label}
+              {t(`starredModes.${option.messageKey}.label`)}
             </button>
           ))}
         </div>
         <p className="text-[11px] text-muted-foreground/80">
-          {STARRED_MODE_OPTIONS.find((option) => option.value === activeStarredMode)?.description}
+          {activeStarredOption && t(`starredModes.${activeStarredOption.messageKey}.description`)}
         </p>
       </div>
 
@@ -125,14 +115,14 @@ export const OrganizationConfiguration: React.FC<OrganizationConfigurationProps>
             <div className="space-y-1">
               <Label htmlFor="starredReposOrg" className="text-sm font-normal flex items-center gap-2">
                 <Star className="h-3.5 w-3.5" />
-                Starred Repos Organization
+                {t("starredReposOrg")}
                 <TooltipProvider>
                   <Tooltip>
                     <TooltipTrigger>
                       <Info className="h-3.5 w-3.5 text-muted-foreground" />
                     </TooltipTrigger>
                     <TooltipContent>
-                      <p>Starred repositories will be organized separately in this organization</p>
+                      <p>{t("starredReposOrgTooltip")}</p>
                     </TooltipContent>
                   </Tooltip>
                 </TooltipProvider>
@@ -145,7 +135,7 @@ export const OrganizationConfiguration: React.FC<OrganizationConfigurationProps>
                 className=""
               />
               <p className="text-xs text-muted-foreground mt-1">
-                Keep starred repos organized separately
+                {t("starredReposOrgHelp")}
               </p>
             </div>
           ) : (
@@ -155,7 +145,7 @@ export const OrganizationConfiguration: React.FC<OrganizationConfigurationProps>
           {showDestinationOrgInput ? (
           <div className="space-y-1">
             <Label htmlFor="destinationOrg" className="text-sm font-normal flex items-center gap-2">
-              {strategy === "mixed" ? "Personal Repos Organization" : "Destination Organization"}
+              {strategy === "mixed" ? t("personalReposOrg") : t("destinationOrg")}
               <TooltipProvider>
                 <Tooltip>
                   <TooltipTrigger>
@@ -163,10 +153,7 @@ export const OrganizationConfiguration: React.FC<OrganizationConfigurationProps>
                   </TooltipTrigger>
                   <TooltipContent>
                     <p>
-                      {strategy === "mixed"
-                        ? "Personal repositories will be mirrored to this organization, while organization repos preserve their structure"
-                        : "All repositories will be mirrored to this organization"
-                      }
+                      {strategy === "mixed" ? t("personalReposOrgTooltip") : t("destinationOrgTooltip")}
                     </p>
                   </TooltipContent>
                 </Tooltip>
@@ -180,10 +167,7 @@ export const OrganizationConfiguration: React.FC<OrganizationConfigurationProps>
               className=""
             />
             <p className="text-xs text-muted-foreground mt-1">
-              {strategy === "mixed"
-                ? "All personal repos will go to this organization"
-                : "Organization for consolidated repositories"
-              }
+              {strategy === "mixed" ? t("personalReposOrgHelp") : t("destinationOrgHelp")}
             </p>
           </div>
           ) : (
@@ -195,14 +179,14 @@ export const OrganizationConfiguration: React.FC<OrganizationConfigurationProps>
       {/* Second row - Organization Visibility (always shown) */}
       <div className="space-y-2">
         <Label className="text-sm font-normal flex items-center gap-2">
-          Organization Visibility
+          {t("visibility")}
           <TooltipProvider>
             <Tooltip>
               <TooltipTrigger>
                 <Info className="h-3.5 w-3.5 text-muted-foreground" />
               </TooltipTrigger>
               <TooltipContent>
-                <p>Default visibility for newly created organizations</p>
+                <p>{t("visibilityTooltip")}</p>
               </TooltipContent>
             </Tooltip>
           </TooltipProvider>
@@ -228,11 +212,11 @@ export const OrganizationConfiguration: React.FC<OrganizationConfigurationProps>
                       )}
                     >
                       <Icon className="h-3 w-3" />
-                      {option.label}
+                      {option.value === "limited" ? t("visibilityLimited") : tc(option.value)}
                     </button>
                   </TooltipTrigger>
                   <TooltipContent>
-                    <p className="text-xs">{option.description}</p>
+                    <p className="text-xs">{t(`visibilityDescriptions.${option.value}`)}</p>
                   </TooltipContent>
                 </Tooltip>
               </TooltipProvider>

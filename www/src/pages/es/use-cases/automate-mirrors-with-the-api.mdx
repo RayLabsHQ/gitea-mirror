@@ -1,0 +1,151 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: es
+title: "Automatizar réplicas con la API y las claves de API"
+description: "Crea una clave de API, añade un repositorio e inicia una réplica desde un script o un workflow de GitHub Actions, y sigue el estado sin abrir el panel."
+canonical: "https://gitea-mirror.raylabs.io/es/use-cases/automate-mirrors-with-the-api/"
+---
+
+# Automatizar réplicas con la API y las claves de API
+
+## El panel no es la única puerta
+
+Todo lo que hace la interfaz web pasa por endpoints JSON bajo `/api`. Desde la versión 3.30 puedes llamarlos sin una sesión de navegador: crea una clave de API, ponla en una cabecera y los mismos endpoints responden a un script, a un job de CI o a una herramienta de workflows como n8n.
+
+Motivos habituales para hacerlo:
+
+- Un repositorio plantilla crea un proyecto nuevo en GitHub y quieres replicarlo en cuanto existe, no en la siguiente importación programada.
+- Un pipeline de despliegue no debería terminar hasta que la réplica esté al día.
+- Un sistema de monitorización debería avisar cuando un repositorio lleva un día fallando.
+
+## Paso a paso
+
+### 1. Crea una clave
+
+Inicia sesión, abre **Configuración → Acceso** y busca la tarjeta **Claves de API**. Haz clic en **Crear clave**, ponle un nombre y elige una caducidad: nunca, 30 días, 90 días o un año. La clave se muestra una sola vez. Cópiala; después solo se ven sus primeros caracteres en la lista.
+
+Las claves empiezan por `gm_`, pertenecen al usuario que las creó y tienen los mismos permisos que la sesión de ese usuario. Se guardan con hash. Revoca una clave desde la misma lista cuando retires un script o se filtre un secreto.
+
+### 2. Envíala
+
+Pon la clave en la cabecera `x-api-key`. Todos los endpoints que aceptan una cookie de sesión aceptan la cabecera en su lugar.
+
+```bash
+curl -sS "https://mirror.example.com/api/github/repositories" \
+  -H "x-api-key: gm_..."
+```
+
+Una clave ausente, mal formada, caducada o revocada recibe un `401` con `{"success": false, "error": "Unauthorized"}`. Si la aplicación se sirve bajo una ruta base, añádela delante de cada URL.
+
+### 3. Añade un repositorio y replícalo
+
+Añadir y replicar son dos llamadas. La primera busca el repositorio en el origen configurado y lo guarda con el estado `imported`. La segunda inicia la réplica en segundo plano.
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+
+BASE="https://mirror.example.com"
+KEY="gm_..."
+
+added=$(curl -sS -X POST "$BASE/api/sync/repository" \
+  -H "x-api-key: $KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"owner":"octocat","repo":"hello-world"}')
+
+id=$(echo "$added" | jq -r '.repository.id')
+
+curl -sS -X POST "$BASE/api/job/mirror-repo" \
+  -H "x-api-key: $KEY" \
+  -H "Content-Type: application/json" \
+  -d "{\"repositoryIds\":[\"$id\"]}"
+```
+
+La llamada para añadir devuelve `409` si el repositorio ya tiene seguimiento. Envía `"force": true` para actualizar sus metadatos en su lugar, o pasa directamente a la llamada de réplica con el id que da el endpoint de la lista. Un campo opcional `destinationOrg` cambia la organización de destino solo para ese repositorio.
+
+`POST /api/job/sync-repo` recibe el mismo cuerpo y vuelve a sincronizar repositorios que ya están replicados, que es la llamada que necesita un pipeline de despliegue.
+
+### 4. Sigue el estado
+
+`GET /api/github/repositories` lista todos los repositorios con seguimiento, sea cual sea el origen (la ruta conservó su nombre por compatibilidad). Cada entrada incluye `status`, `lastMirrored`, `errorMessage` y `mirroredLocation`. El estado es uno de `imported`, `mirroring`, `mirrored`, `failed`, `syncing`, `synced`, `skipped`, `ignored`, `pending-approval`, `deleting`, `deleted` o `archived`. `pending-approval` significa que la protección contra force push retuvo la sincronización hasta que alguien la apruebe o la descarte, así que trátalo como un punto de parada.
+
+La réplica empieza en segundo plano después de que la llamada responda, así que la primera consulta todavía puede leer `imported`. Espera a un estado final, en lugar de esperar a que deje de estar en mirroring:
+
+```bash
+while true; do
+  status=$(curl -sS "$BASE/api/repositories/$id" -H "x-api-key: $KEY" | jq -r '.repository.status')
+  case "$status" in
+    mirrored|synced|failed|pending-approval|skipped|ignored) break ;;
+  esac
+  sleep 10
+done
+echo "$status"
+```
+
+Para comprobar que el servicio está vivo sin clave, `GET /api/health` responde lo mismo que usan las sondas del chart de Helm.
+
+## Un ejemplo con GitHub Actions
+
+Un workflow en el repositorio plantilla que registra cada repositorio nuevo en la réplica con su primer push:
+
+```yaml
+name: Register with Gitea Mirror
+on:
+  push:
+    branches: [main]
+
+jobs:
+  register:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Add and mirror
+        env:
+          BASE: ${{ secrets.MIRROR_URL }}
+          KEY: ${{ secrets.MIRROR_API_KEY }}
+        run: |
+          owner="${GITHUB_REPOSITORY%%/*}"
+          repo="${GITHUB_REPOSITORY##*/}"
+          added=$(curl -sS -X POST "$BASE/api/sync/repository" \
+            -H "x-api-key: $KEY" -H "Content-Type: application/json" \
+            -d "{\"owner\":\"$owner\",\"repo\":\"$repo\"}" || true)
+          id=$(echo "$added" | jq -r '.repository.id // empty')
+          if [ -n "$id" ]; then
+            curl -sS -X POST "$BASE/api/job/mirror-repo" \
+              -H "x-api-key: $KEY" -H "Content-Type: application/json" \
+              -d "{\"repositoryIds\":[\"$id\"]}"
+          fi
+```
+
+Gitea Mirror tiene que ser accesible desde el runner. En un homelab detrás de NAT, eso suele significar un túnel o un runner autoalojado en la misma red.
+
+## Organizaciones y mantenimiento
+
+`POST /api/sync/organization` con `{"org": "my-org", "role": "member"}` añade una organización, y `POST /api/job/mirror-org` con `{"organizationIds": [...]}` la replica. `POST /api/cleanup/reconcile` compara un destino Gitea o Forgejo con la base de datos y, con `dryRun: false`, adopta las réplicas sin seguimiento o restablece las filas desaparecidas; la [guía de conciliación](/es/use-cases/adopt-existing-gitea-mirrors/) explica qué toca.
+
+## Lo que una clave no puede hacer
+
+- **Gestionar claves.** Los endpoints de claves bajo `/api/auth/api-key/` necesitan una sesión de navegador, no una clave, así que una clave filtrada no puede crear más claves. Los scripts que tengan que crear claves necesitan una cookie de sesión y una cabecera `Origin`.
+- **Actuar sobre otra cuenta.** Una clave ve el origen, el destino y los repositorios del usuario que la creó, nada más.
+- **Saltarse los límites del servidor.** Gitea Mirror no aplica límites de solicitudes a las claves. El presupuesto por hora de GitHub sigue aplicándose y la aplicación lo controla; un script desbocado se detiene revocando su clave.
+
+Al borrar un usuario se borran sus claves.
+
+## Preguntas frecuentes
+
+### ¿La propia API tiene un límite de solicitudes?
+
+No. La aplicación confía en quien tiene la clave. Si un script repite en bucle la llamada para añadir, simplemente recibe `409` enseguida. Si repite en bucle la llamada de réplica, encola trabajos, así que pon una consulta de estado entre llamadas.
+
+### ¿Puedo usar una clave con el flujo de eventos SSE?
+
+Los endpoints que aceptan una sesión aceptan una clave, incluidos los que usa el panel para las actualizaciones en vivo. Para la mayoría de las automatizaciones es más sencillo consultar el endpoint de la lista cada pocos segundos.
+
+### ¿Dónde está la lista completa de endpoints?
+
+La [referencia de la API](/docs/api/) tiene los endpoints con la forma de las solicitudes y las respuestas.
+
+## Guías relacionadas
+
+- [Referencia de la API](/docs/api/)
+- [Automatizar las copias de seguridad de GitHub](/es/use-cases/github-backup-automation/)
+- [Adoptar réplicas de Gitea existentes](/es/use-cases/adopt-existing-gitea-mirrors/)

@@ -1,0 +1,75 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: pt-BR
+title: "Espelhe issues e pull requests do GitHub no Gitea"
+description: "Como o espelhamento de issues e PRs funciona de verdade: o que é transferido sem perdas, como os pull requests viram issues pesquisáveis no Gitea e quantos são copiados ao mesmo tempo."
+canonical: "https://gitea-mirror.raylabs.io/pt-br/use-cases/mirror-github-issues-pull-requests/"
+---
+
+# Espelhe issues e pull requests do GitHub no Gitea
+
+## O código é a menor parte do projeto
+
+Clone qualquer repositório maduro e você terá talvez um décimo do conhecimento real do projeto. O resto vive nas issues: por que uma decisão foi tomada, quais relatos de bug acabaram sendo o mesmo bug, o que o mantenedor disse em 2021 sobre exatamente o caso extremo em que você acabou de esbarrar. As discussões dos pull requests guardam o raciocínio da revisão que a mensagem de commit resumiu em uma linha.
+
+Nada disso está no Git. Um espelho que só copia commits [preserva o código e perde o histórico em volta dele](/pt-br/use-cases/preserve-github-history/). Esta página explica o que o Gitea Mirror transfere e, tão importante quanto, o formato em que isso chega.
+
+## Issues: transferência quase nativa
+
+As issues se encaixam bem no modelo de issues do Gitea, então chegam como issues nativas de verdade:
+
+- Título e texto, com o autor original e as datas anotados no texto (o espelho roda com a sua conta do Gitea, então a autoria é preservada no conteúdo em vez de falsificada).
+- Todos os comentários, em ordem.
+- Etiquetas, com as cores, criadas no lado do Gitea conforme necessário.
+- Marcos, associados pelo título.
+- Estado aberto ou fechado.
+
+O espelhamento é idempotente: cada issue espelhada carrega um marcador que a liga à sua equivalente no GitHub, então as novas sincronizações atualizam as issues existentes no lugar em vez de duplicá-las. Novos comentários no GitHub chegam na próxima sincronização.
+
+### A ordem importa mais do que a velocidade
+
+Issues e pull requests são copiados alguns de cada vez: por padrão, 3 issues e 5 pull requests em paralelo. O Gitea numera as issues pela ordem de chegada, então itens criados em paralelo podem chegar fora da ordem da origem. Definir `MIRROR_ISSUE_CONCURRENCY` e `MIRROR_PULL_REQUEST_CONCURRENCY` como `1` mantém a ordem da origem, ao custo de uma primeira importação mais lenta. Junto com as [requisições condicionais baseadas em ETag](/pt-br/use-cases/github-api-rate-limits/), as sincronizações seguintes só mexem no que mudou, então a parte lenta acontece uma única vez.
+
+## Pull requests: conversão honesta, não imitação
+
+A API do Gitea não consegue criar pull requests de verdade que façam referência aos branches de um repositório externo. Um PR é um objeto vivo ligado ao estado dos branches, e os branches de um espelho pertencem ao GitHub. Qualquer ferramenta que diga "espelhar PRs" no Gitea está convertendo-os em outra coisa; a única questão é se a conversão é honesta.
+
+O Gitea Mirror converte cada pull request em uma issue do Gitea com um formato consistente e pesquisável:
+
+- Marcada com a etiqueta `pull-request`, para ficar a um filtro de distância e nunca se misturar sem querer com a sua lista de issues de verdade, além das etiquetas que o pull request tem no GitHub.
+- Título com o número e o status do PR na frente: `[PR #482] [MERGED] Add retry logic to sync jobs`.
+- O texto traz a descrição do PR, a lista de commits, o resumo dos arquivos alterados e o status de merge.
+- A conversa vem em seguida como comentários: comentários, revisões e comentários em linhas de código, com o arquivo, a linha com link no espelho e as linhas do diff em que foram feitos.
+
+O que você recebe é o histórico de revisão, pesquisável ao lado do código que ele descreve. O que você não recebe é um diff clicável ou um objeto que possa ser mesclado, e nenhuma ferramenta de espelhamento consegue dar isso de forma honesta. Durante uma [migração para o Gitea](/pt-br/use-cases/migrate-github-to-gitea/), mescle ou feche os PRs ativos no GitHub antes da troca; o registro convertido serve de histórico, não para continuar a revisão.
+
+## Releases e wikis completam o quadro
+
+Mais duas partes do estado do projeto que não estão no Git vêm junto quando ativadas:
+
+- **Releases**: notas e arquivos enviados, espelhados com um limite configurável de quantas releases recentes manter (padrão 10, porque os arquivos das releases costumam ser a parte mais volumosa de um repositório).
+- **Wikis**: cada wiki do GitHub é um repositório Git próprio, e ele é clonado na wiki do projeto no Gitea.
+
+## Escolha o que espelhar, e onde
+
+Tudo isso é opcional, opção por opção: issues, pull requests, etiquetas, marcos, releases e wiki têm cada um o seu próprio interruptor. Desde a v3.27.0 esses interruptores também existem por repositório e por organização, resolvidos primeiro no repositório, depois na organização, depois no seu padrão global. Isso permite as combinações práticas: metadados em tudo, menos na organização com 40.000 issues; releases só nos repositórios cujos arquivos você usa para deploy; [LFS desligado no único repositório com o armazenamento LFS quebrado](/pt-br/use-cases/mirror-git-lfs-repositories/).
+
+Para os repositórios com estrela existe um interruptor mais amplo e muito útil: "só código dos repositórios com estrela", que espelha o código de [tudo em que você deu estrela](/pt-br/use-cases/starred-repos-collection/) e pula os metadados, já que raramente você precisa de uma cópia privada do issue tracker de outra pessoa.
+
+## Perguntas frequentes
+
+### As issues espelhadas podem ser editadas no Gitea?
+
+Elas são issues normais do Gitea, então nada impede, mas as edições serão sobrescritas quando a próxima sincronização atualizar aquela issue a partir do GitHub. Trate o espelho como somente leitura até [convertê-lo em um repositório normal](/pt-br/use-cases/migrate-github-to-gitea/).
+
+### Os números das issues batem entre o GitHub e o Gitea?
+
+Cada issue espelhada registra o número de origem. Com as duas configurações de concorrência em `1`, os itens são criados na ordem da origem, então, em um espelho novo de um repositório em que todas as issues puderam ser espelhadas, os números normalmente coincidem. Com os padrões, alguns podem ficar fora de ordem. De qualquer forma, o marcador registrado é a ligação confiável.
+
+### Com que rapidez os novos comentários aparecem no espelho?
+
+Na próxima sincronização agendada. Como as requisições condicionais deixam as verificações sem mudança quase de graça, intervalos curtos como `30m` cabem no orçamento, então o espelho pode ficar de minutos a horas atrás, como você preferir.
+
+### Posso espelhar as issues, mas não os pull requests?
+
+Sim, são interruptores independentes, no nível global e por repositório.

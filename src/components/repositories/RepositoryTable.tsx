@@ -1,4 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useTranslations } from "use-intl";
 import { SourceIcon, repositorySourceInfo } from "@/components/source/SourceIcon";
 import { DestinationIcon, destinationInfo } from "@/components/destination/DestinationIcon";
 import {
@@ -32,7 +33,7 @@ import {
 import { toast } from "sonner";
 import { InlineDestinationEditor, type DestinationUpdateOptions } from "./InlineDestinationEditor";
 import { DestinationCombobox } from "./RepositoryComboboxes";
-import { StatusFilter } from "./StatusFilter";
+import { StatusFilter, useStatusLabel } from "./StatusFilter";
 import { countStatuses, isStatusFilterActive, matchesStatusFilter, parseStatusFilter } from "@/lib/repository-status-filter";
 import { MarqueeText, MarqueeTrigger } from "@/components/ui/marquee-text";
 import { MirrorOverridesDialog } from "@/components/config/MirrorOverridesDialog";
@@ -68,13 +69,14 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
+/** Sort orders; each label is repositories.filter.sort.<labelKey>. */
 export const REPOSITORY_SORT_OPTIONS = [
-  { value: "imported-desc", label: "Recently Imported" },
-  { value: "imported-asc", label: "Oldest Imported" },
-  { value: "updated-desc", label: "Recently Updated" },
-  { value: "updated-asc", label: "Oldest Updated" },
-  { value: "name-asc", label: "Name (A-Z)" },
-  { value: "name-desc", label: "Name (Z-A)" },
+  { value: "imported-desc", labelKey: "importedDesc" },
+  { value: "imported-asc", labelKey: "importedAsc" },
+  { value: "updated-desc", labelKey: "updatedDesc" },
+  { value: "updated-asc", labelKey: "updatedAsc" },
+  { value: "name-asc", labelKey: "nameAsc" },
+  { value: "name-desc", labelKey: "nameDesc" },
 ] as const;
 
 interface RepositoryTableProps {
@@ -145,6 +147,11 @@ export default function RepositoryTable({
   onApproveSync,
   onDismissSync,
 }: RepositoryTableProps) {
+  const t = useTranslations("repositories.table");
+  const tFilter = useTranslations("repositories.filter");
+  const tActions = useTranslations("repositories.actions");
+  const tCommon = useTranslations("common");
+  const statusLabel = useStatusLabel();
   const lastSelectedIndexRef = useRef<number | null>(null);
   const { giteaConfig, advancedOptions, mirrorOptions } = useGiteaConfig();
   const [overridesTarget, setOverridesTarget] = useState<Repository | null>(null);
@@ -239,7 +246,7 @@ export default function RepositoryTable({
 
     if (!response.ok) {
       const errorData = await response.json();
-      throw new Error(errorData.error || "Failed to update mirror options");
+      throw new Error(errorData.error || t("mirrorOptionsUpdateFailed"));
     }
 
     if (onRefresh) {
@@ -265,9 +272,9 @@ export default function RepositoryTable({
         transfer?: { outcome: string; message: string };
       };
       if (!response.ok || !data.success) {
-        throw new Error(data.error || "Failed to move the mirror");
+        throw new Error(data.error || t("moveFailed"));
       }
-      const message = data.transfer?.message ?? "Destination updated";
+      const message = data.transfer?.message ?? t("destinationUpdated");
       if (data.transfer?.outcome === "pending") {
         toast.info(message);
       } else {
@@ -292,7 +299,7 @@ export default function RepositoryTable({
 
     if (!response.ok) {
       const errorData = await response.json();
-      throw new Error(errorData.error || "Failed to update repository");
+      throw new Error(errorData.error || t("updateFailed"));
     }
 
     // Refresh repositories data
@@ -570,7 +577,7 @@ export default function RepositoryTable({
                     checked={isSelected}
                     onCheckedChange={(checked) => repo.id && handleSelectRepo(repo.id, checked as boolean, index)}
                     className="h-5 w-5"
-                    aria-label={`Select ${repo.name}`}
+                    aria-label={t("selectRepo", { name: repo.name })}
                   />
                 </div>
                 <h3 className="min-w-0 flex-1 truncate text-base font-medium">{repo.name}</h3>
@@ -584,16 +591,16 @@ export default function RepositoryTable({
                   <DropdownMenuContent align="end">
                     <DropdownMenuItem onClick={() => setOverridesTarget(repo)}>
                       <SlidersHorizontal className="h-4 w-4 mr-2" />
-                      Mirror Options
+                      {t("mirrorOptions")}
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>
               {(repo.isPrivate || repo.isForked || repo.isStarred) && (
                 <div className="flex flex-wrap items-center gap-2 pl-8">
-                  {repo.isPrivate && <Badge variant="secondary" className="text-xs h-5"><Lock className="h-3 w-3 mr-1" />Private</Badge>}
-                  {repo.isForked && <Badge variant="secondary" className="text-xs h-5"><GitFork className="h-3 w-3 mr-1" />Fork</Badge>}
-                  {repo.isStarred && <Badge variant="secondary" className="text-xs h-5"><Star className="h-3 w-3 mr-1" />Starred</Badge>}
+                  {repo.isPrivate && <Badge variant="secondary" className="text-xs h-5"><Lock className="h-3 w-3 mr-1" />{tCommon("private")}</Badge>}
+                  {repo.isForked && <Badge variant="secondary" className="text-xs h-5"><GitFork className="h-3 w-3 mr-1" />{tCommon("fork")}</Badge>}
+                  {repo.isStarred && <Badge variant="secondary" className="text-xs h-5"><Star className="h-3 w-3 mr-1" />{tCommon("starred")}</Badge>}
                 </div>
               )}
             </div>
@@ -603,25 +610,25 @@ export default function RepositoryTable({
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0 flex-1 space-y-1 text-sm text-muted-foreground">
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Owner:</span>
+                  <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{t("cardOwner")}</span>
                   <span className="truncate">{repo.owner}</span>
                 </div>
                 {repo.organization && (
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Org:</span>
+                    <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{t("cardOrg")}</span>
                     <span className="truncate">{repo.organization}</span>
                   </div>
                 )}
                 {repo.destinationOrg && (
                   <div className="flex items-center gap-2">
-                    <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Dest:</span>
+                    <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{t("cardDest")}</span>
                     <span className="truncate">{repo.destinationOrg}</span>
                   </div>
                 )}
               </div>
               <div className="flex shrink-0 flex-col items-end gap-1">
                 <Badge
-                  className={`capitalize
+                  className={`
                     ${repo.status === 'imported' ? 'bg-yellow-500/10 text-yellow-600 hover:bg-yellow-500/20 dark:text-yellow-400' :
                       repo.status === 'mirrored' || repo.status === 'synced' ? 'bg-green-500/10 text-green-600 hover:bg-green-500/20 dark:text-green-400' :
                       repo.status === 'mirroring' || repo.status === 'syncing' ? 'bg-blue-500/10 text-blue-600 hover:bg-blue-500/20 dark:text-blue-400' :
@@ -632,7 +639,7 @@ export default function RepositoryTable({
                       'bg-muted hover:bg-muted/80'}`}
                   variant="secondary"
                 >
-                  {repo.status}
+                  {statusLabel(repo.status)}
                 </Badge>
                 <span className="text-xs text-muted-foreground">
                   {formatLastSyncTime(repo.lastMirrored ?? null)}
@@ -654,12 +661,12 @@ export default function RepositoryTable({
                   {isLoading ? (
                     <>
                       <FlipHorizontal className="h-4 w-4 mr-2 animate-spin" />
-                      Mirroring...
+                      {t("mirroring")}
                     </>
                   ) : (
                     <>
                       <FlipHorizontal className="h-4 w-4 mr-2" />
-                      Mirror Repository
+                      {t("mirrorRepository")}
                     </>
                   )}
                 </Button>
@@ -675,12 +682,12 @@ export default function RepositoryTable({
                   {isLoading ? (
                     <>
                       <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
-                      Syncing...
+                      {t("syncing")}
                     </>
                   ) : (
                     <>
                       <RefreshCw className="h-4 w-4 mr-2" />
-                      Sync Repository
+                      {t("syncRepository")}
                     </>
                   )}
                 </Button>
@@ -696,12 +703,12 @@ export default function RepositoryTable({
                   {isLoading ? (
                     <>
                       <RotateCcw className="h-4 w-4 mr-2 animate-spin" />
-                      Retrying...
+                      {t("retrying")}
                     </>
                   ) : (
                     <>
                       <RotateCcw className="h-4 w-4 mr-2" />
-                      Retry Mirror
+                      {t("retryMirror")}
                     </>
                   )}
                 </Button>
@@ -718,12 +725,12 @@ export default function RepositoryTable({
                     {isLoading ? (
                       <>
                         <Check className="h-4 w-4 mr-2 animate-spin" />
-                        Approving...
+                        {t("approving")}
                       </>
                     ) : (
                       <>
                         <Check className="h-4 w-4 mr-2" />
-                        Approve Sync
+                        {t("approveSync")}
                       </>
                     )}
                   </Button>
@@ -735,7 +742,7 @@ export default function RepositoryTable({
                     className="flex-1 h-10"
                   >
                     <X className="h-4 w-4 mr-2" />
-                    Dismiss
+                    {tActions("dismiss")}
                   </Button>
                 </div>
               )}
@@ -750,7 +757,7 @@ export default function RepositoryTable({
                   className="w-full h-10"
                 >
                   <Check className="h-4 w-4 mr-2" />
-                  Include Repository
+                  {t("includeRepository")}
                 </Button>
               ) : (
                 <Button
@@ -761,7 +768,7 @@ export default function RepositoryTable({
                   className="w-full h-10"
                 >
                   <Ban className="h-4 w-4 mr-2" />
-                  Ignore Repository
+                  {t("ignoreRepository")}
                 </Button>
               )}
 
@@ -772,7 +779,7 @@ export default function RepositoryTable({
                     href={repo.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    title={`View on ${repositorySourceInfo(repo).label}`}
+                    title={t("viewOn", { platform: repositorySourceInfo(repo).label })}
                     className="flex items-center justify-center gap-2"
                   >
                     <SourceIcon provider={repositorySourceInfo(repo).provider} className="h-4 w-4 flex-shrink-0" />
@@ -785,7 +792,7 @@ export default function RepositoryTable({
                       href={giteaUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      title={`View on ${destination.label}`}
+                      title={t("viewOn", { platform: destination.label })}
                       className="flex items-center justify-center gap-2"
                     >
                       <DestinationIcon provider={destination.provider} className="h-4 w-4 flex-shrink-0" />
@@ -813,10 +820,8 @@ export default function RepositoryTable({
       <div className="flex items-center gap-2">
         <span className="text-sm text-muted-foreground">
           {hasAnyFilter
-            ? `Showing ${visibleRepositories.length} of ${repositories.length} repositories`
-            : `${repositories.length} ${
-                repositories.length === 1 ? "repository" : "repositories"
-              }`}
+            ? t("showingCount", { visible: visibleRepositories.length, total: repositories.length })
+            : tCommon("repositories", { count: repositories.length })}
         </span>
         {hasAnyFilter && (
           <Button
@@ -834,7 +839,7 @@ export default function RepositoryTable({
               })
             }
           >
-            Clear filters
+            {tCommon("clearFilters")}
           </Button>
         )}
       </div>
@@ -867,13 +872,13 @@ export default function RepositoryTable({
             })
           }
         >
-          <SelectTrigger className="h-10 w-[170px]">
-            <SelectValue placeholder="All mirror options" />
+          <SelectTrigger className="h-10 w-auto min-w-[170px]">
+            <SelectValue placeholder={tFilter("allMirrorOptions")} />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All mirror options</SelectItem>
-            <SelectItem value="overridden">Custom options</SelectItem>
-            <SelectItem value="default">Using defaults</SelectItem>
+            <SelectItem value="all">{tFilter("allMirrorOptions")}</SelectItem>
+            <SelectItem value="overridden">{tFilter("customOptions")}</SelectItem>
+            <SelectItem value="default">{tFilter("usingDefaults")}</SelectItem>
           </SelectContent>
         </Select>
 
@@ -881,13 +886,13 @@ export default function RepositoryTable({
           value={filter.sort || "imported-desc"}
           onValueChange={(value) => setFilter({ ...filter, sort: value })}
         >
-          <SelectTrigger className="h-10 w-[190px]">
-            <SelectValue placeholder="Sort repositories" />
+          <SelectTrigger className="h-10 w-auto min-w-[190px]">
+            <SelectValue placeholder={tFilter("sortPlaceholder")} />
           </SelectTrigger>
           <SelectContent>
             {REPOSITORY_SORT_OPTIONS.map((option) => (
               <SelectItem key={option.value} value={option.value}>
-                {option.label}
+                {tFilter(`sort.${option.labelKey}`)}
               </SelectItem>
             ))}
           </SelectContent>
@@ -924,26 +929,26 @@ export default function RepositoryTable({
 
         {/* Desktop skeleton */}
         <div className="hidden lg:block border rounded-md">
-          <div className="h-[45px] flex items-center justify-between border-b bg-muted/50">
+          <div className="min-h-[45px] flex items-center justify-between border-b bg-muted/50">
             <div className="h-full p-3 flex items-center justify-center flex-[0.3]">
               <Skeleton className="h-4 w-4" />
             </div>
             <div className="h-full py-3 text-sm font-medium flex-[2.3]">
-              Repository
+              {t("columns.repository")}
             </div>
-            <div className="h-full p-3 text-sm font-medium flex-[1]">Owner</div>
+            <div className="h-full p-3 text-sm font-medium flex-[1]">{t("columns.owner")}</div>
             <div className="h-full p-3 text-sm font-medium flex-[1]">
-              Organization
+              {t("columns.organization")}
             </div>
             <div className="h-full p-3 text-sm font-medium flex-[1]">
-              Last Mirrored
+              {t("columns.lastMirrored")}
             </div>
-            <div className="h-full p-3 text-sm font-medium flex-[1]">Status</div>
+            <div className="h-full p-3 text-sm font-medium flex-[1]">{t("columns.status")}</div>
             <div className="h-full p-3 text-sm font-medium flex-[1]">
-              Actions
+              {t("columns.actions")}
             </div>
             <div className="h-full p-3 text-sm font-medium flex-[0.8] text-center">
-              Links
+              {t("columns.links")}
             </div>
           </div>
 
@@ -990,9 +995,7 @@ export default function RepositoryTable({
       {visibleRepositories.length === 0 ? (
         <div className="text-center py-8">
           <p className="text-muted-foreground">
-            {hasAnyFilter
-              ? "No repositories match the current filters"
-              : "No repositories found"}
+            {hasAnyFilter ? t("noMatches") : t("noRepositories")}
           </p>
         </div>
       ) : (
@@ -1005,11 +1008,11 @@ export default function RepositoryTable({
               <Checkbox
                 checked={isAllSelected}
                 onCheckedChange={handleSelectAll}
-                aria-label="Select all repositories"
+                aria-label={t("selectAllAria")}
                 className="h-5 w-5"
               />
               <span className="text-sm font-medium">
-                Select All ({visibleRepositories.length})
+                {t("selectAllCount", { count: visibleRepositories.length })}
               </span>
             </div>
 
@@ -1038,30 +1041,30 @@ export default function RepositoryTable({
           {isDesktop && (
           <div className="hidden lg:flex min-h-0 flex-1 flex-col border rounded-md">
             {/* Table header */}
-            <div className="h-[45px] flex items-center justify-between border-b bg-muted/50">
+            <div className="min-h-[45px] flex items-center justify-between border-b bg-muted/50">
               <div className="h-full p-3 flex items-center justify-center flex-[0.3]">
                 <Checkbox
                   checked={isAllSelected}
                   onCheckedChange={handleSelectAll}
-                  aria-label="Select all repositories"
+                  aria-label={t("selectAllAria")}
                 />
               </div>
               <div className="h-full py-3 text-sm font-medium flex-[2.3]">
-                Repository
+                {t("columns.repository")}
               </div>
-              <div className="h-full p-3 text-sm font-medium flex-[1]">Owner</div>
+              <div className="h-full p-3 text-sm font-medium flex-[1]">{t("columns.owner")}</div>
               <div className="h-full p-3 text-sm font-medium flex-[1]">
-                Organization
+                {t("columns.organization")}
               </div>
               <div className="h-full p-3 text-sm font-medium flex-[1]">
-                Last Mirrored
+                {t("columns.lastMirrored")}
               </div>
-              <div className="h-full p-3 text-sm font-medium flex-[1]">Status</div>
+              <div className="h-full p-3 text-sm font-medium flex-[1]">{t("columns.status")}</div>
               <div className="h-full p-3 text-sm font-medium flex-[1]">
-                Actions
+                {t("columns.actions")}
               </div>
               <div className="h-full p-3 text-sm font-medium flex-[0.8] text-center">
-                Links
+                {t("columns.links")}
               </div>
             </div>
 
@@ -1092,11 +1095,7 @@ export default function RepositoryTable({
         isStarred={!!overridesTarget?.isStarred}
         starredCodeOnly={!!advancedOptions?.starredCodeOnly}
         destinationProvider={giteaConfig?.provider}
-        inheritedLabel={
-          overridesTarget?.organization
-            ? "organization or global settings"
-            : "global settings"
-        }
+        inheritedScope={overridesTarget?.organization ? "organization" : "global"}
         onSave={async (overrides) => {
           if (overridesTarget?.id) {
             await handleUpdateMirrorOverrides(overridesTarget.id, overrides);
@@ -1213,6 +1212,9 @@ const RepositoryTableRow = memo(function RepositoryTableRow({
   resolvedDestination?: string;
   context: RepositoryRowContext;
 }) {
+  const t = useTranslations("repositories.table");
+  const tCommon = useTranslations("common");
+  const statusLabel = useStatusLabel();
   return (
       <div
               ref={measureRef}
@@ -1239,7 +1241,7 @@ const RepositoryTableRow = memo(function RepositoryTableRow({
           <Checkbox
             checked={selected}
             onCheckedChange={(checked) => repo.id && context.onSelect(repo.id, !!checked, index)}
-            aria-label={`Select ${repo.name}`}
+            aria-label={t("selectRepo", { name: repo.name })}
           />
         </div>
 
@@ -1258,12 +1260,12 @@ const RepositoryTableRow = memo(function RepositoryTableRow({
           </div>
           {repo.isPrivate && (
             <span className="ml-2 shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs">
-              Private
+              {tCommon("private")}
             </span>
           )}
           {repo.isForked && (
             <span className="ml-2 shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs">
-              Fork
+              {tCommon("fork")}
             </span>
           )}
           <MirrorOptionsBadge overrides={repo.mirrorOverrides} variant="row" />
@@ -1300,9 +1302,9 @@ const RepositoryTableRow = memo(function RepositoryTableRow({
                 <TooltipTrigger asChild>
                   <Badge
                     variant="destructive"
-                    className="cursor-help capitalize"
+                    className="cursor-help"
                   >
-                    {repo.status}
+                    {statusLabel(repo.status)}
                   </Badge>
                 </TooltipTrigger>
                 <TooltipContent className="max-w-xs">
@@ -1312,7 +1314,7 @@ const RepositoryTableRow = memo(function RepositoryTableRow({
             </TooltipProvider>
           ) : (
             <Badge
-              className={`capitalize
+              className={`
                 ${repo.status === 'imported' ? 'bg-yellow-500/10 text-yellow-600 hover:bg-yellow-500/20 dark:text-yellow-400' :
                   repo.status === 'mirrored' || repo.status === 'synced' ? 'bg-green-500/10 text-green-600 hover:bg-green-500/20 dark:text-green-400' :
                   repo.status === 'mirroring' || repo.status === 'syncing' ? 'bg-blue-500/10 text-blue-600 hover:bg-blue-500/20 dark:text-blue-400' :
@@ -1323,7 +1325,7 @@ const RepositoryTableRow = memo(function RepositoryTableRow({
                   'bg-muted hover:bg-muted/80'}`}
               variant="secondary"
             >
-              {repo.status}
+              {statusLabel(repo.status)}
             </Badge>
           )}
         </div>
@@ -1349,18 +1351,19 @@ const RepositoryTableRow = memo(function RepositoryTableRow({
 
             // Determine tooltip based on status and configuration
             let tooltip: string;
+            const destination = context.destination.label;
             if (!context.giteaConfig?.url) {
-              tooltip = `${context.destination.label} not configured`;
+              tooltip = t("destinationNotConfigured", { destination });
             } else if (repo.status === 'imported') {
-              tooltip = `Repository not yet mirrored to ${context.destination.label}`;
+              tooltip = t("notYetMirrored", { destination });
             } else if (repo.status === 'failed') {
-              tooltip = "Repository mirroring failed";
+              tooltip = t("mirroringFailed");
             } else if (repo.status === 'mirroring') {
-              tooltip = `Repository is being mirrored to ${context.destination.label}`;
+              tooltip = t("beingMirrored", { destination });
             } else if (giteaUrl) {
-              tooltip = `View on ${context.destination.label}`;
+              tooltip = t("viewOn", { platform: destination });
             } else {
-              tooltip = `${context.destination.label} repository not available`;
+              tooltip = t("destinationUnavailable", { destination });
             }
 
             return giteaUrl ? (
@@ -1385,7 +1388,7 @@ const RepositoryTableRow = memo(function RepositoryTableRow({
               href={repo.url}
               target="_blank"
               rel="noopener noreferrer"
-              title={`View on ${repositorySourceInfo(repo).label}`}
+              title={t("viewOn", { platform: repositorySourceInfo(repo).label })}
             >
               <SourceIcon provider={repositorySourceInfo(repo).provider} className="h-4 w-4" />
             </a>
@@ -1407,17 +1410,21 @@ function MirrorOptionsBadge({
   overrides: Repository["mirrorOverrides"];
   variant: "card" | "row";
 }) {
+  const t = useTranslations("repositories.table");
   const kind = mirrorOverridesKind(overrides);
   if (!kind) return null;
-  const names = listContainerImageNames(overrides);
+  const names = listContainerImageNames(overrides).join(", ");
   // Only what is set: whether the images get copied depends on the
   // Container images option this badge does not resolve.
-  const imageNames = names.length > 0 ? `Image names: ${names.join(", ")}` : "";
   const description =
     kind === "custom"
-      ? `This repository overrides the global mirror options${imageNames ? `. ${imageNames}` : ""}`
-      : imageNames;
-  const label = kind === "custom" ? "Custom" : "Images";
+      ? names
+        ? t("customOptionsWithImages", { names })
+        : t("customOptionsDescription")
+      : names
+        ? t("imageNames", { names })
+        : "";
+  const label = kind === "custom" ? t("badgeCustom") : t("badgeImages");
   const Icon = kind === "custom" ? SlidersHorizontal : Container;
 
   // Focusable, so the tooltip opens from the keyboard too.
@@ -1471,6 +1478,9 @@ function RepoActionButton({
   onDismissSync?: () => void;
   onEditMirrorOptions?: () => void;
 }) {
+  const t = useTranslations("repositories.table");
+  const tActions = useTranslations("repositories.actions");
+  const tCommon = useTranslations("common");
   // For pending-approval repos, show approve/dismiss actions
   if (repo.status === "pending-approval") {
     return (
@@ -1483,7 +1493,7 @@ function RepoActionButton({
           className="min-w-[70px]"
         >
           <Check className="h-4 w-4 mr-1" />
-          Approve
+          {tActions("approve")}
         </Button>
         <Button
           variant="outline"
@@ -1492,7 +1502,7 @@ function RepoActionButton({
           onClick={onDismissSync}
         >
           <X className="h-4 w-4 mr-1" />
-          Dismiss
+          {tActions("dismiss")}
         </Button>
       </div>
     );
@@ -1508,7 +1518,7 @@ function RepoActionButton({
         className="min-w-[80px] justify-start"
       >
         <Check className="h-4 w-4 mr-1" />
-        Include
+        {tActions("include")}
       </Button>
     );
   }
@@ -1522,11 +1532,11 @@ function RepoActionButton({
   let showPrimaryAction = true;
 
   if (repo.status === "failed") {
-    primaryLabel = "Retry";
+    primaryLabel = tCommon("retry");
     primaryIcon = <RotateCcw className="h-4 w-4" />;
     primaryOnClick = onRetry;
   } else if (["mirrored", "synced", "syncing", "archived"].includes(repo.status)) {
-    primaryLabel = "Sync";
+    primaryLabel = tActions("sync");
     primaryIcon = <RefreshCw className="h-4 w-4" />;
     primaryOnClick = onSync;
     primaryDisabled ||= repo.status === "syncing";
@@ -1534,10 +1544,10 @@ function RepoActionButton({
     // way to refresh one. The Archived badge already marks the row; the label
     // stays "Sync" so the column lines up with the other rows.
     if (repo.status === "archived") {
-      primaryTooltip = "Automatic syncs are off for archived mirrors. This syncs it now.";
+      primaryTooltip = t("archivedSyncTooltip");
     }
   } else if (["imported", "mirroring"].includes(repo.status)) {
-    primaryLabel = "Mirror";
+    primaryLabel = tActions("mirror");
     primaryIcon = <FlipHorizontal className="h-4 w-4" />;
     primaryOnClick = onMirror;
     primaryDisabled ||= repo.status === "mirroring";
@@ -1555,7 +1565,7 @@ function RepoActionButton({
         className="min-w-[80px] justify-start"
       >
         <Ban className="h-4 w-4 mr-1" />
-        Ignore
+        {tActions("ignore")}
       </Button>
     );
   }
@@ -1609,12 +1619,12 @@ function RepoActionButton({
         {onEditMirrorOptions && (
           <DropdownMenuItem onClick={onEditMirrorOptions}>
             <SlidersHorizontal className="h-4 w-4 mr-2" />
-            Mirror Options
+            {t("mirrorOptions")}
           </DropdownMenuItem>
         )}
         <DropdownMenuItem onClick={() => onSkip(true)}>
           <Ban className="h-4 w-4 mr-2" />
-          Ignore Repository
+          {t("ignoreRepository")}
         </DropdownMenuItem>
         {onDelete && (
           <>
@@ -1624,7 +1634,7 @@ function RepoActionButton({
               onClick={onDelete}
             >
               <Trash2 className="h-4 w-4 mr-2" />
-              Delete from Mirror
+              {t("deleteFromMirror")}
             </DropdownMenuItem>
           </>
         )}

@@ -1,0 +1,154 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: es
+title: "Desplegar Gitea Mirror con el chart de Helm"
+description: "Instala el servicio de copias de seguridad Gitea Mirror en Kubernetes con el chart oficial de Helm, incluidos los secretos, la persistencia y el proceso de actualización."
+canonical: "https://gitea-mirror.raylabs.io/es/use-cases/deploy-with-helm-chart/"
+---
+
+# Desplegar Gitea Mirror con el chart de Helm
+
+## Por qué llevarlo a Kubernetes
+
+Si tu homelab ya tiene un clúster (k3s, Talos, MicroK8s), Helm es la forma más rápida de tener Gitea Mirror junto al resto de tus servicios autoalojados. El chart de [`helm/gitea-mirror`](https://github.com/RayLabsHQ/gitea-mirror/tree/main/helm/gitea-mirror) incluye el deployment, el service, el ingress y la persistencia, así que puedes versionar tu réplica de copia de seguridad como cualquier otro release de Helm.
+
+## Requisitos
+
+- Kubernetes 1.23 o posterior con almacenamiento (Rook, Longhorn, local-path, etc.)
+- Helm 3.8 o posterior
+- Un PAT de GitHub y un token de la API de Gitea listos (con los mismos permisos que en la [guía de copias de seguridad](/es/use-cases/backup-github-repositories/))
+- Un namespace con acceso saliente a GitHub y a tu servidor Gitea
+
+## Paso a paso
+
+### 1. Crea un namespace (opcional)
+
+```bash
+kubectl create namespace gitea-mirror
+```
+
+### 2. Proporciona las credenciales e instala el chart
+
+El [README del chart](https://github.com/RayLabsHQ/gitea-mirror/blob/main/helm/gitea-mirror/README.md) documenta varias formas admitidas. Elige la que encaje con cómo gestionas los secretos.
+
+El chart se publica en GitHub Container Registry como paquete OCI con cada lanzamiento, en `oci://ghcr.io/raylabshq/charts/gitea-mirror`. Cada versión del chart despliega el lanzamiento de la aplicación con el mismo número, y el tag de imagen predeterminado del chart es ese lanzamiento, así que no hay nada que clonar ni ningún tag que buscar. Instalar desde un clon sigue funcionando: sustituye la referencia OCI por `./helm/gitea-mirror` desde la raíz del repositorio.
+
+**Inicio rápido en línea (sin archivo de valores):**
+
+```bash
+helm upgrade --install gitea-mirror oci://ghcr.io/raylabshq/charts/gitea-mirror \
+  --namespace gitea-mirror \
+  --set "gitea-mirror.github.username=<your-gh-username>" \
+  --set "gitea-mirror.github.token=<your-gh-token>" \
+  --set "gitea-mirror.gitea.url=https://gitea.example.com" \
+  --set "gitea-mirror.gitea.token=<your-gitea-token>" \
+  --set "gitea-mirror.core.betterAuthUrl=https://mirror.example.com" \
+  --set "gitea-mirror.core.betterAuthTrustedOrigins=https://mirror.example.com"
+```
+
+Pon en `betterAuthUrl` y `betterAuthTrustedOrigins` la URL que vas a abrir en el navegador. Si los dejas en el valor predeterminado `http://localhost:4321`, el inicio de sesión solo funciona a través de `kubectl port-forward`.
+
+**Con un archivo de valores:**
+
+```yaml
+# values-gitea-mirror.yaml
+gitea-mirror:
+  github:
+    username: "your-gh-user"
+    token: "ghp_your_token"
+  gitea:
+    url: "https://git.lab.local"
+    token: "gitea_your_token"
+
+persistence:
+  enabled: true
+  size: 1Gi
+```
+
+```bash
+helm upgrade --install gitea-mirror oci://ghcr.io/raylabshq/charts/gitea-mirror \
+  --namespace gitea-mirror \
+  --values values-gitea-mirror.yaml
+```
+
+Añade `--version 3.31.0` (o cualquier lanzamiento publicado) para fijar el chart. Sin esa opción, Helm instala el más reciente.
+
+**Usa tu propio Secret (recomendado en producción):**
+
+```bash
+kubectl -n gitea-mirror create secret generic gitea-mirror-secrets \
+  --from-literal=GITHUB_TOKEN="ghp_your_token" \
+  --from-literal=GITEA_TOKEN="gitea_your_token" \
+  --from-literal=ENCRYPTION_SECRET="$(openssl rand -base64 48)"
+```
+
+```yaml
+# values-gitea-mirror.yaml
+gitea-mirror:
+  existingSecret: "gitea-mirror-secrets"
+  github:
+    username: "your-gh-user"
+  gitea:
+    url: "https://git.lab.local"
+```
+
+Helm genera un `Deployment`, un `Service`, recursos Ingress/Gateway opcionales y, si la persistencia está activada, un PVC montado en `/app/data` para la base de datos SQLite, los secretos y las instantáneas. Los repositorios replicados en sí viven en Gitea.
+
+### 3. Comprueba el release
+
+```bash
+kubectl -n gitea-mirror get pods,svc,pvc
+kubectl -n gitea-mirror logs deploy/gitea-mirror --tail=100
+```
+
+Espera a que aparezca la línea `Runtime server listening` en los registros. Cuando esté listo, abre el host del ingress en el navegador (o haz un port-forward local con `kubectl port-forward svc/gitea-mirror 4321:4321`). Crea la primera cuenta, haz clic en **Configurar GitHub** y conecta GitHub y Gitea como en el [inicio rápido](/docs/quickstart/).
+
+Cuando el pod esté sano, abre **Configuración → Conexiones** en la interfaz para añadir propietarios de GitHub, elegir una estrategia de destino y activar la replicación de metadatos y LFS.
+
+### 4. Mantenlo actualizado
+
+- Vuelve a ejecutar el comando `helm upgrade` sin `--version` para pasar al chart más reciente y, con él, a la imagen más reciente de la aplicación. Pasa `--version` para quedarte en un lanzamiento concreto.
+- Deja `image.tag` vacío para ejecutar el lanzamiento para el que se publicó el chart. Si lo defines, usa el tag tal como aparece en el registro, con el prefijo `v`, por ejemplo `--set image.tag=v3.31.0`.
+- Usa los rollbacks de Helm si un release da problemas: `helm rollback gitea-mirror <REVISION> -n gitea-mirror`.
+
+## Observabilidad
+
+- Conecta el endpoint `/api/health` a las sondas de tu clúster (el chart ya configura las sondas de Kubernetes); los monitores externos como Uptime Kuma o Blackbox Exporter también pueden consultarlo.
+- Vigila el crecimiento del PVC con `kubectl df-pv` o con el panel de tu almacenamiento: el volumen guarda la base de datos SQLite y las copias de seguridad previas a la sincronización que haya.
+
+## Simulacro de recuperación ante desastres
+
+1. Reduce el deployment a cero: `kubectl -n gitea-mirror scale deploy gitea-mirror --replicas=0`.
+2. Haz una instantánea del PVC (instantáneas CSI o Velero).
+3. Restaúrala en un namespace de prueba y vuelve a escalar el deployment.
+4. Comprueba que puedes iniciar sesión y que los repositorios replicados están intactos.
+
+## Desinstalación
+
+```bash
+helm uninstall gitea-mirror -n gitea-mirror
+kubectl delete namespace gitea-mirror
+```
+
+Borra el PVC a mano si quieres empezar de cero: `kubectl delete pvc gitea-mirror-storage -n gitea-mirror`.
+
+¿Prefieres ejecutarlo en bare metal? Pasa a la [guía de Proxmox LXC](/es/use-cases/proxmox-lxc-homelab/).
+
+## Preguntas frecuentes
+
+### ¿Dónde defino los propietarios y las organizaciones de GitHub?
+
+Añade los propietarios desde la pantalla **Configuración → Conexiones** cuando el release esté en marcha. El chart carga las credenciales y los valores predeterminados, pero el descubrimiento de propietarios se hace en la interfaz.
+
+### ¿Puedo gestionar los secretos fuera de Kubernetes?
+
+Sí. Deja `existingSecret` vacío y el chart creará un secreto con los valores del archivo, pero usar un secreto creado de antemano mantiene los PAT fuera del historial de Git y te permite rotarlos con `kubectl apply`.
+
+### ¿Cómo limito las sincronizaciones para que quepan en mi cuota?
+
+Ajusta `gitea-mirror.automation.schedule_interval` en tu archivo de valores (predeterminado: 3600 segundos = 1 hora). Los valores más bajos significan sincronizaciones más frecuentes; los más altos dan una programación más tranquila. También puedes cambiar el intervalo más tarde desde **Configuración → Automatización** en la interfaz web.
+
+## Guías relacionadas
+
+- [Proxmox LXC](/es/use-cases/proxmox-lxc-homelab/) o [Unraid](/es/use-cases/unraid-github-backup/) para homelabs de un solo nodo
+- [Automatiza la programación de las copias de seguridad](/es/use-cases/github-backup-automation/) cuando el chart esté en marcha

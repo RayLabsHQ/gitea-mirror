@@ -24,15 +24,15 @@ export type ApiKeyExpiryOption = "never" | "30d" | "90d" | "1y";
 
 const DAY_SECONDS = 60 * 60 * 24;
 
+/** The choices in the create dialog; the dialog labels them by value. */
 export const API_KEY_EXPIRY_OPTIONS: ReadonlyArray<{
   value: ApiKeyExpiryOption;
-  label: string;
   seconds: number | null;
 }> = [
-  { value: "never", label: "Never", seconds: null },
-  { value: "30d", label: "30 days", seconds: 30 * DAY_SECONDS },
-  { value: "90d", label: "90 days", seconds: 90 * DAY_SECONDS },
-  { value: "1y", label: "1 year", seconds: 365 * DAY_SECONDS },
+  { value: "never", seconds: null },
+  { value: "30d", seconds: 30 * DAY_SECONDS },
+  { value: "90d", seconds: 90 * DAY_SECONDS },
+  { value: "1y", seconds: 365 * DAY_SECONDS },
 ];
 
 /** Seconds for the create call, or undefined for a key that never expires. */
@@ -56,19 +56,26 @@ export function isKeyExpired(
   return date !== null && date.getTime() <= now.getTime();
 }
 
-/** Wording for an expiry date relative to now. */
-export function describeKeyExpiry(
+/** An expiry date relative to now; the key list words it in the interface language. */
+export type KeyExpiry =
+  | { kind: "never" }
+  | { kind: "unknown" }
+  | { kind: "expired" }
+  | { kind: "withinDay" }
+  | { kind: "inDays"; days: number };
+
+export function keyExpiry(
   expiresAt: Date | string | number | null | undefined,
   now: Date = new Date()
-): string {
-  if (expiresAt == null) return "Never";
+): KeyExpiry {
+  if (expiresAt == null) return { kind: "never" };
   const date = toDate(expiresAt);
-  if (!date) return "Unknown";
+  if (!date) return { kind: "unknown" };
   const diffMs = date.getTime() - now.getTime();
-  if (diffMs <= 0) return "Expired";
+  if (diffMs <= 0) return { kind: "expired" };
   const days = Math.ceil(diffMs / (DAY_SECONDS * 1000));
-  if (days <= 1) return "Within a day";
-  return `In ${days} days`;
+  if (days <= 1) return { kind: "withinDay" };
+  return { kind: "inDays", days };
 }
 
 /** Display form of a key: the stored starting characters and a mask. */
@@ -86,14 +93,8 @@ export function maskKeyStart(start: string | null | undefined): string {
  */
 export type ApiKeyAccess = "full" | "read";
 
-export const API_KEY_ACCESS_OPTIONS: ReadonlyArray<{
-  value: ApiKeyAccess;
-  label: string;
-  description: string;
-}> = [
-  { value: "full", label: "Full access", description: "Anything your account can do in the app." },
-  { value: "read", label: "Read only", description: "GET endpoints only. Any change is refused with 403." },
-];
+/** The choices in the create dialog; the dialog labels them by value. */
+export const API_KEY_ACCESS_OPTIONS: ReadonlyArray<ApiKeyAccess> = ["full", "read"];
 
 /** Metadata for the create call, or undefined for a full access key. */
 export function accessToKeyMetadata(access: ApiKeyAccess): { access: "read" } | undefined {
@@ -118,12 +119,13 @@ export function keyAccessFromMetadata(metadata: unknown): ApiKeyAccess {
     : "full";
 }
 
-/** Trim a proposed key name and report whether the plugin will accept it. */
-export function normalizeKeyName(name: string): { value: string; error: string | null } {
+/**
+ * Trim a proposed key name and report whether the plugin will accept it:
+ * `empty`, or `tooLong` past API_KEY_NAME_MAX_LENGTH. The dialog words it.
+ */
+export function normalizeKeyName(name: string): { value: string; error: "empty" | "tooLong" | null } {
   const value = name.trim();
-  if (!value) return { value, error: "Give the key a name so you can tell it apart later." };
-  if (value.length > API_KEY_NAME_MAX_LENGTH) {
-    return { value, error: `Keep the name to ${API_KEY_NAME_MAX_LENGTH} characters or fewer.` };
-  }
+  if (!value) return { value, error: "empty" };
+  if (value.length > API_KEY_NAME_MAX_LENGTH) return { value, error: "tooLong" };
   return { value, error: null };
 }

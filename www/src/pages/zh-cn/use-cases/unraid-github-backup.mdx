@@ -1,0 +1,88 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: zh-CN
+title: "用 Gitea Mirror 在 Unraid 上备份 GitHub"
+description: "用 RayLabsHQ 的模板在 Unraid 上安装 Gitea Mirror，连接到您的 Gitea 容器，在已经在运行的服务器上获得定时的 GitHub 备份。"
+canonical: "https://gitea-mirror.raylabs.io/zh-cn/use-cases/unraid-github-backup/"
+---
+
+# 用 Gitea Mirror 在 Unraid 上备份 GitHub
+
+## 您的 NAS 最适合做这件事
+
+如果您在用 Unraid，GitHub 备份需要的两样东西您已经有了：一直在线的硬件，以及由您掌控的存储。大多数 Unraid 家庭实验室也已经在跑一个 Gitea 容器。Gitea Mirror 就是把它们和 GitHub 连起来的那一环：定时同步、自动发现新仓库，还有[元数据镜像](/zh-cn/use-cases/mirror-github-issues-pull-requests/)，让 Issue 和 Release 跟着代码一起过来。
+
+最终得到的，和 [Proxmox LXC 指南](/zh-cn/use-cases/proxmox-lxc-homelab/)搭出来的是同一种备份设备，只不过跑在您早已通过 Web 界面管理的平台上。
+
+## 准备工作
+
+- 启用了 Docker 的 Unraid，并装有 Community Applications 插件，以便从 Apps 标签页安装
+- 一个正在运行的 Gitea 实例（CA 中官方的 `gitea/gitea` 容器就很好用）
+- 一个带 `repo` 和 `read:org` 权限范围的 GitHub 个人访问令牌（classic）
+- 一个能创建仓库和组织的 Gitea 访问令牌
+
+## 操作步骤
+
+### 1. 安装模板
+
+RayLabsHQ 在 [RayLabsHQ/Unraid-CA-Templates](https://github.com/RayLabsHQ/Unraid-CA-Templates) 中维护着一个 Unraid 模板，本指南以它为准。有两种安装方式：
+
+- **从 Community Applications 安装**：在 Apps 标签页中搜索 **Gitea Mirror**，安装来自 RayLabsHQ 仓库的那个结果。来自其他仓库的结果是社区模板，它们运行的是同一个镜像，但设置可能和下面的不同。
+- **手动安装**，在 CA 还没有收录 RayLabsHQ 模板的时候使用：在 Unraid 终端中运行下面的命令，然后打开 **Docker**、**Add Container**，在 **Template** 列表的 **[ User templates ]** 下选择 **Gitea-Mirror**。
+
+  ```bash
+  wget -O /boot/config/plugins/dockerMan/templates-user/my-Gitea-Mirror.xml \
+    https://raw.githubusercontent.com/RayLabsHQ/Unraid-CA-Templates/main/templates/gitea-mirror.xml
+  ```
+
+模板会拉取 `ghcr.io/raylabshq/gitea-mirror`，设置如下：
+
+- **WebUI Port**：`4321`。
+- **App Data**：`/mnt/user/appdata/gitea-mirror` 映射到 `/app/data`。这里存放 SQLite 数据库、配置和自动生成的密钥，所以这是唯一需要备份的路径。
+- **Custom CA certificates**（在 **Show more settings** 下，可选）：一个存放 `.crt` 文件的目录，挂载到 `/app/certs`，用于 Gitea 使用您自建证书颁发机构所签发证书的情况。它以只读方式挂载。Gitea Mirror 3.61.0 及更早版本会往这个目录写入 `ca-bundle.crt`，所以在这些版本上，要把它的访问模式设为读写。
+- **Extra Parameters**：`--user=99:100`，让容器以 `nobody:users` 身份运行，从而能写入 Unraid 创建的 appdata 目录。
+
+### 2. 密钥交给容器处理
+
+**Session secret**（`BETTER_AUTH_SECRET`）和 **Token encryption secret**（`ENCRYPTION_SECRET`）保持为空。容器首次启动时会生成这两个密钥，并保存在 appdata 目录中。`ENCRYPTION_SECRET` 用于加密存储您的 GitHub 和 Gitea 令牌，所以已保存的令牌只有配合这个目录才能读取。如果要用自己的值，用 `openssl rand -base64 48` 生成，并在保存任何令牌之前设置好，之后也不要再改 `ENCRYPTION_SECRET`。
+
+如果您通过 `http://<unraid-ip>:4321` 打开应用，**Public URL**（`BETTER_AUTH_URL`）也保持为空。只有当应用运行在反向代理后面，或者您使用 SSO 时，才把它设为浏览器中的地址，例如 `https://mirror.example.com`。参见[反向代理与 URL](/docs/reverse-proxy/)。
+
+### 3. 首次登录
+
+浏览器访问 `http://<unraid-ip>:4321`。第一个创建的账号就是管理员。在仪表盘上点击 **配置 GitHub**，在 **源平台** 下添加 GitHub 令牌，并填写 Gitea 的 URL 和令牌。
+
+一个 Unraid 特有的注意点：如果 Gitea 跑在同一台机器上，请使用局域网地址（`http://<unraid-ip>:3000`），而不是 `localhost`，因为在 Gitea Mirror 容器内部，`localhost` 指的是容器自己，而不是您的 Gitea。
+
+### 4. 导入并设置定时计划
+
+选择要镜像的所属者和组织，运行第一次同步，然后启用定时计划。`8h` 的间隔适合备份用途；得益于 API 条件请求，[更短的间隔也很便宜](/zh-cn/use-cases/github-api-rate-limits/)。启用自动发现，新的 GitHub 仓库就会自动开始镜像，不需要您动界面。完整的选项请参见[自动化指南](/zh-cn/use-cases/github-backup-automation/)。
+
+### 5. 纳入 Unraid 的备份流程
+
+- 把 `/mnt/user/appdata/gitea-mirror` 加入 appdata 备份（CA Appdata Backup 默认就包含它）。
+- 镜像的仓库本身存放在 Gitea 容器数据所在的共享（share）中，这部分应该本来就在备份流程里。
+- Watchtower 这类自动更新可以正常使用；更新后，容器会在启动时自动迁移数据库。
+
+## 故障排查
+
+- **Web 界面打不开**：检查 4321 端口是否冲突，必要时在模板中重新映射。
+- **容器启动后立即停止，并在 `/app/data` 上报 `Permission denied` 或 `not writable by uid`**：容器用户无法写入 appdata 目录。在 **Extra Parameters** 中保留 `--user=99:100`。如果这个目录是由不带该参数的旧模板创建的，运行 `chown -R 99:100 /mnt/user/appdata/gitea-mirror`。
+- **容器停止，并在 `/app/certs` 上报 `Read-only file system`**：您运行的是 3.61.0 或更早版本，并且 Custom CA 目录中放了证书。把这个目录的访问模式设为读写，或者更新镜像。
+- **登录循环或 403**：如果设置了 **Public URL**，请严格使用这个地址打开应用。`https` 的 Public URL 会让会话 Cookie 只在 https 下有效，所以通过 `http://<unraid-ip>:4321` 登录后，登录状态无法保持。
+- **Gitea 连接被拒绝**：使用局域网 IP 而不是 `localhost`，并确认 Gitea 容器所在的网络是 Gitea Mirror 容器能访问到的（同一台主机上的 bridge 模式就可以）。
+- **某个仓库总是在 LFS 阶段镜像失败**：在这个仓库的镜像选项中关闭 LFS。[LFS 指南](/zh-cn/use-cases/mirror-git-lfs-repositories/)解释了为什么会这样。
+
+## 常见问题
+
+### 这能代替备份 Gitea 容器吗？
+
+不能，它负责给 Gitea 提供数据。Gitea Mirror 让 Gitea 与 GitHub 保持同步；您现有的 appdata 和共享备份负责保护 Gitea 本身。两者结合，您就有了 GitHub、一份实时的本地副本，以及这份副本的冷备份。
+
+### 需要多少存储空间？
+
+大致是所有仓库体积之和，加上启用了 LFS 的 LFS 对象，再加上镜像 Release 时的 Release 附件。Release 上限（默认每个仓库保留最近 10 个）能让附件的增长保持在一定范围内。
+
+### 家人或队友可以共用一个实例吗？
+
+可以，但注册页面在第一个账号创建后就会关闭。更多用户需要通过 SSO 或请求头认证添加。每个用户连接各自的 GitHub 和 Gitea 令牌，每个令牌都加密存储。目前没有管理用户的页面。

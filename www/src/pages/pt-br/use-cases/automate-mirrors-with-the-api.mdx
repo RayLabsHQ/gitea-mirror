@@ -1,0 +1,151 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: pt-BR
+title: "Automatize os espelhos com a API e as chaves de API"
+description: "Crie uma chave de API, adicione um repositório e inicie um espelho a partir de um script ou de um workflow do GitHub Actions, e acompanhe o status sem abrir o painel."
+canonical: "https://gitea-mirror.raylabs.io/pt-br/use-cases/automate-mirrors-with-the-api/"
+---
+
+# Automatize os espelhos com a API e as chaves de API
+
+## O painel não é a única porta
+
+Tudo o que a interface web faz passa por endpoints JSON em `/api`. Desde a versão 3.30 você pode chamá-los sem uma sessão do navegador: crie uma chave de API, coloque-a em um cabeçalho, e os mesmos endpoints respondem a um script, a um job de CI ou a uma ferramenta de workflow como o n8n.
+
+Motivos comuns para se dar ao trabalho:
+
+- Um repositório template cria um projeto novo no GitHub, e você quer que ele seja espelhado no momento em que passa a existir, e não na próxima importação agendada.
+- Um pipeline de deploy não deve terminar até o espelho estar atualizado.
+- Um sistema de monitoramento deve alertar quando um repositório está falhando há um dia.
+
+## Passo a passo
+
+### 1. Crie uma chave
+
+Entre, abra **Configuração → Acesso** e encontre o cartão **Chaves de API**. Clique em **Criar chave**, dê um nome e escolha a validade: nunca, 30 dias, 90 dias ou um ano. A chave é mostrada uma única vez. Copie-a; depois disso, só os primeiros caracteres ficam visíveis na lista.
+
+As chaves começam com `gm_`, pertencem ao usuário que as criou e têm os mesmos direitos da sessão desse usuário. Elas são guardadas como hash. Revogue uma chave na mesma lista quando um script for aposentado ou um segredo vazar.
+
+### 2. Envie a chave
+
+Coloque a chave no cabeçalho `x-api-key`. Todo endpoint que aceita um cookie de sessão aceita o cabeçalho no lugar dele.
+
+```bash
+curl -sS "https://mirror.example.com/api/github/repositories" \
+  -H "x-api-key: gm_..."
+```
+
+Uma chave ausente, malformada, expirada ou revogada recebe um `401` com `{"success": false, "error": "Unauthorized"}`. Se o aplicativo é servido em um caminho base, coloque esse prefixo em todas as URLs.
+
+### 3. Adicione um repositório e espelhe
+
+Adicionar e espelhar são duas chamadas. A primeira procura o repositório na origem configurada e o guarda com o status `imported`. A segunda inicia o espelhamento em segundo plano.
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+
+BASE="https://mirror.example.com"
+KEY="gm_..."
+
+added=$(curl -sS -X POST "$BASE/api/sync/repository" \
+  -H "x-api-key: $KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"owner":"octocat","repo":"hello-world"}')
+
+id=$(echo "$added" | jq -r '.repository.id')
+
+curl -sS -X POST "$BASE/api/job/mirror-repo" \
+  -H "x-api-key: $KEY" \
+  -H "Content-Type: application/json" \
+  -d "{\"repositoryIds\":[\"$id\"]}"
+```
+
+A chamada de adição retorna `409` quando o repositório já é acompanhado. Envie `"force": true` para atualizar os metadados dele em vez disso, ou vá direto para a chamada de espelhamento com o id do endpoint de listagem. Um campo opcional `destinationOrg` substitui a organização de destino só para esse repositório.
+
+`POST /api/job/sync-repo` recebe o mesmo corpo e sincroniza de novo repositórios que já estão espelhados, que é a chamada que um pipeline de deploy quer.
+
+### 4. Acompanhe o status
+
+`GET /api/github/repositories` lista todos os repositórios acompanhados, qualquer que seja a origem (o caminho manteve o nome por compatibilidade). Cada entrada traz `status`, `lastMirrored`, `errorMessage` e `mirroredLocation`. O status é um destes: `imported`, `mirroring`, `mirrored`, `failed`, `syncing`, `synced`, `skipped`, `ignored`, `pending-approval`, `deleting`, `deleted` ou `archived`. `pending-approval` significa que a proteção contra force push segurou a sincronização até alguém aprovar ou descartar, então trate esse status como um ponto de parada.
+
+O espelhamento começa em segundo plano depois que a chamada retorna, então a primeira consulta ainda pode ler `imported`. Espere por um status final em vez de esperar por "não está espelhando":
+
+```bash
+while true; do
+  status=$(curl -sS "$BASE/api/repositories/$id" -H "x-api-key: $KEY" | jq -r '.repository.status')
+  case "$status" in
+    mirrored|synced|failed|pending-approval|skipped|ignored) break ;;
+  esac
+  sleep 10
+done
+echo "$status"
+```
+
+Para uma verificação de disponibilidade sem chave, `GET /api/health` responde o mesmo que as probes do Helm chart usam.
+
+## Um exemplo com GitHub Actions
+
+Um workflow no repositório template que registra cada repositório novo no espelho no primeiro push:
+
+```yaml
+name: Register with Gitea Mirror
+on:
+  push:
+    branches: [main]
+
+jobs:
+  register:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Add and mirror
+        env:
+          BASE: ${{ secrets.MIRROR_URL }}
+          KEY: ${{ secrets.MIRROR_API_KEY }}
+        run: |
+          owner="${GITHUB_REPOSITORY%%/*}"
+          repo="${GITHUB_REPOSITORY##*/}"
+          added=$(curl -sS -X POST "$BASE/api/sync/repository" \
+            -H "x-api-key: $KEY" -H "Content-Type: application/json" \
+            -d "{\"owner\":\"$owner\",\"repo\":\"$repo\"}" || true)
+          id=$(echo "$added" | jq -r '.repository.id // empty')
+          if [ -n "$id" ]; then
+            curl -sS -X POST "$BASE/api/job/mirror-repo" \
+              -H "x-api-key: $KEY" -H "Content-Type: application/json" \
+              -d "{\"repositoryIds\":[\"$id\"]}"
+          fi
+```
+
+O espelho precisa ser acessível a partir do runner. Para um homelab atrás de NAT, isso geralmente significa um túnel ou um runner auto-hospedado na mesma rede.
+
+## Organizações e manutenção
+
+`POST /api/sync/organization` com `{"org": "my-org", "role": "member"}` adiciona uma organização, e `POST /api/job/mirror-org` com `{"organizationIds": [...]}` a espelha. `POST /api/cleanup/reconcile` compara um destino Gitea ou Forgejo com o banco de dados e, com `dryRun: false`, adota espelhos não acompanhados ou redefine linhas ausentes; o [roteiro de reconciliação](/pt-br/use-cases/adopt-existing-gitea-mirrors/) explica no que ele mexe.
+
+## O que uma chave não pode fazer
+
+- **Gerenciar chaves.** Os endpoints de chaves em `/api/auth/api-key/` precisam de uma sessão do navegador, não de uma chave, então uma chave vazada não consegue gerar outras chaves. Scripts que precisam criar chaves precisam de um cookie de sessão e de um cabeçalho `Origin`.
+- **Agir em outra conta.** Uma chave vê a origem, o destino e os repositórios do usuário que a criou, e nada mais.
+- **Driblar os limites do host.** O Gitea Mirror não aplica limite de requisições às chaves. A cota por hora do GitHub continua valendo e o aplicativo a acompanha; um script descontrolado é parado revogando a chave dele.
+
+Excluir um usuário exclui as chaves dele.
+
+## Perguntas frequentes
+
+### Existe um limite de requisições na própria API?
+
+Não. O aplicativo confia em quem tem a chave. Se um script entrar em loop na chamada de adição, ele só recebe `409` rapidinho. Se entrar em loop na chamada de espelhamento, ele enfileira jobs, então coloque uma consulta de status entre as chamadas.
+
+### Posso usar uma chave com o fluxo de eventos SSE?
+
+Os endpoints que aceitam uma sessão aceitam uma chave, incluindo os que o painel usa para as atualizações ao vivo. Para a maior parte das automações, consultar o endpoint de listagem a cada poucos segundos é mais simples.
+
+### Onde está a lista completa de endpoints?
+
+A [referência da API](/docs/api/) tem os endpoints com os formatos de requisição e de resposta.
+
+## Guias relacionados
+
+- [Referência da API](/docs/api/)
+- [Automatize os backups do GitHub](/pt-br/use-cases/github-backup-automation/)
+- [Adote espelhos existentes do Gitea](/pt-br/use-cases/adopt-existing-gitea-mirrors/)

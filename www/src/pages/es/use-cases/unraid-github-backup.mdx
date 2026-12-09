@@ -1,0 +1,88 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: es
+title: "Copias de seguridad de GitHub en Unraid con Gitea Mirror"
+description: "Instala Gitea Mirror en Unraid con la plantilla de RayLabsHQ, conéctalo a tu contenedor de Gitea y obtén copias de seguridad programadas de GitHub en el servidor que ya tienes."
+canonical: "https://gitea-mirror.raylabs.io/es/use-cases/unraid-github-backup/"
+---
+
+# Copias de seguridad de GitHub en Unraid con Gitea Mirror
+
+## Tu NAS es el sitio adecuado para esto
+
+Si usas Unraid, ya tienes las dos cosas que necesita una copia de seguridad de GitHub: hardware siempre encendido y almacenamiento bajo tu control. La mayoría de los homelabs con Unraid también tienen ya un contenedor de Gitea. Gitea Mirror es la pieza que los conecta con GitHub, con sincronizaciones programadas, descubrimiento automático de repositorios nuevos y [replicación de metadatos](/es/use-cases/mirror-github-issues-pull-requests/) para que las incidencias y los lanzamientos lleguen junto con el código.
+
+El resultado es el mismo equipo dedicado que monta la [guía de Proxmox LXC](/es/use-cases/proxmox-lxc-homelab/), en la plataforma que ya gestionas desde una interfaz web.
+
+## Requisitos
+
+- Unraid con Docker activado y el plugin Community Applications para instalar desde la pestaña **Apps**
+- Una instancia de Gitea en marcha (el contenedor oficial `gitea/gitea` de CA funciona bien)
+- Un token de acceso personal (classic) de GitHub con los permisos `repo` y `read:org`
+- Un token de acceso de Gitea que pueda crear repositorios y organizaciones
+
+## Paso a paso
+
+### 1. Instala la plantilla
+
+RayLabsHQ mantiene una plantilla de Unraid en [RayLabsHQ/Unraid-CA-Templates](https://github.com/RayLabsHQ/Unraid-CA-Templates). Esta guía la sigue. Instálala de una de estas dos formas:
+
+- **Desde Community Applications**: busca **Gitea Mirror** en la pestaña **Apps** e instala el resultado del repositorio de RayLabsHQ. Los resultados de otros repositorios son plantillas de la comunidad. Usan la misma imagen, pero sus ajustes pueden ser distintos de los que se describen abajo.
+- **A mano**, mientras CA no muestre la plantilla de RayLabsHQ: ejecuta esto en la terminal de Unraid, luego abre **Docker**, **Add Container** y elige **Gitea-Mirror** en **[ User templates ]** dentro de la lista **Template**.
+
+  ```bash
+  wget -O /boot/config/plugins/dockerMan/templates-user/my-Gitea-Mirror.xml \
+    https://raw.githubusercontent.com/RayLabsHQ/Unraid-CA-Templates/main/templates/gitea-mirror.xml
+  ```
+
+La plantilla descarga `ghcr.io/raylabshq/gitea-mirror` con estos ajustes:
+
+- **WebUI Port**: `4321`.
+- **App Data**: `/mnt/user/appdata/gitea-mirror` mapeado a `/app/data`. Aquí están la base de datos SQLite, la configuración y los secretos generados, así que es la única ruta de la que tienes que hacer copia de seguridad.
+- **Custom CA certificates** (en **Show more settings**, opcional): una carpeta con archivos `.crt` montada en `/app/certs`, si tu Gitea usa un certificado de tu propia autoridad de certificación. Se monta en solo lectura. Gitea Mirror 3.61.0 y anteriores escriben `ca-bundle.crt` en esa carpeta, así que en esas versiones pon su modo de acceso en lectura/escritura.
+- **Extra Parameters**: `--user=99:100`, para que el contenedor se ejecute como `nobody:users` y pueda escribir en la carpeta appdata que crea Unraid.
+
+### 2. Deja los secretos en manos del contenedor
+
+Deja vacíos **Session secret** (`BETTER_AUTH_SECRET`) y **Token encryption secret** (`ENCRYPTION_SECRET`). En el primer arranque, el contenedor genera los dos y los guarda en la carpeta appdata. `ENCRYPTION_SECRET` cifra en reposo tus tokens de GitHub y Gitea, así que los tokens guardados solo se pueden leer con esa carpeta. Si quieres usar tus propios valores, genéralos con `openssl rand -base64 48` y defínelos antes de guardar ningún token, y no cambies `ENCRYPTION_SECRET` después.
+
+Deja también vacío **Public URL** (`BETTER_AUTH_URL`) si abres la aplicación en `http://<unraid-ip>:4321`. Ponle la dirección de tu navegador, como `https://mirror.example.com`, solo cuando la aplicación esté detrás de un proxy inverso o uses SSO. Consulta [Reverse proxy and URLs](/docs/reverse-proxy/).
+
+### 3. Primer inicio de sesión
+
+Abre `http://<unraid-ip>:4321` en el navegador. La primera cuenta que se crea es la de administrador. Haz clic en **Configurar GitHub** en el panel, añade tu token de GitHub en **Orígenes** y rellena la URL y el token de tu Gitea.
+
+Una nota propia de Unraid: si Gitea se ejecuta en la misma máquina, usa la dirección de la red local (`http://<unraid-ip>:3000`) en lugar de `localhost`, porque `localhost` dentro del contenedor de Gitea Mirror es el propio contenedor, no tu Gitea.
+
+### 4. Importa y programa
+
+Selecciona los propietarios y las organizaciones que quieres replicar, ejecuta la primera sincronización y luego activa la programación. Un intervalo de `8h` va bien para copias de seguridad; [los intervalos más cortos salen baratos](/es/use-cases/github-api-rate-limits/) gracias a las solicitudes condicionales a la API. Activa el descubrimiento automático para que los repositorios nuevos de GitHub empiecen a replicarse sin que toques la interfaz. Todas las opciones se explican en la [guía de automatización](/es/use-cases/github-backup-automation/).
+
+### 5. Inclúyelo en tu rutina de copias de seguridad de Unraid
+
+- Añade `/mnt/user/appdata/gitea-mirror` a tu copia de seguridad de appdata (CA Appdata Backup lo incluye por defecto).
+- Los repositorios replicados en sí viven en el share de datos de tu contenedor de Gitea, que ya debería estar en esa rutina.
+- Las actualizaciones automáticas al estilo de Watchtower funcionan con normalidad; el contenedor migra su base de datos al arrancar después de una actualización.
+
+## Solución de problemas
+
+- **No se puede acceder a la interfaz web**: comprueba si hay un conflicto con el puerto 4321 y cámbialo en la plantilla si hace falta.
+- **El contenedor se detiene justo después de arrancar con `Permission denied` o `not writable by uid` en `/app/data`**: el usuario del contenedor no puede escribir en la carpeta appdata. Mantén `--user=99:100` en **Extra Parameters**. Si la carpeta la creó una plantilla antigua que se ejecutaba sin ese parámetro, ejecuta `chown -R 99:100 /mnt/user/appdata/gitea-mirror`.
+- **El contenedor se detiene con `Read-only file system` en `/app/certs`**: usas la 3.61.0 o anterior con certificados en la carpeta de CA personalizada. Pon el modo de acceso de esa carpeta en lectura/escritura o actualiza la imagen.
+- **Bucles al iniciar sesión o errores 403**: si definiste **Public URL**, abre la aplicación exactamente en esa dirección. Una Public URL con `https` hace que la cookie de sesión sea solo https, así que iniciar sesión en `http://<unraid-ip>:4321` no se mantiene.
+- **Gitea rechaza la conexión**: usa la IP de la red local, no `localhost`, y comprueba que el contenedor de Gitea está en una red a la que llega el contenedor de Gitea Mirror (el modo bridge en el mismo servidor sirve).
+- **Un repositorio falla una y otra vez en la fase de LFS**: desactiva LFS para ese repositorio en sus **Opciones de réplica**. La [guía de LFS](/es/use-cases/mirror-git-lfs-repositories/) explica por qué pasa.
+
+## Preguntas frecuentes
+
+### ¿Esto sustituye a la copia de seguridad de mi contenedor de Gitea?
+
+No, la alimenta. Gitea Mirror mantiene Gitea al día con GitHub; tus copias de seguridad de appdata y de los shares protegen al propio Gitea. Juntos te dan GitHub, una copia local en vivo y copias de seguridad en frío de esa copia.
+
+### ¿Cuánto almacenamiento necesito?
+
+Más o menos la suma del tamaño de tus repositorios, más los objetos LFS donde lo actives, más los archivos de los lanzamientos si los replicas. El límite de lanzamientos (predeterminado: los 10 últimos por repositorio) mantiene acotado el crecimiento de los archivos.
+
+### ¿Pueden usar una sola instancia varios miembros de la familia o del equipo?
+
+Sí, pero la página de registro se cierra después de la primera cuenta. Añade más usuarios mediante SSO o autenticación por cabecera. Cada usuario conecta sus propios tokens de GitHub y Gitea, y cada token se cifra en reposo. No hay ninguna página para gestionar usuarios.

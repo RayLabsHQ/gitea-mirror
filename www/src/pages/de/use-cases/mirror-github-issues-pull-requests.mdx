@@ -1,0 +1,75 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: de
+title: "GitHub-Issues und Pull Requests nach Gitea spiegeln"
+description: "Wie das Spiegeln von Issues und PRs wirklich funktioniert: was sauber übertragen wird, wie Pull Requests zu durchsuchbaren Gitea-Issues werden und wie viele gleichzeitig kopiert werden."
+canonical: "https://gitea-mirror.raylabs.io/de/use-cases/mirror-github-issues-pull-requests/"
+---
+
+# GitHub-Issues und Pull Requests nach Gitea spiegeln
+
+## Der Code ist der kleinste Teil des Projekts
+
+Klone ein beliebiges ausgereiftes Repository, und du hast vielleicht ein Zehntel des eigentlichen Wissens über das Projekt. Der Rest steckt in den Issues: warum eine Entscheidung gefallen ist, welche Fehlerberichte sich als derselbe Fehler herausgestellt haben, was der Maintainer 2021 zu genau dem Sonderfall gesagt hat, auf den du gerade gestoßen bist. Die Diskussionen in Pull Requests enthalten die Begründungen aus dem Review, die die Commit-Nachricht auf eine Zeile verdichtet hat.
+
+Nichts davon liegt in Git. Ein Mirror, der nur Commits kopiert, [bewahrt den Code und verliert die Geschichte drumherum](/de/use-cases/preserve-github-history/). Diese Seite erklärt, was Gitea Mirror überträgt und, genauso wichtig, in welcher Form es ankommt.
+
+## Issues: fast wie nativ übertragen
+
+Issues passen sauber auf das Issue-Modell von Gitea und kommen deshalb als echte, native Issues an:
+
+- Titel und Text, wobei der ursprüngliche Autor und die Zeitstempel im Text vermerkt werden (der Mirror läuft unter deinem Gitea-Konto, die Urheberschaft wird also im Inhalt festgehalten statt gefälscht).
+- Jeder Kommentar, in der richtigen Reihenfolge.
+- Labels samt Farben, die bei Bedarf auf der Gitea-Seite angelegt werden.
+- Meilensteine, über den Titel zugeordnet.
+- Der Status offen oder geschlossen.
+
+Das Spiegeln ist idempotent: Jedes gespiegelte Issue trägt eine Markierung, die es mit seinem Gegenstück auf GitHub verbindet. Erneute Synchronisierungen aktualisieren vorhandene Issues also an Ort und Stelle, statt sie zu duplizieren. Neue Kommentare auf GitHub kommen mit der nächsten Synchronisierung an.
+
+### Reihenfolge ist wichtiger als Tempo
+
+Issues und Pull Requests werden in kleinen Gruppen kopiert: standardmäßig 3 Issues und 5 Pull Requests gleichzeitig. Gitea nummeriert Issues in der Reihenfolge ihres Eintreffens, parallel angelegte Einträge können also von der Reihenfolge der Quelle abweichen. Setzt du `MIRROR_ISSUE_CONCURRENCY` und `MIRROR_PULL_REQUEST_CONCURRENCY` auf `1`, bleibt die Reihenfolge der Quelle erhalten, um den Preis eines langsameren ersten Imports. Zusammen mit [bedingten Anfragen auf Basis von ETags](/de/use-cases/github-api-rate-limits/) fassen spätere Synchronisierungen nur an, was sich geändert hat. Der langsame Teil passiert also genau einmal.
+
+## Pull Requests: ehrlich umgewandelt statt nachgeahmt
+
+Die API von Gitea kann keine echten Pull Requests anlegen, die auf Branches eines externen Repositorys verweisen. Ein PR ist ein lebendiges Objekt, das am Zustand der Branches hängt, und die Branches eines Mirrors gehören GitHub. Jedes Werkzeug, das behauptet, PRs nach Gitea zu „spiegeln“, wandelt sie in etwas anderes um; die Frage ist nur, ob die Umwandlung ehrlich ist.
+
+Gitea Mirror wandelt jeden Pull Request in ein Gitea-Issue mit einheitlicher, durchsuchbarer Form um:
+
+- Markiert mit dem Label `pull-request`, damit sie nur einen Filter entfernt sind und nie versehentlich zwischen deinen echten Issues landen, dazu die Labels, die der Pull Request auf GitHub hat.
+- Titel mit PR-Nummer und Status davor: `[PR #482] [MERGED] Add retry logic to sync jobs`.
+- Der Text enthält die PR-Beschreibung, die Liste der Commits, eine Übersicht der geänderten Dateien und den Merge-Status.
+- Die Unterhaltung folgt als Kommentare: Kommentare, Reviews und Kommentare zu Codezeilen, mit der Datei, der im Mirror verlinkten Zeile und den Zeilen des Diffs, zu denen sie geschrieben wurden.
+
+Du bekommst die Review-Historie, durchsuchbar neben dem Code, um den es geht. Du bekommst keinen klickbaren Diff und kein Objekt, das sich mergen lässt, und das kann dir auch kein Mirror-Werkzeug ehrlich bieten. Bei einer [Migration zu Gitea](/de/use-cases/migrate-github-to-gitea/) solltest du offene PRs auf GitHub vor dem Umstieg mergen oder schließen; der umgewandelte Eintrag dient der Historie, nicht dem Weiterführen des Reviews.
+
+## Releases und Wikis runden das Bild ab
+
+Zwei weitere Teile des Projekts, die nicht in Git liegen, kommen mit, wenn du sie aktivierst:
+
+- **Releases**: Notizen und hochgeladene Assets, gespiegelt mit einem einstellbaren Limit, wie viele der neuesten Releases behalten werden (Standard 10, weil Release-Assets oft der größte Teil eines Repositorys sind).
+- **Wikis**: Jedes GitHub-Wiki ist ein eigenes Git-Repository und wird in das Wiki des Gitea-Projekts geklont.
+
+## Auswählen, was wo gespiegelt wird
+
+All das schaltest du pro Option ein: Issues, Pull Requests, Labels, Meilensteine, Releases und Wiki haben jeweils einen eigenen Schalter. Seit v3.27.0 gibt es diese Schalter auch pro Repository und pro Organisation. Es gilt zuerst die Einstellung des Repositorys, dann die der Organisation, dann dein globaler Standard. Damit gehen praktische Mischungen: Metadaten überall außer in der Organisation mit 40.000 Issues, Releases nur für die Repositories, aus deren Assets du deployst, [LFS aus für das eine Repository, dessen LFS-Speicher kaputt ist](/de/use-cases/mirror-git-lfs-repositories/).
+
+Für Repositories mit Stern gibt es einen gröberen und sehr nützlichen Schalter: „Schlanker Modus“. Er spiegelt den Code von [allem, was du mit einem Stern markiert hast](/de/use-cases/starred-repos-collection/), und lässt die Metadaten weg, denn eine private Kopie des Issue-Trackers anderer Leute brauchst du selten.
+
+## Häufige Fragen
+
+### Kann ich gespiegelte Issues auf der Gitea-Seite bearbeiten?
+
+Es sind normale Gitea-Issues, nichts hält dich also davon ab, aber deine Änderungen werden überschrieben, sobald die nächste Synchronisierung das Issue von GitHub aktualisiert. Behandle den Mirror als schreibgeschützt, bis du [ihn in ein normales Repository umwandelst](/de/use-cases/migrate-github-to-gitea/).
+
+### Stimmen die Issue-Nummern zwischen GitHub und Gitea überein?
+
+Jedes gespiegelte Issue speichert seine Nummer in der Quelle. Stehen beide Einstellungen für die Parallelität auf `1`, werden die Einträge in der Reihenfolge der Quelle angelegt, und bei einem frischen Mirror eines Repositorys, dessen Issues sich alle spiegeln ließen, stimmen die Nummern meist überein. Mit den Standardwerten können einige aus der Reihe fallen. Die gespeicherte Markierung ist in jedem Fall die verlässliche Verbindung.
+
+### Wie schnell erscheinen neue Kommentare im Mirror?
+
+Bei der nächsten geplanten Synchronisierung. Weil bedingte Anfragen ruhige Prüfungen fast kostenlos machen, sind kurze Intervalle wie `30m` bezahlbar. Ob der Mirror Minuten oder Stunden hinterherhinkt, entscheidest du.
+
+### Kann ich Issues spiegeln, aber keine Pull Requests?
+
+Ja, das sind unabhängige Schalter, global und pro Repository.

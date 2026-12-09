@@ -1,0 +1,67 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: fr
+title: "Limites de débit de l’API GitHub et mise en miroir de dépôts"
+description: "Ce que les 5 000 requêtes par heure de GitHub représentent vraiment pour la mise en miroir, comment les requêtes conditionnelles avec ETag rendent les 304 gratuits, et comment régler des intervalles de synchronisation qui ne touchent jamais la limite."
+canonical: "https://gitea-mirror.raylabs.io/fr/use-cases/github-api-rate-limits/"
+---
+
+# Limites de débit de l’API GitHub et mise en miroir de dépôts
+
+## Le budget : 5 000 requêtes par heure
+
+Chaque jeton GitHub authentifié a droit à 5 000 requêtes à l’API REST par heure. Cela paraît beaucoup jusqu’à ce que vous fassiez le calcul pour un miroir. Garder un miroir à jour, c’est demander sans cesse à GitHub « qu’est-ce qui a changé ? » : lister les dépôts, lire les tickets, récupérer les commentaires, vérifier les publications. Un passage de synchronisation sur un compte de quelques centaines de dépôts avec des gestionnaires de tickets actifs peut consommer des milliers de requêtes, et un intervalle court multiplie cela à chaque passage.
+
+Une fois la limite atteinte, GitHub répond `403` jusqu’à la réinitialisation de la fenêtre. Un outil de mise en miroir naïf soit fait échouer sa synchronisation, soit, pire, réessaie en boucle et maintient le jeton à zéro.
+
+## Ce qui consomme vraiment des requêtes
+
+Pour une charge de mise en miroir, la dépense se répartit à peu près ainsi :
+
+- **Découverte** : lister vos dépôts, vos organisations et vos dépôts étoilés. Peu coûteux, paginé, une poignée de requêtes par synchronisation.
+- **Métadonnées** : tickets, commentaires, pull requests, labels, jalons, publications. C’est là que se trouve le volume. Un dépôt riche en tickets peut coûter des dizaines de requêtes pour être vérifié en entier.
+- **Données git** : quasiment gratuites. Le trafic réel de `git fetch` passe par le protocole git, qui n’est pas du tout décompté par la limite de l’API REST. C’est aussi vrai pour les [transferts LFS](/fr/use-cases/mirror-git-lfs-repositories/).
+
+Le problème des limites de débit est donc en réalité un problème de métadonnées. Les dépôts eux-mêmes se synchroniseraient sans souci indéfiniment ; c’est la question « l’un des 400 gestionnaires de tickets a-t-il changé ? » qui coûte cher.
+
+## Requêtes conditionnelles : comment les 304 deviennent gratuits
+
+L’API de GitHub accepte les requêtes conditionnelles. Chaque réponse porte un en-tête `ETag`, une empreinte du corps de la réponse. Renvoyez-le à la requête suivante dans `If-None-Match` et, si rien n’a changé, GitHub répond `304 Not Modified` avec un corps vide.
+
+Le point qui compte pour la mise en miroir : **pour les requêtes authentifiées, un 304 n’est pas décompté de votre limite de débit.**
+
+Gitea Mirror s’en sert sur chaque GET. L’ETag de chaque réponse est mis en cache ; chaque synchronisation suivante le renvoie. Sur un compte calme, un balayage complet des métadonnées ne coûte presque rien, car presque chaque réponse est un 304. Vous ne payez plein tarif que pour ce qui a réellement changé, c’est-à-dire exactement les données que vous vouliez de toute façon.
+
+En pratique, la fréquence de synchronisation cesse en grande partie de compter. Un intervalle de `30m` sur un compte stable coûte à peine plus qu’un intervalle de `24h`, car 47 des 48 balayages quotidiens sont presque entièrement servis par le cache. Les requêtes dépensées suivent la quantité de changements, pas la fréquence à laquelle vous regardez.
+
+Les tickets et les pull requests vont un cran plus loin. Après le premier passage complet, une synchronisation planifiée ne demande à GitHub que les tickets et pull requests mis à jour depuis la précédente, et ne récupère les commentaires, commits et fichiers modifiés que pour ceux-là. Un gestionnaire de tickets avec des milliers de tickets et une poignée de changements coûte une poignée de requêtes. Un passage complet tourne quand même une fois par semaine pour rattraper ce que la liste incrémentale ne voit pas, et il ne récupère les détails que des éléments manquants ou modifiés. Un passage qui épuise son budget reprend là où il s’était arrêté après la réinitialisation.
+
+Si la limite est quand même atteinte, plus rien n’est envoyé. Chaque client GitHub se met en pause jusqu’à la réinitialisation annoncée par GitHub : une réinitialisation dans les deux minutes est attendue à l’intérieur de la requête, une plus lointaine fait échouer la requête immédiatement sans contacter GitHub, et l’exécution se termine pour que la suivante, planifiée, démarre une minute après la réinitialisation. Un dépôt sur lequel l’exécution travaillait au moment de l’arrêt revient à son statut précédent, et le Journal d’activité affiche un avertissement pour lui au lieu d’un échec, que l’exécution ait été planifiée, lancée avec **Mettre en miroir** ou **Synchroniser**, ou reprise après un redémarrage. L’exécution planifiée suivante le reprend après la réinitialisation. C’est important, car GitHub compte les requêtes envoyées pendant la limitation dans sa détection des abus, ce qui peut entraîner la suspension du compte.
+
+## Une configuration qui reste dans le budget
+
+Quelques réglages comptent encore pour les comptes volumineux ou très actifs :
+
+- **Intervalle de synchronisation** : `8h` est la valeur par défaut et convient pour une sauvegarde. Si vous voulez un miroir toujours frais, `30m` ou `1h` ne pose pas de problème sur la plupart des comptes grâce aux requêtes conditionnelles. Voir le [guide de planification](/fr/use-cases/github-backup-automation/) pour la syntaxe des intervalles.
+- **Concurrence** : la concurrence de mise en miroir des tickets et des pull requests est configurable. Les valeurs par défaut (3 tickets, 5 PR en parallèle) équilibrent vitesse et consommation en rafale. Les augmenter accélère le premier import mais rend la limitation plus probable sur les très gros comptes.
+- **Choix des métadonnées** : n’activez que ce dont vous avez besoin. Si vous [mettez en miroir vos dépôts étoilés](/fr/use-cases/starred-repos-collection/), l’option « Mode léger » ignore complètement leurs métadonnées, ce qui est généralement le bon choix pour des dépôts qui ne sont pas à vous.
+
+Le premier import est le seul moment où la limite peut encore se faire sentir, car rien n’est encore en cache et chaque ticket est nouveau. La majeure partie de ce travail, à savoir les détails, commits, fichiers modifiés, commentaires et revues de chaque pull request et les commentaires de chaque ticket, passe par l’API GraphQL de GitHub, qui a un budget séparé de 5 000 points par heure. Une requête lit 20 pull requests pour environ 7 points, là où REST demande quatre ou cinq requêtes pour chacune : un gestionnaire de tickets avec des milliers de pull requests tient donc dans le budget GraphQL et laisse REST libre pour le reste. Voir [Les détails des pull requests et les commentaires des tickets via GraphQL](/docs/architecture/#pull-request-details-and-issue-comments-through-graphql). Gitea Mirror suit le budget restant grâce aux en-têtes de limite de débit de GitHub et ralentit au lieu d’échouer : un gros premier import s’étale dans le temps au lieu de tomber en erreur à la requête 5 001. Cela compte surtout lors d’une [migration complète](/fr/use-cases/migrate-github-to-gitea/), où le premier passage est de loin le plus lourd.
+
+## FAQ
+
+### Comment voir l’état actuel de ma limite de débit ?
+
+`curl -H "Authorization: Bearer <token>" https://api.github.com/rate_limit` affiche le budget restant et l’heure de réinitialisation par catégorie. La mise en miroir puise dans le compteur `core`, et dans `graphql` pour les discussions, les détails des pull requests et les commentaires des tickets.
+
+### Utiliser plusieurs jetons aide-t-il ?
+
+Pour les jetons d’accès personnels, les limites de débit s’appliquent par jeton : des jetons distincts pour des utilisateurs Gitea Mirror distincts ont chacun leurs 5 000 requêtes. Pour un même utilisateur, un seul jeton est la configuration honnête ; faire tourner des jetons pour contourner les limites est contraire aux conditions de GitHub.
+
+### Les opérations git clone et fetch sont-elles décomptées ?
+
+Non. Le trafic du protocole git et les transferts LFS ne sont pas des requêtes à l’API REST. Seul le travail sur les métadonnées (tickets, publications, découverte) puise dans le budget horaire.
+
+### Que se passe-t-il si la limite est quand même atteinte ?
+
+Les synchronisations se mettent en pause et reprennent après la réinitialisation de la fenêtre. Les tâches de mise en miroir suivent leur progression : un passage de métadonnées interrompu reprend là où il s’était arrêté au lieu de tout recommencer.

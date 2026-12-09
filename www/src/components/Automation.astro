@@ -1,38 +1,29 @@
 ---
 import { BellRing, CalendarClock, FolderPlus, RotateCcw } from 'lucide-react';
+import { DEFAULT_LANG, type Lang } from '../i18n/locales';
+import { siteText } from '../i18n/site';
 
+interface Props {
+  lang?: Lang;
+}
+
+const { lang = DEFAULT_LANG } = Astro.props;
+const t = siteText(lang).automation;
 const items = [
-  {
-    icon: CalendarClock,
-    title: 'On a schedule',
-    body: 'Every hour up to once a day, from a start time you pick. Gitea also refreshes each mirror on its own interval.',
-  },
-  {
-    icon: FolderPlus,
-    title: 'New repositories included',
-    body: 'Auto-import finds new repositories on your sources during each sync, and auto-mirror creates their mirrors.',
-  },
-  {
-    icon: RotateCcw,
-    title: 'Picks up after a restart',
-    body: 'Jobs cut off by a restart or crash resume when the app starts again, and a run missed while it was down runs then.',
-  },
-  {
-    icon: BellRing,
-    title: 'Tells you when something fails',
-    body: 'Failed syncs, and mirrors Gitea stopped updating, can alert ntfy, Apprise, Gotify or your own webhook.',
-  },
+  { icon: CalendarClock, ...t.items.schedule },
+  { icon: FolderPlus, ...t.items.discovery },
+  { icon: RotateCcw, ...t.items.restart },
+  { icon: BellRing, ...t.items.alerts },
 ];
-const alt =
-  'The Automatic Syncing card in the app: a daily schedule at 10 PM, with auto-import and auto-mirror of new repositories turned on';
+const alt = t.alt;
 ---
 
 <section class="border-t border-border">
   <div class="site-container py-16 sm:py-20">
     <div class="grid gap-x-12 gap-y-10 lg:grid-cols-12">
       <div class="min-w-0 lg:col-span-5">
-        <h2 class="section-title">Keeps itself in sync</h2>
-        <p class="section-lede mt-4">Set it up once. After that you only hear from it when something needs you.</p>
+        <h2 class="section-title">{t.title}</h2>
+        <p class="section-lede mt-4">{t.lede}</p>
         <dl class="mt-8 divide-y divide-border border-y border-border">
           {items.map((item) => (
             <div class="grid grid-cols-[1.25rem_minmax(0,1fr)] gap-x-3 py-4">
@@ -54,7 +45,7 @@ const alt =
           <img src="/assets/site/schedule-light.webp" width="1268" height="781" alt={alt} class="shot only-light" loading="lazy" decoding="async" />
           <img src="/assets/site/schedule-dark.webp" width="1268" height="781" alt={alt} class="shot only-dark" loading="lazy" decoding="async" />
         </div>
-        <figcaption class="mt-3 text-sm text-muted-foreground">Automatic syncing, under Configuration, Automation.</figcaption>
+        <figcaption class="mt-3 text-sm text-muted-foreground">{t.caption}</figcaption>
       </figure>
     </div>
   </div>

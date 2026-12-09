@@ -1,0 +1,151 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: zh-CN
+title: "用 API 和 API 密钥自动化镜像"
+description: "创建一个 API 密钥，从脚本或 GitHub Actions 工作流中添加仓库、启动镜像，不打开仪表盘也能查看状态。"
+canonical: "https://gitea-mirror.raylabs.io/zh-cn/use-cases/automate-mirrors-with-the-api/"
+---
+
+# 用 API 和 API 密钥自动化镜像
+
+## 仪表盘不是唯一的入口
+
+Web 界面做的每一件事，都是通过 `/api` 下的 JSON 端点完成的。从 3.30 版本起，不需要浏览器会话也能调用它们：创建一个 API 密钥，放进请求头，同样的端点就会响应脚本、CI 任务或者 n8n 这类工作流工具。
+
+值得这么做的典型原因：
+
+- 一个模板仓库在 GitHub 上创建了新项目，您希望它一出现就被镜像，而不是等下一次定时导入。
+- 部署流水线应该等镜像更新完成后才结束。
+- 某个仓库已经失败了一整天时，监控系统应该发出告警。
+
+## 操作步骤
+
+### 1. 创建密钥
+
+登录后，打开 **配置 → 访问控制**，找到 **API 密钥** 卡片。点击 **创建密钥**，给它起个名字，并选择过期时间：永不过期、30 天、90 天或一年。密钥只显示一次，请复制下来；之后列表中只能看到它开头的几个字符。
+
+密钥以 `gm_` 开头，属于创建它的用户，拥有与该用户会话相同的权限。密钥以哈希形式存储。当某个脚本停用或者密钥泄露时，在同一个列表中吊销它。
+
+### 2. 发送密钥
+
+把密钥放进 `x-api-key` 请求头。所有接受会话 Cookie 的端点，也都接受这个请求头。
+
+```bash
+curl -sS "https://mirror.example.com/api/github/repositories" \
+  -H "x-api-key: gm_..."
+```
+
+缺失、格式错误、已过期或已吊销的密钥会得到 `401` 和 `{"success": false, "error": "Unauthorized"}`。如果应用部署在某个基础路径下，每个 URL 前面都要加上这个路径。
+
+### 3. 添加仓库并镜像
+
+添加和镜像是两次调用。第一次调用会在已配置的源平台上查找这个仓库，并以 `imported` 状态保存。第二次调用会在后台启动镜像。
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+
+BASE="https://mirror.example.com"
+KEY="gm_..."
+
+added=$(curl -sS -X POST "$BASE/api/sync/repository" \
+  -H "x-api-key: $KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"owner":"octocat","repo":"hello-world"}')
+
+id=$(echo "$added" | jq -r '.repository.id')
+
+curl -sS -X POST "$BASE/api/job/mirror-repo" \
+  -H "x-api-key: $KEY" \
+  -H "Content-Type: application/json" \
+  -d "{\"repositoryIds\":[\"$id\"]}"
+```
+
+如果仓库已经在跟踪中，添加调用会返回 `409`。发送 `"force": true` 可以改为刷新它的元数据，或者直接用列表端点中的 id 进行镜像调用。可选的 `destinationOrg` 字段可以只为这一个仓库覆盖目标组织。
+
+`POST /api/job/sync-repo` 接受同样的请求体，用于重新同步已经镜像过的仓库，部署流水线需要的正是这个调用。
+
+### 4. 查看状态
+
+`GET /api/github/repositories` 会列出所有被跟踪的仓库，不论来自哪个源平台（为了兼容性，路径保留了原来的名字）。每一项都带有 `status`、`lastMirrored`、`errorMessage` 和 `mirroredLocation`。状态是 `imported`、`mirroring`、`mirrored`、`failed`、`syncing`、`synced`、`skipped`、`ignored`、`pending-approval`、`deleting`、`deleted` 或 `archived` 之一。`pending-approval` 表示强制推送保护拦下了这次同步，等待有人批准或驳回，所以请把它视为一个终止点。
+
+镜像在调用返回后才在后台启动，所以第一次轮询读到的可能仍是 `imported`。请等待一个最终状态，而不是等待“不再是 mirroring”：
+
+```bash
+while true; do
+  status=$(curl -sS "$BASE/api/repositories/$id" -H "x-api-key: $KEY" | jq -r '.repository.status')
+  case "$status" in
+    mirrored|synced|failed|pending-approval|skipped|ignored) break ;;
+  esac
+  sleep 10
+done
+echo "$status"
+```
+
+如果只需要存活检查，`GET /api/health` 无需密钥即可访问，Helm Chart 的探针用的就是它。
+
+## GitHub Actions 示例
+
+放在模板仓库中的一个工作流，在每个新仓库第一次推送时把它注册到镜像服务：
+
+```yaml
+name: Register with Gitea Mirror
+on:
+  push:
+    branches: [main]
+
+jobs:
+  register:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Add and mirror
+        env:
+          BASE: ${{ secrets.MIRROR_URL }}
+          KEY: ${{ secrets.MIRROR_API_KEY }}
+        run: |
+          owner="${GITHUB_REPOSITORY%%/*}"
+          repo="${GITHUB_REPOSITORY##*/}"
+          added=$(curl -sS -X POST "$BASE/api/sync/repository" \
+            -H "x-api-key: $KEY" -H "Content-Type: application/json" \
+            -d "{\"owner\":\"$owner\",\"repo\":\"$repo\"}" || true)
+          id=$(echo "$added" | jq -r '.repository.id // empty')
+          if [ -n "$id" ]; then
+            curl -sS -X POST "$BASE/api/job/mirror-repo" \
+              -H "x-api-key: $KEY" -H "Content-Type: application/json" \
+              -d "{\"repositoryIds\":[\"$id\"]}"
+          fi
+```
+
+运行器必须能访问到镜像服务。对于 NAT 后面的家庭实验室，这通常意味着要用隧道，或者在同一网络中使用自托管的运行器。
+
+## 组织与维护
+
+以 `{"org": "my-org", "role": "member"}` 为请求体调用 `POST /api/sync/organization` 可添加组织，以 `{"organizationIds": [...]}` 为请求体调用 `POST /api/job/mirror-org` 可镜像组织。`POST /api/cleanup/reconcile` 会对比 Gitea 或 Forgejo 目标平台与数据库，并在 `dryRun: false` 时接管未被跟踪的镜像或重置缺失的记录；[核对指南](/zh-cn/use-cases/adopt-existing-gitea-mirrors/)说明了它会动哪些东西。
+
+## 密钥不能做什么
+
+- **管理密钥。** `/api/auth/api-key/` 下的密钥端点需要浏览器会话，而不是密钥，所以泄露的密钥无法生成更多密钥。必须创建密钥的脚本需要会话 Cookie 和 `Origin` 请求头。
+- **操作其他账号。** 密钥只能看到创建它的用户的源平台、目标平台和仓库，别的都看不到。
+- **绕过托管平台的限制。** Gitea Mirror 不对密钥做速率限制。GitHub 每小时的额度依然有效，应用也会跟踪它；失控的脚本可以通过吊销它的密钥来制止。
+
+删除用户会同时删除该用户的密钥。
+
+## 常见问题
+
+### API 本身有速率限制吗？
+
+没有。应用信任密钥持有者。如果脚本在添加调用上循环，它只会很快地得到 `409`。如果在镜像调用上循环，它会不断排入任务，所以请在两次调用之间加上轮询。
+
+### 可以在 SSE 事件流中使用密钥吗？
+
+接受会话的端点都接受密钥，包括仪表盘用于实时更新的那些端点。对大多数自动化来说，每隔几秒轮询一次列表端点更简单。
+
+### 完整的端点列表在哪里？
+
+[API 参考](/docs/api/)列出了各个端点及其请求和响应格式。
+
+## 相关指南
+
+- [API 参考](/docs/api/)
+- [自动化 GitHub 备份](/zh-cn/use-cases/github-backup-automation/)
+- [接管已有的 Gitea 镜像](/zh-cn/use-cases/adopt-existing-gitea-mirrors/)

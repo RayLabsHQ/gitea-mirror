@@ -7,6 +7,15 @@
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { DEFAULT_LANG, type Lang } from '../i18n/locales';
+import { format, siteText } from '../i18n/site';
+
+interface Props {
+  lang?: Lang;
+}
+
+const { lang = DEFAULT_LANG } = Astro.props;
+const t = siteText(lang).release;
 
 let version = '';
 try {
@@ -17,7 +26,13 @@ try {
 const releases = 'https://github.com/RayLabsHQ/gitea-mirror/releases';
 ---
 
-<span data-release hidden={!version}>
+{/* English needs neither: the script falls back to it */}
+<span
+  data-release
+  data-lang={lang === DEFAULT_LANG ? undefined : lang}
+  data-latest-ago={lang === DEFAULT_LANG ? undefined : t.latestAgo}
+  hidden={!version}
+>
   <a
     href={version ? `${releases}/tag/v${version}` : releases}
     class="release inline-flex items-center gap-2 font-medium text-foreground"
@@ -25,8 +40,8 @@ const releases = 'https://github.com/RayLabsHQ/gitea-mirror/releases';
     rel="noopener noreferrer"
   >
     <span class="release-dot" aria-hidden="true"></span>
-    <span class="link-label" data-release-text>Latest release v{version}</span></a
-  >.
+    <span class="link-label" data-release-text>{format(t.latest, { tag: `v${version}` })}</span></a
+  >{t.end}
 </span>
 
 <style>
@@ -74,14 +89,15 @@ const releases = 'https://github.com/RayLabsHQ/gitea-mirror/releases';
     const render = ({ tag, date, url }: Release) => {
       const days = Math.floor((Date.now() - Date.parse(date)) / 864e5);
       if (!/^v?\d[\w.-]*$/.test(tag) || Number.isNaN(days) || days < 0) return false;
-      const ago = new Intl.RelativeTimeFormat('en', { numeric: 'auto' });
+      const ago = new Intl.RelativeTimeFormat(root.dataset.lang || 'en', { numeric: 'auto' });
       const when =
         days < 14
           ? ago.format(-days, 'day')
           : days < 60
             ? ago.format(-Math.round(days / 7), 'week')
             : ago.format(-Math.round(days / 30), 'month');
-      text.textContent = `Latest release ${tag}, ${when}`;
+      const template = root.dataset.latestAgo || 'Latest release {tag}, {when}';
+      text.textContent = template.replace('{tag}', tag).replace('{when}', when);
       if (url.startsWith('https://github.com/RayLabsHQ/gitea-mirror/')) link.href = url;
       root.hidden = false;
       root.toggleAttribute('data-fresh', days < 7);

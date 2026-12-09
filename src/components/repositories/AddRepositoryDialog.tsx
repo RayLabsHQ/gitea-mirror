@@ -10,6 +10,7 @@ import {
   DialogTrigger,
 } from "../ui/dialog";
 import { LoaderCircle, Plus } from "lucide-react";
+import { useTranslations } from "use-intl";
 import {
   parseGitHubRepoReference,
   parseRepoReferenceParts,
@@ -42,6 +43,8 @@ export default function AddRepositoryDialog({
   setIsDialogOpen,
   onAddRepository,
 }: AddRepositoryDialogProps) {
+  const t = useTranslations("repositories.add");
+  const tCommon = useTranslations("common");
   const [url, setUrl] = useState<string>("");
   const [repo, setRepo] = useState<string>("");
   const [owner, setOwner] = useState<string>("");
@@ -107,11 +110,7 @@ export default function AddRepositoryDialog({
     e.preventDefault();
 
     if (!repo || !owner || repo.trim() === "" || owner.trim() === "") {
-      setError(
-        urlIsUnparsed
-          ? "That does not look like a repository URL."
-          : "Please enter a valid repository name and owner."
-      );
+      setError(urlIsUnparsed ? t("invalidUrl") : t("invalidNameOwner"));
       return;
     }
 
@@ -129,7 +128,7 @@ export default function AddRepositoryDialog({
       resetForm();
       setIsDialogOpen(false);
     } catch (err: any) {
-      setError(err?.message || "Failed to add repository.");
+      setError(err?.message || t("addFailed"));
     } finally {
       setIsLoading(false);
     }
@@ -145,9 +144,9 @@ export default function AddRepositoryDialog({
 
       <DialogContent className="w-[calc(100%-2rem)] sm:max-w-[425px] gap-0 gap-y-6 mx-4 sm:mx-0">
         <DialogHeader>
-          <DialogTitle>Add Repository</DialogTitle>
+          <DialogTitle>{t("title")}</DialogTitle>
           <DialogDescription>
-            You can add public repositories of others
+            {t("description")}
           </DialogDescription>
         </DialogHeader>
 
@@ -158,7 +157,7 @@ export default function AddRepositoryDialog({
                 htmlFor="repositoryUrl"
                 className="block text-sm font-medium mb-1.5"
               >
-                Repository URL
+                {t("urlLabel")}
               </label>
               <input
                 id="repositoryUrl"
@@ -171,9 +170,7 @@ export default function AddRepositoryDialog({
                 autoFocus
               />
               <p className="mt-1.5 text-xs text-muted-foreground">
-                {urlIsUnparsed
-                  ? "Could not read an owner and repository from that."
-                  : "Paste a repository URL and the fields below fill in."}
+                {urlIsUnparsed ? t("urlUnparsed") : t("urlHint")}
               </p>
             </div>
 
@@ -183,7 +180,7 @@ export default function AddRepositoryDialog({
               </div>
               <div className="relative flex justify-center">
                 <span className="bg-background px-2 text-xs uppercase tracking-wider text-muted-foreground">
-                  or
+                  {tCommon("or")}
                 </span>
               </div>
             </div>
@@ -193,7 +190,7 @@ export default function AddRepositoryDialog({
                 htmlFor="repositoryName"
                 className="block text-sm font-medium mb-1.5"
               >
-                Repository Name
+                {t("nameLabel")}
               </label>
               <input
                 id="repositoryName"
@@ -202,7 +199,7 @@ export default function AddRepositoryDialog({
                 onChange={(e) => setRepo(e.target.value)}
                 onPaste={handleReferencePaste((value) => setRepo(value))}
                 className={inputClassName}
-                placeholder="e.g., next.js"
+                placeholder={t("examplePlaceholder", { example: "next.js" })}
                 autoComplete="off"
                 required
               />
@@ -213,7 +210,7 @@ export default function AddRepositoryDialog({
                 htmlFor="repositoryOwner"
                 className="block text-sm font-medium mb-1.5"
               >
-                Repository Owner
+                {t("ownerLabel")}
               </label>
               <input
                 id="repositoryOwner"
@@ -222,7 +219,7 @@ export default function AddRepositoryDialog({
                 onChange={(e) => setOwner(e.target.value)}
                 onPaste={handleReferencePaste((value) => setOwner(value))}
                 className={inputClassName}
-                placeholder="e.g., vercel"
+                placeholder={t("examplePlaceholder", { example: "vercel" })}
                 autoComplete="off"
                 required
               />
@@ -233,9 +230,9 @@ export default function AddRepositoryDialog({
                 htmlFor="destinationOrg"
                 className="block text-sm font-medium mb-1.5"
               >
-                Target Organization{" "}
+                {t("targetOrgLabel")}{" "}
                 <span className="text-muted-foreground font-normal">
-                  (optional)
+                  {t("optional")}
                 </span>
               </label>
               <input
@@ -244,7 +241,7 @@ export default function AddRepositoryDialog({
                 value={destinationOrg}
                 onChange={(e) => setDestinationOrg(e.target.value)}
                 className={inputClassName}
-                placeholder="Gitea org or user (uses default strategy if empty)"
+                placeholder={t("targetOrgPlaceholder")}
                 autoComplete="off"
               />
             </div>
@@ -259,13 +256,13 @@ export default function AddRepositoryDialog({
               disabled={isLoading}
               onClick={() => setIsDialogOpen(false)}
             >
-              Cancel
+              {tCommon("cancel")}
             </Button>
             <Button type="submit" disabled={isLoading}>
               {isLoading ? (
                 <LoaderCircle className="h-4 w-4 animate-spin" />
               ) : (
-                "Add Repository"
+                t("submit")
               )}
             </Button>
           </div>

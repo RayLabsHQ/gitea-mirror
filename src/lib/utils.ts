@@ -4,6 +4,7 @@ import { httpRequest, HttpError } from "@/lib/http-client";
 import type { RepoStatus } from "@/types/Repository";
 import { withBase } from "@/lib/base-path";
 import { formatDateTime } from "@/lib/utils/time-format";
+import { formatLocale, neverLabel } from "@/i18n/format-locale";
 
 export const API_BASE = withBase("/api");
 
@@ -23,43 +24,37 @@ export function generateRandomString(length: number): string {
 }
 
 export function formatDate(date?: Date | string | null): string {
-  if (!date) return "Never";
+  if (!date) return neverLabel();
   // Locale-aware and respects the user's 12h/24h time format preference.
   return formatDateTime(date);
 }
 
 export function formatDateShort(date?: Date | string | null): string | undefined {
   if (!date) return undefined;
-  return new Intl.DateTimeFormat("en-US", {
+  return new Intl.DateTimeFormat(formatLocale() ?? "en-US", {
     year: "numeric",
     month: "short",
     day: "numeric",
   }).format(new Date(date));
 }
 
-export function formatLastSyncTime(date: Date | string | null): string {
-  if (!date) return "Never";
-  
-  const now = new Date();
-  const syncDate = new Date(date);
-  const diffMs = now.getTime() - syncDate.getTime();
+/** "5 min. ago", "vor 2 Std.", "3 天前": how long ago, in the interface language. */
+export function formatLastSyncTime(date: Date | string | null, now: Date = new Date()): string {
+  if (!date) return neverLabel();
+
+  const diffMs = now.getTime() - new Date(date).getTime();
   const diffMins = Math.floor(diffMs / 60000);
   const diffHours = Math.floor(diffMs / 3600000);
   const diffDays = Math.floor(diffMs / 86400000);
-  
-  // Show relative time for recent syncs
-  if (diffMins < 1) return "Just now";
-  if (diffMins < 60) return `${diffMins} min ago`;
-  if (diffHours < 24) return `${diffHours} hr${diffHours === 1 ? '' : 's'} ago`;
-  if (diffDays < 7) return `${diffDays} day${diffDays === 1 ? '' : 's'} ago`;
-  
-  // For older syncs, show week count
+  const relative = new Intl.RelativeTimeFormat(formatLocale() ?? "en", { numeric: "auto", style: "short" });
+
+  if (diffMins < 1) return relative.format(0, "second");
+  if (diffMins < 60) return relative.format(-diffMins, "minute");
+  if (diffHours < 24) return relative.format(-diffHours, "hour");
+  if (diffDays < 7) return relative.format(-diffDays, "day");
   const diffWeeks = Math.floor(diffDays / 7);
-  if (diffWeeks < 4) return `${diffWeeks} week${diffWeeks === 1 ? '' : 's'} ago`;
-  
-  // For even older, show month count
-  const diffMonths = Math.floor(diffDays / 30);
-  return `${diffMonths} month${diffMonths === 1 ? '' : 's'} ago`;
+  if (diffWeeks < 4) return relative.format(-diffWeeks, "week");
+  return relative.format(-Math.floor(diffDays / 30), "month");
 }
 
 export function truncate(str: string, length: number): string {

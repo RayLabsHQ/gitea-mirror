@@ -1,0 +1,98 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: de
+title: "Vorhandene Gitea-Mirrors mit Reconcile übernehmen"
+description: "Übergib Mirrors, die du von Hand oder mit einem älteren Werkzeug angelegt hast, an Gitea Mirror und repariere die Datenbank nach einer Wiederherstellung, ohne auf einer der beiden Seiten etwas zu löschen."
+canonical: "https://gitea-mirror.raylabs.io/de/use-cases/adopt-existing-gitea-mirrors/"
+---
+
+# Vorhandene Gitea-Mirrors mit Reconcile übernehmen
+
+## Die App schaut nur auf die Datenbank
+
+Gitea Mirror führt für jedes Repository, das es kennt, eine Zeile. Geplante Synchronisierung, Bereinigung, Dashboard und Statuszähler arbeiten alle mit diesen Zeilen. Ein Mirror, der auf Gitea ohne Zeile existiert, ist für all diese Funktionen unsichtbar, und eine Zeile, deren Mirror auf Gitea gelöscht wurde, sieht gesund aus, bis die nächste Synchronisierung scheitert.
+
+Das passiert öfter, als man denkt:
+
+- Du hast Pull-Mirrors von Hand in Gitea angelegt, bevor du diese App gefunden hast.
+- Du bist von einem Skript oder einem anderen Werkzeug umgestiegen, das Mirrors hinterlassen hat.
+- Du hast ein älteres Backup von `gitea-mirror.db` zurückgespielt oder auf einem neuen Host mit einer frischen Datenbank angefangen, während Gitea alles behalten hat.
+- Jemand hat einen Mirror in Gitea gelöscht, um Platz zu schaffen, und die App führt ihn noch als gespiegelt.
+
+Seit Version 3.31 vergleicht die Aktion **Mit dem Ziel abgleichen**, was in Gitea liegt, mit dem, was in der Datenbank steht, und bietet zwei optionale Korrekturen an. Sie funktioniert mit Gitea und Forgejo als Ziel.
+
+## Voraussetzungen
+
+- Gitea Mirror 3.31 oder neuer mit eingetragener URL, Benutzername und Token für das Ziel
+- Eine eingerichtete Quelle, denn Reconcile entscheidet anhand der Quelle, welche Mirrors deine sind
+- Ein Gitea-Token, das die Besitzer auflisten kann, in die die App spiegelt
+
+## Schritt für Schritt
+
+### 1. Den Probelauf starten
+
+Öffne **Konfiguration → Automatisierung** und such die Karte **Repository-Bereinigung**. Klicke auf **Mit dem Ziel abgleichen**. Der Dialog startet beim Öffnen sofort einen Probelauf und listet jedes Repository unter den Zielbesitzern, in die dieses Konto spiegelt: der eingetragene Benutzer und die eingetragene Organisation, die Organisation für Repositories mit Stern, abweichend festgelegte Organisationen und jeder Besitzer, auf den die Datenbank schon verweist.
+
+Das Ergebnis wird in vier Gruppen sortiert.
+
+| Gruppe | Bedeutung | Angebotene Korrektur |
+|---|---|---|
+| Im Ziel, nicht in der Datenbank | Mirrors deiner Quelle, die die App nicht kennt | Übernehmen |
+| In der Datenbank, im Ziel verschwunden | Als gespiegelt markierte Zeilen, deren Repository nicht mehr da ist | Zurücksetzen |
+| Nicht von gitea-mirror verwaltet | Native Repositories und Mirrors anderer Hosts | Keine, nur zur Information aufgeführt |
+| Konnte nicht geprüft werden | Die Prüfung selbst ist fehlgeschlagen | Keine, bleibt unangetastet |
+
+Ein Zähler zeigt, wie viele Zeilen übereinstimmen. Wurden einige Zeilen auf ein früheres Ziel gespiegelt, sagt der Dialog, wie viele beim Vergleich ausgelassen wurden; dass sie hier fehlen, ist zu erwarten, und sie gelten nicht als vermisst.
+
+### 2. Festlegen, was zu dir gehört
+
+Nur Mirrors, deren ursprüngliche URL auf die eingerichtete Quelle zeigt, gelten als Mirrors dieser App. Bekannte Hosts sind die Quelle selbst, der API-Host, über den sie erreicht wird, und der Host jeder bereits gespeicherten Klon-URL. Das deckt GitHub Enterprise und Setups ab, bei denen der Klon-Host vom eigentlichen Quell-Host abweicht.
+
+Alles andere landet in der Gruppe der nicht verwalteten Repositories: Repositories, die gar keine Mirrors sind, und Mirrors von Hosts, von denen du nicht spiegelst. Die fasst Reconcile nie an, und der Bereinigungsdienst kennt sie auch nicht.
+
+### 3. Übernehmen
+
+Setz das Häkchen bei **N nicht erfasste Mirrors übernehmen** (N ist ihre Anzahl) und wende es an. Für jeden nicht erfassten Mirror legt die App anhand der Quell-URL des Mirrors eine Zeile an. Sie bevorzugt dabei die Metadaten der Quelle und greift auf die Angaben von Gitea zurück, wenn die Abfrage bei der Quelle nichts liefert (ein privates Repository ohne Token übernimmt zum Beispiel seine Privat-Markierung von Gitea).
+
+Die neue Zeile hält fest, wo der Mirror bereits liegt, und pinnt ihn dort fest, auch wenn deine Mirror-Strategie einen neuen Mirror woanders anlegen würde. Das ist Absicht: Die nächste Synchronisierung aktualisiert den vorhandenen Mirror, statt eine zweite Kopie in der „richtigen“ Organisation anzulegen. Die Übernahme schreibt mit dem vorhandenen eindeutigen Index auf Benutzer und vollständigen Namen, Duplikate sind also ausgeschlossen.
+
+### 4. Zurücksetzen
+
+Setz das Häkchen bei **N fehlende Einträge zurücksetzen** und wende es an. Jede vermisste Zeile geht mit einem Hinweis im Fehlerfeld zurück auf `imported`, und der nächste Mirror-Lauf legt den Mirror auf Gitea neu an. Als vermisst gilt eine Zeile erst, wenn eine direkte Abfrage am erwarteten Ort 404 geliefert hat. Eine fehlgeschlagene Prüfung lässt die Zeile in Ruhe und führt sie unter **Konnte nicht geprüft werden** auf.
+
+### 5. Noch einmal laufen lassen
+
+Ein zweiter Probelauf sollte sauber zurückkommen: null nicht erfasste, null vermisste. Was dann noch aufgeführt ist, ist entweder nicht verwaltet, was in Ordnung ist, oder ungeprüft. Das deutet meist auf ein Netzwerk- oder Berechtigungsproblem hin, für das sich ein Blick in die Gitea-Logs lohnt.
+
+## Was Reconcile nie tut
+
+- Es löscht oder archiviert nichts auf Gitea.
+- Es löscht keine Zeilen. Vermisste Zeilen werden zurückgesetzt, nicht entfernt.
+- Es verschiebt keine Mirrors zwischen Organisationen.
+- Es fasst keine nativen Repositories und keine Mirrors anderer Hosts an.
+
+Der Bereinigungsdienst behält seine eigenen Regeln für upstream gelöschte Repositories. Bei Reconcile geht es darum, dass die Datenbank zum Ziel passt, nicht darum, dass das Ziel zur Quelle passt.
+
+## Aus einem Skript
+
+Dieselbe Aktion ist `POST /api/cleanup/reconcile`. Ein leerer Body ist ein Probelauf; `{"dryRun": false, "adoptUntracked": true, "resetMissing": true}` wendet beide Korrekturen an. Die Antwort enthält die vier Gruppen, die Zähler für übereinstimmende und anderswo gespiegelte Zeilen, die durchsuchten Besitzer und die, die übersprungen wurden, weil das Ziel sie nicht hat. Schlüssel und Header findest du unter [Mirrors mit der API automatisieren](/de/use-cases/automate-mirrors-with-the-api/).
+
+## Häufige Fragen
+
+### Ich habe ein Datenbank-Backup zurückgespielt, und die App zeigt nur noch die Hälfte meiner Repositories. Ist Reconcile die Lösung?
+
+Ja. Starte den Probelauf, prüfe, ob die Liste der nicht erfassten Mirrors deinen Erwartungen entspricht, und übernimm sie. Geplante Synchronisierung und Bereinigung schließen die übernommenen Zeilen ab dann ein.
+
+### Holt die Übernahme Issues und Releases in den übernommenen Mirror?
+
+Die Übernahme legt nur die Zeile an. Metadaten kommen mit der nächsten Synchronisierung, gemäß deinen Mirror-Einstellungen und nur von GitHub-Quellen.
+
+### Warum gibt es Reconcile nicht für GitHub oder GitLab als Ziel?
+
+Push-Ziele haben keinen serverseitigen Mirror-Zustand. Der Bare-Klon der App und die Zeile sind der Zustand, auf dem Ziel gibt es also nichts zu vergleichen. Siehe [Nach GitHub oder GitLab spiegeln](/de/use-cases/mirror-to-github-or-gitlab/).
+
+## Weitere Anleitungen
+
+- [Referenz zu Bereinigung und Reconcile](/docs/cleanup-and-reconcile/)
+- [GitHub-Backups automatisieren](/de/use-cases/github-backup-automation/)
+- [Von GitHub zu Gitea migrieren](/de/use-cases/migrate-github-to-gitea/)

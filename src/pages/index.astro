@@ -5,6 +5,7 @@ import { db, repositories, mirrorJobs, users } from '@/lib/db';
 import { sql } from 'drizzle-orm';
 import ThemeScript from '@/components/theme/ThemeScript.astro';
 import { withBase } from '@/lib/base-path';
+import { pageI18n } from '@/i18n/page';
 
 // Check if any users exist in the database
 const userCountResult = await db.select({ count: sql<number>`count(*)` }).from(users);
@@ -54,18 +55,20 @@ try {
   repoData = [];
   activityData = [];
 }
+
+const { locale, messages, t } = pageI18n(Astro);
 ---
 
-<html lang="en">
+<html lang={locale}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width" />
     <link rel="icon" type="image/x-icon" href={withBase('/favicon.ico')} />
     <meta name="generator" content={Astro.generator} />
-    <title>Dashboard - Gitea Mirror</title>
+    <title>{t("dashboard")}</title>
     <ThemeScript />
   </head>
   <body>
-    <App page='dashboard' client:load />
+    <App page="dashboard" locale={locale} messages={messages} client:load />
   </body>
 </html>

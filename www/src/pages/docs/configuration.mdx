@@ -99,6 +99,14 @@ The **API Keys** card on the same tab creates keys for scripts and CI pipelines.
 
 > **Warning:** Only enable header authentication when the app is genuinely behind a trusted proxy that strips those headers from inbound client requests. If clients can set the headers themselves, anyone can sign in as anyone.
 
+## Language
+
+The interface is available in English, Simplified Chinese (简体中文), German (Deutsch), French (Français), Spanish (Español), Russian (Русский) and Brazilian Portuguese (Português (Brasil)). The first time, it follows your browser's language, and English when the browser asks for none of these. **Language** at the bottom of the sidebar, and the picker under the login form, switch it. The choice is kept in this browser for a year.
+
+Only the interface is translated. Log lines, the messages in the Activity Log, errors returned by the server, notifications and the release notes in **What's new** stay in English, so they match what you find when you search for them or paste them into an issue. Dates and times follow the language you picked, and the 12-hour or 24-hour choice still applies.
+
+A wrong word or a missing language? See [`docs/TRANSLATIONS.md`](https://github.com/RayLabsHQ/gitea-mirror/blob/main/docs/TRANSLATIONS.md) in the repository; a pull request that fixes one message is welcome.
+
 ## Mirror strategies
 
 The mirror strategy decides where each repository lands on the destination. There are four, and they are set in the **Organization Structure** card on the Mirroring tab. The examples below say Gitea and organization; on GitLab the equivalent is a group, and the GitHub target uses organizations that must already exist.

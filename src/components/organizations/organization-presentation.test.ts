@@ -1,6 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import type { SourceApiRecord } from "@/types/config";
-import { resolveOrganizationSource } from "./organization-presentation";
+import {
+  describeRepositoryBreakdown,
+  getOrganizationStatusBadge,
+  resolveOrganizationSource,
+} from "./organization-presentation";
 
 function source(overrides: Partial<SourceApiRecord>): SourceApiRecord {
   return {
@@ -38,5 +42,35 @@ describe("resolveOrganizationSource public only flag", () => {
     expect(
       resolveOrganizationSource({ sourceId: null }, [], "github", "https://github.com").isPublicOnlySource
     ).toBe(false);
+  });
+});
+
+describe("getOrganizationStatusBadge", () => {
+  test("an imported organization reads as not mirrored", () => {
+    expect(getOrganizationStatusBadge("imported")).toEqual({
+      variant: "secondary",
+      labelKey: "notMirrored",
+      icon: null,
+    });
+  });
+
+  test("an unknown status falls back to unknown", () => {
+    expect(getOrganizationStatusBadge("syncing").labelKey).toBe("unknown");
+    expect(getOrganizationStatusBadge(null).labelKey).toBe("unknown");
+  });
+});
+
+describe("describeRepositoryBreakdown", () => {
+  test("lists only the non-zero counts, in order", () => {
+    expect(
+      describeRepositoryBreakdown({ publicRepositoryCount: 3, privateRepositoryCount: 0, forkRepositoryCount: 1 })
+    ).toEqual([
+      { kind: "public", count: 3 },
+      { kind: "forks", count: 1 },
+    ]);
+  });
+
+  test("missing counts are empty", () => {
+    expect(describeRepositoryBreakdown({})).toEqual([]);
   });
 });

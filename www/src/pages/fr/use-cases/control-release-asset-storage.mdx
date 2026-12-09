@@ -1,0 +1,135 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: fr
+title: "Maîtriser le stockage des fichiers de publication"
+description: "Mettez en miroir les notes de chaque publication mais n’envoyez les binaires que pour les plus récentes, globalement ou par organisation et par dépôt, pour qu’un projet très actif ne remplisse pas le disque de votre Gitea."
+canonical: "https://gitea-mirror.raylabs.io/fr/use-cases/control-release-asset-storage/"
+---
+
+# Maîtriser le stockage des fichiers de publication
+
+## Les publications coûtent peu, leurs fichiers beaucoup
+
+Une publication GitHub, c’est un tag, quelques notes et, le plus souvent, un ensemble de fichiers joints : installeurs, archives tar, bundles de conteneurs, poids de modèles. Les notes et le tag pèsent quelques kilo-octets. Les fichiers d’un projet qui publie des builds pour cinq plateformes toutes les deux semaines peuvent atteindre plusieurs gigaoctets par an, et un miroir qui les copie tous copie chaque build historique que vous n’installerez jamais.
+
+Gitea Mirror a depuis un moment une limite de publications : mettre en miroir les N publications les plus récentes et ignorer le reste. Depuis la version 3.30, il existe une seconde limite, indépendante, pour les fichiers : vous pouvez garder les notes de chaque publication mise en miroir et les binaires des plus récentes seulement. Un troisième réglage décide quelles publications comptent, pour qu’un projet qui sort une bêta à chaque fonctionnalité ne pousse pas les versions stables hors de la limite.
+
+## Les deux limites
+
+Dans l’onglet **Mise en miroir** de la page **Configuration**, sous l’option **Publications et tags**, un petit tableau contient les nombres de publications. La ligne **Toutes les publications** porte les deux limites.
+
+| Champ | Paramètre | Signification |
+|---|---|---|
+| Dernières à garder | `releaseLimit` | Combien de publications, parmi les plus récentes, existent sur Gitea. 10 par défaut, au moins 1, sans limite supérieure. |
+| Avec fichiers | `releaseAssetLimit` | Combien d’entre elles reçoivent aussi leurs fichiers. Vide signifie toutes, `0` signifie notes et tag uniquement, `N` signifie les N plus récentes. |
+
+Les publications sont triées de la plus récente à la plus ancienne. Une publication au-delà de la limite de fichiers est quand même créée sur Gitea avec ses notes et son tag ; elle ne reçoit simplement pas les fichiers. Les deux limites sont indépendantes : **Dernières à garder** à 50 et **Avec fichiers** à 3 permettent de parcourir trois ans de changelog en gardant les trois derniers builds téléchargeables.
+
+## Quelles publications comptent
+
+La case **Préversions** du tableau décide quelles publications sont candidates avant l’application des limites : laissez-la cochée pour mettre en miroir toutes les publications, ou décochez-la pour ignorer tout ce que la source marque comme préversion, ce que la plupart des gens entendent par « sauvegarder les publications » quand un projet sort une bêta à chaque fonctionnalité. La boîte de dialogue par organisation et par dépôt propose le même choix sur sa ligne **Publications** : **Tous**, **Stables seulement** ou **Hériter**.
+
+Le filtre s’applique en premier, donc **Dernières à garder** compte les publications qui correspondent. Avec **Stables seulement** et **Dernières à garder** à 10, le miroir remonte jusqu’à 1 000 publications en arrière s’il le faut, s’arrête dès qu’il en a dix, et garde les dix versions stables les plus récentes. Changer de type fait aussi le ménage : à la synchronisation suivante, les publications de l’autre type déjà présentes sur Gitea sont retirées. Une publication pour laquelle la destination n’a pas d’indicateur de préversion n’est pas touchée. Comme les deux limites, le type peut être réglé par organisation et par dépôt, et **Hériter** dans la boîte de dialogue signifie la valeur globale.
+
+## Garder les versions stables à côté des builds nocturnes
+
+Certains projets publient une préversion chaque nuit et une version stable de temps en temps. Avec **Dernières à garder** à 10, les builds nocturnes prennent les dix places et les versions stables n’atteignent jamais Gitea. Désactiver les préversions règle le problème, mais supprime complètement les builds nocturnes.
+
+**Dernières à garder** sur la ligne **Préversions** est le juste milieu : il fixe combien des publications conservées peuvent être des préversions. Avec 10 pour toutes les publications et 3 pour les préversions, le miroir garde les trois préversions les plus récentes et remplit les sept autres places avec les versions stables les plus récentes, en remontant jusqu’à 1 000 publications en arrière pour les trouver. Il arrête de lire la source dès que les places sont remplies. `0` ne garde que les versions stables, et laisser le champ vide signifie que les préversions comptent comme n’importe quelle publication, comme avant. À la synchronisation suivante, les préversions au-delà du plafond sont retirées de Gitea et les plus récentes sont conservées. Dans la boîte de dialogue par organisation et par dépôt, ce même réglage s’appelle **Préversions à conserver**.
+
+## Garder les notes des préversions sans leurs builds
+
+Certains projets publient une série de release candidates avant chaque version majeure, et les notes de chaque candidate ne couvrent que ce qui a changé depuis la précédente. Plafonner les préversions fait perdre ces notes, mais les garder toutes avec leurs fichiers peut remplir un disque quand chacune transporte plusieurs gigaoctets de builds.
+
+**Avec fichiers** sur la ligne **Préversions** plafonne le nombre de préversions parmi les publications qui reçoivent des fichiers, des plus récentes aux plus anciennes. Une préversion au-delà du plafond est quand même mise en miroir avec ses notes et son tag, simplement sans les fichiers, et sa place revient à la publication suivante, plus ancienne. Avec **Avec fichiers** à 8 pour toutes les publications et 3 pour les préversions, les trois préversions les plus récentes et les cinq versions stables les plus récentes reçoivent leurs builds, et chaque candidate plus ancienne ne garde que ses notes. Avec **Avec fichiers** vide pour toutes les publications, chaque version stable reçoit ses fichiers et seules les préversions les plus récentes les reçoivent. `0` ne donne aucun fichier aux préversions, et laisser le champ vide signifie que les préversions reçoivent leurs fichiers comme n’importe quelle publication, comme avant. Avec la case **Supprimer les anciens fichiers de publication** cochée, les fichiers joints des préversions au-delà du plafond sont supprimés de Gitea à la synchronisation suivante. Dans la boîte de dialogue par organisation et par dépôt, ce même réglage s’appelle **Préversions avec fichiers**.
+
+Une valeur élevée pour **Dernières à garder**, par exemple 1000 pour garder les notes de toutes les publications, signifie que chaque synchronisation lit autant d’historique de publications sur la source.
+
+## Filtrer par nom de tag
+
+Beaucoup de projets sortent une release candidate pour chaque fonctionnalité sans jamais cocher la case de préversion, si bien que le filtre par type ne peut pas les distinguer. **Règles de tags personnalisées...** ouvre une boîte de dialogue avec deux listes qui le peuvent : **Tags à inclure** ne met en miroir que les publications dont le tag correspond, **Tags à exclure** ignore celles qui correspondent, et un tag exclu l’emporte quand les deux listes le citent.
+
+Les motifs sont séparés par des virgules, et chacun est soit un glob sur le tag entier, soit une expression régulière entre barres obliques :
+
+| Motif | Correspond à |
+|---|---|
+| `v1.*` | `v1.0.0`, `v1.4.2`, mais pas `v2.0.0` |
+| `*-rc.*` | `v2.1.0-rc.1`, `2.0-rc2` |
+| `v?` | `v1`, `v2`, mais pas `v10` |
+| `/^v\d+\.\d+\.\d+$/` | `v1.2.3`, pas `v1.2.3-rc.1` ni `nightly-20260101` |
+
+La correspondance ignore la casse, et un motif qui ne compile pas est ignoré au lieu de faire échouer l’exécution. Un filtre de tag élargit aussi la recherche, jusqu’à 100 publications en arrière ou jusqu’à la limite de publications si elle est plus élevée : **Dernières à garder** à 1 avec `v*` trouve donc toujours la vraie publication la plus récente derrière une série de builds nocturnes. Les publications dont le tag ne correspond plus sont retirées de Gitea à la synchronisation suivante et, contrairement au filtre par type, un motif de tag peut nettoyer des publications pour lesquelles la destination n’a pas d’indicateur de préversion, car il n’a besoin que du nom du tag.
+
+## Rien de ce qui a déjà été envoyé n’est supprimé, sauf si vous le demandez
+
+La limite de fichiers décide seulement si une synchronisation envoie des fichiers. L’abaisser plus tard ne retire jamais les fichiers déjà arrivés sur Gitea. Si vous avez tout mis en miroir pendant un an puis réglé la limite sur 2, les anciens fichiers restent jusqu’à ce que vous les supprimiez vous-même dans Gitea. C’est le sens prudent pour un outil de sauvegarde, et cela veut dire que vous pouvez expérimenter avec ce réglage sans risque.
+
+La case **Supprimer les anciens fichiers de publication** en bas du tableau change cela, volontairement. Quand elle est cochée, une synchronisation fait aussi le ménage : les fichiers joints de chaque publication en miroir au-delà du nombre **Avec fichiers** pour toutes les publications, ou d’une préversion au-delà de celui des préversions, sont supprimés de Gitea, et abaisser la limite réduit réellement ce qui occupe le disque. C’est un interrupteur global, désactivé tant que vous ne l’activez pas, et il ne touche qu’aux fichiers : la publication et ses notes restent. Une publication dont la liste de fichiers joints ne peut pas être lue garde ses fichiers et sera retentée à la synchronisation suivante.
+
+## Étape par étape
+
+### 1. Définir une valeur globale par défaut
+
+Ouvrez **Configuration → Mise en miroir** et vérifiez que l’option **Publications et tags** est activée. Sur la ligne **Toutes les publications**, réglez **Dernières à garder** sur la profondeur d’historique voulue pour les notes et **Avec fichiers** sur le nombre de builds à garder sous la main. Pour la plupart des homelabs, une poignée de builds et une longue traîne de notes, c’est la bonne formule.
+
+### 2. Surcharger par organisation
+
+Certaines organisations publient de gros artefacts, d’autres aucun. Ouvrez le menu à trois points sur la ligne d’une organisation et choisissez **Options de miroir**. Ses lignes de publications (**Publications à conserver**, **Publications avec fichiers** et les filtres de publications) proposent chacune **Hériter**, c’est-à-dire la valeur globale. Une organisation qui publie des images de firmware peut recevoir `0` fichier pendant que le reste de votre compte garde la valeur par défaut.
+
+### 3. Surcharger par dépôt
+
+La même boîte de dialogue existe sur les lignes de dépôts, et la valeur d’un dépôt l’emporte sur celle de son organisation, qui l’emporte sur la valeur globale. Chaque ligne y indique la valeur à laquelle « Hériter » correspond en ce moment, pour que vous voyiez la valeur effective avant de la changer.
+
+### 4. Environnement
+
+Pour les déploiements configurés par l’environnement :
+
+```env
+MIRROR_RELEASES=true
+RELEASE_LIMIT=25
+RELEASE_ASSET_LIMIT=3     # unset for all, 0 for notes only
+PRUNE_OLD_RELEASE_ASSETS=true   # also delete attachments past that count
+RELEASE_TYPE=stable       # all or stable
+RELEASE_PRERELEASE_LIMIT=3   # at most 3 pre-releases among them (with RELEASE_TYPE=all)
+RELEASE_PRERELEASE_ASSET_LIMIT=3   # at most 3 pre-releases get assets (with RELEASE_TYPE=all)
+RELEASE_INCLUDE_TAGS=v*   # comma separated globs or /regex/
+RELEASE_EXCLUDE_TAGS=*-rc.*
+```
+
+`RELEASE_ASSET_LIMIT`, `RELEASE_TYPE`, `RELEASE_PRERELEASE_LIMIT`, `RELEASE_PRERELEASE_ASSET_LIMIT` et les deux listes de tags initialisent les paramètres globaux au premier démarrage, de la même façon que les autres options de miroir. La [page des variables d’environnement](/docs/environment-variables/) liste les autres.
+
+## Faire le calcul de l’espace disque
+
+Prenons un projet qui sort une publication toutes les deux semaines avec cinq builds de 40 Mo, un par plateforme. Cela fait 200 Mo par publication et environ 5 Go de fichiers par an, pour un seul dépôt. Avec une limite de publications à 25 et sans limite de fichiers, la première mise en miroir récupère environ 5 Go et chaque synchronisation suivante ajoute les 200 Mo de la publication la plus récente. Avec **Avec fichiers** à 3, la première mise en miroir récupère 600 Mo. Chaque nouvelle publication ajoute quand même 200 Mo, car elle entre dans la limite et reçoit ses fichiers, et les fichiers de la publication sortie du trio de tête restent sur le disque jusqu’à ce que vous les retiriez. La croissance continue est la même ; ce que vous économisez, c’est le rattrapage de tous les builds historiques.
+
+Avec la case **Supprimer les anciens fichiers de publication** cochée, le tableau change : quand une publication sort du trio de tête, ses 200 Mo partent avec elle, et la destination reste autour de 600 Mo au lieu de grossir sans fin.
+
+Multipliez par le nombre de dépôts qui publient des binaires et comparez avec l’espace libre sur la machine Gitea. Gitea stocke les fichiers joints des publications dans son propre stockage de pièces jointes, séparé des objets git et de LFS : vérifiez ce chemin quand vous planifiez la capacité.
+
+## Où les publications s’appliquent
+
+Les publications sont lues depuis l’API de la source : elles sont donc mises en miroir depuis GitHub et depuis les sources Gitea, Forgejo et Codeberg. Pour les sources GitLab, l’option Publications et tags est désactivée, et pour les destinations GitHub ou GitLab, aucune publication n’est créée car le moteur de push ne déplace que les branches et les tags. Les deux limites comptent donc pour les destinations Gitea et Forgejo et sont ignorées ailleurs.
+
+## FAQ
+
+### Abaisser la limite de publications supprime-t-il des publications sur Gitea ?
+
+Oui pour la limite de publications, non pour la limite de fichiers. La limite de publications est un réglage de rétention : à la synchronisation suivante, le miroir retire les publications les plus anciennes au-delà des N plus récentes. La limite de fichiers décide seulement si une synchronisation envoie des fichiers, et l’abaisser ne retire jamais les fichiers déjà arrivés sur Gitea.
+
+### Puis-je ignorer les bêtas et les release candidates ?
+
+Décochez la case **Préversions**, ou choisissez **Stables seulement** dans les **Options de miroir** du dépôt. Tout ce que la source marque comme préversion est alors ignoré, et les préversions déjà présentes sur Gitea sont retirées à la synchronisation suivante.
+
+### Les fichiers se synchronisent-ils à nouveau si j’augmente la limite ?
+
+Oui, pour les publications comprises dans la nouvelle limite qui n’avaient pas reçu leurs fichiers. La synchronisation suivante envoie ce qui manque.
+
+### Puis-je ignorer complètement les publications d’un dépôt ?
+
+Réglez la ligne **Publications** sur **Désactivé** dans les **Options de miroir** de ce dépôt. Le [guide LFS](/fr/use-cases/mirror-git-lfs-repositories/) utilise la même boîte de dialogue pour la même raison.
+
+## Guides associés
+
+- [Mettre en miroir les tickets et les pull requests](/fr/use-cases/mirror-github-issues-pull-requests/)
+- [Mettre en miroir des dépôts Git LFS](/fr/use-cases/mirror-git-lfs-repositories/)
+- [Référence de la configuration](/docs/configuration/)

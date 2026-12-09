@@ -1,15 +1,24 @@
 import { describe, expect, test } from "bun:test";
+import { createTranslator } from "use-intl/core";
+import { getMessages } from "@/i18n/messages";
 import { isAuthRedirect } from "./auth-redirect";
 import { manualEntryKey, twoFactorErrorText } from "./two-factor-ui";
 
+const english = createTranslator({ locale: "en", messages: getMessages("en"), namespace: "twoFactor.errors" });
+const german = createTranslator({ locale: "de", messages: getMessages("de"), namespace: "twoFactor.errors" });
+
 describe("two-factor screens (#552)", () => {
   test("error codes read as plain words, anything else keeps its message", () => {
-    expect(twoFactorErrorText({ code: "INVALID_PASSWORD", message: "Invalid password" })).toBe("Wrong password");
-    expect(twoFactorErrorText({ code: "INVALID_CODE" })).toContain("Check the time on your phone");
-    expect(twoFactorErrorText({ code: "ACCOUNT_TEMPORARILY_LOCKED" })).toContain("15 minutes");
-    expect(twoFactorErrorText({ code: "SOMETHING_ELSE", message: "Server said no" })).toBe("Server said no");
-    expect(twoFactorErrorText(null, "Could not start the setup")).toBe("Could not start the setup");
-    expect(twoFactorErrorText(undefined)).toBe("Verification failed");
+    expect(twoFactorErrorText({ code: "INVALID_PASSWORD", message: "Invalid password" }, english)).toBe("Wrong password");
+    expect(twoFactorErrorText({ code: "INVALID_CODE" }, english)).toContain("Check the time on your phone");
+    expect(twoFactorErrorText({ code: "ACCOUNT_TEMPORARILY_LOCKED" }, english)).toContain("15 minutes");
+    expect(twoFactorErrorText({ code: "SOMETHING_ELSE", message: "Server said no" }, english)).toBe("Server said no");
+    expect(twoFactorErrorText(null, english, "Could not start the setup")).toBe("Could not start the setup");
+    expect(twoFactorErrorText(undefined, english)).toBe("Verification failed");
+  });
+
+  test("the error words follow the interface language", () => {
+    expect(twoFactorErrorText({ code: "INVALID_PASSWORD" }, german)).toBe("Falsches Passwort");
   });
 
   test("the key for typing by hand comes from the QR code's URI in groups of four", () => {

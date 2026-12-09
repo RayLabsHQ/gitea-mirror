@@ -1,4 +1,5 @@
 import * as React from "react";
+import { useTranslations } from "use-intl";
 import { ChevronDown, Check } from "lucide-react";
 import {
   Command,
@@ -33,6 +34,7 @@ export function ActivityNameCombobox({
   onChange,
   className,
 }: ActivityNameComboboxProps) {
+  const t = useTranslations("activity");
   // Collect unique names from repositoryName and organizationName
   const names = React.useMemo(() => {
     const set = new Set<string>();
@@ -62,16 +64,16 @@ export function ActivityNameCombobox({
           )}
         >
           <span className={cn("truncate", !value && "text-muted-foreground")}>
-            {value || "All names"}
+            {value || t("allNames")}
           </span>
           <ChevronDown className="size-4 shrink-0 opacity-50" />
         </button>
       </PopoverTrigger>
       <PopoverContent className="w-50 p-0">
         <Command>
-          <CommandInput placeholder="Search name..." />
+          <CommandInput placeholder={t("searchName")} />
           <CommandList>
-            <CommandEmpty>No name found.</CommandEmpty>
+            <CommandEmpty>{t("noNameFound")}</CommandEmpty>
             <CommandGroup>
               <CommandItem
                 key="all"
@@ -87,7 +89,7 @@ export function ActivityNameCombobox({
                     value === "" ? "opacity-100" : "opacity-0"
                   )}
                 />
-                All names
+                {t("allNames")}
               </CommandItem>
               {names.map((name) => (
                 <CommandItem

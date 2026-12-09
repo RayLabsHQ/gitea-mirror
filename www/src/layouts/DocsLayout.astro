@@ -1,6 +1,6 @@
 ---
 import '../styles/global.css';
-import { Header } from '../components/Header';
+import SiteHeader from '../components/SiteHeader.astro';
 import Footer from '../components/Footer.astro';
 import CopyMarkdown from '../components/CopyMarkdown.astro';
 import { docsNav, docsNeighbours } from '../lib/docs-nav';
@@ -63,7 +63,7 @@ const jsonLd = {
     </script>
   </head>
   <body class="min-h-screen bg-background text-foreground antialiased">
-    <Header client:load />
+    <SiteHeader />
     <div class="mx-auto max-w-7xl px-4 pt-10 pb-20 sm:px-6 lg:px-8">
       <div class="flex gap-10">
         <!-- Sidebar navigation -->

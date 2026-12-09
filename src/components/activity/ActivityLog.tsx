@@ -1,5 +1,5 @@
 import { countLatestStatuses } from '@/lib/utils/activity-status';
-import { useCallback, useEffect, useState, useRef, useMemo } from 'react';
+import { useCallback, useEffect, useState, useRef, useMemo, type ReactNode } from 'react';
 import Fuse from 'fuse.js';
 import { Button } from '@/components/ui/button';
 import { ChevronDown, Download, RefreshCw, Search, Trash2, Filter, StopCircle } from 'lucide-react';
@@ -31,14 +31,13 @@ import {
   SelectValue,
 } from '../ui/select';
 import type { ActivityStatus } from '@/types/Repository';
-import { StatusFilter } from '@/components/repositories/StatusFilter';
+import { StatusFilter, useStatusFilterSummary } from '@/components/repositories/StatusFilter';
 import {
   ACTIVITY_STATUSES,
   countStatuses,
   isStatusFilterActive,
   matchesStatusFilter,
   parseStatusFilter,
-  statusFilterSummary,
   toggleStatusFilter,
 } from '@/lib/repository-status-filter';
 import ActivityList, { STATUS_PRESENTATION } from './ActivityList';
@@ -46,6 +45,7 @@ import { ActivityNameCombobox } from './ActivityNameCombobox';
 import { useSSE } from '@/hooks/useSEE';
 import { useFilterParams } from '@/hooks/useFilterParams';
 import { toast } from 'sonner';
+import { useTranslations } from 'use-intl';
 import { useLiveRefresh } from '@/hooks/useLiveRefresh';
 import { useConfigStatus } from '@/hooks/useConfigStatus';
 import { useNavigation } from '@/components/layout/MainLayout';
@@ -90,6 +90,9 @@ function deepClone<T>(obj: T): T {
 }
 
 export function ActivityLog() {
+  const statusSummary = useStatusFilterSummary();
+  const t = useTranslations('activity');
+  const tCommon = useTranslations('common');
   const { user } = useAuth();
   const { registerRefreshCallback, isLiveEnabled } = useLiveRefresh();
   const { isFullyConfigured } = useConfigStatus();
@@ -185,7 +188,7 @@ export function ActivityLog() {
       if (!res.success) {
         // Only show error toast for manual refreshes to avoid spam during live updates
         if (!isLiveRefresh) {
-          showErrorToast(res.message ?? 'Failed to fetch activities.', toast);
+          showErrorToast(res.message ?? t('fetchFailed'), toast);
         }
         return false;
       }
@@ -224,7 +227,7 @@ export function ActivityLog() {
         setIsInitialLoading(false);
       }
     }
-  }, [user?.id]); // Only depend on user.id, not entire user object
+  }, [user?.id, t]); // Only depend on user.id, not entire user object
 
   useEffect(() => {
     // With rows from the last visit on screen, refresh them in the background
@@ -292,15 +295,16 @@ export function ActivityLog() {
 
   const exportAsCSV = () => {
     const rows = applyLightFilter(activities);
-    if (!rows.length) return toast.error('No activities to export.');
+    if (!rows.length) return toast.error(t('noneToExport'));
 
+    // Machine data: the column names stay English in every language.
     const headers = [
-      'Timestamp',
-      'Message',
-      'Status',
-      'Repository',
-      'Organization',
-      'Details',
+      'Timestamp', // i18n-ignore
+      'Message', // i18n-ignore
+      'Status', // i18n-ignore
+      'Repository', // i18n-ignore
+      'Organization', // i18n-ignore
+      'Details', // i18n-ignore
     ];
 
     const escape = (v: string | null | undefined) =>
@@ -321,12 +325,12 @@ export function ActivityLog() {
     ].join('\n');
 
     downloadFile(csv, 'text/csv;charset=utf-8;', 'activity_log_export.csv');
-    toast.success('CSV exported.');
+    toast.success(t('csvExported'));
   };
 
   const exportAsJSON = () => {
     const rows = applyLightFilter(activities);
-    if (!rows.length) return toast.error('No activities to export.');
+    if (!rows.length) return toast.error(t('noneToExport'));
 
     const json = JSON.stringify(
       rows.map((a) => ({
@@ -338,7 +342,7 @@ export function ActivityLog() {
     );
 
     downloadFile(json, 'application/json', 'activity_log_export.json');
-    toast.success('JSON exported.');
+    toast.success(t('jsonExported'));
   };
 
   const downloadFile = (
@@ -371,7 +375,7 @@ export function ActivityLog() {
       });
 
       if (!response.ok) {
-        const errorData = await response.json().catch(() => ({ error: 'Unknown error occurred' }));
+        const errorData = await response.json().catch(() => ({ error: t('unknownErrorOccurred') }));
         throw new Error(errorData.error || `HTTP ${response.status}: ${response.statusText}`);
       }
 
@@ -380,9 +384,14 @@ export function ActivityLog() {
       if (res.success) {
         // Clear the activities from the UI
         setActivities([]);
-        toast.success(`All activities cleaned up successfully. Deleted ${res.result.mirrorJobsDeleted} mirror jobs and ${res.result.eventsDeleted} events.`);
+        toast.success(
+          t('cleanupSuccess', {
+            jobs: res.result.mirrorJobsDeleted,
+            events: res.result.eventsDeleted,
+          }),
+        );
       } else {
-        showErrorToast(res.error || 'Failed to cleanup activities.', toast);
+        showErrorToast(res.error || t('cleanupFailed'), toast);
       }
     } catch (error) {
       console.error('Error cleaning up activities:', error);
@@ -409,7 +418,7 @@ export function ActivityLog() {
       });
 
       if (!response.ok) {
-        const errorData = await response.json().catch(() => ({ error: 'Unknown error occurred' }));
+        const errorData = await response.json().catch(() => ({ error: t('unknownErrorOccurred') }));
         throw new Error(errorData.error || `HTTP ${response.status}: ${response.statusText}`);
       }
 
@@ -420,7 +429,7 @@ export function ActivityLog() {
         // Refresh to show the new activity log entry
         await fetchActivities(false);
       } else {
-        showErrorToast(res.error || 'Failed to cancel pending mirrors.', toast);
+        showErrorToast(res.error || t('cancelPendingFailed'), toast);
       }
     } catch (error) {
       console.error('Error cancelling pending mirrors:', error);
@@ -453,6 +462,16 @@ export function ActivityLog() {
   const activeFilterCount = [statusFilterActive, filter.type, filter.name].filter(Boolean).length;
 
   // Clear all filters
+  const typeLabel = (type: string) =>
+    type === 'repository'
+      ? t('typeRepository')
+      : type === 'organization'
+        ? t('typeOrganization')
+        : t('allTypes');
+  const muted = (chunks: ReactNode) => (
+    <span className="text-muted-foreground">{chunks}</span>
+  );
+
   const clearFilters = () => {
     setFilter({
       searchTerm: filter.searchTerm,
@@ -473,7 +492,7 @@ export function ActivityLog() {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <input
               type="text"
-              placeholder="Search activities..."
+              placeholder={t('searchPlaceholder')}
               className="pl-10 pr-3 h-10 w-full rounded-md border border-input bg-background text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               value={filter.searchTerm}
               onChange={(e) =>
@@ -500,9 +519,9 @@ export function ActivityLog() {
             </DrawerTrigger>
             <DrawerContent className="max-h-[85vh]">
               <DrawerHeader className="text-left">
-                <DrawerTitle className="text-lg font-semibold">Filter Activities</DrawerTitle>
+                <DrawerTitle className="text-lg font-semibold">{t('filterTitle')}</DrawerTitle>
                 <DrawerDescription className="text-sm text-muted-foreground">
-                  Narrow down your activity log
+                  {t('filterDescription')}
                 </DrawerDescription>
               </DrawerHeader>
               
@@ -511,7 +530,7 @@ export function ActivityLog() {
                 {hasActiveFilters && (
                   <div className="flex items-center justify-between p-3 bg-muted/50 rounded-lg">
                     <span className="text-sm font-medium">
-                      {activeFilterCount} filter{activeFilterCount > 1 ? 's' : ''} active
+                      {t('filtersActive', { count: activeFilterCount })}
                     </span>
                     <Button
                       variant="ghost"
@@ -519,7 +538,7 @@ export function ActivityLog() {
                       onClick={clearFilters}
                       className="h-7 px-2 text-xs"
                     >
-                      Clear all
+                      {t('clearAll')}
                     </Button>
                   </div>
                 )}
@@ -527,10 +546,10 @@ export function ActivityLog() {
                 {/* Status Filter */}
                 <div className="space-y-2">
                   <label className="text-sm font-medium flex items-center gap-2">
-                    <span className="text-muted-foreground">By</span> Status
+                    {t.rich('byStatus', { muted })}
                     {statusFilterActive && (
                       <span className="ml-auto text-xs text-muted-foreground">
-                        {statusFilterSummary(filter.status, ACTIVITY_STATUSES)}
+                        {statusSummary(filter.status, ACTIVITY_STATUSES)}
                       </span>
                     )}
                   </label>
@@ -545,10 +564,10 @@ export function ActivityLog() {
                 {/* Type Filter */}
                 <div className="space-y-2">
                   <label className="text-sm font-medium flex items-center gap-2">
-                    <span className="text-muted-foreground">By</span> Type
+                    {t.rich('byType', { muted })}
                     {filter.type && (
                       <span className="ml-auto text-xs text-muted-foreground">
-                        {filter.type.charAt(0).toUpperCase() + filter.type.slice(1)}
+                        {typeLabel(filter.type)}
                       </span>
                     )}
                   </label>
@@ -559,18 +578,18 @@ export function ActivityLog() {
                     }
                   >
                     <SelectTrigger className="w-full h-10">
-                      <SelectValue placeholder="All types" />
+                      <SelectValue placeholder={t('allTypes')} />
                     </SelectTrigger>
                     <SelectContent>
-                      {['all', 'repository', 'organization'].map((t) => (
-                        <SelectItem key={t} value={t}>
+                      {['all', 'repository', 'organization'].map((type) => (
+                        <SelectItem key={type} value={type}>
                           <span className="flex items-center gap-2">
-                            {t !== 'all' && (
+                            {type !== 'all' && (
                               <span className={`h-2 w-2 rounded-full ${
-                                t === 'repository' ? 'bg-blue-500' : 'bg-purple-500'
+                                type === 'repository' ? 'bg-blue-500' : 'bg-purple-500'
                               }`} />
                             )}
-                            {t === 'all' ? 'All types' : t[0].toUpperCase() + t.slice(1)}
+                            {typeLabel(type)}
                           </span>
                         </SelectItem>
                       ))}
@@ -581,10 +600,10 @@ export function ActivityLog() {
                 {/* Name Filter */}
                 <div className="space-y-2">
                   <label className="text-sm font-medium flex items-center gap-2">
-                    <span className="text-muted-foreground">By</span> Name
+                    {t.rich('byName', { muted })}
                     {filter.name && (
                       <span className="ml-auto text-xs text-muted-foreground">
-                        Selected
+                        {t('nameSelected')}
                       </span>
                     )}
                   </label>
@@ -599,12 +618,12 @@ export function ActivityLog() {
               <DrawerFooter className="gap-2 px-4 pt-2 pb-4 border-t">
                 <DrawerClose asChild>
                   <Button className="w-full" size="sm">
-                    Apply Filters
+                    {t('applyFilters')}
                   </Button>
                 </DrawerClose>
                 <DrawerClose asChild>
                   <Button variant="outline" className="w-full" size="sm">
-                    Cancel
+                    {tCommon('cancel')}
                   </Button>
                 </DrawerClose>
               </DrawerFooter>
@@ -616,7 +635,7 @@ export function ActivityLog() {
             variant="outline"
             size="icon"
             onClick={() => fetchActivities(false)}
-            title="Refresh activity log"
+            title={t('refresh')}
             className="h-10 w-10 shrink-0"
           >
             <RefreshCw className="h-4 w-4" />
@@ -626,7 +645,7 @@ export function ActivityLog() {
             variant="outline"
             size="icon"
             onClick={() => setShowCancelPendingDialog(true)}
-            title="Stop pending mirrors"
+            title={t('stopPending')}
             className="text-amber-600 hover:text-amber-600 h-10 w-10 shrink-0"
             disabled={isCancelPendingLoading}
           >
@@ -637,7 +656,7 @@ export function ActivityLog() {
             variant="outline"
             size="icon"
             onClick={handleCleanupClick}
-            title="Clear activity history"
+            title={t('clearHistory')}
             className="text-destructive hover:text-destructive h-10 w-10 shrink-0"
           >
             <Trash2 className="h-4 w-4" />
@@ -652,7 +671,7 @@ export function ActivityLog() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <input
             type="text"
-            placeholder="Search activities..."
+            placeholder={t('searchPlaceholder')}
             className="pl-10 pr-3 h-10 w-full rounded-md border border-input bg-background text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             value={filter.searchTerm}
             onChange={(e) =>
@@ -671,16 +690,16 @@ export function ActivityLog() {
             <DropdownMenuTrigger asChild>
               <Button variant="outline" size="sm" className="h-10">
                 <Download className="h-4 w-4 mr-2" />
-                Export
+                {tCommon('export')}
                 <ChevronDown className="h-4 w-4 ml-1" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem onClick={exportAsCSV}>
-                Export as CSV
+                {t('exportCsv')}
               </DropdownMenuItem>
               <DropdownMenuItem onClick={exportAsJSON}>
-                Export as JSON
+                {t('exportJson')}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -690,7 +709,7 @@ export function ActivityLog() {
             variant="outline"
             size="icon"
             onClick={() => fetchActivities(false)}
-            title="Refresh activity log"
+            title={t('refresh')}
             className="h-10 w-10"
           >
             <RefreshCw className="h-4 w-4" />
@@ -701,7 +720,7 @@ export function ActivityLog() {
             variant="outline"
             size="icon"
             onClick={() => setShowCancelPendingDialog(true)}
-            title="Stop pending mirrors"
+            title={t('stopPending')}
             className="text-amber-600 hover:text-amber-600 h-10 w-10"
             disabled={isCancelPendingLoading}
           >
@@ -713,7 +732,7 @@ export function ActivityLog() {
             variant="outline"
             size="icon"
             onClick={handleCleanupClick}
-            title="Clear activity history"
+            title={t('clearHistory')}
             className="text-destructive hover:text-destructive h-10 w-10"
           >
             <Trash2 className="h-4 w-4" />
@@ -729,22 +748,26 @@ export function ActivityLog() {
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm text-muted-foreground">
             {visibleActivities.length === activities.length
-              ? `${activities.length} ${
-                  activities.length === 1 ? 'activity' : 'activities'
-                }`
-              : `Showing ${visibleActivities.length} of ${activities.length} activities`}
+              ? t('count', { count: activities.length })
+              : t('showing', {
+                  visible: visibleActivities.length,
+                  total: activities.length,
+                })}
           </span>
           {statChips.map((status) => {
             const { Icon, short, tone, wash, spin } = STATUS_PRESENTATION[status];
             const isActive = statusFilterActive && selectedStatuses.includes(status as ActivityStatus);
+            const count = statusCounts.get(status) ?? 0;
+            const shortLabel = t(`statusShort.${short}`);
             return (
               <button
                 key={status}
                 type="button"
                 aria-pressed={isActive}
-                title={`${statusCounts.get(status)} currently ${short}. Click to ${
-                  isActive ? 'take' : 'add'
-                } ${short} events ${isActive ? 'out of' : 'to'} the status filter.`}
+                title={t(isActive ? 'chipRemoveTitle' : 'chipAddTitle', {
+                  count,
+                  status: shortLabel,
+                })}
                 onClick={() =>
                   setFilter((p) => ({
                     ...p,
@@ -761,13 +784,13 @@ export function ActivityLog() {
                 )}
               >
                 <Icon className={cn('h-3 w-3', spin && 'animate-spin')} />
-                {statusCounts.get(status)} {short}
+                {t('chip', { count, status: shortLabel })}
               </button>
             );
           })}
           {hasActiveFilters && (
             <Button variant="ghost" size="sm" onClick={clearFilters}>
-              Clear filters
+              {tCommon('clearFilters')}
             </Button>
           )}
         </div>
@@ -788,19 +811,19 @@ export function ActivityLog() {
               setFilter((p) => ({ ...p, type: v === 'all' ? '' : v }))
             }
           >
-            <SelectTrigger className="w-[140px] h-10">
-              <SelectValue placeholder="All types" />
+            <SelectTrigger className="w-auto min-w-[140px] h-10">
+              <SelectValue placeholder={t('allTypes')} />
             </SelectTrigger>
             <SelectContent>
-              {['all', 'repository', 'organization'].map((t) => (
-                <SelectItem key={t} value={t}>
+              {['all', 'repository', 'organization'].map((type) => (
+                <SelectItem key={type} value={type}>
                   <span className="flex items-center gap-2">
-                    {t !== 'all' && (
+                    {type !== 'all' && (
                       <span className={`h-2 w-2 rounded-full ${
-                        t === 'repository' ? 'bg-blue-500' : 'bg-purple-500'
+                        type === 'repository' ? 'bg-blue-500' : 'bg-purple-500'
                       }`} />
                     )}
-                    {t === 'all' ? 'All types' : t[0].toUpperCase() + t.slice(1)}
+                    {typeLabel(type)}
                   </span>
                 </SelectItem>
               ))}
@@ -829,24 +852,23 @@ export function ActivityLog() {
       <Dialog open={showCleanupDialog} onOpenChange={setShowCleanupDialog}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Clear Activity History</DialogTitle>
+            <DialogTitle>{t('cleanupTitle')}</DialogTitle>
             <DialogDescription>
-              This clears the activity <strong>history log</strong> (mirror job records and events) — it does not stop
-              any pending or in-progress mirrors. Repositories keep their current status and the scheduler
-              will continue to pick up pending work. To stop pending mirrors, use the
-              &ldquo;Stop Pending Mirrors&rdquo; button instead.
+              {t.rich('cleanupDescription', {
+                strong: (chunks) => <strong>{chunks}</strong>,
+              })}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={cancelCleanup}>
-              Cancel
+              {tCommon('cancel')}
             </Button>
             <Button
               variant="destructive"
               onClick={confirmCleanup}
               disabled={isInitialLoading}
             >
-              {isInitialLoading ? 'Clearing...' : 'Clear History'}
+              {isInitialLoading ? t('clearing') : t('clearHistoryButton')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -856,17 +878,16 @@ export function ActivityLog() {
       <Dialog open={showCancelPendingDialog} onOpenChange={setShowCancelPendingDialog}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Stop Pending Mirrors</DialogTitle>
+            <DialogTitle>{t('stopPendingTitle')}</DialogTitle>
             <DialogDescription>
-              This sets all repositories with status <strong>Imported</strong> or <strong>Failed</strong> to{' '}
-              <strong>Ignored</strong>, preventing the scheduler from mirroring them automatically.
-              Repositories that are currently mirroring are not affected.{' '}
-              You can re-enable individual repositories from the Repositories page.
+              {t.rich('stopPendingDescription', {
+                strong: (chunks) => <strong>{chunks}</strong>,
+              })}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={() => setShowCancelPendingDialog(false)}>
-              Cancel
+              {tCommon('cancel')}
             </Button>
             <Button
               variant="default"
@@ -874,7 +895,7 @@ export function ActivityLog() {
               onClick={confirmCancelPending}
               disabled={isCancelPendingLoading}
             >
-              {isCancelPendingLoading ? 'Stopping...' : 'Stop Pending Mirrors'}
+              {isCancelPendingLoading ? t('stopping') : t('stopPendingTitle')}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -892,10 +913,10 @@ export function ActivityLog() {
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" side="top" className="mb-2">
           <DropdownMenuItem onClick={exportAsCSV}>
-            Export as CSV
+            {t('exportCsv')}
           </DropdownMenuItem>
           <DropdownMenuItem onClick={exportAsJSON}>
-            Export as JSON
+            {t('exportJson')}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

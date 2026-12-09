@@ -1,0 +1,109 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: es
+title: "Conservar el historial de GitHub para siempre"
+description: "Archiva commits, incidencias, lanzamientos y archivos LFS en Gitea para que tus proyectos personales sobrevivan a cuentas eliminadas o repositorios borrados."
+canonical: "https://gitea-mirror.raylabs.io/es/use-cases/preserve-github-history/"
+---
+
+# Conservar el historial de GitHub para siempre
+
+## Guarda toda la historia, no solo el código
+
+Las cuentas de GitHub se bloquean, los repositorios pasan a privados y hay propietarios que borran el historial en un arrebato. Si te importa la cronología completa (incidencias, lanzamientos, wiki), Gitea Mirror lo captura todo de forma programada para que la historia sobreviva en tu homelab.
+
+## Requisitos
+
+- Gitea Mirror en marcha (sigue la [guía de copias de seguridad](/es/use-cases/backup-github-repositories/))
+- Un PAT de GitHub con `repo` activado (añade la casilla `read:org` dentro de `admin:org` si archivas repositorios de organizaciones; deja sin marcar las de escritura y administración)
+- Un Gitea de destino con disco suficiente para los repositorios clonados y los adjuntos
+- Opcional: almacenamiento de objetos o snapshots para archivar a largo plazo el volumen de la réplica
+
+## Paso a paso
+
+### 1. Elige ajustes pensados para archivar
+
+En **Configuración → Réplica**, abre **Contenido de la réplica**:
+
+- Activa **Metadatos del repositorio** y elige los componentes que te interesan (incidencias, pull requests, etiquetas, hitos, wiki). Consulta [cómo se traslada cada parte](/es/use-cases/mirror-github-issues-pull-requests/), incluida la forma en que llegan los pull requests.
+- Activa **Lanzamientos y tags** y sube el valor de **Conservar últimos** si necesitas un historial más largo de archivos de lanzamientos.
+- Activa **Objetos de Git LFS** para que los binarios acompañen al repositorio, siempre que LFS esté activado en tu instancia de Gitea. Los repositorios antiguos a veces tienen [almacenes LFS rotos que hacen fallar toda la migración](/es/use-cases/mirror-git-lfs-repositories/); cuando pase, desactiva LFS para ese repositorio.
+
+### 2. Crea una organización de archivo en Gitea
+
+1. En Gitea, crea una organización como `github-archive` y da acceso de solo lectura a quien necesite el historial.
+2. De vuelta en Gitea Mirror, en **Configuración → Conexiones**, elige la estrategia **Conservar estructura** (o define una organización de destino) para que los repositorios acaben en esa organización de archivo.
+3. Restringe los permisos en Gitea: desactiva los push para los usuarios normales, de modo que el archivo no cambie salvo cuando el servicio lo actualiza con su token.
+
+<figure class="mt-8 flex flex-col items-center">
+  <img
+    src="/assets/repositories.png"
+    alt="La página Repositorios de Gitea Mirror con proyectos de GitHub, su organización de destino, la hora de la última réplica y su estado."
+    class="w-full max-w-5xl rounded-xl border border-muted shadow-sm dark:hidden"
+    loading="lazy"
+  />
+  <img
+    src="/assets/repositories_dark.png"
+    alt="La página Repositorios de Gitea Mirror con proyectos de GitHub, su organización de destino, la hora de la última réplica y su estado."
+    class="w-full max-w-5xl rounded-xl border border-muted shadow-sm hidden dark:block"
+    loading="lazy"
+  />
+  <figcaption class="mt-3 text-sm text-muted-foreground text-center">
+    Mantén todos los proyectos de GitHub a la vista en la página de repositorios mientras las réplicas van a parar a una organización de archivo dedicada.
+  </figcaption>
+</figure>
+
+### 3. Elige la retención y el ritmo
+
+- En **Configuración → Automatización**, activa **Sincronización automática** y define el intervalo (`1h` mantiene al día los repositorios con mucho movimiento; `12h` suele bastar para archivos).
+- Activa la tarjeta **Limpieza de repositorios** y deja la acción en **Archivar** para que lo que se borre en el original se conserve en local, marcado como de solo lectura.
+- Sube el valor de **Conservar últimos** o lanza de vez en cuando una sincronización manual desde la tabla de **Repositorios** cuando necesites archivos de lanzamientos más antiguos.
+
+### 4. Deja constancia de la procedencia
+
+- Añade un README o una etiqueta en la organización de archivo con la URL original, la fecha de la primera réplica y el propietario del token.
+- Exporta el **Registro de actividad** como CSV o consulta `/api/events` cada trimestre para conservar un registro de cambios fácil de leer.
+- Haz una copia de seguridad del directorio `data/` (la base de datos SQLite guarda tu configuración) junto a tu documentación de recuperación ante desastres, por si tienes que reconstruir el servicio.
+
+### 5. Haz copia de seguridad de la copia de seguridad
+
+- Snapshots: usa ZFS/BTRFS o las copias de seguridad de Proxmox sobre el volumen de datos de la réplica.
+- Fuera de casa: copia el directorio `data/` con `restic`/`rclone` a un NAS o a un almacenamiento de objetos.
+- Prueba: restaura en una instancia de Gitea de prueba y revisa el historial por muestreo cada pocos meses.
+
+## Comprueba el archivo
+
+1. Borra una incidencia de prueba en GitHub.
+2. Espera a la siguiente sincronización y abre la incidencia en Gitea: deberías seguir viendo el contenido original.
+3. Compara `git tag -l` en ambos remotos para asegurarte de que los lanzamientos coinciden.
+4. Usa `git lfs ls-files` para confirmar que los archivos grandes llegaron.
+
+## Lista de mantenimiento
+
+- Rota los tokens cada año y anota la fecha de rotación en el README del repositorio.
+- Vigila el crecimiento del disco; ajusta `persistence.size` si usas el chart de Helm.
+- Apunta las anomalías (ejecuciones fallidas, conflictos) en el diario de tu homelab para ver tendencias.
+
+## Otras guías
+
+- [Automatizar las copias de seguridad de GitHub](/es/use-cases/github-backup-automation/)
+- [Crear una colección de repositorios con estrella](/es/use-cases/starred-repos-collection/)
+
+## Preguntas frecuentes
+
+### ¿Esto conserva incidencias, pull requests y lanzamientos?
+
+Sí. Activa **Metadatos del repositorio** y **Lanzamientos y tags** en **Configuración → Réplica → Contenido de la réplica**. Los pull requests se copian como incidencias enriquecidas, con su conversación y sus etiquetas.
+
+### ¿Qué pasa si un repositorio de GitHub se borra o pasa a privado?
+
+Activa la tarjeta Limpieza de repositorios en la pestaña Automatización y usa Archivar para conservar una copia de solo lectura en local. La opción Eliminar aplica una réplica estricta y elimina el repositorio.
+
+### ¿Cuánto almacenamiento necesitaré a largo plazo?
+
+Calcula el tamaño de los repositorios más los adjuntos y LFS. Vigila el crecimiento del volumen `data/` de la réplica y plantéate snapshots de ZFS/BTRFS o almacenamiento de objetos para los archivos más antiguos.
+
+## Guías relacionadas
+
+- [Copias de seguridad de repositorios de GitHub](/es/use-cases/backup-github-repositories/), la versión para el día a día de esta guía
+- [Crear una colección de repositorios con estrella](/es/use-cases/starred-repos-collection/) para archivar también el trabajo de otras personas

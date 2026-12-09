@@ -1,0 +1,135 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: es
+title: "Controlar el espacio de los archivos de lanzamiento"
+description: "Replica las notas de todos los lanzamientos pero sube los binarios solo de los más recientes, de forma global o por organización y repositorio, para que un proyecto muy activo no llene el disco de tu Gitea."
+canonical: "https://gitea-mirror.raylabs.io/es/use-cases/control-release-asset-storage/"
+---
+
+# Controlar el espacio de los archivos de lanzamiento
+
+## Los lanzamientos ocupan poco, sus archivos no
+
+Un lanzamiento de GitHub es un tag, unas notas y, normalmente, un conjunto de archivos adjuntos: instaladores, tarballs, paquetes de contenedores, pesos de modelos. Las notas y el tag ocupan unos pocos kilobytes. Los archivos de un proyecto que publica builds para cinco plataformas cada dos semanas pueden sumar gigabytes al año, y una réplica que los copia todos copia cada build antiguo que nunca vas a instalar.
+
+Gitea Mirror tiene desde hace tiempo un límite de lanzamientos: replicar los N lanzamientos más recientes y omitir el resto. Desde la versión 3.30 hay un segundo límite, independiente, para los archivos, así que puedes conservar las notas de todos los lanzamientos que replicas y los binarios solo de los recientes. Un tercer control decide qué lanzamientos cuentan, para que un proyecto que publica una beta por cada función no deje los builds estables fuera del límite.
+
+## Los dos límites
+
+En la pestaña **Réplica** de la página **Configuración**, bajo el interruptor **Lanzamientos y tags**, una pequeña tabla contiene los números de lanzamientos. La fila **Todos los lanzamientos** tiene los dos límites.
+
+| Casilla | Ajuste | Significado |
+|---|---|---|
+| Conservar últimos | `releaseLimit` | Cuántos de los lanzamientos más recientes existen en Gitea. Por defecto 10, como mínimo 1, sin límite superior. |
+| Con archivos | `releaseAssetLimit` | Cuántos de ellos reciben también sus archivos. Vacío significa todos, `0` significa solo notas y tag, `N` significa los N más recientes. |
+
+Los lanzamientos se ordenan del más reciente al más antiguo. Un lanzamiento que queda fuera del límite de archivos se crea igualmente en Gitea con sus notas y su tag; solo que no recibe los archivos. Los dos límites son independientes: **Conservar últimos** en 50 y **Con archivos** en 3 mantiene tres años de historial de cambios navegable con los tres últimos builds disponibles para descargar.
+
+## Qué lanzamientos cuentan
+
+La casilla **Prelanzamientos** de la tabla decide qué lanzamientos son candidatos antes de aplicar cualquiera de los dos límites: déjala marcada para replicar todos los lanzamientos, o desmárcala para omitir todo lo que el origen marca como prelanzamiento, que es lo que la mayoría entiende por "hacer una copia de seguridad de los lanzamientos" cuando un proyecto publica una beta por cada función. El diálogo por organización y por repositorio ofrece la misma opción en su fila **Lanzamientos**: **Todos**, **Solo estables** o **Heredar**.
+
+El filtro se aplica primero, así que **Conservar últimos** cuenta los lanzamientos que coinciden. Con **Solo estables** y **Conservar últimos** en 10, la réplica busca hasta 1000 lanzamientos hacia atrás si hace falta, se detiene en cuanto tiene diez y conserva los diez estables más recientes. Cambiar el tipo también elimina: en la siguiente sincronización se quitan los lanzamientos del otro tipo que ya están en Gitea. Un lanzamiento para el que el destino no tiene marca de prelanzamiento se deja como está. Igual que los dos límites, el tipo se puede ajustar por organización y por repositorio, y **Heredar** en el diálogo significa el valor global.
+
+## Conserva los lanzamientos estables junto a los builds nocturnos
+
+Algunos proyectos publican un prelanzamiento cada noche y un lanzamiento estable de vez en cuando. Con **Conservar últimos** en 10, los builds nocturnos ocupan los diez puestos y los lanzamientos estables nunca llegan a Gitea. Desactivar los prelanzamientos lo arregla, pero elimina por completo los builds nocturnos.
+
+**Conservar últimos** en la fila **Prelanzamientos** es el término medio: cuántos de los lanzamientos conservados pueden ser prelanzamientos. Con 10 para todos los lanzamientos y 3 para los prelanzamientos, la réplica conserva los tres prelanzamientos más recientes y llena los otros siete puestos con los lanzamientos estables más recientes, buscando hasta 1000 lanzamientos hacia atrás. Deja de leer el origen en cuanto se llenan los puestos. `0` conserva solo los lanzamientos estables, y dejarlo vacío significa que los prelanzamientos cuentan como cualquier otro lanzamiento, como antes. En la siguiente sincronización, los prelanzamientos que superan el tope se quitan de Gitea y se conservan los más recientes. En el diálogo por organización y por repositorio, el mismo ajuste es **Prelanzamientos que conservar**.
+
+## Conserva las notas de los prelanzamientos sin sus builds
+
+Algunos proyectos publican una serie de release candidates antes de cada versión mayor, y las notas de cada candidato solo cubren lo que cambió desde el anterior. Limitar los prelanzamientos hace que se pierdan esas notas, pero conservarlos todos con sus archivos puede llenar un disco cuando cada uno lleva varios gigabytes de builds.
+
+**Con archivos** en la fila **Prelanzamientos** limita cuántos de los lanzamientos que reciben archivos pueden ser prelanzamientos, empezando por el más reciente. Un prelanzamiento que supera el tope se replica igualmente con sus notas y su tag, solo que sin los archivos, y su puesto pasa al siguiente lanzamiento más antiguo. Si **Con archivos** está en 8 para todos los lanzamientos y en 3 para los prelanzamientos, los tres prelanzamientos más recientes y los cinco lanzamientos estables más recientes reciben sus builds, y todos los candidatos más antiguos conservan solo sus notas. Si **Con archivos** está vacío para todos los lanzamientos, todos los lanzamientos estables reciben sus archivos y solo los prelanzamientos más recientes los reciben. `0` no da archivos a ningún prelanzamiento, y dejarlo vacío significa que los prelanzamientos reciben archivos como cualquier otro lanzamiento, como antes. Con **Eliminar archivos de lanzamientos antiguos** activado, los adjuntos de los prelanzamientos que superan el tope se eliminan de Gitea en la siguiente sincronización. En el diálogo por organización y por repositorio, el mismo ajuste es **Prelanzamientos con archivos**.
+
+Un valor alto en **Conservar últimos**, como 1000 para conservar las notas de todos los lanzamientos, significa que cada sincronización lee esa cantidad del historial de lanzamientos del proyecto en el origen.
+
+## Filtra por nombre de tag
+
+Muchos proyectos publican una release candidate por cada función y nunca marcan la casilla de prelanzamiento, así que el filtro por tipo no puede distinguirlos. **Reglas de tags personalizadas...** abre un diálogo con dos listas que sí pueden: **Tags incluidos** replica solo los lanzamientos cuyo tag coincide, **Tags excluidos** omite los que coinciden, y un tag excluido gana cuando aparece en las dos listas.
+
+Los patrones van separados por comas, y cada uno es un glob sobre el tag completo o una expresión regular entre barras:
+
+| Patrón | Coincide con |
+|---|---|
+| `v1.*` | `v1.0.0`, `v1.4.2`, pero no `v2.0.0` |
+| `*-rc.*` | `v2.1.0-rc.1`, `2.0-rc2` |
+| `v?` | `v1`, `v2`, pero no `v10` |
+| `/^v\d+\.\d+\.\d+$/` | `v1.2.3`, no `v1.2.3-rc.1` ni `nightly-20260101` |
+
+La coincidencia no distingue mayúsculas de minúsculas, y un patrón que no se puede compilar se ignora en lugar de hacer fallar la ejecución. Un filtro de tags también amplía la búsqueda, hasta 100 lanzamientos hacia atrás o el límite de lanzamientos si es mayor, así que **Conservar últimos** en 1 con `v*` encuentra igualmente el lanzamiento real más reciente detrás de una serie de builds nocturnos. Los lanzamientos cuyo tag ya no coincide se quitan de Gitea en la siguiente sincronización y, a diferencia del filtro por tipo, un patrón de tag puede limpiar lanzamientos para los que el destino no tiene marca de prelanzamiento, porque solo necesita el nombre del tag.
+
+## No se elimina nada de lo ya subido, salvo que lo pidas
+
+El límite de archivos solo decide si una sincronización sube archivos. Bajarlo más adelante nunca quita archivos que ya llegaron a Gitea. Si replicaste todo durante un año y luego pones el límite en 2, los archivos antiguos se quedan hasta que los elimines tú mismo en Gitea. Es la dirección segura para una herramienta de copias de seguridad, y significa que puedes experimentar con el ajuste sin riesgo.
+
+La casilla **Eliminar archivos de lanzamientos antiguos** al final de la tabla cambia eso a propósito. Con ella activada, una sincronización también elimina: los adjuntos de cada lanzamiento replicado que supera el número de **Con archivos** para todos los lanzamientos, o de un prelanzamiento que supera el de los prelanzamientos, se eliminan de Gitea, así que bajar el límite reduce de verdad lo que hay en el disco. Es un interruptor global, está desactivado hasta que lo actives, y solo toca los archivos: el lanzamiento y sus notas se quedan. Un lanzamiento cuya lista de adjuntos no se puede leer conserva sus archivos y se vuelve a intentar en la siguiente sincronización.
+
+## Paso a paso
+
+### 1. Define un valor global por defecto
+
+Abre **Configuración → Réplica** y comprueba que **Lanzamientos y tags** está activado. En la fila **Todos los lanzamientos**, pon en **Conservar últimos** hasta dónde deben llegar las notas y en **Con archivos** cuántos builds quieres tener a mano. Para la mayoría de los homelabs, unos pocos builds y una larga cola de notas es la combinación adecuada.
+
+### 2. Ajusta por organización
+
+Algunas organizaciones publican artefactos grandes y otras ninguno. Abre el menú de tres puntos en la fila de una organización y elige **Opciones de réplica**. Sus filas de lanzamientos (**Lanzamientos a conservar**, **Lanzamientos con archivos** y los filtros de lanzamientos) ofrecen cada una **Heredar**, es decir, el valor global. Una organización que publica imágenes de firmware puede tener `0` archivos mientras el resto de tu cuenta mantiene el valor por defecto.
+
+### 3. Ajusta por repositorio
+
+El mismo diálogo existe en las filas de repositorios, y el valor de un repositorio gana sobre el de su organización, que a su vez gana sobre el valor global. Cada fila indica a qué valor se resuelve Heredar en ese momento, así que puedes ver el valor efectivo antes de cambiarlo.
+
+### 4. Entorno
+
+Para despliegues configurados desde el entorno:
+
+```env
+MIRROR_RELEASES=true
+RELEASE_LIMIT=25
+RELEASE_ASSET_LIMIT=3     # unset for all, 0 for notes only
+PRUNE_OLD_RELEASE_ASSETS=true   # also delete attachments past that count
+RELEASE_TYPE=stable       # all or stable
+RELEASE_PRERELEASE_LIMIT=3   # at most 3 pre-releases among them (with RELEASE_TYPE=all)
+RELEASE_PRERELEASE_ASSET_LIMIT=3   # at most 3 pre-releases get assets (with RELEASE_TYPE=all)
+RELEASE_INCLUDE_TAGS=v*   # comma separated globs or /regex/
+RELEASE_EXCLUDE_TAGS=*-rc.*
+```
+
+`RELEASE_ASSET_LIMIT`, `RELEASE_TYPE`, `RELEASE_PRERELEASE_LIMIT`, `RELEASE_PRERELEASE_ASSET_LIMIT` y las dos listas de tags inicializan los ajustes globales en el primer arranque, igual que las demás opciones de réplica. La [página de variables de entorno](/docs/environment-variables/) enumera el resto.
+
+## Las cuentas del disco
+
+Toma un proyecto que publica un lanzamiento cada dos semanas con cinco builds de plataforma de 40 MB cada uno. Son 200 MB por lanzamiento y unos 5 GB de archivos al año, para un solo repositorio. Con el límite de lanzamientos en 25 y sin límite de archivos, la primera réplica descarga unos 5 GB y cada sincronización posterior añade los 200 MB del lanzamiento más reciente. Con el campo **Con archivos** en 3, la primera réplica descarga 600 MB. Cada lanzamiento posterior sigue añadiendo 200 MB, porque un lanzamiento nuevo está dentro del límite y recibe sus archivos, y los archivos del lanzamiento que salió de los tres primeros se quedan en el disco hasta que los quites. El crecimiento continuo es el mismo; lo que ahorras es la carga inicial de todos los builds antiguos.
+
+Con **Eliminar archivos de lanzamientos antiguos** activado, la situación cambia: cuando un lanzamiento sale de los tres primeros, sus 200 MB se van con él, así que el destino se mantiene en torno a 600 MB en lugar de crecer sin límite.
+
+Multiplica por el número de repositorios que publican binarios y compáralo con el espacio libre del servidor de Gitea. Gitea guarda los adjuntos de los lanzamientos en su propio almacenamiento de adjuntos, separado de los objetos git y de LFS, así que revisa esa ruta cuando planifiques la capacidad.
+
+## Dónde se aplican los lanzamientos
+
+Los lanzamientos se leen de la API del origen, así que se replican desde GitHub y desde orígenes Gitea, Forgejo y Codeberg. Para orígenes GitLab el interruptor Lanzamientos y tags está desactivado, y para destinos GitHub o GitLab no se crean lanzamientos, porque el motor de push solo mueve ramas y tags. Por eso los dos límites importan para destinos Gitea y Forgejo y se ignoran en los demás.
+
+## Preguntas frecuentes
+
+### ¿Bajar el límite de lanzamientos elimina lanzamientos en Gitea?
+
+Sí para el límite de lanzamientos, no para el límite de archivos. El límite de lanzamientos es un ajuste de retención: en la siguiente sincronización la réplica quita los lanzamientos más antiguos que quedan fuera de los N más recientes. El límite de archivos solo decide si una sincronización sube archivos, y bajarlo nunca quita archivos que ya llegaron a Gitea.
+
+### ¿Puedo omitir las betas y las release candidates?
+
+Desmarca la casilla **Prelanzamientos**, o elige **Solo estables** en las **Opciones de réplica** del repositorio. Todo lo que el origen marca como prelanzamiento se omite entonces, y los prelanzamientos que ya están en Gitea se quitan en la siguiente sincronización.
+
+### ¿Se vuelven a sincronizar los archivos si subo el límite?
+
+Sí, para los lanzamientos dentro del nuevo límite que antes no recibieron sus archivos. La siguiente sincronización sube lo que falta.
+
+### ¿Puedo omitir por completo los lanzamientos de un repositorio?
+
+Desactiva la fila **Lanzamientos** en las **Opciones de réplica** de ese repositorio. La [guía de LFS](/es/use-cases/mirror-git-lfs-repositories/) usa el mismo diálogo por el mismo motivo.
+
+## Guías relacionadas
+
+- [Replicar incidencias y pull requests](/es/use-cases/mirror-github-issues-pull-requests/)
+- [Replicar repositorios con Git LFS](/es/use-cases/mirror-git-lfs-repositories/)
+- [Referencia de configuración](/docs/configuration/)

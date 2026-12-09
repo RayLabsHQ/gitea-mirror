@@ -1,0 +1,88 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: zh-CN
+title: "随时准备离开 GitHub"
+description: "用 Gitea Mirror 保持一个始终最新的备用方案，GitHub 的政策或价格变动永远不会让您的项目停摆。"
+canonical: "https://gitea-mirror.raylabs.io/zh-cn/use-cases/vendor-lock-in-prevention/"
+---
+
+# 随时准备离开 GitHub
+
+## 让退路一直敞开
+
+GitHub 可能不经通知就修改价格、认证规则或服务条款。只要 Gitea Mirror 在运行，您掌控的基础设施里就始终有一份代码和元数据的实时副本，切换到自托管的 Gitea、Forgejo 或其他平台，只是改一下 DNS，而不是一场紧急救火。
+
+## 准备工作
+
+- 一个可用于生产的 Gitea 实例（使用您平常的存储和 TLS）
+- 已配置好所属者发现和元数据同步的 Gitea Mirror
+- 记录当前 GitHub 组织结构的文档（用于核对）
+- 可选：反向代理加 SSO，让切换过程更顺滑
+
+## 操作步骤
+
+### 1. 持续镜像所有内容
+
+- 在 **配置 → 连接配置** 中，把您关心的每一个 GitHub 组织都添加为所属者。自动发现会在下一次调度运行时拉取新仓库。
+- 把组织策略设为 **保留结构**，让 Gitea 沿用 GitHub 的组织结构。
+- 打开 **镜像内容**，启用元数据、Release 和 Git LFS，确保 [Issue、Pull Request](/zh-cn/use-cases/mirror-github-issues-pull-requests/) 和[二进制文件](/zh-cn/use-cases/mirror-git-lfs-repositories/)在切换后依然完好。
+
+### 2. 模拟一次切换
+
+1. 选一个试点团队。
+2. 请他们在一个迭代周期内只在 Gitea 镜像上工作。
+3. 收集他们关于权限、Webhook、CI 集成的反馈，并做调整。
+
+### 3. 让集成同时接入两边
+
+- 用镜像过来的令牌，把 CI（例如 Woodpecker、Jenkins）同时指向 GitHub 和 Gitea。
+- 保持 Webhook 负载格式一致，这样切换之后自动化也能继续运行。
+- 把机密（部署密钥、机器人账号）也同步到 Gitea 组织，扫清障碍。
+
+### 4. 写下切换流程
+
+- 写一份运维手册：DNS 更新、Webhook 修改、`git remote set-url` 命令。
+- 把这份文档放在镜像里做版本管理，让更新保持同步。
+- 每年演练两次，并写明必要时如何回退到 GitHub。
+
+### 5. 在另一台主机上再留一份副本
+
+从 3.31 起，目标平台不一定非得是 Gitea。**Forgejo** 是一个独立的目标平台类型，**GitHub** 和 **GitLab** 则是推送目标（这两个还处于测试版）。再建一个 Gitea Mirror 账号，把一个 GitLab 群组设为它的目标平台，就能在另一家公司的基础设施上免费多存一份副本，推送引擎每次同步都会让它与源平台完全一致。每个账号只有一个目标平台，所以每个目标平台各用一个账号。参见[镜像到 GitHub 或 GitLab](/zh-cn/use-cases/mirror-to-github-or-gitlab/)。
+
+### 6. 留意偏差
+
+- 每周查看仓库页面，看看有没有新项目、新团队或权限不一致的情况。
+- 检查 **自动化** 标签页：只要调度器启用，自动发现就会让所属者列表保持最新。
+- 用活动日志和 `/api/events` 导出，在超出恢复点目标之前对失败发出告警。
+- 时不时在 **仓库清理策略** 卡片上运行一次 **与目标平台核对**。它会列出 Gitea 上数据库不知道的镜像，以及镜像已经不在的数据库记录，并在您确认后修复这两类问题，不删除任何东西。参见[接管已有的 Gitea 镜像](/zh-cn/use-cases/adopt-existing-gitea-mirrors/)。
+
+## 成功标准
+
+- 开发者可以把 `origin` 远程改为 Gitea，并且推送不报错。
+- 只指向镜像时，CI 流水线也能成功运行。
+- 所有活跃仓库都在您的 SLA 内完成同步（例如距上次运行不超过 2 小时）。
+- 运维手册包含联系人信息、回退步骤和验证清单。
+
+## 相关操作手册
+
+- [把 GitHub 同步到自托管的 Gitea](/zh-cn/use-cases/sync-github-to-self-hosted-gitea/)
+- [用 Helm Chart 部署 Gitea Mirror](/zh-cn/use-cases/deploy-with-helm-chart/)
+
+## 常见问题
+
+### 怎样确认镜像还在捕获新仓库？
+
+在 **配置 → 连接配置** 页面查看 `Last imported` 时间，并确认 **自动化** 中的调度器已启用。每次定时同步都会运行自动发现。
+
+### 为可能的切换做准备，同步间隔应该设多少？
+
+对活跃的组织，把 **自动同步** 设为 15–30 分钟。这样即使必须突然转移，落后也远不到一小时。
+
+### 切换过程可以写成脚本吗？
+
+可以。用 `/api/export` 导出的配置 JSON 和导出的仓库 CSV 生成运维手册，再配合基础设施即代码（DNS、反向代理、CI），让切换端点变成可重复的操作。
+
+## 相关指南
+
+- [完整的迁移指南](/zh-cn/use-cases/migrate-github-to-gitea/)：真正要走的时候
+- [备份工具对比](/comparison/github-backup-tools/)：把这种做法和其他方案比较一下

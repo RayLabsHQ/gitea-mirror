@@ -1,0 +1,136 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: fr
+title: "Sauvegarder vos dépôts GitHub avec Gitea Mirror"
+description: "Un guide pensé pour le homelab : mettre GitHub en miroir dans un Gitea auto-hébergé, avec des synchronisations planifiées, des contrôles de santé et des tests de restauration."
+canonical: "https://gitea-mirror.raylabs.io/fr/use-cases/backup-github-repositories/"
+---
+
+# Sauvegarder vos dépôts GitHub avec Gitea Mirror
+
+## Pourquoi c’est important pour un homelab
+
+GitHub fonctionne très bien, jusqu’au jour où une panne, un changement de SSO ou un compte bloqué vous coupe de vos projets. Gitea Mirror garde une copie auto-hébergée de tout (historique, métadonnées, LFS) pour que vous puissiez continuer à travailler en local. Ce guide passe en revue l’installation Docker minimale fournie avec le projet et montre comment prouver que vos sauvegardes fonctionnent vraiment.
+
+Ce guide couvre le cas par défaut, de GitHub vers Gitea. Depuis la version 3.30, la source peut aussi être [GitLab](/fr/use-cases/mirror-gitlab-to-gitea/) ou [Codeberg, Forgejo et Gitea](/fr/use-cases/backup-codeberg-forgejo-repositories/), et depuis la 3.31 la destination peut être Forgejo, ou [GitHub ou GitLab](/fr/use-cases/mirror-to-github-or-gitlab/) grâce à un moteur de push. Les cibles push GitHub et GitLab sont marquées bêta dans les paramètres.
+
+## Prérequis
+
+- Docker Engine et Compose sur la machine qui fera tourner le miroir
+- Un jeton d’accès personnel GitHub (classic) avec `repo`, plus la case `read:org` sous `admin:org` si vous mettez des organisations en miroir (laissez les cases write/admin décochées)
+- Une instance Gitea auto-hébergée (elle peut tourner sur la même machine) et des identifiants d’administrateur ou de propriétaire d’organisation
+- Les ports 4321 (interface web) et 3000 (Gitea par défaut) ouverts sur votre réseau
+
+## Étape par étape
+
+### 1. Cloner le dépôt et démarrer la stack
+
+```bash
+git clone https://github.com/RayLabsHQ/gitea-mirror.git
+cd gitea-mirror
+docker compose -f docker-compose.alt.yml up -d
+```
+
+Le fichier compose `alt` est livré avec des valeurs par défaut raisonnables pour un miroir de sauvegarde sur un seul nœud. Il stocke les données dans `./data`. Pour utiliser un autre chemin, modifiez le montage du volume (par exemple `- /srv/gitea-mirror:/app/data`).
+
+Vérifiez les conteneurs :
+
+```bash
+docker compose -f docker-compose.alt.yml ps
+docker compose -f docker-compose.alt.yml logs -f gitea-mirror
+```
+
+Attendez la ligne `Runtime server listening` dans les logs avant de continuer.
+
+### 2. Créer les jetons et connecter GitHub
+
+1. Créez un jeton d’accès personnel GitHub (classic) avec `repo` activé et, dans la section `admin:org`, cochez `read:org` pour que le miroir puisse lister les dépôts des organisations. Laissez `write:org` et `admin:org` décochés.
+2. Connectez-vous à Gitea et créez un jeton d’accès pour un compte administrateur ou propriétaire avec `write:repository` et `write:organization` (la seconde portée permet au miroir de créer les organisations de destination).
+3. Ouvrez `http://<host>:4321` et créez un compte : le premier utilisateur devient administrateur.
+4. Cliquez sur **Configurer GitHub** dans le tableau de bord, ou ouvrez **Configuration** depuis la barre latérale :
+   - Dans l’onglet **Connexions**, ajoutez votre compte GitHub sous **Sources** avec **Ajouter une source**, puis renseignez l’URL et le jeton Gitea.
+   - Choisissez la structure des organisations pour la destination.
+   - Dans l’onglet **Automatisation**, activez **Synchronisation automatique**. La synchronisation tourne tous les jours à 22:00, sauf si vous choisissez une autre heure.
+
+### 3. Préparer votre première sauvegarde
+
+Dans le tableau de bord :
+
+1. Cliquez sur **Mettre le dépôt en miroir** pour un petit projet de test.
+2. Ouvrez Gitea et vérifiez que le miroir apparaît sous le bon propriétaire ou la bonne organisation.
+3. Dans **Configuration → Mise en miroir**, ouvrez la carte **Contenu du miroir** pour activer **Métadonnées du dépôt** et **Objets Git LFS** si vous avez besoin des tickets, des wikis ou de gros fichiers. Les métadonnées amènent les [tickets et les pull requests](/fr/use-cases/mirror-github-issues-pull-requests/) ; LFS a [son propre guide](/fr/use-cases/mirror-git-lfs-repositories/), à lire avant de l’activer pour tout le compte.
+
+Pour une couverture plus large, passez la stratégie d’organisation sur **Conserver la structure** : Gitea reproduira alors automatiquement la structure de vos organisations GitHub.
+
+### 4. Activer les synchronisations automatiques et le nettoyage
+
+Ouvrez **Configuration → Automatisation** dans l’interface web.
+
+- Activez **Synchronisation automatique** et choisissez un intervalle selon la fraîcheur voulue pour le miroir (**Toutes les heures** pour les dépôts actifs, **Tous les jours** suffit pour des archives).
+- Laissez le planificateur activé : la découverte automatique en fait partie, donc les nouveaux dépôts GitHub et les nouvelles étoiles sont récupérés au passage suivant.
+- Si vous voulez que le miroir fasse le ménage quand des dépôts GitHub disparaissent, activez la carte **Nettoyage des dépôts** et laissez l’action sur **Archiver** pour garder l’historique intact.
+
+<figure class="mt-8 flex flex-col items-center">
+  <img
+    src="/assets/automation.png"
+    alt="L’onglet Automatisation de Gitea Mirror avec Synchronisation automatique, Maintenance de la base de données et Protection contre les mises à jour destructives."
+    class="w-full max-w-5xl rounded-xl border border-muted shadow-sm dark:hidden"
+    loading="lazy"
+  />
+  <img
+    src="/assets/automation_dark.png"
+    alt="L’onglet Automatisation de Gitea Mirror avec Synchronisation automatique, Maintenance de la base de données et Protection contre les mises à jour destructives."
+    class="w-full max-w-5xl rounded-xl border border-muted shadow-sm hidden dark:block"
+    loading="lazy"
+  />
+  <figcaption class="mt-3 text-sm text-muted-foreground text-center">
+    Configurez le planificateur et les règles de nettoyage depuis l’onglet Automatisation pour que les miroirs GitHub restent à jour sans tâches cron manuelles.
+  </figcaption>
+</figure>
+
+### 5. Prouver que la sauvegarde fonctionne
+
+Traitez le miroir comme n’importe quel autre élément de votre plan de reprise d’activité :
+
+1. Bloquez temporairement l’accès sortant à GitHub sur votre machine.
+2. Clonez depuis Gitea à la place : `git clone http://<gitea-host>/<owner>/<repo>.git`.
+3. Vérifiez que l’historique des commits, les tags, les publications et les tickets sont bien là.
+4. Levez le blocage et documentez les étapes de restauration dans le wiki de votre homelab.
+
+## Contrôles de santé et supervision
+
+- Le conteneur expose `/api/health` ; ajoutez-le à Uptime Kuma, Healthchecks.io ou Prometheus.
+- Les échecs de mise en miroir apparaissent dans le journal d’activité ; vous pouvez les exporter via l’endpoint `/api/events`.
+- Surveillez l’espace disque de la machine Gitea : c’est là que se trouvent réellement les dépôts en miroir et les blobs LFS. Le volume `data/` de Gitea Mirror reste petit (la base SQLite plus, en option, des bundles de sauvegarde pris avant chaque synchronisation).
+
+## Conseils de sécurisation
+
+- Placez la stack derrière un reverse proxy (Traefik, Caddy, Nginx) et activez TLS.
+- Renouvelez les jetons GitHub et Gitea chaque trimestre ; l’interface signale les identifiants expirés.
+- Faites des snapshots du volume `data/` (ZFS/BTRFS) ou sauvegardez-le avec `restic` pour que le miroir survive à une panne de la machine.
+
+## Pour aller plus loin
+
+- Ouvrez le miroir en lecture seule aux utilisateurs qui n’ont pas besoin d’accéder à GitHub.
+- Passez aux guides [Helm](/fr/use-cases/deploy-with-helm-chart/) ou [Proxmox LXC](/fr/use-cases/proxmox-lxc-homelab/) quand l’installation sur un seul nœud ne suffit plus.
+
+## FAQ
+
+### Gitea Mirror copie-t-il les tickets, les pull requests, les publications et LFS ?
+
+Oui. Activez **Métadonnées du dépôt**, **Publications et tags** et **Objets Git LFS** dans **Configuration → Mise en miroir → Contenu du miroir**. Les pull requests sont mises en miroir sous forme de tickets enrichis, avec les branches liées et les métadonnées.
+
+### À quelle fréquence synchroniser les sauvegardes GitHub ?
+
+La plupart des homelabs choisissent entre 30 et 120 minutes. Une fréquence plus élevée améliore le RPO mais consomme davantage de quota d’API GitHub ; ajustez par organisation ou par dépôt si seuls quelques projets sont critiques.
+
+### Où sont stockées les sauvegardes et comment restaurer ?
+
+Les dépôts en miroir se trouvent dans le stockage de votre instance Gitea, car c’est Gitea qui fait réellement la mise en miroir. Le dossier `data/` de Gitea Mirror contient sa base SQLite (configuration, historique des tâches) et, en option, des bundles de sauvegarde pris avant synchronisation. Pour restaurer le code, clonez depuis Gitea ; pour restaurer le service de miroir, déplacez le volume `data/` vers un nouveau déploiement et reconnectez-vous.
+
+## Guides associés
+
+- [Automatiser la planification](/fr/use-cases/github-backup-automation/) pour que les sauvegardes tournent sans vous
+- [Les limites de débit de l’API GitHub](/fr/use-cases/github-api-rate-limits/) et pourquoi des synchronisations fréquentes coûtent peu
+- [Migrer entièrement vers Gitea](/fr/use-cases/migrate-github-to-gitea/) quand la sauvegarde se transforme en plan de départ
+- [Comparer les outils de sauvegarde](/comparison/github-backup-tools/) si vous hésitez encore sur l’approche

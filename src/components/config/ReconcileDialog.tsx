@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { GitCompare, LoaderCircle } from "lucide-react";
 import { toast } from "sonner";
+import { useTranslations } from "use-intl";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -41,6 +42,13 @@ interface ReconcileResponse {
 const RECONCILE_API_PATH = withBase("/api/cleanup/reconcile");
 const MAX_LISTED = 8;
 
+/** A failed request the server gave no message for; the dialog words it. */
+class ReconcileRequestFailed extends Error {
+  constructor(readonly status: number) {
+    super(`Reconcile failed (${status})`);
+  }
+}
+
 async function postReconcile(body: {
   dryRun: boolean;
   adoptUntracked?: boolean;
@@ -54,7 +62,8 @@ async function postReconcile(body: {
   });
   const data = (await response.json().catch(() => ({}))) as Partial<ReconcileResponse>;
   if (!response.ok || !data.success || !data.report) {
-    throw new Error(data.error || `Reconcile failed (${response.status})`);
+    if (data.error) throw new Error(data.error);
+    throw new ReconcileRequestFailed(response.status);
   }
   return data as ReconcileResponse;
 }
@@ -70,6 +79,7 @@ function RepoList({
   hint: string;
   tone?: "muted" | "amber" | "rose";
 }) {
+  const t = useTranslations("config.reconcile");
   const shown = items.slice(0, MAX_LISTED);
   const rest = items.length - shown.length;
   const countClass =
@@ -93,7 +103,7 @@ function RepoList({
             </li>
           ))}
           {rest > 0 && (
-            <li className="pt-1 font-sans text-muted-foreground">and {rest} more</li>
+            <li className="pt-1 font-sans text-muted-foreground">{t("andMore", { count: rest })}</li>
           )}
         </ul>
       )}
@@ -111,6 +121,8 @@ interface ReconcileDialogProps {
  * open, then applies the opt-in fixes the user ticks.
  */
 export function ReconcileDialog({ open, onOpenChange }: ReconcileDialogProps) {
+  const t = useTranslations("config.reconcile");
+  const tc = useTranslations("common");
   const [loading, setLoading] = useState(false);
   const [applying, setApplying] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -120,6 +132,16 @@ export function ReconcileDialog({ open, onOpenChange }: ReconcileDialogProps) {
   const [reset, setReset] = useState(false);
   const [relocate, setRelocate] = useState(false);
 
+  const errorText = useCallback(
+    (err: unknown) =>
+      err instanceof ReconcileRequestFailed
+        ? t("failedStatus", { status: String(err.status) })
+        : err instanceof Error
+          ? err.message
+          : t("failed"),
+    [t]
+  );
+
   const runDryRun = useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -127,12 +149,13 @@ export function ReconcileDialog({ open, onOpenChange }: ReconcileDialogProps) {
       const result = await postReconcile({ dryRun: true });
       setReport(result.report);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Reconcile failed");
+      setError(errorText(err));
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [errorText]);
 
+  // Only on open: runDryRun changes with the language, which is no reason to ask again.
   useEffect(() => {
     if (!open) return;
     setReport(null);
@@ -141,7 +164,7 @@ export function ReconcileDialog({ open, onOpenChange }: ReconcileDialogProps) {
     setReset(false);
     setRelocate(false);
     void runDryRun();
-  }, [open, runDryRun]);
+  }, [open]);
 
   const apply = async () => {
     if (!adopt && !reset && !relocate) return;
@@ -157,14 +180,14 @@ export function ReconcileDialog({ open, onOpenChange }: ReconcileDialogProps) {
       const summary = result.applied ?? { adopted: 0, reset: 0, relocated: 0, skipped: 0 };
       setApplied(summary);
       toast.success(
-        `Adopted ${summary.adopted} untracked mirror${summary.adopted === 1 ? "" : "s"}, recorded ${summary.relocated} new location${summary.relocated === 1 ? "" : "s"}, reset ${summary.reset} missing row${summary.reset === 1 ? "" : "s"}`
+        t("appliedToast", { adopted: summary.adopted, relocated: summary.relocated, reset: summary.reset })
       );
       setAdopt(false);
       setReset(false);
       setRelocate(false);
       await runDryRun();
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Reconcile failed";
+      const message = errorText(err);
       setError(message);
       toast.error(message);
     } finally {
@@ -182,16 +205,14 @@ export function ReconcileDialog({ open, onOpenChange }: ReconcileDialogProps) {
     <Dialog open={open} onOpenChange={(next) => !busy && onOpenChange(next)}>
       <DialogContent className="sm:max-w-[560px]">
         <DialogHeader>
-          <DialogTitle>Reconcile with destination</DialogTitle>
-          <DialogDescription>
-            Compares what the destination holds with the repositories this app tracks. Only mirrors of the configured source are considered. Nothing is deleted or archived here.
-          </DialogDescription>
+          <DialogTitle>{t("title")}</DialogTitle>
+          <DialogDescription>{t("description")}</DialogDescription>
         </DialogHeader>
 
         {loading && !report && (
           <div className="flex items-center gap-2 py-6 text-sm text-muted-foreground">
             <LoaderCircle className="h-4 w-4 animate-spin" />
-            Listing the destination…
+            {t("listing")}
           </div>
         )}
 
@@ -206,59 +227,67 @@ export function ReconcileDialog({ open, onOpenChange }: ReconcileDialogProps) {
           // otherwise widen the track past the panel instead of truncating.
           <div className="min-w-0 space-y-4">
             <p className="text-[12px] text-muted-foreground">
-              {report.totalOnDestination} repositor{report.totalOnDestination === 1 ? "y" : "ies"} under{" "}
-              {report.scannedOwners.length} owner{report.scannedOwners.length === 1 ? "" : "s"} on the destination,{" "}
-              {report.healthyCount} tracked and present.
+              {t("summary", {
+                total: report.totalOnDestination,
+                owners: report.scannedOwners.length,
+                healthy: report.healthyCount,
+              })}
               {(report.elsewhereCount ?? 0) > 0 && (
-                <>
-                  {" "}
-                  {report.elsewhereCount} row{report.elsewhereCount === 1 ? " is" : "s are"} mirrored to a previous
-                  destination and {report.elsewhereCount === 1 ? "was" : "were"} left out.
-                </>
+                <> {t("elsewhere", { count: report.elsewhereCount ?? 0 })}</>
               )}
               {report.skippedOwners.length > 0 && (
-                <> Not found there: {report.skippedOwners.join(", ")}.</>
+                <> {t("notFoundThere", { owners: report.skippedOwners.join(", ") })}</>
               )}
             </p>
 
             <RepoList
-              title="On the destination, not in the database"
+              title={t("untrackedTitle")}
               items={report.untracked.map((r) => r.location)}
-              hint="Mirrors of your source that this app does not know about. Adopting them adds a row so scheduled sync and cleanup include them."
+              hint={t("untrackedHint")}
               tone={untrackedCount > 0 ? "amber" : "muted"}
             />
             <RepoList
-              title="Moved on the destination"
-              items={report.moved.map((r) => `${r.to} (was ${r.from})`)}
-              hint="Rows whose recorded mirror is gone while a mirror of the same source sits under another owner, usually after a transfer in Gitea. Recording the new location makes sync follow it."
+              title={t("movedTitle")}
+              items={report.moved.map((r) => t("movedItem", { to: r.to, from: r.from }))}
+              hint={t("movedHint")}
               tone={movedCount > 0 ? "amber" : "muted"}
             />
             <RepoList
-              title="In the database, gone from the destination"
-              items={report.missing.map((r) => `${r.fullName} (was ${r.location})`)}
-              hint="Rows marked mirrored whose repository is no longer there. Resetting them makes the next mirror run recreate the mirror."
+              title={t("missingTitle")}
+              items={report.missing.map((r) => t("missingItem", { name: r.fullName, location: r.location }))}
+              hint={t("missingHint")}
               tone={missingCount > 0 ? "rose" : "muted"}
             />
             {report.notManaged.length > 0 && (
               <RepoList
-                title="Not managed by gitea-mirror"
+                title={t("notManagedTitle")}
                 items={report.notManaged.map((r) => `${r.location} (${r.reason})`)}
-                hint="Native repositories, mirrors of other hosts, and second copies of a tracked mirror. These are listed for information and never touched."
+                hint={t("notManagedHint")}
               />
             )}
             {report.unverified.length > 0 && (
               <RepoList
-                title="Could not be verified"
+                title={t("unverifiedTitle")}
                 items={report.unverified.map((r) => `${r.fullName}: ${r.error}`)}
-                hint="The destination did not answer the presence check for these rows. They were left alone."
+                hint={t("unverifiedHint")}
                 tone="amber"
               />
             )}
 
             {applied && (
               <p className="text-[12px] text-muted-foreground">
-                Applied: adopted {applied.adopted}, recorded {applied.relocated}, reset {applied.reset}
-                {applied.skipped > 0 ? `, skipped ${applied.skipped}` : ""}. The lists above are refreshed.
+                {applied.skipped > 0
+                  ? t("appliedSummarySkipped", {
+                      adopted: applied.adopted,
+                      relocated: applied.relocated,
+                      reset: applied.reset,
+                      skipped: applied.skipped,
+                    })
+                  : t("appliedSummary", {
+                      adopted: applied.adopted,
+                      relocated: applied.relocated,
+                      reset: applied.reset,
+                    })}
               </p>
             )}
 
@@ -271,10 +300,8 @@ export function ReconcileDialog({ open, onOpenChange }: ReconcileDialogProps) {
                   className="mt-0.5"
                 />
                 <span>
-                  Adopt the {untrackedCount} untracked mirror{untrackedCount === 1 ? "" : "s"}
-                  <span className="block text-[12px] text-muted-foreground">
-                    Creates database rows from the source URL of each mirror.
-                  </span>
+                  {t("adopt", { count: untrackedCount })}
+                  <span className="block text-[12px] text-muted-foreground">{t("adoptHelp")}</span>
                 </span>
               </label>
               <label className="flex cursor-pointer items-start gap-3 text-sm">
@@ -285,10 +312,8 @@ export function ReconcileDialog({ open, onOpenChange }: ReconcileDialogProps) {
                   className="mt-0.5"
                 />
                 <span>
-                  Record the {movedCount} new location{movedCount === 1 ? "" : "s"}
-                  <span className="block text-[12px] text-muted-foreground">
-                    Points each row at where its mirror is now. Nothing is moved, created or deleted on the destination.
-                  </span>
+                  {t("relocate", { count: movedCount })}
+                  <span className="block text-[12px] text-muted-foreground">{t("relocateHelp")}</span>
                 </span>
               </label>
               <label className="flex cursor-pointer items-start gap-3 text-sm">
@@ -299,10 +324,8 @@ export function ReconcileDialog({ open, onOpenChange }: ReconcileDialogProps) {
                   className="mt-0.5"
                 />
                 <span>
-                  Reset the {missingCount} missing row{missingCount === 1 ? "" : "s"}
-                  <span className="block text-[12px] text-muted-foreground">
-                    Marks them as imported so the next mirror run recreates them. Rows are never deleted.
-                  </span>
+                  {t("resetRows", { count: missingCount })}
+                  <span className="block text-[12px] text-muted-foreground">{t("resetHelp")}</span>
                 </span>
               </label>
             </div>
@@ -311,15 +334,15 @@ export function ReconcileDialog({ open, onOpenChange }: ReconcileDialogProps) {
 
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
-            Close
+            {tc("close")}
           </Button>
           <Button type="button" variant="outline" onClick={() => void runDryRun()} disabled={busy}>
             {loading ? <LoaderCircle className="h-4 w-4 animate-spin" /> : null}
-            Check again
+            {t("checkAgain")}
           </Button>
           <Button type="button" onClick={() => void apply()} disabled={busy || nothingTicked}>
             {applying ? <LoaderCircle className="h-4 w-4 animate-spin" /> : null}
-            Apply
+            {tc("apply")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -329,6 +352,7 @@ export function ReconcileDialog({ open, onOpenChange }: ReconcileDialogProps) {
 
 /** The button that opens the dialog, for the Repository Cleanup card. */
 export function ReconcileDestinationButton() {
+  const t = useTranslations("config.reconcile");
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -340,7 +364,7 @@ export function ReconcileDestinationButton() {
         onClick={() => setOpen(true)}
       >
         <GitCompare className="h-3.5 w-3.5" />
-        Reconcile with destination
+        {t("title")}
       </Button>
       <ReconcileDialog open={open} onOpenChange={setOpen} />
     </>

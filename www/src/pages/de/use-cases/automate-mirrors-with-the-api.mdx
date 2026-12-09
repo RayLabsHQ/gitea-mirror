@@ -1,0 +1,151 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: de
+title: "Mirrors mit der API und API-Schlüsseln automatisieren"
+description: "Erstelle einen API-Schlüssel, füge aus einem Skript oder einem GitHub-Actions-Workflow ein Repository hinzu, starte einen Mirror und verfolge den Status, ohne das Dashboard zu öffnen."
+canonical: "https://gitea-mirror.raylabs.io/de/use-cases/automate-mirrors-with-the-api/"
+---
+
+# Mirrors mit der API und API-Schlüsseln automatisieren
+
+## Das Dashboard ist nicht der einzige Zugang
+
+Alles, was die Weboberfläche tut, läuft über JSON-Endpunkte unter `/api`. Seit Version 3.30 kannst du sie ohne Browser-Sitzung aufrufen: Erstelle einen API-Schlüssel, pack ihn in einen Header, und dieselben Endpunkte antworten einem Skript, einem CI-Job oder einem Workflow-Werkzeug wie n8n.
+
+Typische Gründe dafür:
+
+- Ein Template-Repository legt ein neues Projekt auf GitHub an, und du willst es gespiegelt haben, sobald es existiert, nicht erst beim nächsten geplanten Import.
+- Eine Deploy-Pipeline soll erst fertig sein, wenn der Mirror aktuell ist.
+- Ein Monitoring-System soll Alarm schlagen, wenn ein Repository seit einem Tag scheitert.
+
+## Schritt für Schritt
+
+### 1. Einen Schlüssel erstellen
+
+Melde dich an, öffne **Konfiguration → Zugriff** und such die Karte **API-Schlüssel**. Klicke auf **Schlüssel erstellen**, gib ihm einen Namen und wähle eine Laufzeit: unbegrenzt, 30 Tage, 90 Tage oder ein Jahr. Der Schlüssel wird nur einmal angezeigt. Kopier ihn; danach sind in der Liste nur noch seine ersten Zeichen sichtbar.
+
+Schlüssel beginnen mit `gm_`, gehören dem Benutzer, der sie erstellt hat, und haben dieselben Rechte wie dessen Sitzung. Sie werden gehasht gespeichert. Widerrufe einen Schlüssel in derselben Liste, wenn ein Skript ausgemustert wird oder ein Secret nach außen gelangt.
+
+### 2. Den Schlüssel mitschicken
+
+Pack den Schlüssel in den Header `x-api-key`. Jeder Endpunkt, der ein Sitzungs-Cookie akzeptiert, akzeptiert stattdessen auch den Header.
+
+```bash
+curl -sS "https://mirror.example.com/api/github/repositories" \
+  -H "x-api-key: gm_..."
+```
+
+Ein fehlender, fehlerhafter, abgelaufener oder widerrufener Schlüssel bekommt eine `401` mit `{"success": false, "error": "Unauthorized"}`. Läuft die App unter einem Basispfad, stell ihn jeder URL voran.
+
+### 3. Ein Repository hinzufügen und spiegeln
+
+Hinzufügen und Spiegeln sind zwei Aufrufe. Der erste sucht das Repository in der eingerichteten Quelle und speichert es mit dem Status `imported`. Der zweite startet den Mirror im Hintergrund.
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+
+BASE="https://mirror.example.com"
+KEY="gm_..."
+
+added=$(curl -sS -X POST "$BASE/api/sync/repository" \
+  -H "x-api-key: $KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"owner":"octocat","repo":"hello-world"}')
+
+id=$(echo "$added" | jq -r '.repository.id')
+
+curl -sS -X POST "$BASE/api/job/mirror-repo" \
+  -H "x-api-key: $KEY" \
+  -H "Content-Type: application/json" \
+  -d "{\"repositoryIds\":[\"$id\"]}"
+```
+
+Der Aufruf zum Hinzufügen liefert `409`, wenn das Repository schon erfasst ist. Schick `"force": true`, um stattdessen seine Metadaten zu aktualisieren, oder spring mit der ID aus dem Listen-Endpunkt direkt zum Aufruf fürs Spiegeln. Ein optionales Feld `destinationOrg` legt für dieses eine Repository eine andere Zielorganisation fest.
+
+`POST /api/job/sync-repo` nimmt denselben Body und synchronisiert Repositories neu, die schon gespiegelt sind. Das ist der Aufruf, den eine Deploy-Pipeline braucht.
+
+### 4. Den Status verfolgen
+
+`GET /api/github/repositories` listet jedes erfasste Repository, egal aus welcher Quelle (der Pfad hat aus Kompatibilitätsgründen seinen Namen behalten). Jeder Eintrag enthält `status`, `lastMirrored`, `errorMessage` und `mirroredLocation`. Der Status ist einer von `imported`, `mirroring`, `mirrored`, `failed`, `syncing`, `synced`, `skipped`, `ignored`, `pending-approval`, `deleting`, `deleted` oder `archived`. `pending-approval` heißt, dass der Force-Push-Schutz die Synchronisierung angehalten hat, bis jemand sie freigibt oder verwirft. Behandle diesen Status also als Haltepunkt.
+
+Der Mirror startet im Hintergrund, nachdem der Aufruf zurückgekehrt ist, die erste Abfrage kann also noch `imported` lesen. Warte auf einen endgültigen Status statt darauf, dass der Status nicht mehr `mirroring` ist:
+
+```bash
+while true; do
+  status=$(curl -sS "$BASE/api/repositories/$id" -H "x-api-key: $KEY" | jq -r '.repository.status')
+  case "$status" in
+    mirrored|synced|failed|pending-approval|skipped|ignored) break ;;
+  esac
+  sleep 10
+done
+echo "$status"
+```
+
+Für eine Erreichbarkeitsprüfung ohne Schlüssel antwortet `GET /api/health`, das auch die Probes des Helm-Charts nutzen.
+
+## Ein Beispiel mit GitHub Actions
+
+Ein Workflow im Template-Repository, der jedes neue Repository bei seinem ersten Push beim Mirror anmeldet:
+
+```yaml
+name: Register with Gitea Mirror
+on:
+  push:
+    branches: [main]
+
+jobs:
+  register:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Add and mirror
+        env:
+          BASE: ${{ secrets.MIRROR_URL }}
+          KEY: ${{ secrets.MIRROR_API_KEY }}
+        run: |
+          owner="${GITHUB_REPOSITORY%%/*}"
+          repo="${GITHUB_REPOSITORY##*/}"
+          added=$(curl -sS -X POST "$BASE/api/sync/repository" \
+            -H "x-api-key: $KEY" -H "Content-Type: application/json" \
+            -d "{\"owner\":\"$owner\",\"repo\":\"$repo\"}" || true)
+          id=$(echo "$added" | jq -r '.repository.id // empty')
+          if [ -n "$id" ]; then
+            curl -sS -X POST "$BASE/api/job/mirror-repo" \
+              -H "x-api-key: $KEY" -H "Content-Type: application/json" \
+              -d "{\"repositoryIds\":[\"$id\"]}"
+          fi
+```
+
+Der Mirror muss vom Runner aus erreichbar sein. Bei einem Homelab hinter NAT heißt das meist ein Tunnel oder ein selbst gehosteter Runner im selben Netzwerk.
+
+## Organisationen und Wartung
+
+`POST /api/sync/organization` mit `{"org": "my-org", "role": "member"}` fügt eine Organisation hinzu, und `POST /api/job/mirror-org` mit `{"organizationIds": [...]}` spiegelt sie. `POST /api/cleanup/reconcile` vergleicht ein Ziel auf Gitea oder Forgejo mit der Datenbank und übernimmt mit `dryRun: false` nicht erfasste Mirrors oder setzt vermisste Zeilen zurück; die [Anleitung zu Reconcile](/de/use-cases/adopt-existing-gitea-mirrors/) erklärt, was es anfasst.
+
+## Was ein Schlüssel nicht kann
+
+- **Schlüssel verwalten.** Die Schlüssel-Endpunkte unter `/api/auth/api-key/` brauchen eine Browser-Sitzung, keinen Schlüssel, ein geleakter Schlüssel kann also keine weiteren Schlüssel erzeugen. Skripte, die Schlüssel anlegen müssen, brauchen ein Sitzungs-Cookie und einen `Origin`-Header.
+- **Für ein anderes Konto handeln.** Ein Schlüssel sieht Quelle, Ziel und Repositories des Benutzers, der ihn erstellt hat, sonst nichts.
+- **Die Limits des Hosts umgehen.** Gitea Mirror begrenzt Schlüssel nicht. Das stündliche Kontingent von GitHub gilt trotzdem, und die App verfolgt es; ein außer Kontrolle geratenes Skript stoppst du, indem du seinen Schlüssel widerrufst.
+
+Wird ein Benutzer gelöscht, werden auch seine Schlüssel gelöscht.
+
+## Häufige Fragen
+
+### Gibt es ein Ratenlimit für die API selbst?
+
+Nein. Die App vertraut dem Inhaber des Schlüssels. Läuft ein Skript beim Hinzufügen in einer Schleife, bekommt es schnell eine `409`. Läuft es beim Spiegeln in einer Schleife, reiht es Jobs ein. Bau also eine Abfrage zwischen die Aufrufe ein.
+
+### Kann ich einen Schlüssel mit dem SSE-Event-Stream nutzen?
+
+Die Endpunkte, die eine Sitzung akzeptieren, akzeptieren auch einen Schlüssel, einschließlich derer, die das Dashboard für Live-Updates nutzt. Für die meisten Automatisierungen ist es einfacher, den Listen-Endpunkt alle paar Sekunden abzufragen.
+
+### Wo finde ich die vollständige Liste der Endpunkte?
+
+Die [API-Referenz](/docs/api/) enthält die Endpunkte mit dem Aufbau von Anfrage und Antwort.
+
+## Weitere Anleitungen
+
+- [API-Referenz](/docs/api/)
+- [GitHub-Backups automatisieren](/de/use-cases/github-backup-automation/)
+- [Vorhandene Gitea-Mirrors übernehmen](/de/use-cases/adopt-existing-gitea-mirrors/)

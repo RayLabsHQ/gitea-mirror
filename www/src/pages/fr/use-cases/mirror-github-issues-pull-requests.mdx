@@ -1,0 +1,75 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: fr
+title: "Mettre en miroir les tickets et les pull requests GitHub vers Gitea"
+description: "Comment fonctionne réellement la mise en miroir des tickets et des PR : ce qui se transfère proprement, comment les pull requests deviennent des tickets Gitea consultables, et combien sont copiés à la fois."
+canonical: "https://gitea-mirror.raylabs.io/fr/use-cases/mirror-github-issues-pull-requests/"
+---
+
+# Mettre en miroir les tickets et les pull requests GitHub vers Gitea
+
+## Le code est la plus petite partie du projet
+
+Clonez n’importe quel dépôt mature et vous aurez peut-être un dixième de la connaissance réelle du projet. Le reste se trouve dans les tickets : pourquoi une décision a été prise, quels rapports de bug se sont révélés être le même bug, ce que la mainteneuse ou le mainteneur a dit en 2021 sur le cas limite exact que vous venez de rencontrer. Les discussions des pull requests portent le raisonnement des revues que le message de commit a résumé en une ligne.
+
+Rien de tout cela n’est dans git. Un miroir qui ne copie que les commits [préserve le code et perd l’historique qui l’entoure](/fr/use-cases/preserve-github-history/). Cette page explique ce que Gitea Mirror transfère et, tout aussi important, sous quelle forme cela arrive.
+
+## Tickets : un transfert presque natif
+
+Les tickets correspondent bien au modèle de tickets de Gitea, ils arrivent donc comme de vrais tickets natifs :
+
+- Le titre et le corps, avec l’auteur d’origine et les horodatages notés dans le corps (le miroir tourne sous votre compte Gitea, l’attribution est donc conservée dans le contenu plutôt que falsifiée).
+- Chaque commentaire, dans l’ordre.
+- Les labels, avec leurs couleurs, créés côté Gitea au besoin.
+- Les jalons, associés par titre.
+- L’état ouvert ou fermé.
+
+La mise en miroir est idempotente : chaque ticket en miroir porte un marqueur qui le relie à son équivalent GitHub, donc les synchronisations suivantes mettent à jour les tickets existants sur place au lieu de les dupliquer. Les nouveaux commentaires sur GitHub arrivent à la synchronisation suivante.
+
+### L’ordre compte plus que la vitesse
+
+Les tickets et les pull requests sont copiés quelques-uns à la fois : par défaut, 3 tickets et 5 pull requests en parallèle. Gitea numérote les tickets dans leur ordre d’arrivée, donc des éléments créés en parallèle peuvent arriver dans un autre ordre que sur la source. Régler `MIRROR_ISSUE_CONCURRENCY` et `MIRROR_PULL_REQUEST_CONCURRENCY` à `1` conserve l’ordre de la source, au prix d’un premier import plus lent. Combiné aux [requêtes conditionnelles basées sur les ETag](/fr/use-cases/github-api-rate-limits/), les synchronisations suivantes ne touchent qu’à ce qui a changé, si bien que la partie lente n’a lieu qu’une seule fois.
+
+## Pull requests : une conversion honnête, pas une imitation
+
+L’API de Gitea ne peut pas créer de vraies pull requests qui référencent les branches d’un dépôt externe. Une PR est un objet vivant relié à l’état des branches, et les branches d’un miroir appartiennent à GitHub. Tout outil qui prétend « mettre les PR en miroir » dans Gitea les convertit en autre chose ; la seule question est de savoir si la conversion est honnête.
+
+Gitea Mirror convertit chaque pull request en un ticket Gitea à la forme cohérente et consultable :
+
+- Marqué du label `pull-request`, pour qu’il soit à un filtre de distance et jamais mélangé par accident à votre vraie liste de tickets, plus les labels que la pull request porte sur GitHub.
+- Un titre préfixé par le numéro et le statut de la PR : `[PR #482] [MERGED] Add retry logic to sync jobs`.
+- Le corps contient la description de la PR, la liste des commits, un résumé des fichiers modifiés et le statut de fusion.
+- La conversation suit sous forme de commentaires : les commentaires, les revues et les commentaires sur des lignes de code, avec le fichier, la ligne liée dans le miroir et les lignes du diff sur lesquelles ils ont été faits.
+
+Vous obtenez l’historique des revues, consultable à côté du code qu’il décrit. Vous n’obtenez ni diff cliquable ni objet fusionnable, et aucun outil de mise en miroir ne peut honnêtement vous les donner. Pendant une [migration vers Gitea](/fr/use-cases/migrate-github-to-gitea/), fusionnez ou fermez les PR actives sur GitHub avant de basculer ; l’enregistrement converti sert à l’historique, pas à poursuivre la revue.
+
+## Les publications et les wikis complètent le tout
+
+Deux autres éléments de l’état du projet hors de git suivent quand ils sont activés :
+
+- **Publications** : les notes et les fichiers envoyés, mis en miroir avec une limite configurable du nombre de publications récentes à garder (10 par défaut, car les fichiers de publication sont souvent la partie la plus volumineuse d’un dépôt).
+- **Wikis** : chaque wiki GitHub est son propre dépôt git, et il est cloné dans le wiki du projet Gitea.
+
+## Choisir quoi mettre en miroir, et où
+
+Tout cela s’active option par option : tickets, pull requests, labels, jalons, publications et wiki ont chacun leur propre interrupteur. Depuis la v3.27.0, ces interrupteurs existent aussi par dépôt et par organisation, avec la résolution suivante : d’abord le dépôt, puis l’organisation, puis votre valeur globale par défaut. Cela permet les combinaisons utiles en pratique : les métadonnées partout sauf pour l’organisation aux 40 000 tickets, les publications uniquement pour les dépôts dont vous déployez les fichiers, [LFS désactivé pour le seul dépôt dont le stockage LFS est cassé](/fr/use-cases/mirror-git-lfs-repositories/).
+
+Pour les dépôts étoilés, il existe un interrupteur plus large et très utile : « Mode léger », qui met en miroir le code de [tout ce que vous avez étoilé](/fr/use-cases/starred-repos-collection/) et ignore les métadonnées, puisque vous avez rarement besoin d’une copie privée du gestionnaire de tickets de quelqu’un d’autre.
+
+## FAQ
+
+### Les tickets en miroir sont-ils modifiables côté Gitea ?
+
+Ce sont des tickets Gitea normaux, rien ne vous en empêche donc, mais vos modifications seront écrasées quand la synchronisation suivante mettra ce ticket à jour depuis GitHub. Considérez le miroir comme en lecture seule jusqu’à ce que vous le [convertissiez en dépôt normal](/fr/use-cases/migrate-github-to-gitea/).
+
+### Les numéros de tickets correspondent-ils entre GitHub et Gitea ?
+
+Chaque ticket en miroir enregistre son numéro d’origine. Avec les deux réglages de concurrence à `1`, les éléments sont créés dans l’ordre de la source, donc sur un nouveau miroir d’un dépôt dont tous les tickets ont pu être mis en miroir, les numéros correspondent généralement. Avec les valeurs par défaut, certains peuvent arriver dans le désordre. Dans tous les cas, le marqueur enregistré est le lien fiable.
+
+### À quelle vitesse les nouveaux commentaires apparaissent-ils sur le miroir ?
+
+À la synchronisation planifiée suivante. Comme les requêtes conditionnelles rendent les vérifications sans changement presque gratuites, des intervalles courts comme `30m` restent abordables, et le miroir peut avoir de quelques minutes à quelques heures de retard, selon votre choix.
+
+### Puis-je mettre en miroir les tickets mais pas les pull requests ?
+
+Oui, ce sont des interrupteurs indépendants, globalement et par dépôt.

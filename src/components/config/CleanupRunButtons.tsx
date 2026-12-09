@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { CircleAlert, CircleCheck, Info, LoaderCircle, Play, TriangleAlert } from "lucide-react";
+import { useTranslations } from "use-intl";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -11,6 +12,7 @@ import {
 } from "@/components/ui/dialog";
 import { withBase } from "@/lib/base-path";
 import { cn } from "@/lib/utils";
+import { formatLocale } from "@/i18n/format-locale";
 import type { DatabaseCleanupConfig } from "@/types/config";
 import { OptionRow } from "./settings-ui";
 
@@ -41,7 +43,8 @@ export type CleanupRunState =
   | { kind: "done"; tone: "success" | "warning"; text: string; details?: CleanupRunDetails }
   | { kind: "error"; text: string; details: CleanupRunDetails };
 
-async function post<T>(path: string): Promise<T> {
+/** `failed` words an error the server sent no message for. */
+async function post<T>(path: string, failed: (status: number) => string): Promise<T> {
   const started = Date.now();
   try {
     const response = await fetch(path, {
@@ -51,17 +54,13 @@ async function post<T>(path: string): Promise<T> {
     });
     const body = await response.json().catch(() => ({}));
     if (!response.ok || body?.success === false) {
-      throw new Error(body?.error || body?.message || `Request failed (${response.status})`);
+      throw new Error(body?.error || body?.message || failed(response.status));
     }
     return body as T;
   } finally {
     const left = MIN_RUNNING_MS - (Date.now() - started);
     if (left > 0) await new Promise((resolve) => setTimeout(resolve, left));
   }
-}
-
-function plural(count: number, one: string, many = `${one}s`): string {
-  return `${count} ${count === 1 ? one : many}`;
 }
 
 function errorText(error: unknown): string {
@@ -72,18 +71,20 @@ function errorText(error: unknown): string {
 export function useDatabaseMaintenanceRun(
   onRecorded?: (times: { lastRun: Date; nextRun: Date }) => void
 ) {
+  const t = useTranslations("config.cleanup");
   const [state, setState] = useState<CleanupRunState>({ kind: "idle" });
 
   const run = useCallback(
-    async (retentionLabel: string) => {
-      setState({ kind: "running", text: `Removing activity older than ${retentionLabel}` });
+    /** `retentionAge` is the retention period as it reads after "older than". */
+    async (retentionAge: string) => {
+      setState({ kind: "running", text: t("removingOlderThan", { age: retentionAge }) });
       try {
         const result = await post<{
           eventsDeleted: number;
           mirrorJobsDeleted: number;
           lastRun: string;
           nextRun: string;
-        }>(MAINTENANCE_API_PATH);
+        }>(MAINTENANCE_API_PATH, (status) => t("requestFailed", { status }));
         onRecorded?.({ lastRun: new Date(result.lastRun), nextRun: new Date(result.nextRun) });
         const removed = result.eventsDeleted + result.mirrorJobsDeleted;
         setState({
@@ -91,19 +92,19 @@ export function useDatabaseMaintenanceRun(
           tone: "success",
           text:
             removed === 0
-              ? `Nothing was older than ${retentionLabel}`
-              : `Removed ${plural(result.mirrorJobsDeleted, "activity entry", "activity entries")} and ${plural(result.eventsDeleted, "event")}`,
+              ? t("nothingOlderThan", { age: retentionAge })
+              : t("removedCounts", { entries: result.mirrorJobsDeleted, events: result.eventsDeleted }),
         });
       } catch (error) {
         const message = errorText(error);
         setState({
           kind: "error",
-          text: `Failed: ${message}`,
-          details: { title: "Database maintenance failed", errors: [message] },
+          text: t("failed", { message }),
+          details: { title: t("maintenanceFailed"), errors: [message] },
         });
       }
     },
-    [onRecorded]
+    [onRecorded, t]
   );
 
   return { state, run };
@@ -111,10 +112,11 @@ export function useDatabaseMaintenanceRun(
 
 /** The state and the run for Repository Cleanup's Run now. */
 export function useRepositoryCleanupRun() {
+  const t = useTranslations("config.cleanup");
   const [state, setState] = useState<CleanupRunState>({ kind: "idle" });
 
   const run = useCallback(async () => {
-    setState({ kind: "running", text: "Checking your sources for repositories that are gone" });
+    setState({ kind: "running", text: t("checkingSources") });
     try {
       const { results } = await post<{
         results: {
@@ -128,50 +130,51 @@ export function useRepositoryCleanupRun() {
           dryRun: boolean;
           action: "skip" | "archive" | "delete";
         };
-      }>(REPOSITORY_CLEANUP_API_PATH);
-      const found = plural(results.orphanedCount, "repository", "repositories");
-      const itemsLabel = "Repositories whose source is gone";
+      }>(REPOSITORY_CLEANUP_API_PATH, (status) => t("requestFailed", { status }));
+      const found = results.orphanedCount;
+      const itemsLabel = t("itemsGone");
       // Repositories inside the wait before acting (#549) show their date.
       const waiting = results.waiting ?? [];
       const actOnByName = new Map(waiting.map((entry) => [entry.fullName, entry.actOn] as const));
       const items = results.repositories.map((name) => {
         const actOn = actOnByName.get(name);
         return actOn
-          ? `${name} (waiting until ${new Date(actOn).toLocaleDateString(undefined, { dateStyle: "medium" })})`
+          ? t("waitingUntil", {
+              name,
+              date: new Date(actOn).toLocaleDateString(formatLocale(), { dateStyle: "medium" }),
+            })
           : name;
       });
       if (results.orphanedCount === 0) {
-        setState({ kind: "done", tone: "success", text: "Every repository's source is still there" });
+        setState({ kind: "done", tone: "success", text: t("allSourcesPresent") });
       } else if (results.dryRun) {
         setState({
           kind: "done",
           tone: "success",
-          text: `Dry run: the source is gone for ${found}${
-            waiting.length > 0 ? `, ${waiting.length} still waiting` : ""
-          }. Nothing was changed.`,
+          text: t("dryRunSummary", { found, waiting: waiting.length }),
           details: {
-            title: "Dry run",
-            text: "Nothing was changed. Turn off Dry run to apply the action.",
+            title: t("dryRunTitle"),
+            text: t("dryRunText"),
             items,
             itemsLabel,
           },
         });
       } else {
-        const done =
-          results.action === "skip" ? "left as they are" : results.action === "archive" ? "archived" : "removed";
         const counts: string[] = [];
-        if (results.processedCount > 0 || waiting.length === 0) counts.push(`${results.processedCount} ${done}`);
-        if (waiting.length > 0) counts.push(`${waiting.length} waiting`);
+        if (results.processedCount > 0 || waiting.length === 0) {
+          counts.push(t("countProcessed", { action: results.action, count: results.processedCount }));
+        }
+        if (waiting.length > 0) counts.push(t("countWaiting", { count: waiting.length }));
         const leftAlone = results.leftAlone ?? [];
         // They were archived or removed here, but the repository at their address is not their mirror.
-        if (leftAlone.length > 0) counts.push(`${leftAlone.length} of them only in Gitea Mirror`);
-        if (results.errorCount > 0) counts.push(`${results.errorCount} failed`);
+        if (leftAlone.length > 0) counts.push(t("countLeftAlone", { count: leftAlone.length }));
+        if (results.errorCount > 0) counts.push(t("countFailed", { count: results.errorCount }));
         setState({
           kind: "done",
           tone: results.errorCount > 0 ? "warning" : "success",
-          text: `The source is gone for ${found}: ${counts.join(", ")}`,
+          text: t("cleanupSummary", { found, counts: counts.join(t("listSeparator")) }),
           details: {
-            title: "Repository cleanup",
+            title: t("cleanupTitle"),
             items,
             itemsLabel,
             leftAlone,
@@ -183,11 +186,11 @@ export function useRepositoryCleanupRun() {
       const message = errorText(error);
       setState({
         kind: "error",
-        text: `Failed: ${message}`,
-        details: { title: "Repository cleanup failed", errors: [message] },
+        text: t("failed", { message }),
+        details: { title: t("cleanupFailed"), errors: [message] },
       });
     }
-  }, []);
+  }, [t]);
 
   return { state, run };
 }
@@ -243,6 +246,8 @@ function RunDetailsDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const t = useTranslations("config.cleanup");
+  const tCommon = useTranslations("common");
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-[520px]">
@@ -253,7 +258,7 @@ function RunDetailsDialog({
         {details.errors && details.errors.length > 0 && (
           <div className="space-y-2">
             <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              {details.errors.length === 1 ? "Error" : `Errors (${details.errors.length})`}
+              {t("errorsHeading", { count: details.errors.length })}
             </p>
             <ul className="max-h-48 space-y-1.5 overflow-y-auto rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm">
               {details.errors.map((error, index) => (
@@ -267,7 +272,7 @@ function RunDetailsDialog({
         {details.items && details.items.length > 0 && (
           <div className="space-y-2">
             <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              {details.itemsLabel ?? "Items"} ({details.items.length})
+              {t("itemsHeading", { label: details.itemsLabel ?? t("items"), count: details.items.length })}
             </p>
             <ul className="max-h-64 space-y-1 overflow-y-auto rounded-md border border-border bg-muted/40 p-3 font-mono text-[13px]">
               {details.items.map((item) => (
@@ -281,11 +286,9 @@ function RunDetailsDialog({
         {details.leftAlone && details.leftAlone.length > 0 && (
           <div className="space-y-2">
             <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">
-              Left alone on the destination ({details.leftAlone.length})
+              {t("leftAloneHeading", { count: details.leftAlone.length })}
             </p>
-            <p className="text-sm text-muted-foreground">
-              Each of these addresses holds a repository that is not the mirror, so it was not touched.
-            </p>
+            <p className="text-sm text-muted-foreground">{t("leftAloneText")}</p>
             <ul className="max-h-48 space-y-1 overflow-y-auto rounded-md border border-amber-500/30 bg-amber-500/5 p-3 font-mono text-[13px]">
               {details.leftAlone.map((line) => (
                 <li key={line} className="break-words">
@@ -297,7 +300,7 @@ function RunDetailsDialog({
         )}
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-            Close
+            {tCommon("close")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -319,6 +322,7 @@ function RunStatusLine({
   idle: ReactNode;
   className?: string;
 }) {
+  const t = useTranslations("config.cleanup");
   const [detailsOpen, setDetailsOpen] = useState(false);
   if (state.kind === "idle") return <>{idle}</>;
 
@@ -343,7 +347,7 @@ function RunStatusLine({
           <button
             type="button"
             onClick={() => setDetailsOpen(true)}
-            aria-label="Show details"
+            aria-label={t("showDetails")}
             className="shrink-0 rounded-full text-muted-foreground/70 transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <Info className="h-3.5 w-3.5" />
@@ -356,6 +360,7 @@ function RunStatusLine({
 }
 
 function RunNowButton({ running, onClick }: { running: boolean; onClick: () => void }) {
+  const t = useTranslations("config.cleanup");
   return (
     <Button
       type="button"
@@ -366,7 +371,7 @@ function RunNowButton({ running, onClick }: { running: boolean; onClick: () => v
       disabled={running}
     >
       {running ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
-      {running ? "Running" : "Run now"}
+      {running ? t("running") : t("runNow")}
     </Button>
   );
 }
@@ -377,23 +382,25 @@ function RunNowButton({ running, onClick }: { running: boolean; onClick: () => v
  */
 export function DatabaseMaintenanceRunRow({
   state,
-  retentionLabel,
+  retentionAge,
   onRun,
 }: {
   state: CleanupRunState;
-  retentionLabel: string;
+  /** The retention period as it reads after "older than". */
+  retentionAge: string;
   onRun: () => void;
 }) {
+  const t = useTranslations("config.cleanup");
   return (
     <OptionRow
-      label="Run maintenance now"
+      label={t("runMaintenanceNow")}
       subContent={
         <RunStatusLine
           state={state}
           className="text-[13px] text-muted-foreground"
           idle={
             <p className="text-[13px] text-muted-foreground">
-              Removes activity older than {retentionLabel} right away
+              {t("removesOlderThan", { age: retentionAge })}
             </p>
           }
         />
@@ -405,6 +412,7 @@ export function DatabaseMaintenanceRunRow({
 
 /** Repository Cleanup's footer line: the schedule, or the run's status (#547). */
 export function RepositoryCleanupFooterStatus({ state }: { state: CleanupRunState }) {
+  const t = useTranslations("config.cleanup");
   return (
     <RunStatusLine
       state={state}
@@ -412,29 +420,21 @@ export function RepositoryCleanupFooterStatus({ state }: { state: CleanupRunStat
       idle={
         <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground/70">
           <Info className="h-3.5 w-3.5 shrink-0" />
-          <span>Checks every 6 hours and with each scheduled sync</span>
+          <span>{t("checksEvery")}</span>
         </div>
       }
     />
   );
 }
 
-function describeAction(config: DatabaseCleanupConfig): string | null {
+/** What a run will change, or null for a dry run or the skip action. */
+function plannedAction(
+  config: DatabaseCleanupConfig
+): { action: "archive" | "delete"; destination: boolean; days: number } | null {
   const action = config.orphanedRepoAction ?? "archive";
   if (config.dryRun || action === "skip") return null;
   const days = Math.max(0, Math.floor(config.orphanedRepoGraceDays ?? 0));
-  const subject =
-    days > 0
-      ? `Repositories whose source has been gone for ${days} ${days === 1 ? "day" : "days"} or more`
-      : "Repositories whose source is gone";
-  if (action === "archive") {
-    return config.deleteFromGitea
-      ? `${subject} will be archived here and on the destination.`
-      : `${subject} will be marked archived here. The copies on the destination stay as they are.`;
-  }
-  return config.deleteFromGitea
-    ? `${subject} will be removed here and deleted from the destination. This cannot be undone.`
-    : `${subject} will be removed here. The copies on the destination stay as they are.`;
+  return { action, destination: Boolean(config.deleteFromGitea), days };
 }
 
 /**
@@ -450,8 +450,19 @@ export function RunRepositoryCleanupButton({
   state: CleanupRunState;
   onRun: () => void;
 }) {
+  const t = useTranslations("config.cleanup");
+  const tCommon = useTranslations("common");
   const [confirming, setConfirming] = useState(false);
-  const warning = describeAction(config);
+  const plan = plannedAction(config);
+  const warning = !plan
+    ? null
+    : plan.action === "archive"
+      ? plan.destination
+        ? t("warnArchiveDestination", { days: plan.days })
+        : t("warnArchiveLocal", { days: plan.days })
+      : plan.destination
+        ? t("warnDeleteDestination", { days: plan.days })
+        : t("warnDeleteLocal", { days: plan.days });
 
   return (
     <>
@@ -462,14 +473,14 @@ export function RunRepositoryCleanupButton({
       <Dialog open={confirming} onOpenChange={setConfirming}>
         <DialogContent className="sm:max-w-[460px]">
           <DialogHeader>
-            <DialogTitle>Run repository cleanup now?</DialogTitle>
+            <DialogTitle>{t("confirmTitle")}</DialogTitle>
             <DialogDescription>
-              This checks your sources now instead of at the next scheduled check. {warning}
+              {t("confirmIntro")} {warning}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setConfirming(false)}>
-              Cancel
+              {tCommon("cancel")}
             </Button>
             <Button
               type="button"
@@ -479,7 +490,7 @@ export function RunRepositoryCleanupButton({
                 onRun();
               }}
             >
-              Run cleanup
+              {t("runCleanup")}
             </Button>
           </DialogFooter>
         </DialogContent>

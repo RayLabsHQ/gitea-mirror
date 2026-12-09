@@ -1,0 +1,67 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: pt-BR
+title: "Limites de requisições da API do GitHub e espelhamento de repositórios"
+description: "O que as 5.000 requisições por hora do GitHub significam na prática para o espelhamento, como as requisições condicionais com ETags deixam os 304 de graça e como configurar intervalos de sincronização que nunca batem no teto."
+canonical: "https://gitea-mirror.raylabs.io/pt-br/use-cases/github-api-rate-limits/"
+---
+
+# Limites de requisições da API do GitHub e espelhamento de repositórios
+
+## A cota: 5.000 requisições por hora
+
+Todo token autenticado do GitHub tem direito a 5.000 requisições à API REST por hora. Parece muito até você fazer as contas do espelhamento. Manter um espelho atualizado significa perguntar ao GitHub o tempo todo "o que mudou?": listar repositórios, ler issues, buscar comentários, conferir releases. Uma passada de sincronização em uma conta com algumas centenas de repositórios e issue trackers ativos pode gastar milhares de requisições, e um intervalo de sincronização curto multiplica isso a cada passada.
+
+Ao atingir o limite, o GitHub responde `403` até a janela reiniciar. Uma ferramenta de espelhamento ingênua falha a sincronização ou, pior, tenta de novo em loop e mantém o token preso em zero.
+
+## O que realmente consome requisições
+
+Numa carga de espelhamento, o gasto se divide mais ou menos assim:
+
+- **Descoberta**: listar seus repositórios, organizações e repositórios com estrela. Barato, paginado, algumas poucas requisições por sincronização.
+- **Metadados**: issues, comentários, pull requests, etiquetas, marcos, releases. É aqui que está o volume. Um repositório com muitas issues pode custar dezenas de requisições para ser verificado por completo.
+- **Dados do Git**: praticamente de graça. O tráfego do `git fetch` passa pelo protocolo do Git, que não é medido pelo limite da API REST. O mesmo vale para as [transferências de LFS](/pt-br/use-cases/mirror-git-lfs-repositories/).
+
+Então o problema do limite de requisições é, na verdade, um problema de metadados. Os repositórios em si sincronizariam felizes para sempre; o que sai caro é a pergunta "algum desses 400 issue trackers mudou?".
+
+## Requisições condicionais: como os 304 ficam de graça
+
+A API do GitHub aceita requisições condicionais. Toda resposta traz um cabeçalho `ETag`, uma impressão digital do corpo da resposta. Mande esse valor de volta na próxima requisição como `If-None-Match` e, se nada mudou, o GitHub responde `304 Not Modified` com o corpo vazio.
+
+A parte que importa para o espelhamento: **em requisições autenticadas, um 304 não conta para o seu limite de requisições.**
+
+O Gitea Mirror usa isso em todo GET. O ETag de cada resposta fica em cache, e toda sincronização seguinte o reenvia. Numa conta tranquila, uma varredura completa de metadados quase não custa nada, porque praticamente toda resposta é um 304. Você só paga o preço cheio pelo que realmente mudou, que é exatamente o que você queria de qualquer forma.
+
+O efeito prático é que a frequência de sincronização praticamente deixa de importar. Um intervalo de `30m` em uma conta estável custa pouco mais do que um de `24h`, porque 47 das 48 varreduras diárias são quase todas acertos de cache. As requisições que você gasta acompanham o quanto mudou, não a frequência com que você olha.
+
+Issues e pull requests vão um passo além. Depois da primeira passada completa, uma sincronização agendada pede ao GitHub só as issues e os pull requests atualizados desde a anterior, e busca comentários, commits e arquivos alterados apenas desses. Um tracker com milhares de issues e poucas mudanças custa poucas requisições. Uma passada completa ainda roda uma vez por semana para pegar o que a listagem incremental não enxerga, e ela só busca detalhes de itens que faltam ou que mudaram. Uma passada que esgota a cota continua de onde parou depois que a janela reinicia.
+
+Quando o limite é atingido mesmo assim, nada mais é enviado. Todos os clientes do GitHub param até o reinício informado pelo GitHub: um reinício em até dois minutos é esperado dentro da própria requisição; um mais longo faz a requisição falhar na hora, sem contatar o GitHub, e a execução termina para que a próxima agendada comece um minuto depois do reinício. Um repositório em que a execução estava trabalhando quando parou volta ao status anterior, e o Registro de atividades mostra um aviso para ele em vez de uma falha, seja a execução agendada, iniciada com **Espelhar** ou **Sincronizar**, ou retomada depois de um reinício do serviço. A próxima execução agendada o retoma depois que a janela reinicia. Isso importa porque o GitHub conta as requisições feitas durante o bloqueio na detecção de abuso, o que pode suspender a conta.
+
+## Configurações que cabem na cota
+
+Algumas configurações ainda fazem diferença em contas grandes ou movimentadas:
+
+- **Intervalo de sincronização**: `8h` é o padrão e serve bem para backup. Se você quer o espelho sempre quente, `30m` ou `1h` é seguro na maioria das contas graças às requisições condicionais. Veja o [guia de agendamento](/pt-br/use-cases/github-backup-automation/) para a sintaxe dos intervalos.
+- **Concorrência**: a concorrência do espelhamento de issues e de pull requests é configurável. Os padrões (3 issues e 5 PRs ao mesmo tempo) equilibram velocidade e gasto em rajadas. Aumentá-los acelera a primeira importação, mas torna o limite de requisições mais provável em contas muito grandes.
+- **Seleção de metadados**: ative só o que você precisa. Se você [espelha repositórios com estrela](/pt-br/use-cases/starred-repos-collection/), a opção "só código dos repositórios com estrela" pula totalmente os metadados deles, o que geralmente é o certo para repositórios que não são seus.
+
+A primeira importação é o único momento em que você ainda pode sentir o limite, porque nada está em cache e toda issue é nova. A maior parte desse trabalho (os detalhes, commits, arquivos alterados, comentários e revisões de cada pull request e os comentários de cada issue) é lida pela API GraphQL do GitHub, que tem uma cota separada de 5.000 pontos por hora. Uma consulta lê 20 pull requests por cerca de 7 pontos, enquanto a REST precisa de quatro ou cinco requisições para cada um, então um tracker com milhares de pull requests cabe na cota do GraphQL e deixa a REST livre para o resto. Veja [Pull request details and issue comments through GraphQL](/docs/architecture/#pull-request-details-and-issue-comments-through-graphql). O Gitea Mirror acompanha a cota restante pelos cabeçalhos de limite de requisições do GitHub e reduz o ritmo em vez de falhar, então uma primeira importação grande se estende no tempo em vez de dar erro na requisição 5.001. Isso pesa mais durante uma [migração completa](/pt-br/use-cases/migrate-github-to-gitea/), em que a primeira passada é de longe a maior.
+
+## Perguntas frequentes
+
+### Como vejo o estado atual do meu limite de requisições?
+
+`curl -H "Authorization: Bearer <token>" https://api.github.com/rate_limit` mostra a cota restante e o horário de reinício por categoria. O espelhamento gasta do grupo `core`, e do `graphql` para discussions, detalhes de pull requests e comentários de issues.
+
+### Usar vários tokens ajuda?
+
+Para personal access tokens, os limites são por token, então tokens separados para usuários separados do Gitea Mirror têm cada um as suas 5.000. Dentro de um mesmo usuário, um token é a configuração honesta; alternar tokens para driblar os limites vai contra os termos do GitHub.
+
+### As operações de git clone e fetch contam?
+
+Não. O tráfego do protocolo Git e as transferências de LFS não são requisições à API REST. Só o trabalho com metadados (issues, releases, descoberta) gasta da cota por hora.
+
+### O que acontece se o limite for atingido mesmo assim?
+
+As sincronizações param e continuam depois que a janela reinicia. Os jobs de espelhamento acompanham o próprio progresso, então uma passada de metadados interrompida continua de onde parou em vez de recomeçar.

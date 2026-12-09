@@ -1,0 +1,104 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: pt-BR
+title: "Espelhe projetos do GitLab no Gitea"
+description: "Use o GitLab como origem do Gitea Mirror: gitlab.com ou uma instância auto-hospedada, projetos em grupos e subgrupos, escopos do token, o que já vem e o que ainda não vem."
+canonical: "https://gitea-mirror.raylabs.io/pt-br/use-cases/mirror-gitlab-to-gitea/"
+---
+
+# Espelhe projetos do GitLab no Gitea
+
+## O GitLab agora é uma origem
+
+O Gitea Mirror começou como uma ferramenta do GitHub para o Gitea, e esse continua sendo o caminho padrão e o mais testado. Desde a versão 3.30, o cartão de conexão tem uma lista **Origem**, e o GitLab é uma das opções. Ele começou como beta e agora é suportado, depois de meses de uso e correções com o gitlab.com e com instâncias auto-hospedadas.
+
+O funcionamento é o mesmo do GitHub. Quem faz o espelhamento de fato é o Gitea, com o recurso de pull mirror, que trata o GitLab como um remote Git comum. O trabalho do Gitea Mirror é encontrar seus projetos pela API do GitLab, criar os espelhos no lugar certo, mantê-los em um agendamento e perceber quando um projeto some na origem.
+
+## Requisitos
+
+- Um Gitea Mirror rodando (3.30 ou mais recente) com um destino Gitea ou Forgejo configurado
+- Uma conta do GitLab no gitlab.com ou na sua própria instância
+- Um personal access token com os escopos `read_api` e `read_repository`
+- Acesso de rede do próprio Gitea ao GitLab, já que é o Gitea que faz o clone
+
+## Passo a passo
+
+### 1. Escolha o GitLab como origem
+
+Abra **Configuração → Conexões**. No topo do cartão de origem, mude a lista **Origem** de GitHub para **GitLab**. Aparece um campo **URL da instância**. Deixe vazio para o gitlab.com ou informe a URL base da sua instância, por exemplo `https://gitlab.example.com`. O campo de usuário recebe o seu nome de usuário do GitLab.
+
+Se você já importou repositórios do GitHub, a lista mostra um aviso de bloqueio e um botão **Alterar origem** no lugar. Trocar a origem é permitido, mas só depois de uma caixa de confirmação, e os repositórios que você importou antes continuam ligados ao GitHub. Mais sobre isso abaixo.
+
+### 2. Crie o token
+
+No GitLab, vá em **Preferências → Tokens de acesso** e adicione um token com `read_api` e `read_repository`. Cole-o no campo de token e clique em **Testar**. O teste chama a instância selecionada com esse token e diz se ele consegue ver a sua conta.
+
+Para projetos públicos você pode dispensar o token. Sem ele, o Gitea Mirror só vê os projetos públicos do usuário configurado, mais os projetos com estrela dele, e adicionar um único projeto público pela URL continua funcionando.
+
+### 3. Importe os projetos
+
+Clique em **Importar repositórios** no cartão Origens da página de configuração, ou espere o agendador se você ativou a importação automática. A descoberta lista os projetos que o token consegue ver, incluindo os privados e os projetos dos grupos de que você faz parte.
+
+Para adicionar um projeto sem importar tudo, abra **Repositórios → Adicionar repositório** e cole a URL do projeto. Caminhos aninhados funcionam: `https://gitlab.com/group/subgroup/project` preenche os campos de proprietário e nome a partir da URL, e um link direto para um merge request ou para a árvore de arquivos é cortado automaticamente.
+
+### 4. Espelhe e agende
+
+Espelhe os projetos na página de repositórios como faria com o GitHub. Na aba **Automação**, ative **Sincronização automática** e escolha um intervalo. O intervalo de pull mirror do próprio Gitea não é usado; o Gitea Mirror dispara a sincronização por conta própria, então o agendamento que você define é o agendamento que você tem. Ative **Espelhar novos repositórios automaticamente** se os novos projetos devem entrar sem importação manual.
+
+## Como os grupos do GitLab chegam no Gitea
+
+O GitLab aninha grupos; o Gitea, não. Um projeto em `group/subgroup/project` é espelhado na organização `group` do Gitea quando a estratégia é **Preservar estrutura**, e o repositório mantém `group/subgroup/project` como nome completo na tabela do Gitea Mirror, para você continuar distinguindo os subgrupos. O filtro de organizações nas configurações de espelhamento compara com o grupo de nível mais alto.
+
+Dois detalhes menores:
+
+- A visibilidade **internal** do GitLab não tem equivalente no Gitea. Projetos internos são espelhados como privados, porque também não ficam visíveis para usuários anônimos no GitLab.
+- Os nomes dos repositórios vêm do caminho da URL, não do nome de exibição. Um projeto chamado "My Widget" com o caminho `my-widget` é espelhado como `my-widget`.
+
+## O que já vem e o que ainda não vem
+
+O lado do Git está completo. Código, todos os branches e tags, a wiki quando ativada e os objetos LFS são espelhados para o GitLab exatamente como para o GitHub, e sincronização agendada, importação automática, limpeza de projetos excluídos na origem, projetos com estrela e projetos privados funcionam.
+
+O lado dos metadados, por enquanto, é só do GitHub. Issues, merge requests, etiquetas, marcos e releases ainda não são lidos da API do GitLab, então esses interruptores ficam desativados na página de configuração e a etapa de espelhamento os pula. A detecção de force push também depende da API do GitHub e não está disponível para origens GitLab. O [roteiro de issues e pull requests](/pt-br/use-cases/mirror-github-issues-pull-requests/) só se aplica a origens GitHub.
+
+## Várias origens ao mesmo tempo
+
+Origens GitHub e GitLab podem estar conectadas ao mesmo tempo, e cada repositório lembra de qual origem veio. A limpeza confere os repositórios de cada origem separadamente, e espelhar um repositório usa as credenciais da origem dele. Repositórios cuja origem foi removida depois continuam sincronizando no lado do Gitea, porque o Gitea guarda a configuração de clone deles, mas o reespelhamento, os metadados e a limpeza os ignoram.
+
+Cada origem fica bloqueada depois que repositórios são importados dela. O provedor e a URL da instância ficam fixos até você confirmar uma mudança.
+
+## Variáveis de ambiente
+
+Para uma instalação que já deve subir configurada, defina:
+
+```env
+SOURCE_PROVIDER=gitlab
+SOURCE_URL=https://gitlab.example.com   # omit for gitlab.com
+GITHUB_USERNAME=your-gitlab-username
+GITHUB_TOKEN=glpat-...
+```
+
+Os nomes `GITHUB_*` são mantidos para todas as origens, para que uma instalação existente só precise adicionar `SOURCE_PROVIDER`. A lista completa está na [página de variáveis de ambiente](/docs/environment-variables/), e a [página de origens](/docs/sources/) tem a tabela de recursos.
+
+## Perguntas frequentes
+
+### Funciona com um GitLab auto-hospedado atrás de uma CA privada?
+
+Sim, se o Gitea Mirror e o Gitea confiarem na CA. O Gitea Mirror conversa com a API do GitLab; o Gitea faz o clone. Veja [certificados de CA personalizados](/docs/ca-certificates/).
+
+### Posso espelhar o GitHub e o GitLab no mesmo Gitea?
+
+Sim. Uma conta pode conectar várias origens, então adicione o GitLab ao lado do GitHub no cartão Origens da página Configuração. Os repositórios das duas são espelhados no mesmo Gitea.
+
+### A importação do meu GitLab é lenta ou estoura o tempo limite
+
+Um GitLab auto-hospedado movimentado pode precisar de mais de 30 segundos para montar uma página com 100 projetos. O Gitea Mirror então pede 50, 20 e por fim 10 de cada vez, e a importação termina, mas toda execução paga primeiro por esses tempos esgotados. Defina `GITLAB_PAGE_SIZE=20` (ou o valor que responder rápido para você) para começar direto daí.
+
+### Os merge requests vão ser espelhados algum dia?
+
+Ler os merge requests da API do GitLab é o próximo passo natural agora que o caminho do código está estável. Acompanhe as [issues no GitHub](https://github.com/RayLabsHQ/gitea-mirror/issues) para ver o progresso.
+
+## Guias relacionados
+
+- [Referência de origens](/docs/sources/)
+- [Backup de repositórios do Codeberg e do Forgejo](/pt-br/use-cases/backup-codeberg-forgejo-repositories/)
+- [Sincronize o GitHub com o Gitea auto-hospedado](/pt-br/use-cases/sync-github-to-self-hosted-gitea/)

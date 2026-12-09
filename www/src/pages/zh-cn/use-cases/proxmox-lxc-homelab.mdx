@@ -1,0 +1,123 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: zh-CN
+title: "在 Proxmox LXC 上自托管 GitHub 备份 | Gitea Mirror 家庭实验室部署"
+description: "用一行命令的 LXC 安装脚本，在 Proxmox 家庭实验室中部署一台专用的 GitHub 备份设备。自动同步，支持快照，为家庭实验室优化。"
+canonical: "https://gitea-mirror.raylabs.io/zh-cn/use-cases/proxmox-lxc-homelab/"
+---
+
+# 在 Proxmox LXC 上自托管 GitHub 备份
+
+## 家庭实验室里的 GitHub 备份设备
+
+在家庭实验室里做 GitHub 备份，意味着**数据完全归您所有**，也不用每月付 SaaS 费用。如果您的大部分基础设施都跑在 Proxmox VE 上，社区的 LXC 脚本是从零搭起一台专用备份设备的最快途径。
+
+它会处理 Bun 运行时、systemd 服务、持久化存储和后续升级，让您专心把 GitHub 历史安全地同步到本地。想要离线备份带来的安心、又不想依赖云服务的家庭实验室玩家，用它正合适。
+
+## 准备工作
+
+- 一台 Proxmox VE 主机，已启用 [community-scripts 仓库](https://community-scripts.github.io/ProxmoxVE/)
+- 一个约有 6 GB 可用空间的存储池（脚本默认分配的大小），以及一个可用的网桥（通常是 `vmbr0`）
+- 有镜像所需权限的 GitHub PAT 和 Gitea 令牌
+- 容器在局域网中的 DNS 名称或 IP 地址
+
+## 操作步骤
+
+### 1. 运行安装脚本
+
+SSH 登录到 Proxmox 主机，运行：
+
+```bash
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/gitea-mirror.sh)"
+```
+
+脚本会询问以下内容：
+
+- **Node**：容器所在的 Proxmox 主机
+- **Storage**：local-lvm、ZFS 数据集等
+- **Network bridge**：例如 `vmbr0`
+- **IP assignment**：DHCP 或静态地址（备份设备建议用静态地址）
+- **Container size**：默认 2 个 vCPU、2 GiB 内存、6 GiB 磁盘；镜像大型组织时请加大内存
+
+接受默认值或按需调整。脚本会下载发布版本、安装 Bun、配置 systemd，完成后打印访问地址。
+
+### 2. 首次登录与设置
+
+1. 浏览器访问 `http://<container-ip>:4321`。
+2. 创建管理员账号（第一个用户就是管理员）。
+3. 在仪表盘上点击 **配置 GitHub**。在 **连接配置** 标签页中，在 **源平台** 下添加 GitHub PAT，并填写 Gitea 的 URL 和 API 令牌。
+4. 在源平台卡片上点击 **导入仓库**，然后在 **自动化** 标签页中打开 **自动同步**。每次定时同步都会运行自动发现，新仓库会自动出现。
+
+### 3. 检查持久化和服务
+
+进入容器（`pct enter <CTID>`）：
+
+```bash
+systemctl status gitea-mirror
+ls /opt/gitea-mirror/data
+```
+
+应该能看到 `gitea-mirror.db`（同步前备份运行过之后，还会有一个 `repo-backups/` 目录）。数据存放在 `/opt/gitea-mirror/data` 下，请定期备份它，或者给底层存储池做快照。镜像的仓库本身存放在您的 Gitea 服务器上。
+
+### 4. 对外提供服务（可选）
+
+- 需要 TLS 的话，添加一条 Proxmox 防火墙规则或反向代理配置（Traefik/Caddy/HAProxy）。
+- 创建一条指向容器的 DNS 记录（`mirror.lab.local`），访问起来更方便。
+
+### 5. 升级与维护
+
+- 重新运行安装脚本即可。它会检测到已有的安装，备份 `/opt/gitea-mirror/data`，下载最新版本，然后重启服务。
+- 留意关于从 v2 升级到 v3 会清空配置的警告；如果还在运行 v2 的产物，请先做快照。
+- 用 `journalctl -u gitea-mirror -n 200` 查看日志，或用 `journalctl -u gitea-mirror -f` 实时跟踪。
+
+## 灾难恢复演练
+
+1. 在 Proxmox 中给容器做快照（或者在存储池上用 ZFS/BTRFS 快照）。
+2. 暂时断开 GitHub 访问，从 Gitea 镜像克隆，确认备份可用。
+3. 在另一个节点上恢复快照，确认服务能带着保留下来的数据卷正常启动。
+
+<figure class="mt-8 flex flex-col items-center">
+  <img
+    src="/assets/dashboard_mobile.png"
+    alt="在 Proxmox LXC 容器中运行的 Gitea Mirror 仪表盘的手机视图。"
+    class="w-full max-w-sm rounded-xl border border-muted shadow-sm dark:hidden"
+    loading="lazy"
+  />
+  <img
+    src="/assets/dashboard_mobile_dark.png"
+    alt="在 Proxmox LXC 容器中运行的 Gitea Mirror 仪表盘的手机视图。"
+    class="w-full max-w-sm rounded-xl border border-muted shadow-sm hidden dark:block"
+    loading="lazy"
+  />
+  <figcaption class="mt-3 text-sm text-muted-foreground text-center">
+    即使跑在轻量的 LXC 容器里，仪表盘依然响应迅速，出门在外也能随时检查状态。
+  </figcaption>
+</figure>
+
+## 故障排查
+
+- **4321 端口被占用**：修改 `/opt/gitea-mirror.env` 中的 `PORT`，然后用 `systemctl restart gitea-mirror` 重启。
+- **磁盘已满**：在 Proxmox 中扩展容器磁盘，然后运行 `pct resize <CTID> rootfs +5G`。
+- **令牌过期**：登录界面，进入“配置”更新 GitHub/Gitea 凭据。
+
+想要集群原生的部署方式？试试 [Helm 指南](/zh-cn/use-cases/deploy-with-helm-chart/)。
+
+## 常见问题
+
+### 容器一开始应该分配多大？
+
+脚本默认 2 个 vCPU、2 GiB 内存、6 GiB 磁盘。镜像大型组织或同时运行很多镜像任务时请加大内存；磁盘之后可以用 `pct resize` 扩容。
+
+### 怎样升级 LXC 部署？
+
+重新运行社区安装脚本。它会检测到已有的安装，备份 `/opt/gitea-mirror/data`，下载最新版本，然后重启服务。
+
+### 应该怎样备份和恢复？
+
+给容器做快照，或者备份 `/opt/gitea-mirror/data`。恢复时，把这个卷挂到一个新容器上并启动服务，配置会原样保留。
+
+## 相关指南
+
+- [用 Unraid 而不是 Proxmox？](/zh-cn/use-cases/unraid-github-backup/) Unraid 模板也能做同样的事
+- [有 Kubernetes 集群？](/zh-cn/use-cases/deploy-with-helm-chart/) Helm Chart 是集群原生的方式
+- [启动之后要配置什么](/zh-cn/use-cases/backup-github-repositories/)

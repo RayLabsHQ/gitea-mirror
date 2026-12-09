@@ -32,7 +32,7 @@ GitHub to Gitea is the default and the best tested path. If your code lives else
 ### 2. Import the repository inventory
 
 - In **Configuration → Connections**, click **Import repositories** on the Sources card to pull in every repository, organization, and star you've selected.
-- Enable **Mirror starred repositories** if you want personal favorites mirrored alongside org projects, and set a dedicated starred organization in Gitea.
+- Turn on **Starred repositories** if you want personal favorites mirrored alongside org projects, and set a dedicated starred organization in Gitea.
 - Auto-discovery runs whenever the scheduler is enabled, so new GitHub repositories will appear automatically after you turn on automatic syncing.
 
 ### 3. Configure sync cadence
@@ -64,7 +64,7 @@ GitHub to Gitea is the default and the best tested path. If your code lives else
 In **Configuration → Mirroring → Mirror Content**:
 
 - Enable **Repository metadata** so issues, pull requests (as enriched issues), labels, milestones, and wikis stay in sync.
-- Enable **Mirror LFS** if your repos store binaries; confirm your Gitea instance has LFS enabled.
+- Turn on **Git LFS objects** if your repos store binaries; confirm your Gitea instance has LFS enabled.
 - If you want deleted GitHub repos archived or removed locally, turn on the **Repository Cleanup** card in the Automation tab and choose the action (Archive or Delete) that matches your retention policy.
 
 ### 5. Validate the local mirror

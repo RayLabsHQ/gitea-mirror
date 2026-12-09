@@ -1,5 +1,6 @@
 import * as React from "react";
 import { Clock, CircleCheck, Globe } from "lucide-react";
+import { useTranslations } from "use-intl";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -13,6 +14,7 @@ import {
 import { cn } from "@/lib/utils";
 import { useTimeFormat } from "@/hooks/useTimeFormat";
 import type { TimeFormatPreference } from "@/lib/utils/time-format";
+import { formatLocale } from "@/i18n/format-locale";
 
 function formatNow(now: Date, preference: TimeFormatPreference): string {
   const options: Intl.DateTimeFormatOptions = {
@@ -21,14 +23,15 @@ function formatNow(now: Date, preference: TimeFormatPreference): string {
   };
   if (preference === "12h") options.hour12 = true;
   if (preference === "24h") options.hour12 = false;
-  return new Intl.DateTimeFormat(undefined, options).format(now);
+  return new Intl.DateTimeFormat(formatLocale(), options).format(now);
 }
 
 export function TimeFormatToggle() {
+  const t = useTranslations("timeFormat");
   const { preference, setPreference } = useTimeFormat();
   const [now, setNow] = React.useState(() => new Date());
   const locale =
-    typeof navigator !== "undefined" ? navigator.language : undefined;
+    formatLocale() ?? (typeof navigator !== "undefined" ? navigator.language : undefined);
 
   // Keep the trigger clock fresh.
   React.useEffect(() => {
@@ -44,12 +47,12 @@ export function TimeFormatToggle() {
   }[] = [
     {
       value: "auto",
-      label: "Auto",
+      label: t("auto"),
       example: formatNow(now, "auto"),
       mono: true,
     },
-    { value: "12h", label: "12-hour", example: formatNow(now, "12h"), mono: true },
-    { value: "24h", label: "24-hour", example: formatNow(now, "24h"), mono: true },
+    { value: "12h", label: t("h12"), example: formatNow(now, "12h"), mono: true },
+    { value: "24h", label: t("h24"), example: formatNow(now, "24h"), mono: true },
   ];
 
   return (
@@ -59,19 +62,19 @@ export function TimeFormatToggle() {
           variant="outline"
           size="lg"
           className="gap-2 px-3"
-          title="Time format"
+          title={t("label")}
         >
           <Clock className="h-[1.1rem] w-[1.1rem]" />
           <span className="font-mono text-xs text-muted-foreground">
             {formatNow(now, preference)}
           </span>
-          <span className="sr-only">Toggle time format</span>
+          <span className="sr-only">{t("toggle")}</span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-70 p-1.5">
         <DropdownMenuLabel className="flex items-center justify-between gap-3">
           <span className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
-            Time format
+            {t("label")}
           </span>
           {locale && (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-[11px] font-normal text-muted-foreground">

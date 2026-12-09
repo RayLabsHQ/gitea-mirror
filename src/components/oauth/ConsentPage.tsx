@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useTranslations } from 'use-intl';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -12,6 +13,9 @@ import { apiRequest, showErrorToast } from '@/lib/utils';
 import { toast, Toaster } from 'sonner';
 import { Shield, User, Mail, ChevronRight, AlertTriangle, Loader2 } from 'lucide-react';
 import { isValidRedirectUri, parseRedirectUris } from '@/lib/utils/oauth-validation';
+import { I18nProvider } from '@/i18n/I18nProvider';
+import type { Locale } from '@/i18n/config';
+import type { Messages } from '@/i18n/messages';
 
 interface OAuthApplication {
   id: string;
@@ -28,7 +32,16 @@ interface ConsentRequest {
   redirectUri?: string;
 }
 
-export default function ConsentPage() {
+export default function ConsentPage({ locale, messages }: { locale: Locale; messages: Messages }) {
+  return (
+    <I18nProvider locale={locale} messages={messages}>
+      <ConsentContent />
+    </I18nProvider>
+  );
+}
+
+function ConsentContent() {
+  const t = useTranslations('consent');
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [application, setApplication] = useState<OAuthApplication | null>(null);
@@ -48,7 +61,7 @@ export default function ConsentPage() {
       const redirectUri = params.get('redirect_uri');
 
       if (!clientId) {
-        setError('Invalid authorization request: missing client ID');
+        setError(t('errors.missingClientId'));
         return;
       }
 
@@ -59,7 +72,7 @@ export default function ConsentPage() {
       const app = apps.find(a => a.clientId === clientId);
 
       if (!app) {
-        setError('Invalid authorization request: unknown application');
+        setError(t('errors.unknownApplication'));
         return;
       }
 
@@ -68,7 +81,7 @@ export default function ConsentPage() {
         const authorizedUris = parseRedirectUris(app.redirectURLs);
         
         if (!isValidRedirectUri(redirectUri, authorizedUris)) {
-          setError('Invalid authorization request: unauthorized redirect URI');
+          setError(t('errors.unauthorizedRedirect'));
           return;
         }
       }
@@ -83,7 +96,7 @@ export default function ConsentPage() {
       setSelectedScopes(new Set(requestedScopes));
     } catch (error) {
       console.error('Failed to load consent details:', error);
-      setError('Failed to load authorization details');
+      setError(t('errors.loadFailed'));
     } finally {
       setIsLoading(false);
     }
@@ -105,7 +118,7 @@ export default function ConsentPage() {
       });
 
       if (result.error) {
-        throw new Error(result.error.message || 'Consent failed');
+        throw new Error(result.error.message || t('consentFailed'));
       }
 
       const redirectUri = (result.data as { redirect_uri?: string } | undefined)?.redirect_uri;
@@ -136,30 +149,18 @@ export default function ConsentPage() {
     setSelectedScopes(newSelected);
   };
 
+  // Scope names stay as the OAuth standard spells them; what they grant is translated.
   const getScopeDescription = (scope: string): { name: string; description: string; icon: any } => {
-    const scopeDescriptions: Record<string, { name: string; description: string; icon: any }> = {
-      openid: {
-        name: 'Basic Information',
-        description: 'Your user ID (required)',
-        icon: User,
-      },
-      profile: {
-        name: 'Profile Information',
-        description: 'Your name, username, and profile picture',
-        icon: User,
-      },
-      email: {
-        name: 'Email Address',
-        description: 'Your email address and verification status',
-        icon: Mail,
-      },
-    };
-
-    return scopeDescriptions[scope] || {
-      name: scope,
-      description: `Access to ${scope} information`,
-      icon: Shield,
-    };
+    switch (scope) {
+      case 'openid':
+        return { name: t('scopes.openid.name'), description: t('scopes.openid.description'), icon: User };
+      case 'profile':
+        return { name: t('scopes.profile.name'), description: t('scopes.profile.description'), icon: User };
+      case 'email':
+        return { name: t('scopes.email.name'), description: t('scopes.email.description'), icon: Mail };
+      default:
+        return { name: scope, description: t('scopes.otherDescription', { scope }), icon: Shield };
+    }
   };
 
   if (isLoading) {
@@ -178,7 +179,7 @@ export default function ConsentPage() {
             <div className="mx-auto w-12 h-12 rounded-full bg-destructive/10 flex items-center justify-center mb-4">
               <AlertTriangle className="h-6 w-6 text-destructive" />
             </div>
-            <CardTitle className="text-2xl">Authorization Error</CardTitle>
+            <CardTitle className="text-2xl">{t('errorTitle')}</CardTitle>
           </CardHeader>
           <CardContent>
             <Alert variant="destructive">
@@ -191,7 +192,7 @@ export default function ConsentPage() {
               className="w-full"
               onClick={() => window.history.back()}
             >
-              Go Back
+              {t('goBack')}
             </Button>
           </CardFooter>
         </Card>
@@ -207,15 +208,15 @@ export default function ConsentPage() {
             <div className="mx-auto w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center mb-4">
               <Shield className="h-6 w-6 text-primary" />
             </div>
-            <CardTitle className="text-2xl">Authorize {application?.name}</CardTitle>
+            <CardTitle className="text-2xl">{t('title', { name: application?.name ?? '' })}</CardTitle>
             <CardDescription>
-              This application is requesting access to your account
+              {t('description')}
             </CardDescription>
           </CardHeader>
           
           <CardContent className="space-y-4">
             <div className="bg-muted p-4 rounded-lg">
-              <p className="text-sm font-medium mb-2">Requested permissions:</p>
+              <p className="text-sm font-medium mb-2">{t('requestedPermissions')}</p>
               <div className="space-y-3">
                 {scopes.map(scope => {
                   const scopeInfo = getScopeDescription(scope);
@@ -238,7 +239,7 @@ export default function ConsentPage() {
                           <Icon className="h-4 w-4" />
                           {scopeInfo.name}
                           {isRequired && (
-                            <span className="text-xs text-muted-foreground">(required)</span>
+                            <span className="text-xs text-muted-foreground">{t('required')}</span>
                           )}
                         </Label>
                         <p className="text-xs text-muted-foreground mt-1">
@@ -256,11 +257,11 @@ export default function ConsentPage() {
             <div className="text-sm text-muted-foreground">
               <p className="flex items-center gap-1">
                 <ChevronRight className="h-3 w-3" />
-                You'll be redirected to {application?.type === 'web' ? 'the website' : 'the application'}
+                {t('redirectNotice', { type: application?.type === 'web' ? 'web' : 'other' })}
               </p>
               <p className="flex items-center gap-1 mt-1">
                 <ChevronRight className="h-3 w-3" />
-                You can revoke access at any time in your account settings
+                {t('revokeNotice')}
               </p>
             </div>
           </CardContent>
@@ -272,7 +273,7 @@ export default function ConsentPage() {
               onClick={() => handleConsent(false)}
               disabled={isSubmitting}
             >
-              Deny
+              {t('deny')}
             </Button>
             <Button
               className="flex-1"
@@ -282,10 +283,10 @@ export default function ConsentPage() {
               {isSubmitting ? (
                 <>
                   <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                  Authorizing...
+                  {t('authorizing')}
                 </>
               ) : (
-                'Authorize'
+                t('authorize')
               )}
             </Button>
           </CardFooter>

@@ -1,26 +1,47 @@
 /** Text helpers for the two-factor screens (#552), kept free of React for tests. */
 
-/** Plain words for the two-factor plugin's error codes. */
+/** The messages under `twoFactor.errors` this helper reads. */
+export type TwoFactorErrorKey =
+  | "wrongPassword"
+  | "invalidCode"
+  | "invalidBackupCode"
+  | "loginTimedOut"
+  | "tooManyAttempts"
+  | "accountLocked"
+  | "verificationFailed";
+
+function errorKey(code: string | undefined): TwoFactorErrorKey | null {
+  switch (code) {
+    case "INVALID_PASSWORD":
+      return "wrongPassword";
+    case "INVALID_CODE":
+      return "invalidCode";
+    case "INVALID_BACKUP_CODE":
+      return "invalidBackupCode";
+    case "INVALID_TWO_FACTOR_COOKIE":
+      return "loginTimedOut";
+    case "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE":
+      return "tooManyAttempts";
+    case "ACCOUNT_TEMPORARILY_LOCKED":
+      return "accountLocked";
+    default:
+      return null;
+  }
+}
+
+/**
+ * Plain words for the two-factor plugin's error codes, in the interface
+ * language: `t` is `useTranslations("twoFactor.errors")`. Any other error
+ * keeps its own message, else the fallback, else "Verification failed".
+ */
 export function twoFactorErrorText(
   error: { code?: string; message?: string } | null | undefined,
-  fallback = "Verification failed",
+  t: (key: TwoFactorErrorKey) => string,
+  fallback?: string,
 ): string {
-  switch (error?.code) {
-    case "INVALID_PASSWORD":
-      return "Wrong password";
-    case "INVALID_CODE":
-      return "That code didn't work. Check the time on your phone and try the current code.";
-    case "INVALID_BACKUP_CODE":
-      return "That backup code didn't work. Each code works only once.";
-    case "INVALID_TWO_FACTOR_COOKIE":
-      return "This login timed out. Enter your password again.";
-    case "TOO_MANY_ATTEMPTS_REQUEST_NEW_CODE":
-      return "Too many tries. Enter your password again.";
-    case "ACCOUNT_TEMPORARILY_LOCKED":
-      return "Too many wrong codes. Wait 15 minutes and try again.";
-    default:
-      return error?.message || fallback;
-  }
+  const key = errorKey(error?.code);
+  if (key) return t(key);
+  return error?.message || fallback || t("verificationFailed");
 }
 
 /** The secret from an otpauth:// URI, in groups of four for typing by hand. */

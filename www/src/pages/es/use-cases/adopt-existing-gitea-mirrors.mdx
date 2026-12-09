@@ -1,0 +1,98 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: es
+title: "Adoptar réplicas de Gitea existentes con la conciliación"
+description: "Pon bajo la gestión de Gitea Mirror las réplicas que creaste a mano o con otra herramienta, y repara la base de datos después de una restauración, sin borrar nada en ningún lado."
+canonical: "https://gitea-mirror.raylabs.io/es/use-cases/adopt-existing-gitea-mirrors/"
+---
+
+# Adoptar réplicas de Gitea existentes con la conciliación
+
+## La base de datos es lo único que mira la aplicación
+
+Gitea Mirror guarda una fila por cada repositorio que conoce. La sincronización programada, la limpieza, el panel y los contadores de estado trabajan a partir de esas filas. Una réplica que existe en Gitea sin fila es invisible para todas esas funciones, y una fila cuya réplica se borró en Gitea parece sana hasta que falla la siguiente sincronización.
+
+Esto pasa más de lo que parece:
+
+- Creaste réplicas pull a mano en Gitea antes de descubrir esta aplicación.
+- Migraste desde un script u otra herramienta que dejó réplicas atrás.
+- Restauraste una copia de seguridad antigua de `gitea-mirror.db`, o empezaste con una base de datos nueva en otro equipo, mientras Gitea lo conservaba todo.
+- Alguien borró una réplica en Gitea para liberar espacio, y la aplicación sigue mostrándola como replicada.
+
+Desde la versión 3.31, la acción **Conciliar con el destino** compara lo que tiene Gitea con lo que tiene la base de datos y ofrece dos correcciones opcionales. Funciona con destinos Gitea y Forgejo.
+
+## Requisitos
+
+- Gitea Mirror 3.31 o posterior, con la URL, el usuario y el token del destino configurados
+- Un origen configurado, porque la conciliación usa el origen para decidir qué réplicas son tuyas
+- Un token de Gitea que pueda listar los propietarios en los que replica la aplicación
+
+## Paso a paso
+
+### 1. Haz la simulación
+
+Abre **Configuración → Automatización** y busca la tarjeta **Limpieza de repositorios**. Haz clic en **Conciliar con el destino**. El diálogo hace una simulación en cuanto se abre y lista todos los repositorios bajo los propietarios de destino en los que replica esta cuenta: el usuario y la organización configurados, la organización de repositorios con estrella, las excepciones por organización y cualquier propietario al que ya apunte la base de datos.
+
+El resultado se reparte en cuatro grupos.
+
+| Grupo | Qué significa | Corrección ofrecida |
+|---|---|---|
+| **En el destino, no en la base de datos** | Réplicas de tu origen que la aplicación no conoce | **Adoptar** |
+| **En la base de datos, desaparecidos del destino** | Filas marcadas como replicadas cuyo repositorio ya no está | **Restablecer** |
+| **No gestionado por gitea-mirror** | Repositorios nativos y réplicas de otros servidores | Ninguna, se listan a título informativo |
+| **No se pudo verificar** | Falló la propia comprobación de existencia | Ninguna, se dejan como están |
+
+Un contador de filas sanas muestra cuántas filas coincidieron. Si algunas filas se replicaron en un destino anterior, el diálogo indica cuántas quedaron fuera de la comparación; se espera que no estén aquí y no se tratan como desaparecidas.
+
+### 2. Decide qué cuenta como tuyo
+
+Solo cuentan como de esta aplicación las réplicas cuya URL original apunta al origen configurado. Los servidores conocidos son el propio origen, el servidor de la API a través del que se llega a él y el servidor de cada URL de clonado ya guardada, lo que cubre GitHub Enterprise y las instalaciones en las que el servidor de clonado no es el origen nominal.
+
+Todo lo demás va al grupo **No gestionado por gitea-mirror**: repositorios que no son réplicas y réplicas de servidores desde los que no replicas. La conciliación nunca los toca, y el servicio de limpieza tampoco sabe de ellos.
+
+### 3. Adoptar
+
+Marca **Adoptar** y aplica. Por cada réplica sin seguimiento, la aplicación crea una fila a partir de la URL de origen de la réplica. Prefiere los metadatos del propio origen y, si la consulta al origen no devuelve nada, usa lo que informa Gitea (un repositorio privado sin token, por ejemplo, toma de Gitea su marca de privado).
+
+La nueva fila registra dónde vive ya la réplica y la fija ahí, aunque tu estrategia de réplica pondría una réplica nueva en otro sitio. Es a propósito: la siguiente sincronización actualiza la réplica existente en lugar de crear una segunda copia en la organización "correcta". La adopción inserta respetando el índice único existente sobre usuario y nombre completo, así que no puede crear duplicados.
+
+### 4. Restablecer
+
+Marca **Restablecer** y aplica. Cada fila desaparecida vuelve a `imported` con una nota en su campo de error, y la siguiente ejecución de réplica vuelve a crear la réplica en Gitea. Una fila solo se considera desaparecida después de que una consulta directa a su ubicación esperada devuelva 404. Si la comprobación falla, la fila se deja como está y aparece en **No se pudo verificar**.
+
+### 5. Vuelve a ejecutarla
+
+Una segunda simulación debería salir limpia: cero sin seguimiento, cero desaparecidas. Lo que siga apareciendo está sin gestionar, lo cual es normal, o sin verificar, lo que suele indicar un problema de red o de permisos que merece una mirada a los registros de Gitea.
+
+## Lo que la conciliación nunca hace
+
+- No borra ni archiva nada en Gitea.
+- No borra filas. Las filas desaparecidas se restablecen, no se eliminan.
+- No mueve réplicas entre organizaciones.
+- No toca repositorios nativos ni réplicas de otros servidores.
+
+El servicio de limpieza mantiene sus propias reglas para los repositorios borrados en el original. La conciliación trata de que la base de datos coincida con el destino, no de que el destino coincida con el origen.
+
+## Desde un script
+
+La misma acción es `POST /api/cleanup/reconcile`. Un cuerpo vacío es una simulación; `{"dryRun": false, "adoptUntracked": true, "resetMissing": true}` aplica las dos correcciones. La respuesta incluye los cuatro grupos, los contadores de filas sanas y de las que están en otro destino, los propietarios que se revisaron y los que se omitieron porque el destino no los tiene. Consulta [Automatizar réplicas con la API](/es/use-cases/automate-mirrors-with-the-api/) para las claves y las cabeceras.
+
+## Preguntas frecuentes
+
+### Restauré una copia de seguridad de la base de datos y ahora la aplicación muestra la mitad de mis repositorios. ¿La conciliación lo arregla?
+
+Sí. Haz la simulación, comprueba que la lista de réplicas sin seguimiento es la que esperas y adopta. A partir de ahí, la sincronización programada y la limpieza incluyen las filas adoptadas.
+
+### ¿La adopción trae incidencias y lanzamientos a la réplica adoptada?
+
+La adopción solo crea la fila. Los metadatos llegan con la siguiente sincronización según tus ajustes de réplica, y solo desde orígenes GitHub.
+
+### ¿Por qué no está disponible la conciliación para un destino GitHub o GitLab?
+
+Los destinos push no tienen estado de réplica en el servidor. El clon bare de la aplicación y la fila son el estado, así que no hay nada en el destino con lo que comparar. Consulta [Replicar en GitHub o GitLab](/es/use-cases/mirror-to-github-or-gitlab/).
+
+## Guías relacionadas
+
+- [Referencia de limpieza y conciliación](/docs/cleanup-and-reconcile/)
+- [Automatizar las copias de seguridad de GitHub](/es/use-cases/github-backup-automation/)
+- [Migrar de GitHub a Gitea](/es/use-cases/migrate-github-to-gitea/)

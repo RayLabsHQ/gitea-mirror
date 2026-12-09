@@ -1,0 +1,67 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: pt-BR
+title: "Espelhe repositórios com Git LFS no Gitea (e corrija falhas de LFS)"
+description: "Como funciona o espelhamento de Git LFS no Gitea, por que um único repositório LFS com problema pode derrubar a migração inteira e como as opções por repositório permitem espelhar o código mesmo assim."
+canonical: "https://gitea-mirror.raylabs.io/pt-br/use-cases/mirror-git-lfs-repositories/"
+---
+
+# Espelhe repositórios com Git LFS no Gitea
+
+## O LFS muda o que "uma cópia do repositório" significa
+
+O Git LFS guarda arquivos grandes fora do banco de objetos normal do Git. O repositório em si só tem pequenos arquivos ponteiro; o conteúdo real fica em um servidor LFS, que, para repositórios hospedados no GitHub, é o armazenamento LFS do GitHub.
+
+Essa divisão tem uma consequência direta para o espelhamento: um `git clone --mirror` de um repositório LFS traz todos os commits e todos os ponteiros, mas nada do conteúdo real dos arquivos. Se o GitHub sumisse amanhã, seu "backup" teria arquivos de texto de três linhas onde antes estavam seus datasets, binários e mídias. Para uma [estratégia de backup](/pt-br/use-cases/backup-github-repositories/) ficar completa, os objetos LFS precisam vir junto.
+
+## Como o Gitea Mirror lida com o LFS
+
+Com o LFS ativado, o Gitea Mirror passa `lfs: true` para a API de migração do Gitea. O próprio Gitea então baixa os objetos LFS durante a migração e os guarda no seu armazenamento LFS. A partir daí, um clone do seu espelho no Gitea entrega o conteúdo real, não ponteiros.
+
+Esse desenho tem uma aresta que vale entender: **o download do LFS acontece dentro da migração do Gitea, não no Gitea Mirror**. Se o download falhar no meio, o Gitea abandona a migração inteira. Não sobra resultado parcial, não existe um estado "código deu certo, LFS falhou". O repositório simplesmente não é espelhado, e vai falhar do mesmo jeito em toda nova tentativa.
+
+## Por que os downloads de LFS falham
+
+As falhas costumam estar do lado da origem, não do seu:
+
+- **Objetos ausentes**: o histórico do repositório faz referência a objetos LFS que não existem mais no servidor LFS do GitHub. É comum em repositórios antigos e em forks, em que o armazenamento LFS do fork nunca teve os objetos do repositório pai.
+- **Cotas de banda do LFS**: o GitHub mede a banda do LFS. Um repositório grande pode esgotar a cota do dono da origem no meio do download.
+- **Tamanho**: armazenamentos LFS de vários gigabytes podem estourar o tempo limite em conexões lentas.
+
+Você pode verificar se um repositório é afetado migrando-o manualmente pela interface do Gitea com o LFS desmarcado. Se isso funcionar onde a migração espelhada falha, o problema é o download do LFS.
+
+## A solução: desative o LFS só naquele repositório
+
+Até a v3.27.0, a opção de LFS era global. Isso obrigava a uma escolha ruim: desativar o LFS em tudo e perder o conteúdo LFS dos repositórios em que ele importa, ou mantê-lo ativado e perder de vez os repositórios cujo download de LFS falha.
+
+Agora a opção é por repositório. Abra o menu de três pontos em qualquer linha de repositório, escolha **Opções de espelho** e defina Arquivos do Git LFS como **Desligado** no repositório que continua falhando. Seu padrão global continua ligado, todos os outros repositórios mantêm seus objetos LFS e o repositório problemático é espelhado com o histórico Git completo, com arquivos ponteiro no lugar do conteúdo que não pôde ser baixado.
+
+A mesma opção existe no nível da organização, então "tudo nesta organização pula o LFS" é uma configuração só, e não cinquenta. As opções são resolvidas uma a uma: primeiro o repositório, depois a organização, depois o seu padrão global. O que ficar em "Herdar" passa para o nível seguinte.
+
+As outras opções de espelhamento (issues, pull requests, releases, wiki) podem ser sobrepostas do mesmo jeito, o que é útil além do LFS: um repositório com arquivos de release enormes pode pular as releases, e um repositório cujo [histórico de issues importa mais do que os binários](/pt-br/use-cases/mirror-github-issues-pull-requests/) pode espelhar só os metadados.
+
+## Planejamento de armazenamento
+
+Numa configuração espelhada, os objetos LFS ficam em dois lugares: uma vez no GitHub e outra no armazenamento LFS da sua instância do Gitea. Antes de ativar o LFS em uma conta grande:
+
+- Confira a configuração do backend de armazenamento do Gitea. Disco local é o padrão; o MinIO ou um armazenamento compatível com S3 escala melhor para armazenamentos LFS grandes.
+- Conte com uma primeira sincronização bem mais demorada para um repositório pesado em LFS do que o tamanho só do Git sugere.
+- O Gitea desduplica os objetos LFS por hash de conteúdo dentro de um repositório, mas cada fork espelhado guarda as próprias cópias.
+
+## Perguntas frequentes
+
+### Como sei quais dos meus repositórios usam LFS?
+
+A tabela de repositórios do Gitea Mirror acompanha isso. Os repositórios em que é detectado conteúdo LFS são marcados durante a descoberta, para você decidir antes do primeiro espelhamento se quer ativar o download.
+
+### Um repositório falha ao espelhar com o LFS ativado. Qual é a solução mais rápida?
+
+Defina Arquivos do Git LFS como Desligado nas Opções de espelho desse repositório e tente de novo. A migração vai terminar sem o conteúdo LFS. Se depois você corrigir o problema na origem, volte para Herdar e espelhe de novo.
+
+### Os objetos LFS são sincronizados continuamente, como os commits?
+
+Sim. Depois que a migração inicial dá certo, a sincronização periódica de espelhos do Gitea baixa os novos objetos LFS junto com os novos commits no [intervalo de sincronização](/pt-br/use-cases/sync-github-to-self-hosted-gitea/) que você configurou.
+
+### Espelhar o LFS conta para o limite de requisições da API do GitHub?
+
+Não. As transferências de LFS usam os endpoints de LFS do GitHub, não a API REST, então são medidas pela banda do LFS e não pelos [limites de requisições da API](/pt-br/use-cases/github-api-rate-limits/). As duas cotas são independentes.

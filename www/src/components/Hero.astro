@@ -3,6 +3,15 @@ import { GithubIcon } from './icons/GithubIcon';
 import Mascot from './Mascot.astro';
 import ReleaseFact from './ReleaseFact.astro';
 import Screens from './Screens.astro';
+import { DEFAULT_LANG, LANG_INFO, type Lang } from '../i18n/locales';
+import { siteText } from '../i18n/site';
+
+interface Props {
+  lang?: Lang;
+}
+
+const { lang = DEFAULT_LANG } = Astro.props;
+const t = siteText(lang).hero;
 ---
 
 <section class="site-container pt-6 pb-20 sm:pt-8 sm:pb-24">
@@ -12,26 +21,25 @@ import Screens from './Screens.astro';
       class="rise mt-4 text-[clamp(2.5rem,12vw,3.25rem)] leading-[1.02] font-bold tracking-[-0.045em] sm:text-[4rem] lg:text-[4.75rem]"
       style="--i:1"
     >
-      Your repos.<br />On your server.
+      {t.title.map((line, i) => (i ? [<br />, line] : line))}
     </h1>
     <p class="rise mt-5 text-xl leading-snug font-medium tracking-[-0.01em] text-balance sm:text-[1.375rem]" style="--i:2">
-      Back up GitHub and GitLab to your own Gitea or Forgejo.
+      {t.tagline}
     </p>
     <p class="rise mt-3 max-w-[44rem] text-[1.0625rem] leading-relaxed text-balance text-muted-foreground" style="--i:3">
-      Gitea Mirror copies your repositories to a server you run and keeps them in sync on a schedule. From GitHub it
-      also brings issues, pull requests, releases, wikis and LFS.
+      {t.lede}
     </p>
     <div class="rise mt-7 flex flex-wrap justify-center gap-3" style="--i:4">
-      <a href="#install" class="btn btn-primary">Install with Docker</a>
+      <a href="#install" class="btn btn-primary">{t.install}</a>
       <a href="https://github.com/RayLabsHQ/gitea-mirror" class="btn btn-secondary" target="_blank" rel="noopener noreferrer">
         <GithubIcon className="h-4 w-4" />
-        View on GitHub
+        {t.github}
       </a>
     </div>
     <p class="rise mt-5 text-sm text-muted-foreground" style="--i:5">
-      <ReleaseFact /> Free and open source under AGPL-3.0.
+      <ReleaseFact lang={lang} />{LANG_INFO[lang].sentenceGap}{t.license}
     </p>
   </div>
 
-  <Screens />
+  <Screens lang={lang} />
 </section>

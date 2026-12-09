@@ -1,4 +1,5 @@
 import { useState, useEffect, createContext, useContext } from "react";
+import { useTranslations } from "use-intl";
 import { Header } from "./Header";
 import { Sidebar } from "./Sidebar";
 import { Dashboard } from "@/components/dashboard/Dashboard";
@@ -14,6 +15,9 @@ import { useAuth } from "@/hooks/useAuth";
 import { useRepoSync } from "@/hooks/useSyncRepo";
 import { useConfigStatus } from "@/hooks/useConfigStatus";
 import { stripBasePath, withBase } from "@/lib/base-path";
+import { I18nProvider } from "@/i18n/I18nProvider";
+import type { Locale } from "@/i18n/config";
+import type { Messages } from "@/i18n/messages";
 
 // Navigation context to signal when navigation happens. It also carries the
 // section the pages scroll in, for lists virtualized against the page scroll.
@@ -32,6 +36,8 @@ interface AppProps {
     | "storage"
     | "configuration"
     | "activity-log";
+  locale: Locale;
+  messages: Messages;
   "client:load"?: boolean;
   "client:idle"?: boolean;
   "client:visible"?: boolean;
@@ -39,15 +45,18 @@ interface AppProps {
   "client:only"?: boolean | string;
 }
 
-export default function App({ page }: AppProps) {
+export default function App({ page, locale, messages }: AppProps) {
   return (
-    <Providers>
-      <AppWithProviders page={page} />
-    </Providers>
+    <I18nProvider locale={locale} messages={messages}>
+      <Providers>
+        <AppWithProviders page={page} />
+      </Providers>
+    </I18nProvider>
   );
 }
 
-function AppWithProviders({ page: initialPage }: AppProps) {
+function AppWithProviders({ page: initialPage }: { page: AppProps["page"] }) {
+  const t = useTranslations("common");
   const { user, isLoading: authLoading } = useAuth();
   const { isLoading: configLoading } = useConfigStatus();
   const [currentPage, setCurrentPage] = useState<AppProps['page']>(initialPage);
@@ -125,7 +134,7 @@ function AppWithProviders({ page: initialPage }: AppProps) {
       <main className="flex min-h-screen flex-col items-center justify-center">
         <div className="flex flex-col items-center gap-4">
           <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-          <p className="text-sm text-muted-foreground">Loading...</p>
+          <p className="text-sm text-muted-foreground">{t("loading")}</p>
         </div>
       </main>
     );

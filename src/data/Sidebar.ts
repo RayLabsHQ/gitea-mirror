@@ -9,10 +9,10 @@ import {
 import type { SidebarItem } from "@/types/Sidebar";
 
 export const links: SidebarItem[] = [
-  { href: "/", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/repositories", label: "Repositories", icon: GitFork },
-  { href: "/organizations", label: "Organizations", icon: Building2 },
-  { href: "/storage", label: "Storage", icon: HardDrive },
-  { href: "/config", label: "Configuration", icon: Settings },
-  { href: "/activity", label: "Activity Log", icon: Activity },
+  { href: "/", labelKey: "dashboard", icon: LayoutDashboard },
+  { href: "/repositories", labelKey: "repositories", icon: GitFork },
+  { href: "/organizations", labelKey: "organizations", icon: Building2 },
+  { href: "/storage", labelKey: "storage", icon: HardDrive },
+  { href: "/config", labelKey: "configuration", icon: Settings },
+  { href: "/activity", labelKey: "activityLog", icon: Activity },
 ];

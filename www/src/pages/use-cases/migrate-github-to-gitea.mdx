@@ -36,10 +36,10 @@ Install Gitea Mirror next to your Gitea instance ([Docker](/docs/quickstart/), [
 
 Pick a mirror strategy before importing anything, because it decides your Gitea namespace layout:
 
-- **Preserve**: GitHub orgs become Gitea orgs with the same names. The right default for a full migration.
-- **Single org**: everything lands in one Gitea organization.
-- **Flat user**: all repos under your user account.
-- **Mixed**: personal repos in one org, organization repos keep their structure.
+- **Preserve Structure**: GitHub orgs become Gitea orgs with the same names. The right default for a full migration.
+- **Single Organization**: everything lands in one Gitea organization.
+- **User Repositories**: all repos under your user account.
+- **Mixed Mode**: personal repos in one org, organization repos keep their structure.
 
 ## Step 2: Import and mirror everything
 
@@ -93,7 +93,7 @@ No, but it changes shape. PR discussions are preserved as labeled, searchable Gi
 
 ### How long does the first import take?
 
-Depends on repo count and metadata volume. Git data is fast; issue-heavy repositories take longer because issues are mirrored one at a time to keep their order and numbering sane. Expect hours, not days, for a typical organization. GitHub's [API rate limits](/use-cases/github-api-rate-limits/) are respected automatically, so a large first import throttles itself rather than failing.
+Depends on repo count and metadata volume. Git data is fast; issue-heavy repositories take longer because every issue and comment is copied through the API, a few at a time. Expect hours, not days, for a typical organization. GitHub's [API rate limits](/use-cases/github-api-rate-limits/) are respected automatically, so a large first import throttles itself rather than failing.
 
 ### What if I only want some repositories?
 

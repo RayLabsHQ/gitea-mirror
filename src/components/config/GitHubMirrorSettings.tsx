@@ -1,4 +1,5 @@
 import React from "react";
+import { useTranslations } from "use-intl";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
@@ -134,11 +135,13 @@ export function GitHubMirrorSettings({
   part = "both",
   sources,
 }: GitHubMirrorSettingsProps) {
+  const t = useTranslations("config.mirror");
+  const tCommon = useTranslations("common");
   // A GitHub or GitLab destination is pushed by the engine: branches and
   // tags only, so every content switch is off and disabled for it.
   const isPushTarget = isPushDestinationKind(destinationProvider ?? "gitea");
   const destinationLabel = DESTINATION_PROVIDER_LABELS[destinationProvider ?? "gitea"];
-  const pushTargetReason = `Not available for ${destinationLabel} destinations: only branches and tags are pushed`;
+  const pushTargetReason = t("content.pushTargetReason", { destination: destinationLabel });
   // Star lists, issues, pull requests, labels and milestones all read the
   // GitHub API, so they are only offered for GitHub sources.
   const sourceProvider = githubConfig.provider ?? "github";
@@ -381,13 +384,13 @@ export function GitHubMirrorSettings({
         >
           <span>
             {advancedOptions.starredCodeOnly ? (
-              "Code only"
+              t("starred.codeOnly")
             ) : starredContentCount === 0 ? (
-              "Code only"
+              t("starred.codeOnly")
             ) : starredContentCount === totalStarredOptions ? (
-              "Full content"
+              t("starred.fullContent")
             ) : (
-              `${starredContentCount + 1} of ${totalStarredOptions + 1} selected`
+              t("countSelected", { selected: starredContentCount + 1, total: totalStarredOptions + 1 })
             )}
           </span>
           <ChevronDown className="ml-2 h-3 w-3 opacity-50" />
@@ -396,17 +399,14 @@ export function GitHubMirrorSettings({
       <PopoverContent align="end" className="w-72">
         <div className="space-y-3">
           <div className="flex items-center justify-between">
-            <div className="text-sm font-medium">Starred repos content</div>
+            <div className="text-sm font-medium">{t("starred.title")}</div>
             <TooltipProvider>
               <Tooltip>
                 <TooltipTrigger>
                   <Info className="h-3.5 w-3.5 text-muted-foreground" />
                 </TooltipTrigger>
                 <TooltipContent side="left" className="max-w-xs">
-                  <p className="text-xs">
-                    Choose what content to mirror from starred repositories.
-                    Selecting "Lightweight mode" will only mirror code for better performance.
-                  </p>
+                  <p className="text-xs">{t("starred.help")}</p>
                 </TooltipContent>
               </Tooltip>
             </TooltipProvider>
@@ -426,9 +426,9 @@ export function GitHubMirrorSettings({
                 className="text-sm font-normal cursor-pointer flex-1"
               >
                 <div className="space-y-0.5">
-                  <div className="font-medium">Lightweight mode</div>
+                  <div className="font-medium">{t("starred.lightweightMode")}</div>
                   <div className="text-xs text-muted-foreground">
-                    Only mirror code, skip all metadata
+                    {t("starred.lightweightDescription")}
                   </div>
                 </div>
               </Label>
@@ -439,14 +439,14 @@ export function GitHubMirrorSettings({
                 <Separator className="my-2" />
                 <div className="space-y-2">
                   <p className="text-xs font-medium text-muted-foreground">
-                    Content included for starred repos:
+                    {t("starred.includedHeading")}
                   </p>
 
                   <div className="space-y-1.5">
                     <div className="flex items-center gap-2 text-xs pl-2">
                       <GitBranch className="h-3 w-3 text-muted-foreground" />
-                      <span>Source code</span>
-                      <Badge variant="secondary" className="ml-auto text-[10px] px-2 h-4">Always</Badge>
+                      <span>{t("starred.sourceCode")}</span>
+                      <Badge variant="secondary" className="ml-auto text-[10px] px-2 h-4">{t("starred.always")}</Badge>
                     </div>
 
                     <div className={cn(
@@ -454,8 +454,8 @@ export function GitHubMirrorSettings({
                       starredRepoContent.releases ? "" : "opacity-50"
                     )}>
                       <Tag className="h-3 w-3 text-muted-foreground" />
-                      <span>Releases & Tags</span>
-                      {starredRepoContent.releases && <Badge variant="outline" className="ml-auto text-[10px] px-2 h-4">Included</Badge>}
+                      <span>{t("starred.releasesAndTags")}</span>
+                      {starredRepoContent.releases && <Badge variant="outline" className="ml-auto text-[10px] px-2 h-4">{t("starred.included")}</Badge>}
                     </div>
 
                     <div className={cn(
@@ -463,8 +463,8 @@ export function GitHubMirrorSettings({
                       starredRepoContent.issues ? "" : "opacity-50"
                     )}>
                       <MessageSquare className="h-3 w-3 text-muted-foreground" />
-                      <span>Issues</span>
-                      {starredRepoContent.issues && <Badge variant="outline" className="ml-auto text-[10px] px-2 h-4">Included</Badge>}
+                      <span>{t("metadata.issues")}</span>
+                      {starredRepoContent.issues && <Badge variant="outline" className="ml-auto text-[10px] px-2 h-4">{t("starred.included")}</Badge>}
                     </div>
 
                     <div className={cn(
@@ -472,8 +472,8 @@ export function GitHubMirrorSettings({
                       starredRepoContent.pullRequests ? "" : "opacity-50"
                     )}>
                       <GitPullRequest className="h-3 w-3 text-muted-foreground" />
-                      <span>Pull Requests</span>
-                      {starredRepoContent.pullRequests && <Badge variant="outline" className="ml-auto text-[10px] px-2 h-4">Included</Badge>}
+                      <span>{t("metadata.pullRequests")}</span>
+                      {starredRepoContent.pullRequests && <Badge variant="outline" className="ml-auto text-[10px] px-2 h-4">{t("starred.included")}</Badge>}
                     </div>
 
                     <div className={cn(
@@ -481,13 +481,13 @@ export function GitHubMirrorSettings({
                       starredRepoContent.wiki ? "" : "opacity-50"
                     )}>
                       <BookOpen className="h-3 w-3 text-muted-foreground" />
-                      <span>Wiki</span>
-                      {starredRepoContent.wiki && <Badge variant="outline" className="ml-auto text-[10px] px-2 h-4">Included</Badge>}
+                      <span>{t("metadata.wiki")}</span>
+                      {starredRepoContent.wiki && <Badge variant="outline" className="ml-auto text-[10px] px-2 h-4">{t("starred.included")}</Badge>}
                     </div>
                   </div>
 
                   <p className="text-[10px] text-muted-foreground mt-2">
-                    To include more content, enable them in the Mirror Content card
+                    {t("starred.moreHint")}
                   </p>
                 </div>
               </>
@@ -511,9 +511,9 @@ export function GitHubMirrorSettings({
             {(() => {
               const selectedCount = Object.values(mirrorOptions.metadataComponents).filter(Boolean).length;
               const totalCount = Object.keys(mirrorOptions.metadataComponents).length;
-              if (selectedCount === 0) return "No items selected";
-              if (selectedCount === totalCount) return "All items selected";
-              return `${selectedCount} of ${totalCount} selected`;
+              if (selectedCount === 0) return t("metadata.noneSelected");
+              if (selectedCount === totalCount) return t("metadata.allSelected");
+              return t("countSelected", { selected: selectedCount, total: totalCount });
             })()}
           </span>
           <ChevronDown className="ml-2 h-3 w-3 opacity-50" />
@@ -522,7 +522,7 @@ export function GitHubMirrorSettings({
       <PopoverContent align="end" className="w-72">
         <div className="space-y-3">
           <div className="flex items-center justify-between">
-            <div className="text-sm font-medium">Metadata to mirror</div>
+            <div className="text-sm font-medium">{t("metadata.title")}</div>
             <Button
               variant="ghost"
               size="sm"
@@ -547,7 +547,7 @@ export function GitHubMirrorSettings({
                 });
               }}
             >
-              {Object.values(mirrorOptions.metadataComponents).every(Boolean) ? 'Deselect all' : 'Select all'}
+              {Object.values(mirrorOptions.metadataComponents).every(Boolean) ? t("metadata.deselectAll") : tCommon("selectAll")}
             </Button>
           </div>
 
@@ -566,7 +566,7 @@ export function GitHubMirrorSettings({
                 className="text-sm font-normal cursor-pointer flex items-center gap-2 flex-1"
               >
                 <MessageSquare className="h-3.5 w-3.5 text-muted-foreground" />
-                Issues
+                {t("metadata.issues")}
               </Label>
             </div>
 
@@ -574,7 +574,7 @@ export function GitHubMirrorSettings({
               <div className="ml-8 space-y-2 border-l pl-3">
                 <div className="flex items-center justify-between gap-2">
                   <Label htmlFor="issue-state-popup" className="text-xs font-normal">
-                    State
+                    {t("metadata.issueState")}
                   </Label>
                   <Select
                     value={mirrorOptions.issueState ?? "all"}
@@ -586,9 +586,9 @@ export function GitHubMirrorSettings({
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent align="end">
-                      <SelectItem value="all" className="text-xs">All issues</SelectItem>
-                      <SelectItem value="open" className="text-xs">Open only</SelectItem>
-                      <SelectItem value="closed" className="text-xs">Closed only</SelectItem>
+                      <SelectItem value="all" className="text-xs">{t("metadata.allIssues")}</SelectItem>
+                      <SelectItem value="open" className="text-xs">{t("metadata.openOnly")}</SelectItem>
+                      <SelectItem value="closed" className="text-xs">{t("metadata.closedOnly")}</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -605,7 +605,7 @@ export function GitHubMirrorSettings({
                     htmlFor="issue-comments-popup"
                     className="text-xs font-normal cursor-pointer"
                   >
-                    Copy comments
+                    {t("metadata.copyComments")}
                   </Label>
                 </div>
 
@@ -621,7 +621,7 @@ export function GitHubMirrorSettings({
                     htmlFor="issue-media-popup"
                     className="text-xs font-normal cursor-pointer"
                   >
-                    Include images and attachments
+                    {t("metadata.includeMedia")}
                   </Label>
                 </div>
               </div>
@@ -639,7 +639,7 @@ export function GitHubMirrorSettings({
                 className="text-sm font-normal cursor-pointer flex items-center gap-2 flex-1"
               >
                 <GitPullRequest className="h-3.5 w-3.5 text-muted-foreground" />
-                Pull Requests
+                {t("metadata.pullRequests")}
                 <TooltipProvider>
                   <Tooltip>
                     <TooltipTrigger asChild>
@@ -647,19 +647,16 @@ export function GitHubMirrorSettings({
                     </TooltipTrigger>
                     <TooltipContent side="right" className="max-w-sm">
                       <div className="space-y-2">
-                        <p className="font-semibold">Pull Requests are mirrored as issues</p>
-                        <p className="text-xs">
-                          Due to Gitea API limitations, PRs cannot be created as actual pull requests.
-                          Instead, they are mirrored as issues with:
-                        </p>
+                        <p className="font-semibold">{t("metadata.pullRequestsInfoTitle")}</p>
+                        <p className="text-xs">{t("metadata.pullRequestsInfoBody")}</p>
                         <ul className="text-xs space-y-1 ml-3">
-                          <li>• [PR #number] prefix in title</li>
-                          <li>• Full PR description and metadata</li>
-                          <li>• Commit history (up to 10 commits)</li>
-                          <li>• Changed files (up to 20)</li>
-                          <li>• Labels and milestone</li>
-                          <li>• Comments and reviews, when copied</li>
-                          <li>• Merge/close status tracking</li>
+                          <li>• {t("metadata.pullRequestsInfoTitlePrefix")}</li>
+                          <li>• {t("metadata.pullRequestsInfoDescription")}</li>
+                          <li>• {t("metadata.pullRequestsInfoCommits")}</li>
+                          <li>• {t("metadata.pullRequestsInfoFiles")}</li>
+                          <li>• {t("metadata.pullRequestsInfoLabels")}</li>
+                          <li>• {t("metadata.pullRequestsInfoComments")}</li>
+                          <li>• {t("metadata.pullRequestsInfoStatus")}</li>
                         </ul>
                       </div>
                     </TooltipContent>
@@ -682,7 +679,7 @@ export function GitHubMirrorSettings({
                     htmlFor="pull-request-comments-popup"
                     className="text-xs font-normal cursor-pointer"
                   >
-                    Copy comments and reviews
+                    {t("metadata.copyCommentsAndReviews")}
                   </Label>
                 </div>
               </div>
@@ -700,7 +697,7 @@ export function GitHubMirrorSettings({
                 className="text-sm font-normal cursor-pointer flex items-center gap-2 flex-1"
               >
                 <Tag className="h-3.5 w-3.5 text-muted-foreground" />
-                Labels
+                {t("metadata.labels")}
               </Label>
             </div>
 
@@ -716,7 +713,7 @@ export function GitHubMirrorSettings({
                 className="text-sm font-normal cursor-pointer flex items-center gap-2 flex-1"
               >
                 <Target className="h-3.5 w-3.5 text-muted-foreground" />
-                Milestones
+                {t("metadata.milestones")}
               </Label>
             </div>
 
@@ -732,7 +729,7 @@ export function GitHubMirrorSettings({
                 className="text-sm font-normal cursor-pointer flex items-center gap-2 flex-1"
               >
                 <ShieldAlert className="h-3.5 w-3.5 text-muted-foreground" />
-                Security advisories
+                {t("metadata.securityAdvisories")}
                 <TooltipProvider>
                   <Tooltip>
                     <TooltipTrigger asChild>
@@ -740,13 +737,8 @@ export function GitHubMirrorSettings({
                     </TooltipTrigger>
                     <TooltipContent side="right" className="max-w-sm">
                       <div className="space-y-2">
-                        <p className="font-semibold">Security advisories are mirrored as issues</p>
-                        <p className="text-xs">
-                          Gitea has no advisories of its own, so each published GitHub security
-                          advisory becomes an issue labeled security-advisory, titled with its
-                          GHSA id. It is updated when the advisory changes and closed if the
-                          advisory is withdrawn. Drafts are never mirrored.
-                        </p>
+                        <p className="font-semibold">{t("metadata.securityAdvisoriesInfoTitle")}</p>
+                        <p className="text-xs">{t("metadata.securityAdvisoriesInfoBody")}</p>
                       </div>
                     </TooltipContent>
                   </Tooltip>
@@ -766,7 +758,7 @@ export function GitHubMirrorSettings({
                 className="text-sm font-normal cursor-pointer flex items-center gap-2 flex-1"
               >
                 <MessagesSquare className="h-3.5 w-3.5 text-muted-foreground" />
-                Discussions
+                {t("metadata.discussions")}
                 <TooltipProvider>
                   <Tooltip>
                     <TooltipTrigger asChild>
@@ -774,13 +766,8 @@ export function GitHubMirrorSettings({
                     </TooltipTrigger>
                     <TooltipContent side="right" className="max-w-sm">
                       <div className="space-y-2">
-                        <p className="font-semibold">Discussions are mirrored as issues</p>
-                        <p className="text-xs">
-                          Gitea has no discussions, so each GitHub discussion becomes an issue
-                          titled [GH-DISCUSSION #number], labeled discussion and with its
-                          category, with its comments and replies. Closed discussions close
-                          their issue.
-                        </p>
+                        <p className="font-semibold">{t("metadata.discussionsInfoTitle")}</p>
+                        <p className="text-xs">{t("metadata.discussionsInfoBody")}</p>
                       </div>
                     </TooltipContent>
                   </Tooltip>
@@ -799,7 +786,7 @@ export function GitHubMirrorSettings({
                 className="text-sm font-normal cursor-pointer flex items-center gap-2 flex-1"
               >
                 <BookOpen className="h-3.5 w-3.5 text-muted-foreground" />
-                Wiki
+                {t("metadata.wiki")}
               </Label>
             </div>
           </div>
@@ -814,37 +801,37 @@ export function GitHubMirrorSettings({
       {part !== "content" && (
       <SettingsCard
         icon={GitBranch}
-        title="Repository Selection"
+        title={t("selection.title")}
         footer={
           <StatusFooterItem
             icon={Info}
-            label="Changes apply on the next sync or repository discovery"
+            label={t("selection.footer")}
           />
         }
       >
         <CardSection>
-          <SectionTitle>Repositories to mirror</SectionTitle>
+          <SectionTitle>{t("selection.repositoriesHeading")}</SectionTitle>
 
           <SwitchRow
             icon={Lock}
-            label="Private repositories"
-            description="Mirror your private repositories"
+            label={t("selection.privateLabel")}
+            description={t("selection.privateDescription")}
             checked={githubConfig.privateRepositories}
             onCheckedChange={(checked) => handleGitHubChange('privateRepositories', checked)}
           />
 
           <SwitchRow
             icon={Users}
-            label="Collaborator repositories"
-            description="Repos where you collaborate but are not the owner"
+            label={t("selection.collaboratorLabel")}
+            description={t("selection.collaboratorDescription")}
             checked={githubConfig.includeCollaboratorRepos ?? true}
             onCheckedChange={(checked) => handleGitHubChange('includeCollaboratorRepos', checked)}
           />
 
           <SwitchRow
             icon={Star}
-            label="Starred repositories"
-            description={`Include repositories you've starred on ${sourceLabel}`}
+            label={t("selection.starredLabel")}
+            description={t("selection.starredDescription", { source: sourceLabel })}
             checked={githubConfig.mirrorStarred}
             onCheckedChange={(checked) => handleGitHubChange('mirrorStarred', checked)}
           />
@@ -852,23 +839,23 @@ export function GitHubMirrorSettings({
           {githubConfig.mirrorStarred && (
             <div className="space-y-4 rounded-lg border border-border bg-muted/30 p-4">
               <SwitchRow
-                label="Auto-mirror new starred repositories"
-                description="Off means starred repos are imported for browsing only"
-                info="When disabled, starred repos wait for a manual mirror click. You can still mirror individual repos manually."
+                label={t("selection.autoMirrorLabel")}
+                description={t("selection.autoMirrorDescription")}
+                info={t("selection.autoMirrorInfo")}
                 checked={advancedOptions.autoMirrorStarred ?? false}
                 onCheckedChange={(checked) => handleAdvancedChange('autoMirrorStarred', checked)}
               />
 
               <OptionRow
-                label="Starred repos content"
-                description="Full content or lightweight code-only mirroring"
+                label={t("starred.title")}
+                description={t("selection.starredContentDescription")}
                 right={starredContentPopover}
               />
 
               {isGithubSource && (
               <div className="space-y-2">
                 <Label className="text-xs font-medium text-muted-foreground">
-                  Star lists (optional)
+                  {t("selection.starListsLabel")}
                 </Label>
                 <Popover open={starListsOpen} onOpenChange={setStarListsOpen}>
                   <PopoverTrigger asChild>
@@ -880,8 +867,8 @@ export function GitHubMirrorSettings({
                     >
                       <span className="truncate text-left">
                         {selectedStarLists.length === 0
-                          ? "All starred repositories"
-                          : `${selectedStarLists.length} list${selectedStarLists.length === 1 ? "" : "s"} selected`}
+                          ? t("selection.allStarred")
+                          : t("selection.listsSelected", { count: selectedStarLists.length })}
                       </span>
                       <ChevronDown className="ml-2 h-3 w-3 opacity-50 shrink-0" />
                     </Button>
@@ -891,11 +878,11 @@ export function GitHubMirrorSettings({
                       <CommandInput
                         value={starListSearch}
                         onValueChange={setStarListSearch}
-                        placeholder="Search GitHub star lists..."
+                        placeholder={t("selection.searchStarLists")}
                       />
                       <CommandList>
                         <CommandEmpty>
-                          {loadingStarLists ? "Loading star lists..." : "No matching lists"}
+                          {loadingStarLists ? t("selection.loadingStarLists") : t("selection.noMatchingLists")}
                         </CommandEmpty>
                         <CommandGroup>
                           {allKnownStarLists.map((list) => {
@@ -945,7 +932,7 @@ export function GitHubMirrorSettings({
                           }}
                         >
                           <Plus className="mr-2 h-3.5 w-3.5" />
-                          Add "{normalizedStarListSearch}"
+                          {t("selection.addList", { name: normalizedStarListSearch })}
                         </Button>
                       </div>
                     )}
@@ -953,7 +940,7 @@ export function GitHubMirrorSettings({
                 </Popover>
 
                 <p className="text-[11px] text-muted-foreground/80">
-                  Leave empty to mirror all starred repositories
+                  {t("selection.starListsHint")}
                 </p>
 
                 {selectedStarLists.length > 0 && (
@@ -971,7 +958,7 @@ export function GitHubMirrorSettings({
                             )
                           }
                           className="rounded-sm hover:text-foreground/80"
-                          aria-label={`Remove ${list} list`}
+                          aria-label={t("selection.removeList", { name: list })}
                         >
                           <X className="h-3 w-3" />
                         </button>
@@ -984,7 +971,7 @@ export function GitHubMirrorSettings({
                   <Input
                     value={customStarListName}
                     onChange={(event) => setCustomStarListName(event.target.value)}
-                    placeholder="Add custom list name"
+                    placeholder={t("selection.customListPlaceholder")}
                     className="h-8 text-xs"
                   />
                   <Button
@@ -995,7 +982,7 @@ export function GitHubMirrorSettings({
                     onClick={addCustomStarList}
                     disabled={!customStarListName.trim()}
                   >
-                    Add
+                    {tCommon("add")}
                   </Button>
                 </div>
               </div>
@@ -1003,9 +990,9 @@ export function GitHubMirrorSettings({
 
               <OptionRow
                 icon={HardDrive}
-                label="Size limit"
-                description="Skip starred repos larger than this"
-                info="Starred repositories above the limit are not imported. Ones imported before you set it are left out of auto-mirroring and Mirror All, and can still be mirrored one at a time. The size is the packed git size GitHub reports, recorded at import. Leave empty for no limit."
+                label={t("selection.sizeLimitLabel")}
+                description={t("selection.sizeLimitDescription")}
+                info={t("selection.sizeLimitInfo")}
                 right={
                   <div className="flex items-center gap-1.5">
                     <Input
@@ -1014,8 +1001,8 @@ export function GitHubMirrorSettings({
                       inputMode="numeric"
                       min={1}
                       step={1}
-                      placeholder="No limit"
-                      aria-label="Size limit for starred repositories in MB"
+                      placeholder={t("selection.noLimit")}
+                      aria-label={t("selection.sizeLimitAria")}
                       value={githubConfig.starredMaxSizeMb ?? ''}
                       onChange={(e) => {
                         const value = parseOptionalCount(e.target.value);
@@ -1023,22 +1010,22 @@ export function GitHubMirrorSettings({
                       }}
                       className="h-8 w-24 text-xs tabular-nums"
                     />
-                    <span className="text-xs text-muted-foreground">MB</span>
+                    <span className="text-xs text-muted-foreground">{t("megabytes")}</span>
                   </div>
                 }
               />
 
               <OptionRow
                 icon={FileCode2}
-                label="Name collision strategy"
-                description="For repos with the same name from different owners"
+                label={t("selection.collisionLabel")}
+                description={t("selection.collisionDescription")}
                 right={
                   <Select
                     value={githubConfig.starredDuplicateStrategy || "suffix"}
                     onValueChange={(value) => handleGitHubChange('starredDuplicateStrategy', value as DuplicateNameStrategy)}
                   >
                     <SelectTrigger className="h-8 w-full text-xs @min-[24rem]/row:w-[150px]">
-                      <SelectValue placeholder="Select strategy" />
+                      <SelectValue placeholder={t("selection.selectStrategy")} />
                     </SelectTrigger>
                     <SelectContent align="end">
                       <SelectItem value="suffix" className="text-xs">
@@ -1058,20 +1045,20 @@ export function GitHubMirrorSettings({
         <CardDivider />
 
         <CardSection>
-          <SectionTitle>Filtering</SectionTitle>
+          <SectionTitle>{t("selection.filteringHeading")}</SectionTitle>
 
           <SwitchRow
             icon={GitFork}
-            label="Skip forked repositories"
-            description="Exclude repositories that are forks of other projects"
+            label={t("selection.skipForksLabel")}
+            description={t("selection.skipForksDescription")}
             checked={advancedOptions.skipForks}
             onCheckedChange={(checked) => handleAdvancedChange('skipForks', checked)}
           />
 
           <SwitchRow
             icon={UserX}
-            label="Skip personal repositories"
-            description={`Only mirror repos belonging to ${orgNoun}s`}
+            label={t("selection.skipPersonalLabel")}
+            description={t("selection.skipPersonalDescription", { noun: orgNoun })}
             checked={advancedOptions.skipPersonalRepos ?? false}
             onCheckedChange={(checked) => handleAdvancedChange('skipPersonalRepos', checked)}
           />
@@ -1079,8 +1066,8 @@ export function GitHubMirrorSettings({
           <div className="space-y-2">
             <OptionRow
               icon={Building}
-              label={`Limit to specific ${orgNoun}s`}
-              description={`Empty mirrors every ${orgNoun} you belong to`}
+              label={t("selection.limitOrgsLabel", { noun: orgNoun })}
+              description={t("selection.limitOrgsDescription", { noun: orgNoun })}
             />
 
             {includedOrgs.length > 0 && (
@@ -1092,7 +1079,7 @@ export function GitHubMirrorSettings({
                       type="button"
                       onClick={() => removeIncludedOrg(org)}
                       className="rounded-sm hover:text-foreground/80"
-                      aria-label={`Remove ${org} organization`}
+                      aria-label={t("selection.removeOrg", { name: org })}
                     >
                       <X className="h-3 w-3" />
                     </button>
@@ -1111,7 +1098,7 @@ export function GitHubMirrorSettings({
                     addIncludedOrg();
                   }
                 }}
-                placeholder={`Add ${orgNoun} name`}
+                placeholder={t("selection.addOrgPlaceholder", { noun: orgNoun })}
                 className="h-8 text-xs"
               />
               <Button
@@ -1122,7 +1109,7 @@ export function GitHubMirrorSettings({
                 onClick={addIncludedOrg}
                 disabled={!customOrgName.trim()}
               >
-                Add
+                {tCommon("add")}
               </Button>
             </div>
           </div>
@@ -1134,32 +1121,32 @@ export function GitHubMirrorSettings({
       {part !== "selection" && (
       <SettingsCard
         icon={Archive}
-        title="Mirror Content"
+        title={t("content.title")}
         footer={
           <StatusFooterItem
             icon={Info}
             label={
               isPushTarget
-                ? `${destinationLabel} destinations receive branches and tags only`
+                ? t("content.footerPushTarget", { destination: destinationLabel })
                 : isGithubSource
-                  ? "Pull requests are mirrored as issues due to Gitea API limits"
+                  ? t("content.footerGithub")
                   : isReleaseCapableSource
-                    ? "Releases are mirrored. Issues, pull requests, labels, milestones and security advisories need a GitHub source"
-                    : "Issues, pull requests and releases are mirrored for GitHub sources only"
+                    ? t("content.footerReleases")
+                    : t("content.footerOther")
             }
           />
         }
       >
         <CardSection>
-          <SectionTitle>Content & data</SectionTitle>
+          <SectionTitle>{t("content.heading")}</SectionTitle>
 
           <OptionRow
             icon={GitBranch}
-            label="Source code & branches"
-            description="Always included in every mirror"
+            label={t("content.codeLabel")}
+            description={t("content.codeDescription")}
             aside={
               <span className="rounded-full bg-muted px-2.5 py-1 text-[10px] font-semibold tracking-wider text-muted-foreground">
-                ALWAYS
+                {t("content.alwaysBadge")}
               </span>
             }
           />
@@ -1167,15 +1154,15 @@ export function GitHubMirrorSettings({
           <SwitchRow
             icon={Tag}
             align="start"
-            label="Releases & tags"
+            label={t("content.releasesLabel")}
             description={
               isPushTarget
                 ? pushTargetReason
                 : !isReleaseCapableSource
-                ? "Release assets need a GitHub, Gitea/Forgejo or Gitee source. Tags always come with the code"
+                ? t("content.releasesNeedSource")
                 : mirrorOptions.mirrorReleases
-                  ? "Release notes and tags, with the files attached to each release (assets)"
-                  : "Includes release assets and tags"
+                  ? t("content.releasesOnDescription")
+                  : t("content.releasesOffDescription")
             }
             disabled={!isReleaseCapableSource}
             checked={mirrorOptions.mirrorReleases}
@@ -1188,17 +1175,17 @@ export function GitHubMirrorSettings({
                       pre-releases (#311, #560, #588). Empty boxes mean no limit. */}
                   <div className="max-w-md rounded-lg border bg-muted/30 p-3">
                     <div className="grid grid-cols-[max-content_3.25rem_3.25rem] items-center gap-x-2 gap-y-2 sm:grid-cols-[max-content_5rem_5rem] sm:gap-x-3">
-                      <span className="text-[11px] font-medium text-muted-foreground sm:pr-4">Per repository</span>
-                      <span className="text-[11px] font-medium text-muted-foreground">Keep latest</span>
-                      <span className="text-[11px] font-medium text-muted-foreground">With assets</span>
+                      <span className="text-[11px] font-medium text-muted-foreground sm:pr-4">{t("content.perRepository")}</span>
+                      <span className="text-[11px] font-medium text-muted-foreground">{t("content.keepLatest")}</span>
+                      <span className="text-[11px] font-medium text-muted-foreground">{t("content.withAssets")}</span>
 
-                      <span className="whitespace-nowrap text-[13px] sm:pr-4">All releases</span>
+                      <span className="whitespace-nowrap text-[13px] sm:pr-4">{t("content.allReleases")}</span>
                       <input
                         id="release-limit"
                         type="number"
                         min="1"
-                        aria-label="Releases to keep"
-                        title="How many of the newest releases to mirror. This one always needs a number"
+                        aria-label={t("content.releasesToKeep")}
+                        title={t("content.releaseLimitTitle")}
                         value={releaseLimitDraft ?? String(mirrorOptions.releaseLimit || 10)}
                         onChange={(e) => {
                           setReleaseLimitDraft(e.target.value);
@@ -1214,9 +1201,9 @@ export function GitHubMirrorSettings({
                         id="release-asset-limit"
                         type="number"
                         min="0"
-                        placeholder="all"
-                        aria-label="Releases with assets"
-                        title="Leave empty to upload assets for every mirrored release, or 0 for notes only"
+                        placeholder={t("content.allPlaceholder")}
+                        aria-label={t("content.releasesWithAssets")}
+                        title={t("content.releaseAssetLimitTitle")}
                         value={mirrorOptions.releaseAssetLimit ?? ''}
                         onChange={(e) => handleMirrorChange('releaseAssetLimit', parseOptionalCount(e.target.value))}
                         className={releaseNumberInput}
@@ -1226,8 +1213,8 @@ export function GitHubMirrorSettings({
                         className="flex items-center gap-2 whitespace-nowrap text-[13px] sm:pr-4"
                         title={
                           !isReleaseCapableSource
-                            ? "Release filtering needs a GitHub, Gitea/Forgejo or Gitee source"
-                            : "Clear to skip releases the source marks as pre-release"
+                            ? t("content.releaseFilterNeedsSource")
+                            : t("content.prereleasesTitle")
                         }
                       >
                         <Checkbox
@@ -1236,7 +1223,7 @@ export function GitHubMirrorSettings({
                           disabled={!isReleaseCapableSource}
                           onCheckedChange={(checked) => handleMirrorChange('releaseType', checked === true ? "all" : "stable")}
                         />
-                        Pre-releases
+                        {t("content.prereleases")}
                       </label>
                       {mirrorOptions.releaseType !== "stable" ? (
                         <>
@@ -1244,9 +1231,9 @@ export function GitHubMirrorSettings({
                             id="prerelease-limit"
                             type="number"
                             min="0"
-                            placeholder="all"
-                            aria-label="Pre-releases to keep"
-                            title="Leave empty to count pre-releases like any other release, or 0 for none"
+                            placeholder={t("content.allPlaceholder")}
+                            aria-label={t("content.prereleasesToKeep")}
+                            title={t("content.prereleaseLimitTitle")}
                             value={mirrorOptions.prereleaseLimit ?? ''}
                             onChange={(e) => handleMirrorChange('prereleaseLimit', parseOptionalCount(e.target.value))}
                             className={releaseNumberInput}
@@ -1255,22 +1242,22 @@ export function GitHubMirrorSettings({
                             id="prerelease-asset-limit"
                             type="number"
                             min="0"
-                            placeholder="all"
-                            aria-label="Pre-releases with assets"
-                            title="Leave empty to give pre-releases assets like any other release, or 0 for notes only"
+                            placeholder={t("content.allPlaceholder")}
+                            aria-label={t("content.prereleasesWithAssets")}
+                            title={t("content.prereleaseAssetLimitTitle")}
                             value={mirrorOptions.prereleaseAssetLimit ?? ''}
                             onChange={(e) => handleMirrorChange('prereleaseAssetLimit', parseOptionalCount(e.target.value))}
                             className={releaseNumberInput}
                           />
                         </>
                       ) : (
-                        <span className="col-span-2 flex h-8 items-center text-xs text-muted-foreground">Skipped</span>
+                        <span className="col-span-2 flex h-8 items-center text-xs text-muted-foreground">{t("content.skipped")}</span>
                       )}
                     </div>
                     <p className="mt-2 text-xs text-muted-foreground">
                       {mirrorOptions.releaseType !== "stable"
-                        ? "All releases needs a number to keep. The other boxes can stay empty for no limit, and 0 assets keeps only the notes. Pre-releases count toward All releases."
-                        : "Pre-releases are skipped, and ones already in Gitea are removed on the next sync."}
+                        ? t("content.releaseLimitsHelp")
+                        : t("content.prereleasesSkippedHelp")}
                     </p>
                     {/* Deleting what a lowered number already uploaded is
                         destructive, so it stays off until asked for. It acts on
@@ -1284,9 +1271,9 @@ export function GitHubMirrorSettings({
                         onCheckedChange={(checked) => handleMirrorChange('pruneOldReleaseAssets', checked === true)}
                       />
                       <span className="space-y-0.5">
-                        <span className="block">Remove old release assets</span>
+                        <span className="block">{t("content.pruneAssetsLabel")}</span>
                         <span className="block text-xs text-muted-foreground">
-                          Off, assets already uploaded stay. On, every sync deletes the assets of releases past the With assets numbers.
+                          {t("content.pruneAssetsDescription")}
                         </span>
                       </span>
                     </label>
@@ -1299,11 +1286,11 @@ export function GitHubMirrorSettings({
                       className="h-auto p-0 text-[13px] font-normal"
                       onClick={() => setTagRulesOpen(true)}
                     >
-                      Custom tag rules...
+                      {t("content.customTagRules")}
                     </Button>
                     {tagPatternCount > 0 && (
                       <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
-                        {tagPatternCount} {tagPatternCount === 1 ? "pattern" : "patterns"}
+                        {t("content.patternCount", { count: tagPatternCount })}
                       </span>
                     )}
                   </div>
@@ -1315,15 +1302,15 @@ export function GitHubMirrorSettings({
           <SwitchRow
             icon={Container}
             align="start"
-            label="Container images"
+            label={t("content.containerImagesLabel")}
             description={
               isPushTarget
                 ? pushTargetReason
                 : !isGithubSource
-                  ? "Needs a GitHub source: images are copied from GitHub Packages"
+                  ? t("content.containerImagesNeedGithub")
                   : mirrorOptions.mirrorContainerImages
-                    ? `Images from the repository's GitHub Packages, copied into ${destinationLabel}'s container registry`
-                    : "Copies the repository's images from GitHub Packages (ghcr.io)"
+                    ? t("content.containerImagesOnDescription", { destination: destinationLabel })
+                    : t("content.containerImagesOffDescription")
             }
             disabled={!isGithubSource}
             checked={!!mirrorOptions.mirrorContainerImages}
@@ -1333,14 +1320,14 @@ export function GitHubMirrorSettings({
                 <div className="max-w-md space-y-3 rounded-lg border bg-muted/30 p-3 pt-2">
                   <div className="flex items-center justify-between gap-3">
                     <label htmlFor="container-image-limit" className="text-[13px]">
-                      Keep latest
+                      {t("content.keepLatest")}
                     </label>
                     <input
                       id="container-image-limit"
                       type="number"
                       min="0"
                       max={MAX_CONTAINER_IMAGE_LIMIT}
-                      title="How many of the newest images to copy, each with its tags. 0 copies only the tags under Always copy"
+                      title={t("content.containerImageLimitTitle")}
                       value={imageLimitDraft ?? String(mirrorOptions.containerImageLimit ?? DEFAULT_CONTAINER_IMAGE_LIMIT)}
                       onChange={(e) => {
                         setImageLimitDraft(e.target.value);
@@ -1353,7 +1340,7 @@ export function GitHubMirrorSettings({
                   </div>
                   <div className="space-y-1">
                     <label htmlFor="container-image-keep-tags" className="block text-[13px]">
-                      Always copy
+                      {t("content.alwaysCopy")}
                     </label>
                     <Input
                       id="container-image-keep-tags"
@@ -1372,7 +1359,7 @@ export function GitHubMirrorSettings({
                   </div>
                   <div className="space-y-1">
                     <label htmlFor="container-image-skip-tags" className="block text-[13px]">
-                      Skip tags
+                      {t("content.skipTags")}
                     </label>
                     <Input
                       id="container-image-skip-tags"
@@ -1387,7 +1374,7 @@ export function GitHubMirrorSettings({
                     />
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    Keep latest counts images, newest first, each with all of its tags except the skipped ones. Skip tags takes patterns such as nightly-* or /regex/. Tags under Always copy are copied wherever they are. Nothing is deleted from {destinationLabel}. A public image named after the repository needs no GitHub token; private images and other names need a classic token with read:packages. The {destinationLabel} token needs write:package.
+                    {t("content.containerImagesHelp", { destination: destinationLabel })}
                   </p>
                 </div>
               ) : undefined
@@ -1396,9 +1383,9 @@ export function GitHubMirrorSettings({
 
           <SwitchRow
             icon={HardDrive}
-            label="Git LFS objects"
+            label={t("content.lfsLabel")}
             description={
-              isPushTarget ? pushTargetReason : "Requires LFS enabled on your Gitea server and Git v2.1.2+"
+              isPushTarget ? pushTargetReason : t("content.lfsDescription")
             }
             disabled={isPushTarget}
             checked={mirrorOptions.mirrorLFS}
@@ -1407,13 +1394,13 @@ export function GitHubMirrorSettings({
 
           <SwitchRow
             icon={FileText}
-            label="Repository metadata"
+            label={t("content.metadataLabel")}
             description={
               isPushTarget
                 ? pushTargetReason
                 : isGithubSource
-                  ? "Issues, pull requests, labels, milestones, security advisories and wiki"
-                  : "Wiki only. Issues, pull requests, labels, milestones and security advisories need a GitHub source"
+                  ? t("content.metadataGithubDescription")
+                  : t("content.metadataOtherDescription")
             }
             disabled={isPushTarget}
             checked={mirrorOptions.mirrorMetadata}
@@ -1424,15 +1411,15 @@ export function GitHubMirrorSettings({
           <SwitchRow
             icon={Paperclip}
             align="start"
-            label="Uploaded images and files"
+            label={t("content.uploadsLabel")}
             description={
               isPushTarget
                 ? pushTargetReason
                 : !isGithubSource
-                  ? "Needs a GitHub source: uploads are copied from GitHub"
+                  ? t("content.uploadsNeedGithub")
                   : mirrorOptions.uploads
-                    ? `Copied into the issue or comment they appear in on ${destinationLabel}, which then links the copy`
-                    : "Images and files uploaded to issues, pull requests, discussions and advisories stay on GitHub"
+                    ? t("content.uploadsOnDescription", { destination: destinationLabel })
+                    : t("content.uploadsOffDescription")
             }
             disabled={isPushTarget || !isGithubSource}
             checked={!!mirrorOptions.uploads}
@@ -1442,7 +1429,7 @@ export function GitHubMirrorSettings({
                 <div className="max-w-md space-y-1 rounded-lg border bg-muted/30 p-3 pt-2">
                   <div className="flex items-center justify-between gap-3">
                     <label htmlFor="upload-max-size" className="text-[13px]">
-                      Largest file (MB)
+                      {t("content.largestFile")}
                     </label>
                     <input
                       id="upload-max-size"
@@ -1460,7 +1447,7 @@ export function GitHubMirrorSettings({
                     />
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    Larger uploads keep their GitHub link.
+                    {t("content.uploadsHelp")}
                   </p>
                 </div>
               ) : undefined

@@ -1,0 +1,106 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: es
+title: "Automatizar las copias de seguridad de GitHub"
+description: "Sustituye los frágiles scripts de cron por réplicas programadas, comprobaciones de estado y registros que hacen fiables tus copias de seguridad de GitHub."
+canonical: "https://gitea-mirror.raylabs.io/es/use-cases/github-backup-automation/"
+---
+
+# Automatizar las copias de seguridad de GitHub
+
+## Por qué automatizar es mejor que cron
+
+Los scripts de shell y las tareas con `git clone --mirror` funcionan hasta que dejan de hacerlo, normalmente cuando GitHub rota tokens, se renombran repositorios o se quedan metadatos por el camino. Gitea Mirror reúne programación, descubrimiento automático y limpieza de repositorios para que tus copias de seguridad sigan haciéndose mientras duermes.
+
+## Requisitos
+
+- Un despliegue de Gitea Mirror con acceso HTTPS saliente
+- Un PAT de GitHub y un token de Gitea guardados en la interfaz o pasados con variables de entorno
+- Un sistema de monitorización que pueda consultar endpoints HTTP (Healthchecks.io, Uptime Kuma, Prometheus, etc.)
+
+## Paso a paso
+
+### 1. Activa la sincronización automática
+
+1. Ve a **Configuración → Automatización**.
+2. Activa **Sincronización automática** y elige un intervalo acorde a tu objetivo de punto de recuperación (empieza con **Cada hora** para equipos activos y alárgalo a **Cada 12 horas** para archivos). Comprobar a menudo sale barato: [los repositorios sin cambios casi no gastan presupuesto de la API](/es/use-cases/github-api-rate-limits/).
+3. Confirma que el programador está en marcha mirando las marcas de tiempo **Última sincronización** y **Próxima sincronización** en la tarjeta Sincronización automática.
+
+### 2. Mantén al día la lista de repositorios
+
+- En **Configuración → Conexiones**, haz clic en **Importar repositorios** en la tarjeta Orígenes para que el panel conozca todos los repositorios, organizaciones y estrellas que seleccionaste.
+- Activa **Repositorios con estrella** si quieres copias de seguridad de tus favoritos personales, y define la **Organización de repositorios con estrella** para tenerlos ordenados en Gitea.
+- Usa el editor de destino en línea de la página **Repositorios** cuando necesites que un repositorio vaya a otra organización de Gitea.
+
+### 3. Configura la limpieza de repositorios (opcional)
+
+- Sin salir de **Configuración → Automatización**, activa la tarjeta **Limpieza de repositorios**.
+- Deja la acción en **Archivar** para conservar una copia de solo lectura cuando desaparezca un repositorio de GitHub, o cámbiala a **Eliminar** si necesitas una réplica estricta.
+- Desactiva **Simulación** después de tu primera prueba para que el servicio de limpieza pueda actuar sobre lo que encuentre.
+
+### 4. Vigila el estado del programador
+
+- Apunta tu sistema de monitorización a `http://<mirror-host>:4321/api/health` para seguir la disponibilidad.
+- Revisa los fallos de sincronización en la página **Registro de actividad** o expórtalos mediante `/api/events` para conservarlos a largo plazo.
+- Ejecuta `bun run manage-db check` en las ventanas de mantenimiento para comprobar que la base de datos y las migraciones están bien.
+
+<figure class="mt-8 flex flex-col items-center">
+  <img
+    src="/assets/activity.png"
+    alt="El registro de actividad de Gitea Mirror con los trabajos recientes de copia de seguridad de GitHub y su estado."
+    class="w-full max-w-5xl rounded-xl border border-muted shadow-sm dark:hidden"
+    loading="lazy"
+  />
+  <img
+    src="/assets/activity_dark.png"
+    alt="El registro de actividad de Gitea Mirror con los trabajos recientes de copia de seguridad de GitHub y su estado."
+    class="w-full max-w-5xl rounded-xl border border-muted shadow-sm hidden dark:block"
+    loading="lazy"
+  />
+  <figcaption class="mt-3 text-sm text-muted-foreground text-center">
+    El registro de actividad destaca las sincronizaciones correctas y los fallos para que puedas reaccionar antes de que las copias de seguridad de GitHub se queden atrás.
+  </figcaption>
+</figure>
+
+### 5. Protege las credenciales y los procedimientos
+
+- Guarda los tokens de GitHub y de Gitea desde la interfaz de Configuración: Gitea Mirror los cifra en reposo.
+- Rota los tokens con regularidad y anota las fechas de caducidad en el manual de tu homelab; el panel muestra los fallos cuando caducan las credenciales.
+- Haz una copia de seguridad del directorio `data/` junto a tu documentación: la base de datos SQLite guarda tu configuración, así que restaurarla reconstruye la réplica enseguida si tienes que volver a desplegar.
+
+## Comprueba la automatización
+
+- Provoca un fallo revocando temporalmente un PAT; la siguiente ejecución del programador debería marcar el repositorio en el registro de actividad. Restaura el token y usa **Sincronizar repositorio** para confirmar que se recupera.
+- Ejecuta `bun run manage-db check` (o la comprobación de estado de la interfaz) para asegurarte de que las migraciones y las tareas están limpias.
+- Revisa por muestreo la tabla de **Repositorios** o exporta el CSV del registro de actividad para confirmar que las marcas de tiempo `Last mirrored` coinciden con el intervalo configurado.
+
+## Buenas prácticas
+
+- Ajusta el intervalo de sincronización para equilibrar frescura y límites de solicitudes de GitHub; la mayoría de los homelabs se mueven entre 30 y 120 minutos.
+- Empieza con la acción de limpieza en **Archivar** hasta que estés seguro de que no vas a eliminar algo que todavía necesitas.
+- Combina la automatización con la guía [Conservar el historial de GitHub para siempre](/es/use-cases/preserve-github-history/) para mantener el contexto, no solo el código.
+
+## Otras guías
+
+- [Copias de seguridad de repositorios de GitHub](/es/use-cases/backup-github-repositories/)
+- [Ejecuta Gitea Mirror en un LXC de Proxmox](/es/use-cases/proxmox-lxc-homelab/)
+
+## Preguntas frecuentes
+
+### ¿Qué sustituye a mis scripts de cron?
+
+El programador integrado se encarga de los intervalos, los reintentos y el descubrimiento. Una vez activada, también se encarga de la limpieza de los repositorios borrados en el original (Archivar/Eliminar).
+
+### ¿Cómo recibo avisos si fallan las copias de seguridad?
+
+Monitoriza `/api/health` con Healthchecks.io o Uptime Kuma y revisa el registro de actividad. Puedes exportar los fallos mediante `/api/events` para centralizar los registros.
+
+### ¿Se descubrirán automáticamente los repositorios nuevos?
+
+Sí. Después de importar tus datos de GitHub una vez, el paso de descubrimiento del programador mantiene el inventario al día y replica los repositorios nuevos en la siguiente ejecución.
+
+## Guías relacionadas
+
+- [La guía básica de copias de seguridad](/es/use-cases/backup-github-repositories/) sobre la que se apoya esta automatización
+- [Mantén Gitea al mismo paso que GitHub](/es/use-cases/sync-github-to-self-hosted-gitea/)
+- [Opciones de réplica por repositorio](/es/use-cases/mirror-git-lfs-repositories/) cuando un repositorio necesita otra configuración

@@ -1,0 +1,13 @@
+---
+/*
+ * hreflang links to every language a page exists in, English as x-default.
+ * Nothing for a page that exists in English only.
+ */
+import { alternates } from '../i18n/pages';
+
+const links = alternates(Astro.url.pathname);
+const english = links.find((link) => link.lang === 'en');
+---
+
+{links.map((link) => <link rel="alternate" hreflang={link.lang} href={link.href} />)}
+{english && <link rel="alternate" hreflang="x-default" href={english.href} />}

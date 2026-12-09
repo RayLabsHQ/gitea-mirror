@@ -1,0 +1,100 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: zh-CN
+title: "打造加星仓库收藏库"
+description: "把您在 GitHub 上加星的项目镜像到专门的 Gitea 收藏库，离线也能随时查看。"
+canonical: "https://gitea-mirror.raylabs.io/zh-cn/use-cases/starred-repos-collection/"
+---
+
+# 打造加星仓库收藏库
+
+## 收藏不再丢失
+
+加星的仓库就是一座个人图书馆，但作者删掉仓库或者您的账号触发速率限制时，它们就不见了。Gitea Mirror 可以自动把每一个加星的仓库收进专门的 Gitea 组织，连同 Issue 和 Release 一起，让这些灵感来源一直留着。
+
+## 准备工作
+
+- 已经跑起来的 Gitea Mirror（Docker、LXC 或 Helm）
+- 要镜像其加星仓库的那个账号的 GitHub PAT
+- 目标 Gitea 上准备好一个个人用的组织（例如 `stars`）
+- 可选：给镜像服务配一个 DNS 记录，方便朋友浏览这个收藏库
+
+## 操作步骤
+
+### 1. 启用加星仓库跟踪
+
+1. 在 **配置 → 连接配置** 中，如果还没有添加 GitHub 账号，先在 **源平台** 下添加。
+2. 启用 **已加星仓库**，并把 **已加星仓库组织** 设为一个专门的空间，例如 `stars-jamie`。
+3. 用加星内容选择器决定是镜像完整的元数据（Issue、Release、PR、Wiki），还是只镜像代码的轻量模式。对加星仓库来说，只镜像代码通常就对了：[您很少需要把别人的 Issue 跟踪器私下复制一份](/zh-cn/use-cases/mirror-github-issues-pull-requests/)，而且能省下大量 [API 额度](/zh-cn/use-cases/github-api-rate-limits/)。
+
+### 2. 给收藏分类
+
+- 如果想要几个可以手动整理的独立空间，可以在 Gitea 中另建子组织（例如 `stars-iot`、`stars-ai`）。
+- 加星仓库的镜像总是落在专门的加星组织里，所以可以用仓库标签或 Gitea 团队，按语言、主题或优先级来划分收藏。
+- 在 Gitea 中给仓库打上 `language:rust`、`topic:homelab` 这样的标签，方便快速筛选。
+
+<figure class="mt-8 flex flex-col items-center">
+  <img
+    src="/assets/organisation.png"
+    alt="Gitea Mirror 的组织页面，列出每个 GitHub 组织及其仓库、源平台和镜像状态。"
+    class="w-full max-w-5xl rounded-xl border border-muted shadow-sm dark:hidden"
+    loading="lazy"
+  />
+  <img
+    src="/assets/organisation_dark.png"
+    alt="Gitea Mirror 的组织页面，列出每个 GitHub 组织及其仓库、源平台和镜像状态。"
+    class="w-full max-w-5xl rounded-xl border border-muted shadow-sm hidden dark:block"
+    loading="lazy"
+  />
+  <figcaption class="mt-3 text-sm text-muted-foreground text-center">
+    把加星的 GitHub 仓库归入精心整理的 Gitea 组织，浏览更方便，也便于长期保存。
+  </figcaption>
+</figure>
+
+### 3. 让收藏保持更新
+
+- 在 **配置 → 自动化** 中启用 **自动同步**，间隔选 `1h` 左右，新加星的仓库就能很快出现。
+- 让调度器一直运行。自动发现每一轮都会拉取新加星的仓库，不需要额外配置。
+- 如果希望取消加星的项目被归档或移除，打开 **仓库清理策略** 卡片，选择 **归档**（推荐），或者选 **删除** 来严格保持镜像一致。
+
+### 4. 展示您的收藏库
+
+- 给这个组织配一个只读的 Gitea 用户，让朋友可以浏览，但没有写权限。
+- 把 Gitea 实例放在启用 HTTPS 的反向代理后面，然后在博客上放上链接。
+- 每周导出一次仓库列表，作为精选简报分享出去。
+
+## 验证收藏库可用
+
+1. 在 GitHub 上给一个新仓库加星。
+2. 等到下一次定时同步，或者在仪表盘上运行 **同步仓库** 立即刷新。
+3. 确认这个仓库出现在您的 `stars` 组织中，Issue 和 Release 都在。
+4. 在 GitHub 上取消加星；如果清理设为 **归档**，确认镜像被加上 `archived-` 前缀重命名并标记为只读。如果选的是 **删除**，确认它在下一次同步时消失。
+
+## 锦上添花
+
+- 在 Gitea 组织主页加一个 `README.md`，说明您的标签规则。
+- 配合[永久保存 GitHub 历史](/zh-cn/use-cases/preserve-github-history/)使用，保留的就不只是代码，还有元数据。
+- 如果想让收藏库在集群内可用，使用 [Helm 部署](/zh-cn/use-cases/deploy-with-helm-chart/)。
+
+## 相关操作手册
+
+- [备份 GitHub 仓库](/zh-cn/use-cases/backup-github-repositories/)
+- [自动化 GitHub 备份](/zh-cn/use-cases/github-backup-automation/)
+
+## 常见问题
+
+### 可以只镜像代码，或者连元数据一起镜像吗？
+
+可以。用加星内容选择器，选择只镜像代码，或者连同 Issue、Release、Pull Request 和 Wiki 一起镜像。
+
+### 给仓库取消加星后会怎样？
+
+在自动化标签页中打开仓库清理策略卡片，选择“归档”（推荐）以只读方式保留历史，或者选择“删除”严格保持镜像一致。
+
+### 别人可以安全地浏览我的收藏吗？
+
+创建一个只读的 Gitea 用户，或者添加没有写权限的组织成员，然后通过 HTTPS 分享组织的 URL。
+
+## 相关指南
+
+- [永久保存 GitHub 历史](/zh-cn/use-cases/preserve-github-history/)：这个流程的归档版本

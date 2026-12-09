@@ -1,0 +1,135 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: de
+title: "Speicherplatz für Release-Assets im Griff behalten"
+description: "Spiegle die Release Notes jedes Release, lade Binärdateien aber nur für die neuesten hoch, global oder pro Organisation und Repository, damit ein aktives Projekt nicht die Festplatte deines Gitea füllt."
+canonical: "https://gitea-mirror.raylabs.io/de/use-cases/control-release-asset-storage/"
+---
+
+# Speicherplatz für Release-Assets im Griff behalten
+
+## Releases sind billig, Assets nicht
+
+Ein GitHub-Release besteht aus einem Tag, ein paar Release Notes und meist einer Reihe angehängter Dateien: Installer, Tarballs, Container-Bundles, Modellgewichte. Release Notes und Tag sind ein paar Kilobyte groß. Die Assets eines Projekts, das alle zwei Wochen Builds für fünf Plattformen veröffentlicht, können sich auf Gigabytes pro Jahr summieren, und ein Mirror, der alle kopiert, kopiert jeden alten Build, den du nie installieren wirst.
+
+Gitea Mirror hat schon länger ein Release-Limit: Die neuesten N Releases werden gespiegelt, der Rest wird übersprungen. Seit Version 3.30 gibt es ein zweites, unabhängiges Limit für Assets. So behältst du die Release Notes aller gespiegelten Releases, aber die Binärdateien nur von den neuesten. Eine dritte Einstellung legt fest, welche Releases überhaupt zählen, damit ein Projekt, das für jedes Feature eine Beta veröffentlicht, die stabilen Builds nicht aus dem Limit drängt.
+
+## Die zwei Limits
+
+Im Tab **Spiegelung** der Seite **Konfiguration** steht unter dem Schalter **Releases & Tags** eine kleine Tabelle mit den Zahlen für Releases. Die Zeile **Alle Releases** enthält die zwei Limits.
+
+| Feld | Einstellung | Bedeutung |
+|---|---|---|
+| Neueste behalten | `releaseLimit` | Wie viele der neuesten Releases es auf Gitea überhaupt gibt. Standard 10, mindestens 1, keine Obergrenze. |
+| Mit Assets | `releaseAssetLimit` | Wie viele davon zusätzlich ihre Assets hochgeladen bekommen. Leer heißt alle, `0` heißt nur Release Notes und Tag, `N` heißt die neuesten N. |
+
+Releases sind nach Datum sortiert, das neueste zuerst. Ein Release jenseits des Asset-Limits wird trotzdem mit Release Notes und Tag auf Gitea angelegt, es bekommt nur die Dateien nicht. Die beiden Limits sind unabhängig: **Neueste behalten** 50 und **Mit Assets** 3 halten drei Jahre Changelog lesbar, und die letzten drei Builds lassen sich herunterladen.
+
+## Welche Releases zählen
+
+Das Kontrollkästchen **Pre-Releases** in der Tabelle legt fest, welche Releases infrage kommen, bevor eines der Limits greift: Lass das Häkchen gesetzt, um jedes Release zu spiegeln, oder entferne es, um alles zu überspringen, was die Quelle als Pre-Release markiert. Das meinen die meisten mit „die Releases sichern“, wenn ein Projekt für jedes Feature eine Beta veröffentlicht. Der Dialog pro Organisation und pro Repository bietet dieselbe Wahl in seiner Zeile **Releases**: **Alle**, **Nur stabile** oder **Erben**.
+
+Der Filter läuft zuerst, **Neueste behalten** zählt also die passenden Releases. Mit **Nur stabile** und **Neueste behalten** auf 10 schaut der Mirror bei Bedarf bis zu 1.000 Releases zurück, hört auf, sobald er zehn hat, und behält die zehn neuesten stabilen. Ein Wechsel des Typs räumt auch auf: Bei der nächsten Synchronisierung werden die Releases der anderen Art entfernt, die schon auf Gitea liegen. Ein Release, für das das Ziel keine Pre-Release-Markierung hat, bleibt unangetastet. Wie die beiden Limits lässt sich der Typ pro Organisation und pro Repository festlegen, und **Erben** im Dialog bedeutet den globalen Wert.
+
+## Stabile Releases neben Nightly-Builds behalten
+
+Manche Projekte veröffentlichen jede Nacht ein Pre-Release und ab und zu ein stabiles Release. Mit **Neueste behalten** auf 10 belegen die Nightly-Builds alle zehn Plätze, und die stabilen Releases kommen nie auf Gitea an. Pre-Releases auszuschalten behebt das, wirft die Nightly-Builds aber komplett raus.
+
+**Neueste behalten** in der Zeile **Pre-Releases** ist der Mittelweg: wie viele der behaltenen Releases Pre-Releases sein dürfen. Mit 10 für alle Releases und 3 für Pre-Releases behält der Mirror die drei neuesten Pre-Releases und füllt die übrigen sieben Plätze mit den neuesten stabilen Releases, für die er bis zu 1.000 Releases zurückschaut. Er hört auf, die Quelle zu lesen, sobald die Plätze gefüllt sind. `0` behält nur stabile Releases, und ein leeres Feld heißt, dass Pre-Releases wie jedes andere Release zählen, wie bisher. Bei der nächsten Synchronisierung werden Pre-Releases jenseits der Obergrenze von Gitea entfernt, die neuesten bleiben. Im Dialog pro Organisation und pro Repository heißt dieselbe Einstellung **Zu behaltende Pre-Releases**.
+
+## Release Notes von Pre-Releases ohne deren Builds behalten
+
+Manche Projekte veröffentlichen vor jedem größeren Release eine Reihe von Release Candidates, und die Release Notes jedes Kandidaten beschreiben nur, was sich seit dem vorherigen geändert hat. Begrenzt du die Pre-Releases, gehen diese Release Notes verloren; behältst du sie alle samt Assets, kann das eine Festplatte füllen, wenn jedes mehrere Gigabyte an Builds mitbringt.
+
+**Mit Assets** in der Zeile **Pre-Releases** begrenzt, wie viele der Releases mit Assets Pre-Releases sein dürfen, die neuesten zuerst. Ein Pre-Release jenseits der Obergrenze wird trotzdem mit Release Notes und Tag gespiegelt, nur ohne die Dateien, und sein Platz geht an das nächstältere Release. Mit **Mit Assets** auf 8 für alle Releases und 3 für Pre-Releases bekommen die drei neuesten Pre-Releases und die fünf neuesten stabilen Releases ihre Builds, und jeder ältere Kandidat behält nur seine Release Notes. Ist **Mit Assets** für alle Releases leer, bekommt jedes stabile Release seine Assets und von den Pre-Releases nur die neuesten. `0` heißt keine Assets für Pre-Releases, und ein leeres Feld heißt, dass Pre-Releases Assets bekommen wie jedes andere Release, wie bisher. Ist **Alte Release-Assets entfernen** an, werden die Anhänge von Pre-Releases jenseits der Obergrenze bei der nächsten Synchronisierung von Gitea gelöscht. Im Dialog pro Organisation und pro Repository heißt dieselbe Einstellung **Pre-Releases mit Assets**.
+
+Ein großer Wert für **Neueste behalten**, etwa 1000, um die Release Notes jedes Releases zu behalten, bedeutet, dass jede Synchronisierung so viel von der Release-Historie des Projekts aus der Quelle liest.
+
+## Nach Tag-Namen filtern
+
+Viele Projekte veröffentlichen für jedes Feature einen Release Candidate und setzen nie das Häkchen für Pre-Release, der Typfilter kann sie also nicht unterscheiden. **Eigene Tag-Regeln...** öffnet einen Dialog mit zwei Listen, die das können: **Tags einschließen** spiegelt nur Releases, deren Tag passt, **Tags ausschließen** überspringt die passenden, und taucht ein Tag in beiden Listen auf, gewinnt der Ausschluss.
+
+Muster werden durch Kommas getrennt, und jedes ist entweder ein Glob über den ganzen Tag-Namen oder ein regulärer Ausdruck zwischen Schrägstrichen:
+
+| Muster | Trifft zu auf |
+|---|---|
+| `v1.*` | `v1.0.0`, `v1.4.2`, aber nicht `v2.0.0` |
+| `*-rc.*` | `v2.1.0-rc.1`, `2.0-rc2` |
+| `v?` | `v1`, `v2`, aber nicht `v10` |
+| `/^v\d+\.\d+\.\d+$/` | `v1.2.3`, nicht `v1.2.3-rc.1` oder `nightly-20260101` |
+
+Groß- und Kleinschreibung spielt keine Rolle, und ein Muster, das sich nicht kompilieren lässt, wird ignoriert, statt den Lauf scheitern zu lassen. Ein Tag-Filter erweitert auch die Suche, auf bis zu 100 Releases zurück oder auf das Release-Limit, falls das höher ist. So findet ein Mirror mit **Neueste behalten** auf 1 und `v*` auch hinter einer Reihe von Nightlies noch das neueste echte Release. Releases, deren Tag nicht mehr passt, werden bei der nächsten Synchronisierung von Gitea entfernt, und anders als der Typfilter kann ein Tag-Muster auch Releases aufräumen, für die das Ziel keine Pre-Release-Markierung hat, denn es braucht nur den Tag-Namen.
+
+## Bereits Hochgeladenes wird nicht gelöscht, außer du willst es
+
+Das Asset-Limit entscheidet nur darüber, ob eine Synchronisierung hochlädt. Senkst du es später, werden Assets, die schon auf Gitea liegen, nie entfernt. Hast du ein Jahr lang alles gespiegelt und setzt das Limit dann auf 2, bleiben die alten Dateien, bis du sie selbst in Gitea löschst. Für ein Backup-Werkzeug ist das die sichere Richtung, und du kannst mit der Einstellung gefahrlos experimentieren.
+
+Das Kontrollkästchen **Alte Release-Assets entfernen** unten in der Tabelle ändert das bewusst. Ist es an, räumt eine Synchronisierung auch auf: Die Anhänge jedes gespiegelten Releases jenseits der Zahl bei **Mit Assets** für alle Releases, oder eines Pre-Releases jenseits der Zahl für Pre-Releases, werden von Gitea gelöscht. Ein niedrigeres Limit verkleinert dann tatsächlich, was auf der Platte liegt. Es ist ein globaler Schalter, er bleibt aus, bis du ihn einschaltest, und er betrifft nur die Dateien: Das Release und seine Release Notes bleiben. Ein Release, dessen Liste der Anhänge sich nicht lesen lässt, behält seine Dateien und wird bei der nächsten Synchronisierung erneut versucht.
+
+## Schritt für Schritt
+
+### 1. Einen globalen Standard setzen
+
+Öffne **Konfiguration → Spiegelung** und prüfe, ob **Releases & Tags** an ist. Setz in der Zeile **Alle Releases** den Wert **Neueste behalten** darauf, wie weit die Release Notes zurückreichen sollen, und **Mit Assets** darauf, wie viele Builds du griffbereit haben willst. Für die meisten Homelabs passt eine Handvoll Builds und eine lange Reihe von Release Notes.
+
+### 2. Pro Organisation überschreiben
+
+Manche Organisationen veröffentlichen große Artefakte, andere gar keine. Öffne in der Zeile einer Organisation das Drei-Punkte-Menü und wähle **Mirror-Optionen**. Seine Release-Zeilen (**Zu behaltende Releases**, **Releases mit Assets** und die Release-Filter) bieten jeweils **Erben**, also den globalen Wert. Eine Organisation, die Firmware-Images veröffentlicht, kann `0` Assets bekommen, während der Rest deines Kontos beim Standard bleibt.
+
+### 3. Pro Repository überschreiben
+
+Denselben Dialog gibt es in den Zeilen der Repositories. Ein Wert am Repository gewinnt gegen den der Organisation, und der gewinnt gegen den globalen Standard. Jede Zeile zeigt dort an, worauf „Erben“ gerade hinausläuft, sodass du den wirksamen Wert siehst, bevor du ihn änderst.
+
+### 4. Umgebungsvariablen
+
+Für Installationen, die über Umgebungsvariablen konfiguriert werden:
+
+```env
+MIRROR_RELEASES=true
+RELEASE_LIMIT=25
+RELEASE_ASSET_LIMIT=3     # unset for all, 0 for notes only
+PRUNE_OLD_RELEASE_ASSETS=true   # also delete attachments past that count
+RELEASE_TYPE=stable       # all or stable
+RELEASE_PRERELEASE_LIMIT=3   # at most 3 pre-releases among them (with RELEASE_TYPE=all)
+RELEASE_PRERELEASE_ASSET_LIMIT=3   # at most 3 pre-releases get assets (with RELEASE_TYPE=all)
+RELEASE_INCLUDE_TAGS=v*   # comma separated globs or /regex/
+RELEASE_EXCLUDE_TAGS=*-rc.*
+```
+
+`RELEASE_ASSET_LIMIT`, `RELEASE_TYPE`, `RELEASE_PRERELEASE_LIMIT`, `RELEASE_PRERELEASE_ASSET_LIMIT` und die beiden Tag-Listen setzen beim ersten Start die globalen Einstellungen, so wie die anderen Mirror-Optionen auch. Die [Seite zu den Umgebungsvariablen](/docs/environment-variables/) listet den Rest.
+
+## Den Speicherbedarf durchrechnen
+
+Nimm ein Projekt, das alle zwei Wochen ein Release mit fünf Plattform-Builds zu je 40 MB veröffentlicht. Das sind 200 MB pro Release und etwa 5 GB Assets pro Jahr, für ein einziges Repository. Mit einem Release-Limit von 25 und ohne Asset-Limit holt der erste Mirror etwa 5 GB, und jede spätere Synchronisierung fügt die 200 MB des neuesten Releases hinzu. Mit **Mit Assets** auf 3 holt der erste Mirror 600 MB. Jedes weitere Release fügt trotzdem 200 MB hinzu, weil ein neues Release innerhalb des Limits liegt und seine Dateien bekommt, und die Dateien des Releases, das aus den neuesten drei herausgefallen ist, bleiben auf der Platte, bis du sie entfernst. Das laufende Wachstum ist dasselbe; du sparst dir das Nachladen aller alten Builds.
+
+Mit **Alte Release-Assets entfernen** sieht es anders aus: Fällt ein Release aus den neuesten drei heraus, verschwinden seine 200 MB mit, und das Ziel pendelt sich bei etwa 600 MB ein, statt unbegrenzt zu wachsen.
+
+Multipliziere das mit der Zahl der Repositories, die Binärdateien veröffentlichen, und vergleiche es mit dem freien Platz auf dem Gitea-Host. Gitea speichert Release-Anhänge in einem eigenen Speicher für Anhänge, getrennt von den Git-Objekten und von LFS. Prüf also diesen Pfad, wenn du die Kapazität planst.
+
+## Wo Releases gespiegelt werden
+
+Releases werden über die API der Quelle gelesen. Sie werden also von GitHub und von Quellen auf Gitea, Forgejo und Codeberg gespiegelt. Bei GitLab-Quellen ist der Schalter für Releases deaktiviert, und bei GitHub oder GitLab als Ziel werden gar keine Releases angelegt, weil die Push-Engine nur Branches und Tags überträgt. Beide Limits zählen also bei Gitea und Forgejo als Ziel und werden sonst ignoriert.
+
+## Häufige Fragen
+
+### Löscht ein niedrigeres Release-Limit Releases auf Gitea?
+
+Beim Release-Limit ja, beim Asset-Limit nein. Das Release-Limit ist eine Aufbewahrungseinstellung: Bei der nächsten Synchronisierung entfernt der Mirror die ältesten Releases jenseits der neuesten N. Das Asset-Limit entscheidet nur darüber, ob eine Synchronisierung hochlädt, und wenn du es senkst, werden Assets, die schon auf Gitea liegen, nie entfernt.
+
+### Kann ich Beta-Versionen und Release Candidates auslassen?
+
+Entferne das Häkchen bei **Pre-Releases** oder wähle **Nur stabile** in den **Mirror-Optionen** des Repositorys. Dann wird alles übersprungen, was die Quelle als Pre-Release markiert, und die Pre-Releases, die schon auf Gitea liegen, werden bei der nächsten Synchronisierung entfernt.
+
+### Werden Assets erneut synchronisiert, wenn ich das Limit erhöhe?
+
+Ja, für Releases innerhalb des neuen Limits, die ihre Assets vorher nicht bekommen haben. Die nächste Synchronisierung lädt hoch, was fehlt.
+
+### Kann ich Releases für ein einzelnes Repository ganz auslassen?
+
+Schalte **Releases** in den **Mirror-Optionen** dieses Repositorys aus. Die [LFS-Anleitung](/de/use-cases/mirror-git-lfs-repositories/) nutzt denselben Dialog aus demselben Grund.
+
+## Weitere Anleitungen
+
+- [Issues und Pull Requests spiegeln](/de/use-cases/mirror-github-issues-pull-requests/)
+- [Git-LFS-Repositories spiegeln](/de/use-cases/mirror-git-lfs-repositories/)
+- [Referenz zur Konfiguration](/docs/configuration/)

@@ -1,0 +1,67 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: es
+title: "Límites de solicitudes de la API de GitHub y replicación de repositorios"
+description: "Qué significan en realidad las 5000 solicitudes por hora de GitHub para la replicación, cómo las solicitudes condicionales con ETags hacen que los 304 sean gratis y cómo configurar intervalos de sincronización que nunca choquen con el límite."
+canonical: "https://gitea-mirror.raylabs.io/es/use-cases/github-api-rate-limits/"
+---
+
+# Límites de solicitudes de la API de GitHub y replicación de repositorios
+
+## El presupuesto: 5000 solicitudes por hora
+
+Cada token autenticado de GitHub tiene 5000 solicitudes por hora a la API REST. Parece mucho hasta que haces las cuentas de una réplica. Mantener una réplica al día significa preguntar a GitHub una y otra vez qué ha cambiado: listar repositorios, leer incidencias, descargar comentarios, revisar lanzamientos. Una pasada de sincronización sobre una cuenta con unos cientos de repositorios y gestores de incidencias activos puede gastar miles de solicitudes, y un intervalo de sincronización corto lo multiplica por cada pasada.
+
+Si llegas al límite, GitHub responde `403` hasta que se reinicia la ventana. Una herramienta de replicación ingenua o falla la sincronización o, peor, reintenta en bucle y mantiene el token clavado en cero.
+
+## Qué consume solicitudes en realidad
+
+En una carga de trabajo de replicación, el gasto se reparte más o menos así:
+
+- **Descubrimiento**: listar tus repositorios, organizaciones y repositorios con estrella. Barato, paginado, un puñado de solicitudes por sincronización.
+- **Metadatos**: incidencias, comentarios, pull requests, etiquetas, hitos, lanzamientos. Aquí está el volumen. Un repositorio con muchas incidencias puede costar docenas de solicitudes si se revisa a fondo.
+- **Datos de Git**: prácticamente gratis. El tráfico de `git fetch` en sí va por el protocolo git, que no cuenta para el límite de la API REST. Lo mismo vale para las [transferencias de LFS](/es/use-cases/mirror-git-lfs-repositories/).
+
+Así que el problema del límite de solicitudes es en realidad un problema de metadatos. Los repositorios en sí se sincronizarían felizmente para siempre; lo caro es preguntar si ha cambiado alguno de 400 gestores de incidencias.
+
+## Solicitudes condicionales: cómo los 304 salen gratis
+
+La API de GitHub admite solicitudes condicionales. Cada respuesta lleva una cabecera `ETag`, una huella del cuerpo de la respuesta. Devuélvela en tu siguiente solicitud como `If-None-Match` y, si no ha cambiado nada, GitHub responde `304 Not Modified` con el cuerpo vacío.
+
+La parte que importa para la replicación: **en las solicitudes autenticadas, un 304 no cuenta para tu límite de solicitudes.**
+
+Gitea Mirror lo usa en cada GET. El ETag de cada respuesta se guarda en caché y cada sincronización posterior lo reenvía. En una cuenta tranquila, un repaso completo de los metadatos casi no cuesta nada, porque casi todas las respuestas son un 304. Solo pagas el precio completo por lo que ha cambiado de verdad, que es justo lo que querías de todas formas.
+
+En la práctica, la frecuencia de sincronización deja casi de importar. Un intervalo de `30m` en una cuenta estable cuesta apenas algo más que uno de `24h`, porque 47 de los 48 repasos diarios son casi todo aciertos de caché. Las solicitudes que gastas dependen de cuánto ha cambiado, no de cada cuánto miras.
+
+Las incidencias y los pull requests van un paso más allá. Tras la primera pasada completa, una sincronización programada solo pide a GitHub las incidencias y los pull requests actualizados desde la anterior, y descarga los comentarios, commits y archivos modificados solo de esos. Un gestor con miles de incidencias y un puñado de cambios cuesta un puñado de solicitudes. Una vez por semana se sigue haciendo una pasada completa para detectar lo que el listado incremental no puede ver, y solo descarga los detalles de los elementos que faltan o han cambiado. Una pasada que se queda sin presupuesto continúa donde se detuvo después del reinicio.
+
+Si aun así se llega al límite, no se envía nada más. Todos los clientes de GitHub se pausan hasta el reinicio que indicó GitHub: un reinicio dentro de dos minutos se espera dentro de la propia solicitud; uno más largo hace fallar la solicitud al momento sin contactar con GitHub, y la ejecución termina para que la siguiente programada empiece un minuto después del reinicio. Un repositorio en el que estaba trabajando una ejecución cuando se detuvo vuelve a su estado anterior, y el registro de actividad muestra una advertencia para él en lugar de un fallo, tanto si la ejecución era programada como si se lanzó con **Replicar** o **Sincronizar**, o se reanudó tras un reinicio. La siguiente ejecución programada lo retoma después del reinicio. Esto importa porque GitHub tiene en cuenta las solicitudes hechas mientras estás limitado para detectar abusos, lo que puede acabar en la suspensión de la cuenta.
+
+## Configuración que se mantiene dentro del presupuesto
+
+Algunos ajustes siguen importando en cuentas grandes o con mucha actividad:
+
+- **Intervalo de sincronización**: `8h` es el valor predeterminado y está bien para copias de seguridad. Si quieres la réplica casi en tiempo real, `30m` o `1h` son seguros en la mayoría de las cuentas gracias a las solicitudes condicionales. Consulta la [guía de programación](/es/use-cases/github-backup-automation/) para la sintaxis de los intervalos.
+- **Concurrencia**: la concurrencia de la replicación de incidencias y de pull requests se puede configurar. Los valores predeterminados (3 incidencias y 5 pull requests a la vez) equilibran velocidad y picos de gasto. Subirlos acelera la primera importación, pero hace más probable chocar con el límite de solicitudes en cuentas muy grandes.
+- **Selección de metadatos**: activa solo lo que necesites. Si [replicas repositorios con estrella](/es/use-cases/starred-repos-collection/), la opción "Solo código" de los repositorios con estrella omite por completo sus metadatos, que suele ser lo adecuado para repositorios que no son tuyos.
+
+La primera importación es el único momento en que todavía puedes notar el límite, porque aún no hay nada en caché y cada incidencia es nueva. La mayor parte de ese trabajo (los detalles, commits, archivos modificados, comentarios y revisiones de cada pull request, y los comentarios de cada incidencia) se lee mediante la API GraphQL de GitHub, que tiene un presupuesto aparte de 5000 puntos por hora. Una consulta lee 20 pull requests por unos 7 puntos, cuando REST necesita cuatro o cinco solicitudes para cada uno, así que un gestor con miles de pull requests cabe en el presupuesto de GraphQL y deja REST libre para lo demás. Consulta [Pull request details and issue comments through GraphQL](/docs/architecture/#pull-request-details-and-issue-comments-through-graphql). Gitea Mirror sigue el presupuesto restante a partir de las cabeceras de límite de solicitudes de GitHub y frena el ritmo en lugar de fallar, así que una primera importación grande se reparte en el tiempo en vez de dar error en la solicitud 5001. Esto importa sobre todo en una [migración completa](/es/use-cases/migrate-github-to-gitea/), donde la primera pasada es con diferencia la más grande.
+
+## Preguntas frecuentes
+
+### ¿Cómo veo el estado actual de mi límite de solicitudes?
+
+`curl -H "Authorization: Bearer <token>" https://api.github.com/rate_limit` muestra el presupuesto restante y la hora de reinicio por categoría. La replicación gasta del cupo `core`, y del de `graphql` para las discusiones, los detalles de los pull requests y los comentarios de las incidencias.
+
+### ¿Sirve de algo usar varios tokens?
+
+En los tokens de acceso personal, los límites de solicitudes son por token, así que tokens separados para usuarios distintos de Gitea Mirror tienen cada uno sus propias 5000. Dentro de un mismo usuario, lo correcto es un solo token; rotar tokens para esquivar los límites va contra los términos de GitHub.
+
+### ¿Cuentan las operaciones git clone y fetch?
+
+No. El tráfico del protocolo git y las transferencias de LFS no son solicitudes a la API REST. Solo el trabajo de metadatos (incidencias, lanzamientos, descubrimiento) gasta del presupuesto por hora.
+
+### ¿Qué pasa si aun así se llega al límite?
+
+Las sincronizaciones se pausan y se reanudan cuando se reinicia la ventana. Los trabajos de réplica guardan su progreso, así que una pasada de metadatos interrumpida continúa donde se detuvo en lugar de empezar de cero.

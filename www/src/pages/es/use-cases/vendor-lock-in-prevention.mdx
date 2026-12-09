@@ -1,0 +1,88 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: es
+title: "Prepararse para dejar GitHub"
+description: "Usa Gitea Mirror para mantener una alternativa siempre al día, de modo que los cambios de políticas o precios de GitHub nunca paralicen tus proyectos."
+canonical: "https://gitea-mirror.raylabs.io/es/use-cases/vendor-lock-in-prevention/"
+---
+
+# Prepararse para dejar GitHub
+
+## Mantén abierta tu salida de emergencia
+
+GitHub puede cambiar sus precios, sus reglas de autenticación o sus condiciones sin previo aviso. Con Gitea Mirror en marcha, siempre tienes una copia viva del código y los metadatos en una infraestructura que controlas, así que pasar a Gitea autoalojado, a Forgejo o a cualquier otra cosa se convierte en un cambio de DNS, no en una emergencia.
+
+## Requisitos
+
+- Una instancia de Gitea lista para producción (con tu almacenamiento y TLS habituales)
+- Gitea Mirror configurado con descubrimiento de propietarios y sincronización de metadatos
+- Documentación de la estructura actual de tus organizaciones de GitHub (para validar)
+- Opcional: proxy inverso + SSO para que el cambio sea fluido
+
+## Paso a paso
+
+### 1. Replica todo de forma continua
+
+- En **Configuración → Conexiones**, añade como propietario cada organización de GitHub que te importe. El descubrimiento automático incorpora los repositorios nuevos en la siguiente ejecución del programador.
+- Pon la estrategia de organización en **Conservar estructura** para que Gitea reproduzca la estructura de organizaciones de GitHub.
+- Abre **Contenido de la réplica** para activar los metadatos, los lanzamientos y Git LFS, de modo que [las incidencias, los pull requests](/es/use-cases/mirror-github-issues-pull-requests/) y [los binarios](/es/use-cases/mirror-git-lfs-repositories/) sobrevivan al cambio.
+
+### 2. Simula un cambio
+
+1. Elige un equipo piloto.
+2. Pídele que trabaje solo desde la réplica de Gitea durante un sprint.
+3. Recoge sus comentarios sobre permisos, webhooks e integraciones de CI, y ajusta.
+
+### 3. Mantén las integraciones conectadas a los dos sitios
+
+- Apunta tu CI (por ejemplo Woodpecker o Jenkins) tanto a GitHub como a Gitea usando tokens equivalentes.
+- Mantén payloads de webhook equivalentes para que la automatización siga funcionando después del cambio.
+- Replica los secretos (claves de despliegue, cuentas de bots) en la organización de Gitea para quitar obstáculos.
+
+### 4. Documenta el procedimiento de cambio
+
+- Escribe un runbook: cambios de DNS, cambios de webhooks, comandos `git remote set-url`.
+- Pon el documento bajo control de versiones dentro de la réplica para que las actualizaciones se mantengan sincronizadas.
+- Ensáyalo dos veces al año; incluye los pasos para volver a GitHub si hace falta.
+
+### 5. Guarda una segunda copia en otro proveedor
+
+Desde la 3.31, el destino no tiene por qué ser Gitea. **Forgejo** es un destino con nombre propio, y **GitHub** y **GitLab** son destinos push (estos dos en beta). Una segunda cuenta de Gitea Mirror con un grupo de GitLab como destino te da una copia en la infraestructura de otra empresa sin coste adicional, y el motor de push la mantiene idéntica al origen en cada sincronización. Cada cuenta tiene un destino, así que usa una cuenta por destino. Consulta [Replicar en GitHub o GitLab](/es/use-cases/mirror-to-github-or-gitlab/).
+
+### 6. Vigila las desviaciones
+
+- Revisa cada semana el panel de repositorios en busca de proyectos nuevos, equipos nuevos o permisos que no coinciden.
+- Comprueba la pestaña **Automatización**: si el programador está activado, el descubrimiento automático mantiene los propietarios al día.
+- Usa el registro de actividad y la exportación de `/api/events` para avisar de los fallos antes de superar tu objetivo de punto de recuperación.
+- Ejecuta de vez en cuando **Conciliar con el destino** desde la tarjeta Limpieza de repositorios. Lista las réplicas en Gitea que la base de datos no conoce y las filas cuya réplica ya no existe, y corrige ambas cosas cuando lo pides, sin eliminar nada. Consulta [Adoptar réplicas de Gitea existentes](/es/use-cases/adopt-existing-gitea-mirrors/).
+
+## Criterios de éxito
+
+- Un desarrollador puede cambiar su remoto `origin` a Gitea y hacer push sin errores.
+- Los pipelines de CI funcionan cuando apuntan solo a la réplica.
+- Todos los repositorios activos se han sincronizado dentro de tu SLA (por ejemplo, la última ejecución fue hace menos de 2 horas).
+- El runbook incluye datos de contacto, pasos para volver atrás y listas de verificación.
+
+## Otras guías
+
+- [Sincronizar GitHub con tu Gitea autoalojado](/es/use-cases/sync-github-to-self-hosted-gitea/)
+- [Desplegar Gitea Mirror con el chart de Helm](/es/use-cases/deploy-with-helm-chart/)
+
+## Preguntas frecuentes
+
+### ¿Cómo confirmo que la réplica sigue detectando repositorios nuevos?
+
+Busca la marca de tiempo `Last imported` en la pantalla **Configuración → Conexiones** y comprueba que el programador está activado en **Automatización**. El descubrimiento automático se ejecuta con cada sincronización programada.
+
+### ¿Qué intervalo debo usar antes de un posible cambio?
+
+Mantén **Sincronización automática** entre 15 y 30 minutos para las organizaciones activas. Así el retraso se queda muy por debajo de una hora si tienes que cambiar de repente.
+
+### ¿Puedo automatizar el cambio con un script?
+
+Sí. Usa el JSON de configuración de `/api/export` y la exportación CSV de repositorios para generar runbooks, y combínalos con infraestructura como código (DNS, proxy inverso, CI) para que cambiar los endpoints sea repetible.
+
+## Guías relacionadas
+
+- [La guía completa de migración](/es/use-cases/migrate-github-to-gitea/) para cuando llegue el momento de usar la salida de emergencia
+- [Compara herramientas de copia de seguridad](/comparison/github-backup-tools/) para contrastar este enfoque con las alternativas

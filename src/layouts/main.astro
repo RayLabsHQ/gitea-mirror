@@ -4,11 +4,11 @@ import '../styles/docs.css';
 import ThemeScript from '@/components/theme/ThemeScript.astro';
 import { withBase } from '@/lib/base-path';
 
-// Accept title as a prop with a default value
-const { title = 'Gitea Mirror' } = Astro.props;
+// The page passes its title and language.
+const { title = 'Gitea Mirror', lang = 'en' } = Astro.props;
 ---
 
-<html lang="en">
+<html lang={lang}>
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />

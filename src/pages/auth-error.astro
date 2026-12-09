@@ -2,29 +2,34 @@
 import Layout from '@/layouts/main.astro';
 import { Button } from '@/components/ui/button';
 import { withBase } from '@/lib/base-path';
+import { createTranslator } from 'use-intl/core';
+import { pageI18n } from '@/i18n/page';
 
 const error = Astro.url.searchParams.get('error');
 const errorDescription = Astro.url.searchParams.get('error_description');
+
+const { locale, messages, t: title } = pageI18n(Astro, ['authError']);
+const t = createTranslator({ locale, messages, namespace: 'authError' });
 ---
 
-<Layout title="Authentication Error">
+<Layout title={title("authError")} lang={locale}>
   <div class="container mx-auto px-4 py-8">
     <div class="max-w-md mx-auto">
       <div class="bg-red-50 border border-red-200 rounded-lg p-6">
-        <h1 class="text-xl font-semibold text-red-800 mb-2">Authentication Error</h1>
+        <h1 class="text-xl font-semibold text-red-800 mb-2">{t("title")}</h1>
         
         <p class="text-red-700 mb-4">
-          {errorDescription || error || 'An error occurred during authentication. This might be due to a temporary issue with the SSO provider.'}
+          {errorDescription || error || t("fallback")}
         </p>
 
         <div class="space-y-2">
           <p class="text-sm text-red-600">
-            If you're experiencing issues with SSO login, please try:
+            {t("tryHeading")}
           </p>
           <ul class="list-disc list-inside text-sm text-red-600 space-y-1">
-            <li>Clearing your browser cookies and cache</li>
-            <li>Using a different browser</li>
-            <li>Logging in with email/password instead</li>
+            <li>{t("tryCookies")}</li>
+            <li>{t("tryBrowser")}</li>
+            <li>{t("tryPassword")}</li>
           </ul>
         </div>
 
@@ -33,13 +38,13 @@ const errorDescription = Astro.url.searchParams.get('error_description');
             variant="outline" 
             onClick={() => window.location.href = withBase('/login')}
           >
-            Back to Login
+            {t("backToLogin")}
           </Button>
           <Button 
             variant="outline" 
             onClick={() => window.location.href = withBase('/')}
           >
-            Go Home
+            {t("goHome")}
           </Button>
         </div>
       </div>

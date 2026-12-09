@@ -52,6 +52,7 @@ Open http://localhost:4321 and create an account; the first one becomes the admi
 - Sign in with email and password, OIDC single sign-on, or a header from your reverse proxy ([Authentication](https://gitea-mirror.raylabs.io/docs/authentication/))
 - A REST [API](https://gitea-mirror.raylabs.io/docs/api/) with API keys, and an [MCP server](https://gitea-mirror.raylabs.io/docs/mcp/) for AI assistants
 - Live dashboard, activity log, storage overview and CSV export
+- The interface in English, Simplified Chinese, German, French, Spanish, Russian and Brazilian Portuguese ([Language](https://gitea-mirror.raylabs.io/docs/configuration/#language))
 - Tokens encrypted at rest with AES-256-GCM
 
 ## Install

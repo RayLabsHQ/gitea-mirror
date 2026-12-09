@@ -1,0 +1,88 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: fr
+title: "Rester prêt à quitter GitHub"
+description: "Utilisez Gitea Mirror pour garder une solution de repli toujours à jour, afin qu’un changement de règles ou de tarifs chez GitHub ne bloque jamais vos projets."
+canonical: "https://gitea-mirror.raylabs.io/fr/use-cases/vendor-lock-in-prevention/"
+---
+
+# Rester prêt à quitter GitHub
+
+## Gardez votre issue de secours ouverte
+
+GitHub peut changer ses tarifs, ses règles d’authentification ou ses conditions sans préavis. Avec Gitea Mirror en marche, vous avez toujours une copie vivante du code et des métadonnées dans une infrastructure que vous contrôlez : passer à un Gitea auto-hébergé, à Forgejo ou à autre chose devient un changement de DNS, pas un exercice d’incendie.
+
+## Prérequis
+
+- Une instance Gitea prête pour la production (avec votre stockage et votre TLS habituels)
+- Gitea Mirror configuré avec la découverte des propriétaires et la synchronisation des métadonnées
+- Une documentation de la structure actuelle de vos organisations GitHub (pour la validation)
+- Facultatif : un reverse proxy et le SSO pour une bascule en douceur
+
+## Étape par étape
+
+### 1. Tout mettre en miroir en continu
+
+- Dans **Configuration → Connexions**, ajoutez comme propriétaire chaque organisation GitHub qui compte pour vous. La découverte automatique récupère les nouveaux dépôts à la prochaine exécution du planificateur.
+- Réglez la stratégie d’organisation sur **Conserver la structure** pour que Gitea reproduise la structure des organisations GitHub.
+- Ouvrez **Contenu du miroir** pour activer les métadonnées, les publications et Git LFS, afin que les [tickets, les pull requests](/fr/use-cases/mirror-github-issues-pull-requests/) et les [binaires](/fr/use-cases/mirror-git-lfs-repositories/) survivent à la bascule.
+
+### 2. Simuler une bascule
+
+1. Choisissez une équipe pilote.
+2. Demandez-lui de travailler exclusivement depuis le miroir Gitea pendant un sprint.
+3. Recueillez ses retours sur les permissions, les webhooks et les intégrations de CI, et ajustez.
+
+### 3. Garder les intégrations branchées des deux côtés
+
+- Pointez votre CI (par exemple Woodpecker, Jenkins) à la fois vers GitHub et vers Gitea avec des jetons équivalents.
+- Maintenez des payloads de webhooks identiques pour que l’automatisation continue de tourner après la bascule.
+- Reproduisez les secrets (clés de déploiement, comptes de bots) dans l’organisation Gitea pour lever les obstacles.
+
+### 4. Documenter la procédure de bascule
+
+- Rédigez une procédure : mises à jour DNS, changements de webhooks, commandes `git remote set-url`.
+- Versionnez ce document dans le miroir pour que ses mises à jour restent synchronisées.
+- Répétez l’exercice deux fois par an ; incluez les étapes pour revenir à GitHub si nécessaire.
+
+### 5. Garder une seconde copie sur un autre hôte
+
+Depuis la 3.31, la destination n’a pas besoin d’être Gitea. **Forgejo** est une destination à part entière, et **GitHub** et **GitLab** sont des destinations push (ces deux-là en bêta). Un second compte Gitea Mirror avec un groupe GitLab comme destination vous donne une copie sur l’infrastructure d’une autre entreprise sans coût supplémentaire, et le moteur de push la garde identique à la source à chaque synchronisation. Chaque compte a une seule destination : faites tourner un compte par destination. Voir [Mettre en miroir vers GitHub ou GitLab](/fr/use-cases/mirror-to-github-or-gitlab/).
+
+### 6. Surveiller les écarts
+
+- Passez en revue le tableau des dépôts chaque semaine pour repérer les nouveaux projets, les nouvelles équipes ou les permissions qui ne correspondent pas.
+- Vérifiez l’onglet **Automatisation** : si le planificateur est activé, la découverte automatique tient les propriétaires à jour.
+- Utilisez le Journal d’activité et l’export `/api/events` pour être alerté des échecs avant que votre objectif de point de reprise soit dépassé.
+- Lancez de temps en temps **Rapprocher avec la destination** depuis la carte **Nettoyage des dépôts**. Elle liste les miroirs présents sur Gitea que la base de données ne connaît pas et les lignes dont le miroir a disparu, et corrige les deux à la demande sans rien supprimer. Voir [Reprendre des miroirs Gitea existants](/fr/use-cases/adopt-existing-gitea-mirrors/).
+
+## Critères de réussite
+
+- Un développeur peut faire pointer son remote `origin` vers Gitea et pousser sans erreur.
+- Les pipelines de CI réussissent quand ils pointent exclusivement vers le miroir.
+- Tous les dépôts actifs se sont synchronisés dans les délais de votre SLA (par exemple, dernière exécution il y a moins de 2 heures).
+- La procédure inclut les contacts, les étapes de retour arrière et des listes de vérification.
+
+## Guides liés
+
+- [Synchroniser GitHub avec votre Gitea auto-hébergé](/fr/use-cases/sync-github-to-self-hosted-gitea/)
+- [Déployer Gitea Mirror avec le chart Helm](/fr/use-cases/deploy-with-helm-chart/)
+
+## FAQ
+
+### Comment vérifier que le miroir récupère toujours les nouveaux dépôts ?
+
+Regardez l’horodatage `Last imported` sur l’écran **Configuration → Connexions** et vérifiez que le planificateur est activé dans **Automatisation**. La découverte automatique tourne à chaque synchronisation planifiée.
+
+### Quel intervalle utiliser en prévision d’une éventuelle bascule ?
+
+Gardez **Synchronisation automatique** à 15 à 30 minutes pour les organisations actives. Le retard reste ainsi bien en dessous d’une heure si vous devez basculer soudainement.
+
+### Puis-je scripter la bascule ?
+
+Oui. Utilisez le JSON de configuration de `/api/export` et l’export CSV des dépôts pour générer vos procédures, puis associez-les à de l’infrastructure as code (DNS, reverse proxy, CI) pour que la bascule des endpoints devienne reproductible.
+
+## Guides associés
+
+- [Le guide complet de migration](/fr/use-cases/migrate-github-to-gitea/) pour le jour où l’issue de secours sert vraiment
+- [Comparer les outils de sauvegarde](/comparison/github-backup-tools/) pour confronter cette approche aux autres solutions

@@ -1,0 +1,154 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: zh-CN
+title: "用 Helm Chart 部署 Gitea Mirror"
+description: "用官方 Helm Chart 在 Kubernetes 上安装 Gitea Mirror 备份服务，包括密钥、持久化存储和升级流程。"
+canonical: "https://gitea-mirror.raylabs.io/zh-cn/use-cases/deploy-with-helm-chart/"
+---
+
+# 用 Helm Chart 部署 Gitea Mirror
+
+## 为什么部署到 Kubernetes
+
+如果您的家庭实验室已经在跑集群（k3s、Talos、MicroK8s），用 Helm 是让 Gitea Mirror 贴近其他自托管服务的最快方式。[`helm/gitea-mirror`](https://github.com/RayLabsHQ/gitea-mirror/tree/main/helm/gitea-mirror) 中的 Chart 打包了 Deployment、Service、Ingress 和持久化存储，让备份镜像可以像其他 Helm Release 一样做版本管理。
+
+## 准备工作
+
+- Kubernetes 1.23+，并配有存储（Rook、Longhorn、local-path 等）
+- Helm 3.8+
+- 准备好 GitHub PAT 和 Gitea API 令牌（权限范围与[备份指南](/zh-cn/use-cases/backup-github-repositories/)相同）
+- 一个能出站访问 GitHub 和 Gitea 主机的命名空间
+
+## 操作步骤
+
+### 1. 创建命名空间（可选）
+
+```bash
+kubectl create namespace gitea-mirror
+```
+
+### 2. 提供凭据并安装 Chart
+
+[Chart 的 README](https://github.com/RayLabsHQ/gitea-mirror/blob/main/helm/gitea-mirror/README.md) 列出了几种支持的方式，按您管理密钥的习惯选一种即可。
+
+每次发布新版本时，Chart 都会作为 OCI 包发布到 GitHub Container Registry，地址是 `oci://ghcr.io/raylabshq/charts/gitea-mirror`。每个 Chart 版本部署的是版本号相同的应用，Chart 的默认镜像标签就是这个版本，所以不需要克隆仓库，也不需要去查标签。从克隆的仓库安装依然可行：在仓库根目录下，把 OCI 地址换成 `./helm/gitea-mirror`。
+
+**内联快速开始（不用 values 文件）：**
+
+```bash
+helm upgrade --install gitea-mirror oci://ghcr.io/raylabshq/charts/gitea-mirror \
+  --namespace gitea-mirror \
+  --set "gitea-mirror.github.username=<your-gh-username>" \
+  --set "gitea-mirror.github.token=<your-gh-token>" \
+  --set "gitea-mirror.gitea.url=https://gitea.example.com" \
+  --set "gitea-mirror.gitea.token=<your-gitea-token>" \
+  --set "gitea-mirror.core.betterAuthUrl=https://mirror.example.com" \
+  --set "gitea-mirror.core.betterAuthTrustedOrigins=https://mirror.example.com"
+```
+
+把 `betterAuthUrl` 和 `betterAuthTrustedOrigins` 设为您在浏览器中打开的地址。如果保持默认的 `http://localhost:4321`，只有通过 `kubectl port-forward` 才能登录。
+
+**使用 values 文件：**
+
+```yaml
+# values-gitea-mirror.yaml
+gitea-mirror:
+  github:
+    username: "your-gh-user"
+    token: "ghp_your_token"
+  gitea:
+    url: "https://git.lab.local"
+    token: "gitea_your_token"
+
+persistence:
+  enabled: true
+  size: 1Gi
+```
+
+```bash
+helm upgrade --install gitea-mirror oci://ghcr.io/raylabshq/charts/gitea-mirror \
+  --namespace gitea-mirror \
+  --values values-gitea-mirror.yaml
+```
+
+加上 `--version 3.31.0`（或任何已发布的版本）可以固定 Chart 版本。不加的话，Helm 会安装最新版。
+
+**自带 Secret（生产环境推荐）：**
+
+```bash
+kubectl -n gitea-mirror create secret generic gitea-mirror-secrets \
+  --from-literal=GITHUB_TOKEN="ghp_your_token" \
+  --from-literal=GITEA_TOKEN="gitea_your_token" \
+  --from-literal=ENCRYPTION_SECRET="$(openssl rand -base64 48)"
+```
+
+```yaml
+# values-gitea-mirror.yaml
+gitea-mirror:
+  existingSecret: "gitea-mirror-secrets"
+  github:
+    username: "your-gh-user"
+  gitea:
+    url: "https://git.lab.local"
+```
+
+Helm 会渲染出一个 `Deployment`、一个 `Service`、可选的 Ingress/Gateway 资源；启用持久化时，还会生成一个挂载在 `/app/data` 的 PVC，用来存放 SQLite 数据库、密钥和快照。镜像的仓库本身存放在 Gitea 上。
+
+### 3. 检查部署
+
+```bash
+kubectl -n gitea-mirror get pods,svc,pvc
+kubectl -n gitea-mirror logs deploy/gitea-mirror --tail=100
+```
+
+留意日志中的 `Runtime server listening` 这一行。就绪后，访问 Ingress 主机（或者在本地用 `kubectl port-forward svc/gitea-mirror 4321:4321` 做端口转发）。创建第一个账号，然后点击 **配置 GitHub**，按[快速开始](/docs/quickstart/)的说明连接 GitHub 和 Gitea。
+
+Pod 健康后，在界面中打开 **配置 → 连接配置**，添加 GitHub 所属者，选择目标平台策略，并启用元数据和 LFS 镜像。
+
+### 4. 保持更新
+
+- 不带 `--version` 重新运行 `helm upgrade`，就会升级到最新的 Chart，同时也就是最新的应用镜像。想停留在某个版本，就加上 `--version`。
+- `image.tag` 留空，就会运行与该 Chart 一起发布的应用版本。如果要设置，请使用容器镜像仓库（registry）中显示的标签，带 `v` 前缀，例如 `--set image.tag=v3.31.0`。
+- 某个版本出问题时，用 Helm 回滚：`helm rollback gitea-mirror <REVISION> -n gitea-mirror`。
+
+## 可观测性
+
+- 把 `/api/health` 端点接入集群的探测（Chart 已经配置好了 Kubernetes 探针）；Uptime Kuma 或 Blackbox Exporter 这类外部监控也可以轮询它。
+- 用 `kubectl df-pv` 或存储仪表盘观察 PVC 的增长，这个卷里存放着 SQLite 数据库和同步前的备份包。
+
+## 灾难恢复演练
+
+1. 把 Deployment 缩容到零：`kubectl -n gitea-mirror scale deploy gitea-mirror --replicas=0`。
+2. 给 PVC 做快照（CSI 快照或 Velero）。
+3. 恢复到一个测试命名空间，再把 Deployment 扩容回来。
+4. 确认可以登录，并且镜像的仓库完好无损。
+
+## 卸载清理
+
+```bash
+helm uninstall gitea-mirror -n gitea-mirror
+kubectl delete namespace gitea-mirror
+```
+
+想彻底从头开始，手动删除 PVC：`kubectl delete pvc gitea-mirror-storage -n gitea-mirror`。
+
+想改在裸机上运行？请看 [Proxmox LXC 指南](/zh-cn/use-cases/proxmox-lxc-homelab/)。
+
+## 常见问题
+
+### 在哪里设置要镜像的 GitHub 所属者和组织？
+
+部署运行起来后，在 **配置 → 连接配置** 页面添加所属者。Chart 只预置凭据和默认值，所属者的发现在界面中完成。
+
+### 可以在 Kubernetes 之外管理密钥吗？
+
+可以。让 `existingSecret` 保持为空，Chart 会用 values 文件中的值创建一个 Secret。不过使用预先创建的 Secret 可以让 PAT 不进入 Git 历史，也可以用 `kubectl apply` 轮换。
+
+### 怎样限制同步频率以适应配额？
+
+在 values 文件中调整 `gitea-mirror.automation.schedule_interval`（默认 3600 秒，即 1 小时）。值越小，同步越频繁；值越大，同步越稀疏。之后也可以在 Web 界面的 **配置 → 自动化** 中修改间隔。
+
+## 相关指南
+
+- 单节点家庭实验室可以用 [Proxmox LXC](/zh-cn/use-cases/proxmox-lxc-homelab/) 或 [Unraid](/zh-cn/use-cases/unraid-github-backup/)
+- Chart 跑起来后，[把备份计划自动化](/zh-cn/use-cases/github-backup-automation/)

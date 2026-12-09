@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useTranslations } from "use-intl";
 import { ArrowRight, Edit3, RotateCcw, CheckCircle2, Building2, LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -54,6 +55,7 @@ interface MirrorDestinationEditorProps {
 const MAX_LISTED = 8;
 
 function MoveList({ title, items }: { title: string; items: string[] }) {
+  const t = useTranslations("organizations.destinationEditor");
   const shown = items.slice(0, MAX_LISTED);
   const rest = items.length - shown.length;
   return (
@@ -68,14 +70,14 @@ function MoveList({ title, items }: { title: string; items: string[] }) {
             {item}
           </li>
         ))}
-        {rest > 0 && <li className="pt-1 font-sans text-muted-foreground">and {rest} more</li>}
+        {rest > 0 && <li className="pt-1 font-sans text-muted-foreground">{t("andMore", { count: rest })}</li>}
       </ul>
     </div>
   );
 }
 
+/** "2 not mirrored yet, 1 already under acme"; the reasons come from the server. */
 function summarizeSkipped(skipped: OrganizationMoveResult["plan"]["skipped"]): string {
-  if (skipped.length === 0) return "no repository of this organization is mirrored yet";
   const counts = new Map<string, number>();
   for (const entry of skipped) counts.set(entry.reason, (counts.get(entry.reason) ?? 0) + 1);
   return Array.from(counts.entries())
@@ -95,6 +97,9 @@ export function MirrorDestinationEditor({
   className,
   compact = false,
 }: MirrorDestinationEditorProps) {
+  const t = useTranslations("organizations.destinationEditor");
+  const tOrg = useTranslations("organizations");
+  const tCommon = useTranslations("common");
   const [isOpen, setIsOpen] = useState(false);
   const [editValue, setEditValue] = useState(currentDestination || "");
   const [isLoading, setIsLoading] = useState(false);
@@ -124,7 +129,11 @@ export function MirrorDestinationEditor({
         if (preview.plan.moves.length === 0) {
           await onUpdate(newDestination);
           setIsOpen(false);
-          toast.success(`Destination updated. Nothing to move: ${summarizeSkipped(preview.plan.skipped)}.`);
+          toast.success(
+            preview.plan.skipped.length === 0
+              ? t("nothingMirroredYet")
+              : t("nothingToMove", { reasons: summarizeSkipped(preview.plan.skipped) })
+          );
           return;
         }
         setPlan(preview);
@@ -139,11 +148,11 @@ export function MirrorDestinationEditor({
       setIsOpen(false);
       toast.success(
         newDestination 
-          ? `Destination updated to: ${newDestination}`
-          : "Destination reset to default"
+          ? t("updatedTo", { destination: newDestination })
+          : t("resetToDefaultDone")
       );
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to update destination");
+      toast.error(error instanceof Error ? error.message : t("updateFailed"));
     } finally {
       setIsLoading(false);
     }
@@ -156,18 +165,20 @@ export function MirrorDestinationEditor({
     try {
       const result = await onMoveMirrors(pendingDestination, false);
       setConfirmOpen(false);
-      const parts = [`moved ${result.moved.length}`];
-      if (result.pending.length > 0) parts.push(`${result.pending.length} waiting for acceptance`);
-      if (result.recorded.length > 0) parts.push(`${result.recorded.length} already there`);
-      if (result.failed.length > 0) parts.push(`${result.failed.length} failed`);
-      const summary = `Destination updated: ${parts.join(", ")}.`;
+      // One message: each count after "moved" shows only when it is not zero.
+      const summary = t("moveSummary", {
+        moved: result.moved.length,
+        pending: result.pending.length,
+        recorded: result.recorded.length,
+        failed: result.failed.length,
+      });
       if (result.failed.length > 0) {
         toast.error(summary, { description: result.failed[0]?.error });
       } else {
         toast.success(summary);
       }
     } catch (error) {
-      setConfirmError(error instanceof Error ? error.message : "Failed to move the mirrors");
+      setConfirmError(error instanceof Error ? error.message : tOrg("moveMirrorsFailed"));
     } finally {
       setApplying(false);
     }
@@ -187,7 +198,7 @@ export function MirrorDestinationEditor({
   const targetOwners = Array.from(
     new Set((plan?.plan.moves ?? []).map((entry) => entry.to.slice(0, entry.to.indexOf("/"))))
   );
-  const targetLabel = pendingDestination ?? (targetOwners.length === 1 ? targetOwners[0] : "their default owner");
+  const targetLabel = pendingDestination ?? (targetOwners.length === 1 ? targetOwners[0] : t("theirDefaultOwner"));
 
   return (
     <div className={cn("flex items-center gap-2 w-full", className)}>
@@ -214,7 +225,7 @@ export function MirrorDestinationEditor({
         </span>
         {hasOverride && (
           <Badge variant="outline" className="h-4 px-1 text-[10px] border-orange-600 text-orange-600 dark:border-orange-400 dark:text-orange-400 flex-shrink-0">
-            custom
+            {t("customBadge")}
           </Badge>
         )}
       </div>
@@ -225,7 +236,7 @@ export function MirrorDestinationEditor({
             size="sm"
             variant="ghost"
             className="h-10 w-10 sm:h-6 sm:w-6 p-0 opacity-60 hover:opacity-100"
-            title="Edit mirror destination"
+            title={t("editTitle")}
             disabled={isUpdating || isLoading}
           >
             <Edit3 className="h-5 w-5 sm:h-3 sm:w-3" />
@@ -234,16 +245,16 @@ export function MirrorDestinationEditor({
         <PopoverContent className="w-80" align="end">
           <div className="space-y-4">
             <div>
-              <h4 className="font-medium text-sm mb-1">Mirror Destination</h4>
+              <h4 className="font-medium text-sm mb-1">{t("heading")}</h4>
               <p className="text-xs text-muted-foreground">
-                Where this organization's repositories are mirrored on {destinationLabel}.
+                {t("description", { destination: destinationLabel })}
               </p>
             </div>
 
             <div className="space-y-3">
               {/* Visual Preview */}
               <div className="rounded-md bg-muted/50 p-3 space-y-2">
-                <div className="text-xs font-medium text-muted-foreground">Preview</div>
+                <div className="text-xs font-medium text-muted-foreground">{t("preview")}</div>
                 <div className="flex items-center gap-2 text-sm">
                   <div className="flex items-center gap-1.5">
                     <Building2 className="h-4 w-4 text-muted-foreground" />
@@ -262,7 +273,7 @@ export function MirrorDestinationEditor({
               {/* Input Field */}
               <div className="space-y-2">
                 <Label htmlFor="destination" className="text-xs">
-                  Destination Organization
+                  {t("destinationOrganization")}
                 </Label>
                 <Input
                   id="destination"
@@ -273,7 +284,7 @@ export function MirrorDestinationEditor({
                   disabled={isLoading}
                 />
                 <p className="text-xs text-muted-foreground">
-                  Leave empty to use the default for your mirror strategy ({defaultDestination}).
+                  {t("leaveEmptyHint", { owner: defaultDestination })}
                 </p>
               </div>
 
@@ -286,11 +297,9 @@ export function MirrorDestinationEditor({
                     className="mt-0.5"
                   />
                   <span className="min-w-0">
-                    Also move the mirrored repositories on {destinationLabel}
+                    {t("alsoMove", { destination: destinationLabel })}
                     <span className="block text-muted-foreground">
-                      {moveMirrors
-                        ? `Transfers each mirrored repository of this organization, except ones with their own destination. You confirm the list first.`
-                        : `Existing mirrors stay where they are and keep syncing. The new destination applies to repositories mirrored from now on.`}
+                      {moveMirrors ? t("alsoMoveOn") : t("alsoMoveOff")}
                     </span>
                   </span>
                 </label>
@@ -306,7 +315,7 @@ export function MirrorDestinationEditor({
                   className="w-full h-8 text-xs"
                 >
                   <RotateCcw className="h-3 w-3 mr-2" />
-                  Reset to Default ({defaultDestination})
+                  {t("resetToDefault", { owner: defaultDestination })}
                 </Button>
               )}
             </div>
@@ -319,7 +328,7 @@ export function MirrorDestinationEditor({
                 onClick={handleCancel}
                 disabled={isLoading}
               >
-                Cancel
+                {tCommon("cancel")}
               </Button>
               <Button
                 size="sm"
@@ -329,10 +338,10 @@ export function MirrorDestinationEditor({
                 {isLoading ? (
                   <>
                     <CheckCircle2 className="h-3 w-3 mr-2 animate-spin" />
-                    Saving...
+                    {tCommon("saving")}
                   </>
                 ) : (
-                  "Save"
+                  tCommon("save")
                 )}
               </Button>
             </div>
@@ -351,27 +360,26 @@ export function MirrorDestinationEditor({
         <DialogContent className="sm:max-w-[560px]">
           <DialogHeader>
             <DialogTitle>
-              Move {moveCount} repositor{moveCount === 1 ? "y" : "ies"} to {targetLabel}?
+              {t("moveTitle", { count: moveCount, target: targetLabel })}
             </DialogTitle>
             <DialogDescription>
-              {destinationLabel} transfers each repository with its history, issues and mirror settings, and
-              creates {targetLabel} if it does not exist. Repositories with their own destination are not
-              touched, and nothing is deleted.
+              {t("moveDescription", { destination: destinationLabel, target: targetLabel })}
             </DialogDescription>
           </DialogHeader>
           {plan && (
             <div className="min-w-0 space-y-4">
-              <MoveList title="Will move" items={plan.plan.moves.map((entry) => `${entry.from} to ${entry.to}`)} />
+              <MoveList
+                title={t("willMove")}
+                items={plan.plan.moves.map((entry) => t("moveItem", { from: entry.from, to: entry.to }))}
+              />
               {plan.plan.skipped.length > 0 && (
                 <MoveList
-                  title="Left alone"
+                  title={t("leftAlone")}
                   items={plan.plan.skipped.map((entry) => `${entry.fullName} (${entry.reason})`)}
                 />
               )}
               <p className="text-[12px] text-muted-foreground">
-                If the token cannot create repositories under {targetLabel}, {destinationLabel} asks an owner
-                of {targetLabel} to accept each transfer. Those mirrors keep syncing where they are until
-                then, and sync follows them once accepted.
+                {t("acceptanceNote", { destination: destinationLabel, target: targetLabel })}
               </p>
               {confirmError && (
                 <p className="rounded-md border border-rose-500/30 bg-rose-500/5 px-3 py-2 text-sm text-rose-500">
@@ -382,11 +390,11 @@ export function MirrorDestinationEditor({
           )}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setConfirmOpen(false)} disabled={applying}>
-              Cancel
+              {tCommon("cancel")}
             </Button>
             <Button type="button" onClick={() => void handleConfirmMove()} disabled={applying}>
               {applying ? <LoaderCircle className="h-4 w-4 animate-spin" /> : null}
-              Move {moveCount}
+              {t("moveButton", { count: moveCount })}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -1,0 +1,101 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: zh-CN
+title: "从 GitHub 迁移到 Gitea：完整指南"
+description: "把仓库、Issue、Pull Request、Release 和 Wiki 从 GitHub 迁移到自托管的 Gitea 实例。涵盖组织结构、LFS，以及过渡期间如何让两边保持同步。"
+canonical: "https://gitea-mirror.raylabs.io/zh-cn/use-cases/migrate-github-to-gitea/"
+---
+
+# 从 GitHub 迁移到 Gitea：完整指南
+
+## 迁移不是一天就能完成的事
+
+大多数从 GitHub 到 Gitea 的迁移都以同样的方式失败：有人花一个周末把所有仓库克隆过去，宣布大功告成，三周后团队却还在往 GitHub 推送，因为 Issue、Release 和大家的使用习惯根本没有迁过去。代码迁移了，项目却没有。
+
+能真正落地的迁移，会让两个平台并行运行一段时间。Gitea Mirror 正是为这段过渡期打造的：它在您的 Gitea 实例上保留一份完整、持续更新的 GitHub 仓库副本，包括元数据，直到您准备好切换默认平台。如果您决定一直在 GitHub 上协作，同一套设置就直接变成您的[备份方案](/zh-cn/use-cases/backup-github-repositories/)。
+
+## 真正需要迁移的内容
+
+第一步是如实盘点。每个仓库都有：
+
+- **Git 数据**：分支、标签、完整历史。这部分简单，`git clone --mirror` 就能搞定。
+- **Issue**：标题、正文、评论、标签、里程碑、指派人。这些完全不在 Git 里。
+- **Pull Request**：以后您会想搜索的讨论历史和代码审查上下文。
+- **Release**：标签在 Git 里，但 Release 说明和上传的附件不在。
+- **Wiki**：每个项目单独一个 Git 仓库，大多数手动迁移都会忘掉它。
+- **LFS 对象**：存放在普通 Git 对象数据库之外的二进制文件。
+
+Gitea 内置的迁移工具可以把其中大部分内容拉取一次。问题就出在“一次”上：导入之后 GitHub 上的任何变化都会丢失，除非从头重新导入。对已归档的项目这还可行，对活跃项目就没法用了。
+
+## 第 1 步：搭建镜像服务
+
+在 Gitea 实例旁边安装 Gitea Mirror（[Docker](/docs/quickstart/)、[Helm](/zh-cn/use-cases/deploy-with-helm-chart/)、[Proxmox LXC](/zh-cn/use-cases/proxmox-lxc-homelab/) 或 [Unraid](/zh-cn/use-cases/unraid-github-backup/)），然后把两边连接起来：
+
+1. 创建一个带 `repo` 权限的 GitHub 个人访问令牌（能读取所有要迁移的内容）。
+2. 创建一个有权限创建仓库和组织的 Gitea 访问令牌。
+3. 在 **配置** 页面的 **连接配置** 标签页中填入两者：GitHub 填在 **源平台** 下，Gitea 填在目标平台表单中。令牌使用 AES-256-GCM 加密存储。
+
+在导入任何东西之前先选好镜像策略，因为它决定了 Gitea 上的命名空间布局：
+
+- **保留结构**：GitHub 组织变成同名的 Gitea 组织。完整迁移时的默认选择。
+- **单一组织**：所有内容都放进一个 Gitea 组织。
+- **用户仓库**：所有仓库都放在您的用户账号下。
+- **混合模式**：个人仓库放进一个组织，组织仓库保留原有结构。
+
+## 第 2 步：导入并镜像所有内容
+
+在配置中启用元数据选项：Issue、Pull Request、标签、里程碑、Release 和 Wiki。然后导入仓库，等第一次镜像运行完成。
+
+关于元数据迁过来后的样子，有两点需要了解：
+
+- Issue 会成为真正的 Gitea Issue，保留评论、标签，原作者信息记录在正文中。
+- Pull Request 会变成带 `pull-request` 标签的 Gitea Issue，标题为 `[PR #123]` 加上它的状态。Gitea 的 API 无法从外部仓库创建真正的 Pull Request，所以这是如实的呈现方式：讨论和审查历史可以在它所属的代码旁边搜索到。详见[镜像 Issue 和 Pull Request](/zh-cn/use-cases/mirror-github-issues-pull-requests/)。
+
+如果有仓库使用 Git LFS，在全局启用之前请先阅读 [LFS 指南](/zh-cn/use-cases/mirror-git-lfs-repositories/)。LFS 对象无法获取的仓库，自身的整个迁移都会失败；从 v3.27.0 起，您可以只为那个仓库关闭 LFS，而不必放弃它。
+
+## 第 3 步：并行运行
+
+迁移能不能真正落地，就看这个阶段。设置一个同步间隔（大多数团队用 `8h` 就行，想让镜像保持热备就用 `30m`），然后照常在 GitHub 上工作。自动发现会把新出现的仓库自动纳入，谁也不用记着去添加。
+
+与此同时，把团队的读取流量转到 Gitea：让 CI 检出、依赖引用和文档链接都指向镜像。读取是切换中容易的那 80%，每转移一项读取，都会让您更确信镜像是完整的。
+
+## 第 4 步：切换默认平台
+
+准备好让 Gitea 成为主平台时：
+
+1. 冻结向 GitHub 的推送（给所有分支加上分支保护是最简单的方式）。
+2. 让最后一次同步跑完。
+3. 在 Gitea 中把镜像仓库转换为普通仓库（Settings，然后点击“Convert to regular repository”）。在这之前，镜像是只读的。
+4. 更新远程地址：`git remote set-url origin https://gitea.example.com/org/repo.git`。
+5. 迁移 CI、Webhook 和部署密钥。
+
+把 GitHub 上的仓库以归档状态保留一个季度。保留它们不花一分钱，还能回答每一个“等等，X 跑哪去了”的问题。
+
+## 反方向怎么办？
+
+迁离 GitHub 的团队有时还需要在 GitHub 上保留公开仓库。有两个选择，都是单向的：
+
+- Gitea 内置的推送镜像：每次有变化时，Gitea 仓库都会推送到一个 GitHub 远程仓库。这是 Gitea 的原生功能，和 Gitea Mirror 一起用没有问题。
+- Gitea Mirror 自己的推送引擎（从 3.31 起处于测试版）：再建一个 Gitea Mirror 账号，以您的 Gitea 为源平台、**GitHub** 为目标平台，它会保留一份裸克隆，并按计划以 force 和 prune 方式推送分支和标签。它会为您创建目标仓库，并通过 GitHub API 执行清理。参见[镜像到 GitHub 或 GitLab](/zh-cn/use-cases/mirror-to-github-or-gitlab/)。
+
+两种方式都不会往回拉取任何东西。双向镜像是有意不做的。
+
+如果在设置这个应用之前，您已经在 Gitea 里手动创建了一些镜像，在 **仓库清理策略** 卡片上运行一次 **与目标平台核对**。它会把这些镜像接管到数据库中，让定时同步和清理覆盖它们，不移动也不删除任何东西。参见[接管已有的 Gitea 镜像](/zh-cn/use-cases/adopt-existing-gitea-mirrors/)。
+
+## 常见问题
+
+### 可以不停机迁移吗？
+
+可以。这正是并行阶段的意义：GitHub 始终完全可用，镜像也一直保持最新。唯一的冻结时间，就是最后一次同步到更新远程地址之间的那几分钟。
+
+### 会丢失 Pull Request 的历史吗？
+
+不会，但形态会变。PR 讨论会保存为带标签、可搜索的 Gitea Issue，附带提交列表和合并状态。想继续推进的未关闭 PR，应该在切换前在 GitHub 上合并或关闭。
+
+### 第一次导入需要多久？
+
+取决于仓库数量和元数据的量。Git 数据很快；Issue 多的仓库会慢一些，因为每个 Issue 和评论都要通过 API 复制，每次只处理几个。对一个典型的组织，预计需要几个小时，而不是几天。GitHub 的 [API 速率限制](/zh-cn/use-cases/github-api-rate-limits/)会被自动遵守，所以大规模的首次导入会自行限速，而不是直接失败。
+
+### 如果我只想迁移部分仓库呢？
+
+有选择地导入，或者在配置中设置包含/排除规则。也可以[只镜像加星的仓库](/zh-cn/use-cases/starred-repos-collection/)。

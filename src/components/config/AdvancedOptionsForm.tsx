@@ -3,6 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "../ui/checkbox";
 import type { AdvancedOptions } from "@/types/config";
 import { RefreshCw } from "lucide-react";
+import { useTranslations } from "use-intl";
 
 interface AdvancedOptionsFormProps {
   config: AdvancedOptions;
@@ -17,6 +18,7 @@ export function AdvancedOptionsForm({
   onAutoSave,
   isAutoSaving = false,
 }: AdvancedOptionsFormProps) {
+  const t = useTranslations("config.advanced");
   const handleChange = (name: string, checked: boolean) => {
     const newConfig = {
       ...config,
@@ -35,11 +37,11 @@ export function AdvancedOptionsForm({
     <Card className="self-start">
       <CardHeader>
         <CardTitle className="text-lg font-semibold flex items-center justify-between">
-          Advanced Options
+          {t("title")}
           {isAutoSaving && (
             <div className="flex items-center text-sm text-muted-foreground">
               <RefreshCw className="h-3 w-3 animate-spin mr-1" />
-              <span className="text-xs">Auto-saving...</span>
+              <span className="text-xs">{t("autoSaving")}</span>
             </div>
           )}
         </CardTitle>
@@ -58,11 +60,11 @@ export function AdvancedOptionsForm({
               htmlFor="skip-forks"
               className="ml-2 text-sm select-none"
             >
-              Skip forks
+              {t("skipForks")}
             </label>
           </div>
           <p className="text-xs text-muted-foreground ml-6">
-            Don't mirror repositories that are forks of other repositories
+            {t("skipForksHelp")}
           </p>
 
           <div className="flex items-center">
@@ -77,11 +79,11 @@ export function AdvancedOptionsForm({
               htmlFor="starred-code-only"
               className="ml-2 text-sm select-none"
             >
-              Code-only mode for starred repos
+              {t("starredCodeOnly")}
             </label>
           </div>
           <p className="text-xs text-muted-foreground ml-6">
-            Mirror only source code for starred repositories, skipping all metadata (issues, PRs, labels, milestones, wiki, releases)
+            {t("starredCodeOnlyHelp")}
           </p>
         </div>
       </CardContent>

@@ -10,6 +10,7 @@ export type Paths =
 
 export interface SidebarItem {
   href: Paths;
-  label: string;
+  /** Key in the "nav" messages. */
+  labelKey: "dashboard" | "repositories" | "organizations" | "storage" | "configuration" | "activityLog";
   icon: React.ElementType;
 }

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { useTranslations } from "use-intl";
 import { authClient } from "@/lib/auth-client";
 import { isAuthRedirect, type AuthRedirectData } from "@/lib/auth-redirect";
 import { twoFactorErrorText } from "@/lib/two-factor-ui";
@@ -29,6 +30,8 @@ export function TwoFactorChallenge({
   onVerified: (redirecting: boolean) => void;
   onCancel: () => void;
 }) {
+  const t = useTranslations("twoFactor");
+  const tErrors = useTranslations("twoFactor.errors");
   const [mode, setMode] = useState<Mode>("app");
   const [code, setCode] = useState("");
   const [trustDevice, setTrustDevice] = useState(false);
@@ -51,7 +54,7 @@ export function TwoFactorChallenge({
           ? await authClient.twoFactor.verifyTotp({ code: value, trustDevice })
           : await authClient.twoFactor.verifyBackupCode({ code: value, trustDevice });
       if (error) {
-        toast.error(twoFactorErrorText(error));
+        toast.error(twoFactorErrorText(error, tErrors));
         setCode("");
         if (error.code && RESTART_ERRORS.has(error.code)) onCancel();
         else inputRef.current?.focus();
@@ -59,7 +62,7 @@ export function TwoFactorChallenge({
       }
       onVerified(isAuthRedirect(data as AuthRedirectData | null));
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Verification failed");
+      toast.error(err instanceof Error ? err.message : tErrors("verificationFailed"));
     } finally {
       setIsSubmitting(false);
     }
@@ -84,12 +87,10 @@ export function TwoFactorChallenge({
             <ShieldCheck className="h-5 w-5 text-primary" />
           </div>
           <p className="text-sm font-medium">
-            {mode === "app" ? "Enter the code from your authenticator app" : "Enter a backup code"}
+            {mode === "app" ? t("challenge.appTitle") : t("challenge.backupTitle")}
           </p>
           <p className="text-xs text-muted-foreground">
-            {mode === "app"
-              ? "Open the app and type the 6-digit code shown for Gitea Mirror."
-              : "Use one of the codes you saved when you set up 2FA. Each code works once."}
+            {mode === "app" ? t("challenge.appHint") : t("challenge.backupHint")}
           </p>
         </div>
 
@@ -98,7 +99,7 @@ export function TwoFactorChallenge({
             ref={inputRef}
             id="two-factor-code"
             name="code"
-            aria-label="Authentication code"
+            aria-label={t("challenge.codeLabel")}
             inputMode="numeric"
             autoComplete="one-time-code"
             pattern="[0-9 ]*"
@@ -120,7 +121,7 @@ export function TwoFactorChallenge({
             ref={inputRef}
             id="two-factor-backup-code"
             name="backup-code"
-            aria-label="Backup code"
+            aria-label={t("challenge.backupCodeLabel")}
             autoComplete="off"
             autoCapitalize="off"
             spellCheck={false}
@@ -142,17 +143,17 @@ export function TwoFactorChallenge({
           />
           <div className="grid gap-0.5">
             <Label htmlFor="trust-device" className="cursor-pointer text-sm font-normal">
-              Trust this device for 30 days
+              {t("challenge.trustDevice")}
             </Label>
             <p className="text-xs text-muted-foreground">
-              Skip the code when you log in from this browser. Only use this on your own device.
+              {t("challenge.trustDeviceHint")}
             </p>
           </div>
         </div>
       </CardContent>
       <CardFooter className="flex flex-col gap-3">
         <Button type="submit" className="w-full" disabled={isSubmitting || !ready}>
-          {isSubmitting ? "Verifying..." : "Verify"}
+          {isSubmitting ? t("verifying") : t("challenge.verify")}
         </Button>
         <div className="flex w-full items-center justify-between text-xs">
           <button
@@ -161,7 +162,7 @@ export function TwoFactorChallenge({
             onClick={onCancel}
             disabled={isSubmitting}
           >
-            Back to login
+            {t("challenge.backToLogin")}
           </button>
           <button
             type="button"
@@ -169,7 +170,7 @@ export function TwoFactorChallenge({
             onClick={() => switchMode(mode === "app" ? "backup" : "app")}
             disabled={isSubmitting}
           >
-            {mode === "app" ? "Use a backup code" : "Use the authenticator app"}
+            {mode === "app" ? t("challenge.useBackupCode") : t("challenge.useApp")}
           </button>
         </div>
       </CardFooter>

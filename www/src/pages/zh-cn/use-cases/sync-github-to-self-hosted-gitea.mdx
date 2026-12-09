@@ -1,0 +1,112 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: zh-CN
+title: "把 GitHub 同步到自托管的 Gitea"
+description: "借助 Gitea Mirror 的自动发现、定时计划和元数据同步，让家庭实验室里的 Gitea 实例持续与 GitHub 保持一致。"
+canonical: "https://gitea-mirror.raylabs.io/zh-cn/use-cases/sync-github-to-self-hosted-gitea/"
+---
+
+# 把 GitHub 同步到自托管的 Gitea
+
+## 让 SaaS 和自托管保持同步
+
+您可能每天仍在 GitHub 上协作，同时又想在局域网里有一份自己掌控的 Gitea 副本。Gitea Mirror 把两者连接起来：它跟踪所属者、自动发现仓库、镜像元数据，让本地实例只比上游落后几分钟，不需要手写 cron 任务。
+
+从 GitHub 到 Gitea 是默认路径，也是测试最充分的路径。如果您的代码在别处，同样的设置也适用于 [GitLab 源平台](/zh-cn/use-cases/mirror-gitlab-to-gitea/)或 [Codeberg、Forgejo 或 Gitea 源平台](/zh-cn/use-cases/backup-codeberg-forgejo-repositories/)，区别在于 Issue 和 Pull Request 只从 GitHub 读取，Release 只从 GitHub、Gitea 和 Forgejo 读取。
+
+## 准备工作
+
+- 已部署好 Gitea Mirror（Docker、[Proxmox LXC](/zh-cn/use-cases/proxmox-lxc-homelab/)、[Unraid](/zh-cn/use-cases/unraid-github-backup/) 或 [Helm](/zh-cn/use-cases/deploy-with-helm-chart/)）
+- 勾选了 `repo` 的 GitHub PAT（要镜像组织时，再勾选 `admin:org` 下的 `read:org`；write 和 admin 相关的选项都不要勾）
+- 目标账号或组织的 Gitea API 令牌
+- 镜像主机与 GitHub、Gitea 之间的网络连接稳定
+
+## 操作步骤
+
+### 1. 连接账号
+
+1. 在 `http://<mirror-host>:4321` 登录。
+2. 打开 **配置 → 连接配置**。
+3. 在 **源平台** 下用 **添加源平台** 添加您的 GitHub 账号和 PAT。
+4. 填写自托管 Gitea 的 URL 和令牌；选择目标平台的组织结构（通常是 **保留结构**）。
+
+### 2. 导入仓库清单
+
+- 在 **配置 → 连接配置** 中，点击源平台卡片上的 **导入仓库**，把您选中的所有仓库、组织和加星仓库都拉进来。
+- 如果想把个人收藏和组织项目一起镜像，启用 **已加星仓库**，并在 Gitea 中指定一个专门存放加星仓库的组织。
+- 只要调度器处于启用状态，自动发现就会运行，所以开启自动同步之后，新的 GitHub 仓库会自动出现。
+
+### 3. 设置同步节奏
+
+- 进入 **配置 → 自动化**，启用 **自动同步**。
+- 按您的恢复点目标选择间隔：`15–30 分钟` 能让活跃的 GitHub 组织几乎保持实时，比较安静的仓库用 `2–4 小时` 就可以。短间隔的成本比您想象的低，因为[条件请求让没有变化的检查几乎不花额度](/zh-cn/use-cases/github-api-rate-limits/)。
+- 让调度器一直运行，这样自动发现和仓库清理会在后台持续工作。
+
+<figure class="mt-8 flex flex-col items-center">
+  <img
+    src="/assets/dashboard.png"
+    alt="Gitea Mirror 仪表盘，显示 GitHub 组织和仓库的整体同步状态。"
+    class="w-full max-w-5xl rounded-xl border border-muted shadow-sm dark:hidden"
+    loading="lazy"
+  />
+  <img
+    src="/assets/dashboard_dark.png"
+    alt="Gitea Mirror 仪表盘，显示 GitHub 组织和仓库的整体同步状态。"
+    class="w-full max-w-5xl rounded-xl border border-muted shadow-sm hidden dark:block"
+    loading="lazy"
+  />
+  <figcaption class="mt-3 text-sm text-muted-foreground text-center">
+    在仪表盘上查看 GitHub 到 Gitea 的同步状况，调度器会自动让仓库保持一致。
+  </figcaption>
+</figure>
+
+### 4. 元数据和 LFS
+
+在 **配置 → 镜像设置 → 镜像内容** 中：
+
+- 启用 **仓库元数据**，让 Issue、Pull Request（以增强版 Issue 的形式）、标签、里程碑和 Wiki 保持同步。
+- 如果仓库里存有二进制文件，启用 **Git LFS 对象**；请确认 Gitea 实例已开启 LFS。
+- 如果希望 GitHub 上删除的仓库在本地被归档或移除，在自动化标签页中打开 **仓库清理策略** 卡片，并选择符合您保留策略的操作（“归档”或“删除”）。
+
+### 5. 验证本地镜像
+
+- 在仪表盘中选中一个仓库，使用 **同步仓库** 操作。
+- 在 Gitea 中核对提交历史、标签、Issue 和 Release 是否与 GitHub 一致。
+- 快速对比一下：`git remote add gitea http://<gitea>/<owner>/<repo>.git && git fetch gitea`，然后运行 `git log origin/main..gitea/main`，输出应该为空。
+
+## 监控与健康检查
+
+- 在 **活动日志** 中查看失败的运行和重试任务；要追查某一个镜像时，可以按仓库筛选。
+- 让 Healthchecks.io、Uptime Kuma 或 Prometheus 访问 `http://<mirror-host>:4321/api/health`，确认服务一直有响应。
+- 定期导出 `/api/events` 端点（或活动日志的 CSV），把同步历史和仓库存档在一起。
+
+## 让同步更顺畅的建议
+
+- 不要让多个镜像工具同时对着同一个 Gitea 目标运行，由 Gitea Mirror 集中管理计划。
+- 调整组织结构时，先暂停自动同步，在 Gitea 中移动仓库，再重新启用调度器，避免来回折腾。
+- 遇到速率限制？加长同步间隔，或者减少要镜像的元数据类型。GitHub 认证请求的速率限制按账号计算，同一用户多加几个令牌也不会提高上限。
+
+## 相关操作手册
+
+- [备份 GitHub 仓库](/zh-cn/use-cases/backup-github-repositories/)：基础的 Docker 部署
+- [在 Proxmox LXC 中运行 Gitea Mirror](/zh-cn/use-cases/proxmox-lxc-homelab/)：想把镜像服务放在专用设备上时
+
+## 常见问题
+
+### 镜像能多快追上 GitHub？
+
+15–30 分钟的间隔能让大多数组织接近实时。关键仓库可以设得更短，但要注意 GitHub API 速率限制。
+
+### 可以镜像多个 GitHub 用户和组织吗？
+
+可以。在“配置 → 连接配置”中逐个添加所属者，然后为 Gitea 选择目标平台策略（“保留结构”或指定某个组织）。
+
+### 把令牌存在 Gitea Mirror 里安全吗？
+
+通过配置界面保存的令牌会加密存储。请定期轮换，并留意仪表盘上的过期提醒。
+
+## 相关指南
+
+- [启用元数据后，Issue 和 PR 如何迁移过来](/zh-cn/use-cases/mirror-github-issues-pull-requests/)
+- [Git LFS 镜像](/zh-cn/use-cases/mirror-git-lfs-repositories/)，以及需要了解的那一种失败情况
+- [让 Gitea 成为主平台](/zh-cn/use-cases/migrate-github-to-gitea/)：从保持同步走向正式迁移

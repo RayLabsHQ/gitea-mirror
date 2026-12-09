@@ -58,7 +58,7 @@ That record matters when you change destinations. Once anything is mirrored, the
 
 ## Two directions, two accounts
 
-Gitea Mirror accounts have exactly one source and one destination each, and mirroring is one way. If you want Codeberg backed up to your Gitea and your Gitea pushed out to GitHub, that is two accounts in Gitea Mirror: one with a Gitea / Forgejo source and a Gitea destination, one with a Gitea source and a GitHub destination. The second one uses the push engine described in [Mirror to GitHub or GitLab](/use-cases/mirror-to-github-or-gitlab/).
+Each Gitea Mirror account has one destination, and mirroring is one way. If you want Codeberg backed up to your Gitea and your Gitea pushed out to GitHub, that is two accounts in Gitea Mirror: one with a Gitea / Forgejo source and a Gitea destination, one with a Gitea source and a GitHub destination. The second one uses the push engine described in [Mirror to GitHub or GitLab](/use-cases/mirror-to-github-or-gitlab/).
 
 Bidirectional mirroring is out of scope on purpose. A backup tool that writes back to the source has too many ways to go wrong.
 

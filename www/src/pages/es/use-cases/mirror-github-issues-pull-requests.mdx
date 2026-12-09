@@ -1,0 +1,75 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: es
+title: "Replicar incidencias y pull requests de GitHub en Gitea"
+description: "Cómo funciona de verdad la réplica de incidencias y pull requests: qué se transfiere sin problemas, cómo los pull requests se convierten en incidencias de Gitea que se pueden buscar y cuántos se copian a la vez."
+canonical: "https://gitea-mirror.raylabs.io/es/use-cases/mirror-github-issues-pull-requests/"
+---
+
+# Replicar incidencias y pull requests de GitHub en Gitea
+
+## El código es la parte más pequeña del proyecto
+
+Clona cualquier repositorio maduro y tendrás quizá una décima parte del conocimiento real del proyecto. El resto vive en las incidencias: por qué se tomó una decisión, qué informes de errores resultaron ser el mismo error, qué dijo el mantenedor en 2021 sobre el caso límite exacto con el que acabas de toparte. Las discusiones de los pull requests contienen el razonamiento de la revisión que el mensaje de commit resumió en una sola línea.
+
+Nada de eso está en git. Una réplica que solo copia commits [conserva el código y pierde la historia que lo rodea](/es/use-cases/preserve-github-history/). Esta página explica qué transfiere Gitea Mirror y, igual de importante, la forma en que llega.
+
+## Incidencias: una transferencia casi nativa
+
+Las incidencias encajan bien en el modelo de incidencias de Gitea, así que llegan como incidencias reales y nativas:
+
+- Título y cuerpo, con el autor original y las fechas anotados en el cuerpo (la réplica se ejecuta con tu cuenta de Gitea, así que la autoría se conserva en el contenido en lugar de falsificarse).
+- Todos los comentarios, en orden.
+- Etiquetas, con sus colores, creadas en Gitea cuando hace falta.
+- Hitos, emparejados por título.
+- Estado abierto y cerrado.
+
+La réplica es idempotente: cada incidencia replicada lleva una marca que la vincula con su equivalente en GitHub, así que las nuevas sincronizaciones actualizan las incidencias existentes en lugar de duplicarlas. Los comentarios nuevos en GitHub llegan en la siguiente sincronización.
+
+### El orden importa más que la velocidad
+
+Las incidencias y los pull requests se copian unos pocos a la vez: 3 incidencias y 5 pull requests en paralelo de forma predeterminada. Gitea numera las incidencias por orden de llegada, así que los elementos creados en paralelo pueden llegar fuera del orden del origen. Poner `MIRROR_ISSUE_CONCURRENCY` y `MIRROR_PULL_REQUEST_CONCURRENCY` a `1` mantiene el orden del origen, a costa de una primera importación más lenta. Junto con las [solicitudes condicionales basadas en ETag](/es/use-cases/github-api-rate-limits/), las sincronizaciones posteriores solo tocan lo que cambió, así que la parte lenta ocurre una sola vez.
+
+## Pull requests: una conversión honesta, no una imitación
+
+La API de Gitea no puede crear pull requests reales que hagan referencia a las ramas de un repositorio externo. Un pull request es un objeto vivo conectado al estado de las ramas, y las ramas de una réplica pertenecen a GitHub. Cualquier herramienta que diga "replicar pull requests" en Gitea los está convirtiendo en otra cosa; la única pregunta es si la conversión es honesta.
+
+Gitea Mirror convierte cada pull request en una incidencia de Gitea con una forma coherente y fácil de buscar:
+
+- Lleva la etiqueta `pull-request`, así que están a un filtro de distancia y nunca se mezclan por accidente con tu lista real de incidencias, además de las etiquetas que el pull request tiene en GitHub.
+- El título lleva delante el número y el estado del pull request: `[PR #482] [MERGED] Add retry logic to sync jobs`.
+- El cuerpo contiene la descripción del pull request, la lista de commits, el resumen de archivos cambiados y el estado de fusión.
+- La conversación sigue como comentarios: comentarios, revisiones y comentarios en líneas de código con el archivo, la línea enlazada en la réplica y las líneas del diff en las que se hicieron.
+
+Lo que obtienes es el historial de revisiones, que se puede buscar junto al código que describe. Lo que no obtienes es un diff en el que hacer clic ni un objeto que se pueda fusionar, y ninguna herramienta de réplica puede ofrecerte eso de forma honesta. Durante una [migración a Gitea](/es/use-cases/migrate-github-to-gitea/), fusiona o cierra los pull requests activos en GitHub antes de cambiar; el registro convertido sirve como historial, no para continuar la revisión.
+
+## Los lanzamientos y las wikis lo completan
+
+Otras dos partes del estado del proyecto que no están en git se copian cuando las activas:
+
+- **Lanzamientos**: notas y archivos subidos, replicados con un límite configurable de cuántos lanzamientos recientes conservar (10 por defecto, porque los archivos de los lanzamientos suelen ser la parte más pesada de un repositorio).
+- **Wikis**: cada wiki de GitHub es su propio repositorio git, y se clona en la wiki del proyecto de Gitea.
+
+## Elegir qué replicar y dónde
+
+Todo esto es opcional, opción por opción: incidencias, pull requests, etiquetas, hitos, lanzamientos y wiki tienen cada uno su propio interruptor. Desde la v3.27.0 esos interruptores también existen por repositorio y por organización, y se resuelven primero por repositorio, luego por organización y luego por tu valor global por defecto. Eso permite las combinaciones prácticas: metadatos en todas partes salvo en la organización con 40 000 incidencias, lanzamientos solo para los repositorios desde cuyos archivos despliegas, [LFS desactivado para el único repositorio cuyo almacenamiento LFS está roto](/es/use-cases/mirror-git-lfs-repositories/).
+
+Para los repositorios con estrella hay un interruptor más general y muy útil: "Solo código", que replica el código de [todo lo que has marcado con estrella](/es/use-cases/starred-repos-collection/) y omite los metadatos, ya que rara vez necesitas una copia privada del gestor de incidencias de otra persona.
+
+## Preguntas frecuentes
+
+### ¿Se pueden editar las incidencias replicadas en Gitea?
+
+Son incidencias normales de Gitea, así que nada te lo impide, pero las ediciones se sobrescribirán cuando la siguiente sincronización actualice esa incidencia desde GitHub. Trata la réplica como de solo lectura hasta que la [conviertas en un repositorio normal](/es/use-cases/migrate-github-to-gitea/).
+
+### ¿Coinciden los números de las incidencias entre GitHub y Gitea?
+
+Cada incidencia replicada registra su número en el origen. Con los dos ajustes de concurrencia a `1`, los elementos se crean en el orden del origen, así que en una réplica nueva de un repositorio cuyas incidencias se podían replicar todas, los números suelen coincidir. Con los valores predeterminados, algunos pueden quedar fuera de orden. En cualquier caso, la marca registrada es el vínculo fiable.
+
+### ¿Cuánto tardan los comentarios nuevos en aparecer en la réplica?
+
+Hasta la siguiente sincronización programada. Como las solicitudes condicionales hacen que las comprobaciones sin cambios sean casi gratuitas, los intervalos cortos como `30m` son asumibles, así que la réplica puede ir de minutos a horas por detrás, según prefieras.
+
+### ¿Puedo replicar las incidencias pero no los pull requests?
+
+Sí, son interruptores independientes, tanto globalmente como por repositorio.

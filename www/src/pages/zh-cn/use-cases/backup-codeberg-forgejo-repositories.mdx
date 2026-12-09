@@ -1,0 +1,98 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: zh-CN
+title: "备份 Codeberg、Forgejo 和 Gitea 仓库"
+description: "把 Gitea 或 Forgejo 实例（包括 Codeberg）用作 Gitea Mirror 的源平台；反方向时，把 Forgejo 用作目标平台。"
+canonical: "https://gitea-mirror.raylabs.io/zh-cn/use-cases/backup-codeberg-forgejo-repositories/"
+---
+
+# 备份 Codeberg、Forgejo 和 Gitea 仓库
+
+## Gitea 到 Gitea 是真实存在的需求
+
+很多项目放在 Codeberg 或别人的 Forgejo 上。很多家庭实验室跑着两个 Gitea 实例，一个供人推送，另一个只用来存副本。从 3.30 版本起，Gitea Mirror 两种情况都能应对：**源平台类型** 下拉菜单中有 **Gitea / Forgejo** 选项，**目标平台类型** 下拉菜单中 Gitea 旁边也有了 **Forgejo**。
+
+两者最初都是测试版，现在已经正式支持。Forgejo 和 Gitea 使用同一套 API，所以 Gitea 路径支持的一切都能用。
+
+## 准备工作
+
+- Gitea Mirror 3.30 或更新版本
+- 源实例的 URL，例如 `https://codeberg.org` 或 `http://gitea.local:3000`
+- 源实例上的一个访问令牌，带 `read:repository`、`read:user` 和 `read:organization`
+- 一个带 API 令牌的目标 Gitea 或 Forgejo，和 [Docker 指南](/zh-cn/use-cases/backup-github-repositories/)中一样
+
+## 操作步骤
+
+### 1. 选择源平台
+
+打开 **配置 → 连接配置**，把 **源平台类型** 设为 **Gitea / Forgejo**。**实例地址 (URL)** 默认是 Codeberg；如果仓库在您自己的实例上，就把它换成那个实例的基础 URL。如果实例部署在某个路径下，要把路径带上，例如 `http://gitea.local:3000/gitea`。然后填写您在那个实例上的用户名。
+
+### 2. 创建令牌
+
+在源实例上打开 **Settings → Applications**，生成一个对仓库、用户和组织有读取权限的令牌。粘贴进来，点击 **测试**。对公开仓库来说，令牌是可选的：没有令牌时，Gitea Mirror 能看到所配置用户的公开仓库及其加星仓库，通过 URL 添加公开仓库也同样可行。
+
+### 3. 导入并镜像
+
+用源平台卡片上的 **导入仓库** 发现令牌能看到的仓库，或者把单个仓库的 URL 粘贴到 **仓库 → 添加仓库** 中。像 `https://codeberg.org/forgejo/forgejo` 这样的 Codeberg 链接会自动填好所属者和名称。
+
+在仓库页面镜像，然后在 **自动化** 标签页中打开 **自动同步**。使用 **保留结构** 策略时，源实例上的组织会对应到目标平台上的 Gitea 组织；使用 **单一组织** 时则全部放进一个组织，和 GitHub 的情况一样。
+
+### 4. 想清楚哪个才是“源”
+
+因为源平台和目标平台是同一类软件，很容易把应用指向错误的那一个。源平台是大家推送代码的那个实例。目标平台是 Gitea Mirror 创建只读拉取镜像的地方。如果把源平台指向了您的备份，镜像过来的就会是空仓库。
+
+## 会镜像哪些内容
+
+对 Gitea 和 Forgejo 源平台，Git 这一侧是完整的：代码、分支、标签、启用时的 Wiki、LFS 对象、定时同步、自动导入新仓库、清理上游已删除的仓库、加星仓库和私有仓库，以及通过 URL 添加。
+
+Release 及其附件也会被镜像，用源实例的令牌读取；如果是公开仓库，不用令牌也可以。
+
+Issue、Pull Request、标签和里程碑仍然只从 GitHub API 读取，所以对 Gitea 或 Forgejo 源平台，这些开关是禁用的。强制推送检测同样只支持 GitHub。如果 Issue 历史对您很重要，选择镜像方向时请考虑到这一点。
+
+## Forgejo 作为目标平台
+
+目标平台卡片的 **目标平台类型** 下拉菜单把 **Forgejo** 作为一个独立的类型提供。在底层，它走的是 Gitea 拉取镜像的路径，因为 Forgejo 沿用了 Gitea 的 API；但单独命名它，可以让应用显示正确的图标和名称，并在每条仓库记录上记下它被镜像到了哪台主机。
+
+这条记录在更换目标平台时很重要。一旦有任何内容被镜像，目标平台就会被锁定，更改需要经过一个确认对话框。每条记录都记得自己被镜像到了哪里，镜像到某台主机的记录在另一台主机上会被拒绝，直到它被移除并重新镜像，这样令牌就绝不会被发到错误的服务器。已有的镜像留在旧服务器上，不会被移动；新的镜像只会去新服务器。
+
+也可以用环境变量 `DESTINATION_PROVIDER=forgejo` 来设置。`GITEA_URL`、`GITEA_USERNAME` 和 `GITEA_TOKEN` 这些名称对所有目标平台类型都保留不变。
+
+## 两个方向，两个账号
+
+每个 Gitea Mirror 账号只有一个目标平台，而且镜像是单向的。如果您既想把 Codeberg 备份到自己的 Gitea，又想把自己的 Gitea 推送到 GitHub，那就要在 Gitea Mirror 中用两个账号：一个以 Gitea / Forgejo 为源平台、Gitea 为目标平台，另一个以 Gitea 为源平台、GitHub 为目标平台。第二个账号使用的是[镜像到 GitHub 或 GitLab](/zh-cn/use-cases/mirror-to-github-or-gitlab/) 中介绍的推送引擎。
+
+双向镜像是有意不做的。一个会往源平台回写的备份工具，出错的方式实在太多了。
+
+## 环境变量
+
+```env
+SOURCE_PROVIDER=gitea
+SOURCE_URL=https://codeberg.org
+GITHUB_USERNAME=your-codeberg-username
+GITHUB_TOKEN=your-codeberg-token
+
+DESTINATION_PROVIDER=forgejo      # or gitea
+GITEA_URL=https://forgejo.lab.local
+GITEA_USERNAME=mirror-bot
+GITEA_TOKEN=your-destination-token
+```
+
+## 常见问题
+
+### 源平台和目标平台可以是同一个实例吗？
+
+技术上可以，只要所属者不同。但清理和核对功能都假设目标平台在它扫描的所属者下只存放镜像，别无其他。条件允许的话，请使用两个实例。
+
+### Forgejo 需要特别处理吗？
+
+不需要。迁移 API、镜像同步端点和仓库 API，都是 Gitea Mirror 本来就在对 Gitea 调用的那些接口。如果将来某个 Forgejo 版本与 Gitea 出现差异，就会在这个独立的类型里处理。
+
+### Codeberg 的速率限制怎么办？
+
+Codeberg 是一个共享实例。请把同步间隔设得合理一些，大账号设为一小时或更长，并使用令牌，让您的请求归到您名下。
+
+## 相关指南
+
+- [源平台参考](/docs/sources/)
+- [目标平台参考](/docs/destinations/)
+- [把 GitLab 项目镜像到 Gitea](/zh-cn/use-cases/mirror-gitlab-to-gitea/)

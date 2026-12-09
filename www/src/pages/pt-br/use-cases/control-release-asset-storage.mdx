@@ -1,0 +1,135 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: pt-BR
+title: "Controle o armazenamento dos arquivos das releases"
+description: "Espelhe as notas de todas as releases, mas envie os binários só das mais recentes, no nível global ou por organização e repositório, para que um projeto movimentado não encha o disco do seu Gitea."
+canonical: "https://gitea-mirror.raylabs.io/pt-br/use-cases/control-release-asset-storage/"
+---
+
+# Controle o armazenamento dos arquivos das releases
+
+## Releases são baratas, os arquivos não
+
+Uma release do GitHub é uma tag, algumas notas e, normalmente, um conjunto de arquivos anexados: instaladores, tarballs, pacotes de contêiner, pesos de modelos. As notas e a tag ocupam alguns kilobytes. Os arquivos de um projeto que publica builds para cinco plataformas a cada duas semanas podem chegar a gigabytes por ano, e um espelho que copia todos eles copia cada build histórico que você nunca vai instalar.
+
+O Gitea Mirror já tem há algum tempo um limite de releases: espelhar as N releases mais recentes e pular o resto. Desde a versão 3.30 existe um segundo limite, independente, para os arquivos, então você pode manter as notas de todas as releases que espelha e os binários só das recentes. Um terceiro controle decide quais releases contam, para que um projeto que publica um beta a cada recurso não empurre os builds estáveis para fora do limite.
+
+## Os dois limites
+
+Na aba **Espelhamento** da página **Configuração**, abaixo do interruptor **Releases e tags**, uma pequena tabela guarda os números das releases. A linha **Todas as releases** tem os dois limites.
+
+| Campo | Configuração | Significado |
+|---|---|---|
+| Manter recentes | `releaseLimit` | Quantas das releases mais recentes existem no Gitea. Padrão 10, no mínimo 1, sem limite máximo. |
+| Com arquivos | `releaseAssetLimit` | Quantas delas também recebem os arquivos. Vazio significa todas, `0` significa só notas e tag, `N` significa as N mais recentes. |
+
+As releases são ordenadas da mais nova para a mais antiga. Uma release além do limite de arquivos continua sendo criada no Gitea com as notas e a tag; ela só não recebe os arquivos. Os dois limites são independentes: **Manter recentes** em 50 e **Com arquivos** em 3 mantém três anos de changelog navegável com os três últimos builds disponíveis para download.
+
+## Quais releases contam
+
+A caixa **Pré-releases** na tabela decide quais releases são candidatas antes de qualquer limite ser aplicado: deixe-a marcada para espelhar todas as releases, ou desmarque para pular tudo o que a origem marca como pré-release, que é o que a maioria das pessoas quer dizer com "fazer backup das releases" quando um projeto publica um beta a cada recurso. A caixa de diálogo por organização e por repositório oferece a mesma escolha na linha **Releases**: **Todos**, **Só estáveis** ou **Herdar**.
+
+O filtro roda primeiro, então **Manter recentes** conta as releases que passam por ele. Com **Só estáveis** e **Manter recentes** em 10, o espelho volta até 1.000 releases quando precisa, para assim que encontra dez e mantém as dez estáveis mais recentes. Mudar o tipo também faz uma poda: na próxima sincronização, as releases do outro tipo que já estão no Gitea são removidas. Uma release para a qual o destino não tem a marcação de pré-release fica como está. Assim como os dois limites, o tipo pode ser definido por organização e por repositório, e **Herdar** na caixa de diálogo significa o valor global.
+
+## Mantenha releases estáveis ao lado dos builds noturnos
+
+Alguns projetos publicam uma pré-release toda noite e uma release estável de vez em quando. Com **Manter recentes** em 10, os builds noturnos ocupam os dez lugares e as releases estáveis nunca chegam ao Gitea. Desativar as pré-releases resolve isso, mas descarta os builds noturnos por completo.
+
+**Manter recentes** na linha **Pré-releases** é o meio-termo: quantas das releases mantidas podem ser pré-releases. Com 10 para todas as releases e 3 para pré-releases, o espelho mantém as três pré-releases mais recentes e preenche os outros sete lugares com as releases estáveis mais recentes, voltando até 1.000 releases para encontrá-las. Ele para de ler a origem assim que os lugares estão preenchidos. `0` mantém só releases estáveis, e deixar vazio significa que as pré-releases contam como qualquer outra release, como antes. Na próxima sincronização, as pré-releases além do teto são removidas do Gitea e as mais recentes são mantidas. Na caixa de diálogo por organização e por repositório, a mesma configuração se chama **Pré-releases a manter**.
+
+## Mantenha as notas das pré-releases sem os builds
+
+Alguns projetos publicam uma série de release candidates antes de cada versão principal, e as notas de cada candidata só cobrem o que mudou desde a anterior. Limitar as pré-releases perde essas notas, mas manter todas com os arquivos pode encher um disco quando cada uma traz vários gigabytes de builds.
+
+**Com arquivos** na linha **Pré-releases** limita quantas das releases que recebem arquivos podem ser pré-releases, da mais nova para a mais antiga. Uma pré-release além do teto continua sendo espelhada com as notas e a tag, só que sem os arquivos, e o lugar dela vai para a próxima release mais antiga. Com 8 em **Com arquivos** para todas as releases e 3 para pré-releases, as três pré-releases mais recentes e as cinco releases estáveis mais recentes recebem os builds, e toda candidata mais antiga fica só com as notas. Deixando **Com arquivos** vazio para todas as releases, toda release estável recebe os arquivos e só as pré-releases mais recentes recebem. `0` não dá arquivos a nenhuma pré-release, e deixar vazio significa que as pré-releases recebem arquivos como qualquer outra release, como antes. Com **Remover arquivos de releases antigas** ligado, os anexos das pré-releases além do teto são excluídos do Gitea na próxima sincronização. Na caixa de diálogo por organização e por repositório, a mesma configuração se chama **Pré-releases com arquivos**.
+
+Um valor alto em **Manter recentes**, como 1000 para manter as notas de todas as releases, significa que cada sincronização lê esse tanto do histórico de releases do projeto na origem.
+
+## Filtre pelo nome da tag
+
+Muitos projetos publicam um release candidate para cada recurso e nunca marcam a caixa de pré-release, então o filtro por tipo não consegue distingui-los. **Regras de tags personalizadas...** abre uma caixa de diálogo com duas listas que conseguem: **Incluir tags** espelha só as releases cuja tag corresponde, **Excluir tags** pula as que correspondem, e uma tag excluída ganha quando as duas listas a citam.
+
+Os padrões são separados por vírgula, e cada um é um glob sobre a tag inteira ou uma expressão regular entre barras:
+
+| Padrão | Corresponde a |
+|---|---|
+| `v1.*` | `v1.0.0`, `v1.4.2`, mas não `v2.0.0` |
+| `*-rc.*` | `v2.1.0-rc.1`, `2.0-rc2` |
+| `v?` | `v1`, `v2`, mas não `v10` |
+| `/^v\d+\.\d+\.\d+$/` | `v1.2.3`, não `v1.2.3-rc.1` nem `nightly-20260101` |
+
+A comparação ignora maiúsculas e minúsculas, e um padrão que não compila é ignorado em vez de fazer a execução falhar. Um filtro de tag também amplia a busca, até 100 releases para trás ou até o limite de releases, se ele for maior, então **Manter recentes** em 1 com `v*` ainda encontra a release de verdade mais recente atrás de uma série de builds noturnos. As releases cuja tag não corresponde mais são removidas do Gitea na próxima sincronização e, ao contrário do filtro por tipo, um padrão de tag consegue limpar releases para as quais o destino não tem a marcação de pré-release, porque só precisa do nome da tag.
+
+## Nada que já foi enviado é excluído, a menos que você peça
+
+O limite de arquivos só decide se uma sincronização envia arquivos. Diminuí-lo depois nunca remove arquivos que já chegaram ao Gitea. Se você espelhou tudo durante um ano e depois definiu o limite como 2, os arquivos antigos ficam até você excluí-los no Gitea por conta própria. Essa é a direção segura para uma ferramenta de backup, e significa que dá para experimentar essa configuração sem custo.
+
+A caixa **Remover arquivos de releases antigas** no fim da tabela muda isso de propósito. Com ela ligada, uma sincronização também faz uma poda: os anexos de toda release espelhada além do número **Com arquivos** para todas as releases, ou de uma pré-release além do número para pré-releases, são excluídos do Gitea, então diminuir o limite de fato reduz o que está no disco. É um interruptor global, fica desligado até você ligá-lo e só mexe nos arquivos: a release e as notas dela ficam. Uma release cuja lista de anexos não pode ser lida mantém os arquivos, e a operação é tentada de novo na próxima sincronização.
+
+## Passo a passo
+
+### 1. Defina um padrão global
+
+Abra **Configuração → Espelhamento** e confirme que **Releases e tags** está ligado. Na linha **Todas as releases**, defina **Manter recentes** com o quão longe as notas devem ir e **Com arquivos** com quantos builds você quer à mão. Para a maioria dos homelabs, poucos builds e uma longa cauda de notas é o formato certo.
+
+### 2. Sobreponha por organização
+
+Algumas organizações publicam artefatos grandes, outras não publicam nenhum. Abra o menu de três pontos em uma linha de organização e escolha **Opções de espelho**. As linhas de releases (**Releases a manter**, **Releases com arquivos** e os filtros de releases) oferecem cada uma **Herdar**, ou seja, o valor global. Uma organização que publica imagens de firmware pode ficar com `0` arquivos enquanto o resto da sua conta mantém o padrão.
+
+### 3. Sobreponha por repositório
+
+A mesma caixa de diálogo existe nas linhas de repositório, e um valor do repositório ganha do valor da organização, que ganha do padrão global. Cada linha ali mostra qual valor **Herdar** assume naquele momento, para você ver o valor efetivo antes de mudá-lo.
+
+### 4. Ambiente
+
+Para instalações configuradas pelo ambiente:
+
+```env
+MIRROR_RELEASES=true
+RELEASE_LIMIT=25
+RELEASE_ASSET_LIMIT=3     # unset for all, 0 for notes only
+PRUNE_OLD_RELEASE_ASSETS=true   # also delete attachments past that count
+RELEASE_TYPE=stable       # all or stable
+RELEASE_PRERELEASE_LIMIT=3   # at most 3 pre-releases among them (with RELEASE_TYPE=all)
+RELEASE_PRERELEASE_ASSET_LIMIT=3   # at most 3 pre-releases get assets (with RELEASE_TYPE=all)
+RELEASE_INCLUDE_TAGS=v*   # comma separated globs or /regex/
+RELEASE_EXCLUDE_TAGS=*-rc.*
+```
+
+`RELEASE_ASSET_LIMIT`, `RELEASE_TYPE`, `RELEASE_PRERELEASE_LIMIT`, `RELEASE_PRERELEASE_ASSET_LIMIT` e as duas listas de tags preenchem as configurações globais na primeira inicialização, do mesmo jeito que as outras opções de espelhamento. A [página de variáveis de ambiente](/docs/environment-variables/) lista o resto.
+
+## Fazendo as contas do disco
+
+Pegue um projeto que publica uma release a cada duas semanas com builds para cinco plataformas de 40 MB cada. São 200 MB por release e cerca de 5 GB de arquivos por ano, para um único repositório. Com o limite de releases em 25 e sem limite de arquivos, o primeiro espelhamento baixa cerca de 5 GB e cada sincronização seguinte acrescenta os 200 MB da release mais nova. Com 3 em **Com arquivos**, o primeiro espelhamento baixa 600 MB. Cada release seguinte ainda acrescenta 200 MB, porque uma release nova está dentro do limite e recebe os arquivos, e os arquivos da release que saiu das três primeiras continuam no disco até você removê-los. O crescimento contínuo é o mesmo; o que você economiza é o preenchimento inicial com todos os builds históricos.
+
+Com **Remover arquivos de releases antigas** ligado, o quadro muda: quando uma release sai das três primeiras, os 200 MB dela vão junto, então o destino fica em torno de 600 MB em vez de crescer sem limite.
+
+Multiplique pelo número de repositórios que publicam binários e compare com o espaço livre no host do Gitea. O Gitea guarda os anexos das releases no próprio armazenamento de anexos, separado dos objetos Git e do LFS, então confira esse caminho ao planejar a capacidade.
+
+## Onde as releases se aplicam
+
+As releases são lidas da API da origem, então são espelhadas do GitHub e de origens Gitea, Forgejo e Codeberg. Para origens GitLab, o interruptor Releases fica desativado, e para destinos GitHub ou GitLab as releases nem são criadas, porque o push engine só envia branches e tags. Por isso os dois limites valem para destinos Gitea e Forgejo e são ignorados nos outros.
+
+## Perguntas frequentes
+
+### Diminuir o limite de releases exclui releases no Gitea?
+
+Sim para o limite de releases, não para o limite de arquivos. O limite de releases é uma configuração de retenção: na próxima sincronização, o espelho remove as releases mais antigas além das N mais recentes. O limite de arquivos só decide se uma sincronização envia arquivos, e diminuí-lo nunca remove arquivos que já chegaram ao Gitea.
+
+### Posso pular os builds beta e release candidate?
+
+Desmarque a caixa **Pré-releases** ou escolha **Só estáveis** nas **Opções de espelho** do repositório. Tudo o que a origem marca como pré-release passa a ser pulado, e as pré-releases que já estão no Gitea são removidas na próxima sincronização.
+
+### Os arquivos voltam a ser sincronizados se eu aumentar o limite?
+
+Sim, para as releases dentro do novo limite que não tinham recebido os arquivos antes. A próxima sincronização envia o que falta.
+
+### Posso pular totalmente as releases de um repositório?
+
+Desligue o interruptor Releases nas **Opções de espelho** desse repositório. O [roteiro de LFS](/pt-br/use-cases/mirror-git-lfs-repositories/) usa a mesma caixa de diálogo pelo mesmo motivo.
+
+## Guias relacionados
+
+- [Espelhe issues e pull requests](/pt-br/use-cases/mirror-github-issues-pull-requests/)
+- [Espelhe repositórios com Git LFS](/pt-br/use-cases/mirror-git-lfs-repositories/)
+- [Referência de configuração](/docs/configuration/)
