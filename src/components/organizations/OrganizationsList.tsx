@@ -288,8 +288,7 @@ export function OrganizationList({
         ...mirrorOptionsToFlags(mirrorOptions),
         skipForks: !!advancedOptions?.skipForks,
       }}
-      // i18n-ignore: switched to inheritedScope after the dialog is translated
-      inheritedLabel="global settings"
+      inheritedScope="global"
       onSave={async (overrides) => {
         if (overridesTarget?.id) {
           await handleUpdateMirrorOverrides(overridesTarget.id, overrides);

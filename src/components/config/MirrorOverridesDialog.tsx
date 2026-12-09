@@ -227,11 +227,6 @@ export interface MirrorOverridesDialogProps {
    */
   inheritedScope?: "organization" | "global";
   /**
-   * The old English wording of the same thing, kept until every caller passes
-   * inheritedScope. Only read when inheritedScope is missing.
-   */
-  inheritedLabel?: string;
-  /**
    * True while the inherited values are still being fetched. The hint is
    * suppressed rather than shown wrong and then corrected.
    */
@@ -252,8 +247,7 @@ export function MirrorOverridesDialog({
   targetId,
   value,
   inheritedFrom,
-  inheritedScope,
-  inheritedLabel,
+  inheritedScope = "global",
   inheritedLoading = false,
   isStarred,
   starredCodeOnly,
@@ -643,11 +637,7 @@ export function MirrorOverridesDialog({
     tagPatternCount === 0 &&
     inheritedTagText !== "";
 
-  // Callers that still pass the old English label keep it until they pass a scope.
-  const inheritNote =
-    inheritedScope || inheritedLabel === undefined
-      ? t("inheritNote", { scope: inheritedScope ?? "global" })
-      : `Inherit uses the ${inheritedLabel}.`; // i18n-ignore
+  const inheritNote = t("inheritNote", { scope: inheritedScope });
 
   const issueStateReason = gating.mirrorIssueState;
   const issueStateDisabled = !!issueStateReason;

@@ -1095,13 +1095,7 @@ export default function RepositoryTable({
         isStarred={!!overridesTarget?.isStarred}
         starredCodeOnly={!!advancedOptions?.starredCodeOnly}
         destinationProvider={giteaConfig?.provider}
-        // i18n-ignore: left in English until MirrorOverridesDialog takes an
-        // inheritedScope prop and words the whole sentence itself.
-        inheritedLabel={
-          overridesTarget?.organization
-            ? "organization or global settings"
-            : "global settings"
-        }
+        inheritedScope={overridesTarget?.organization ? "organization" : "global"}
         onSave={async (overrides) => {
           if (overridesTarget?.id) {
             await handleUpdateMirrorOverrides(overridesTarget.id, overrides);
