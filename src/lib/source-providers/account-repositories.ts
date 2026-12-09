@@ -24,3 +24,11 @@ export async function listAccountRepositories(
   }
   return provider.listUserRepositories(account.name);
 }
+
+/**
+ * The source's id of the account a listing belongs to, when the source
+ * reports one. It survives a rename (#714).
+ */
+export function ownerIdOf(repos: GitRepo[]): string | null {
+  return repos.find((repo) => repo.sourceOwnerId)?.sourceOwnerId ?? null;
+}

@@ -53,6 +53,12 @@ export interface SourceAccount {
   avatarUrl?: string | null;
 }
 
+/** An account found by its id, under the name it has now. */
+export interface SourceAccountById {
+  name: string;
+  kind: "organization" | "user";
+}
+
 export interface SourceRepositoryPath {
   owner: string;
   repo: string;
@@ -137,6 +143,13 @@ export interface SourceProvider {
 
   /** The repositories a user account owns, as the token can see them (#644). */
   listUserRepositories?(name: string): Promise<GitRepo[]>;
+
+  /**
+   * The account with this id under its current name, or null when no account
+   * has it any more. Optional: only GitHub sources follow a renamed
+   * organization (#714).
+   */
+  getAccountById?(id: string): Promise<SourceAccountById | null>;
 
   /**
    * One repository, or null on a clean 404. Any other failure throws, so

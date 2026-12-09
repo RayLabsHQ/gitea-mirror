@@ -26,6 +26,7 @@ import { loadOrganizationForkPolicies, orgForkSkipDecision } from '@/lib/utils/m
 import { createMirrorJob } from '@/lib/helpers';
 import { startResumableRun, type ResumableRun } from '@/lib/resumable-run';
 import { rediscoverRepositoriesForOrganization } from '@/lib/organization-discovery';
+import { withoutBlockedOrganizations } from '@/lib/organization-block';
 import { triggerNewRepositoriesNotification } from '@/lib/notification-service';
 import { getNextScheduledRun, isCronExpression, normalizeTimezone } from '@/lib/utils/schedule-utils';
 import { resetStuckMirrorStatuses } from '@/lib/stuck-status-recovery';
@@ -665,6 +666,7 @@ async function runScheduledSync(config: any): Promise<void> {
         // Two rows for one upstream repository (imported under two sources
         // that point at the same host) resolve to one destination
         // repository; mirror it once per pass, not twice at the same time.
+        reposNeedingMirror = await withoutBlockedOrganizations(reposNeedingMirror, userId, 'auto-mirror');
         reposNeedingMirror = dropDuplicateRowsForPass(reposNeedingMirror, 'auto-mirror');
 
         if (reposNeedingMirror.length > 0) {
@@ -819,6 +821,7 @@ async function runScheduledSync(config: any): Promise<void> {
       // Non-critical logging, ignore errors
     }
 
+    reposToSync = await withoutBlockedOrganizations(reposToSync, userId, 'sync');
     reposToSync = dropDuplicateRowsForPass(reposToSync, 'sync');
 
     if (reposToSync.length === 0) {
@@ -1095,6 +1098,7 @@ async function performInitialAutoStart(): Promise<void> {
         if (skippedCount > 0) {
           console.log(`[Scheduler] Skipped ${skippedCount} repositories from initial auto-mirror (autoMirror=${autoMirrorOwned}, autoMirrorStarred=${autoMirrorStarred})`);
         }
+        reposNeedingMirror = await withoutBlockedOrganizations(reposNeedingMirror, config.userId, 'initial auto-mirror');
         reposNeedingMirror = dropDuplicateRowsForPass(reposNeedingMirror, 'initial auto-mirror');
 
         if (reposNeedingMirror.length > 0) {

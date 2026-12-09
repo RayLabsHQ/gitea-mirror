@@ -404,6 +404,25 @@ describe.skipIf(!isChild)("Organization Mirroring API repository octokit resolve
     expect(mockCreatePublicGitHubClient).not.toHaveBeenCalled();
   });
 
+  test("refuses a blocked organization and keeps its reason (#714)", async () => {
+    const reason = "acme on the source now belongs to a different account. Nothing is imported for it.";
+    mockOrgRows[0].status = "failed";
+    mockOrgRows[0].errorMessage = reason as any;
+
+    try {
+      const response = await POST(postContext(["org-id-1"]));
+
+      expect(response.status).toBe(409);
+      expect((await response.json()).error).toBe(reason);
+      // Let a stray background task start, if the route queued one.
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(mockMirrorGitHubOrgToGitea).not.toHaveBeenCalled();
+    } finally {
+      mockOrgRows[0].status = "imported";
+      mockOrgRows[0].errorMessage = null;
+    }
+  });
+
   test("accepts a config without a legacy GitHub token (public org mirroring)", async () => {
     // WP4: the route gate is destination-only. A public-org user has a
     // gitea token but no legacy GitHub token; the job must still start.

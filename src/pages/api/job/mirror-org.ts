@@ -22,6 +22,7 @@ import { processWithResilience } from "@/lib/utils/concurrency";
 import { runInBackground } from "@/lib/utils/background-task";
 import { v4 as uuidv4 } from "uuid";
 import { requireAuthenticatedUserId } from "@/lib/auth-guards";
+import { isBlockReason } from "@/lib/organization-block";
 
 export const POST: APIRoute = async ({ request, locals }) => {
   try {
@@ -88,6 +89,20 @@ export const POST: APIRoute = async ({ request, locals }) => {
       );
     }
 
+    // A blocked organization's name belongs to another account now, so its
+    // stored clone URLs could pull that account's repositories (#714). It
+    // keeps its status and reason until re-discovery clears the block.
+    const mirrorableOrgs = orgs.filter((org) => !isBlockReason(org.errorMessage));
+    if (mirrorableOrgs.length === 0) {
+      return new Response(
+        JSON.stringify({
+          success: false,
+          error: orgs.map((org) => org.errorMessage).join(" "),
+        }),
+        { status: 409, headers: { "Content-Type": "application/json" } }
+      );
+    }
+
     // Fire async mirroring without blocking response, using parallel processing with resilience
     runInBackground("Org mirror", async () => {
       if (!config.giteaConfig?.token) {
@@ -129,7 +144,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
       // Process organizations in parallel with resilience to container restarts
       await processWithResilience(
-        orgs,
+        mirrorableOrgs,
         async (org) => {
           // Prepare organization data
           const orgData = {
@@ -183,7 +198,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     const responsePayload: MirrorOrgResponse = {
       success: true,
       message: "Mirror job started.",
-      organizations: orgs.map((org) => ({
+      organizations: mirrorableOrgs.map((org) => ({
         ...org,
         status: repoStatusEnum.parse(org.status),
         membershipRole: org.membershipRole as MembershipRole,

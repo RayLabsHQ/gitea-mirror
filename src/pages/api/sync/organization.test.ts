@@ -483,6 +483,8 @@ describe.skipIf(!isChild)("POST /api/sync/organization public add-org", () => {
     const tokenless = sourceRows.find((source) => !source.username);
     expect(tokenless).toMatchObject({ provider: "gitlab", url: "https://gitlab.com" });
     expect(orgRows[0].sourceId).toBe(tokenless?.id);
+    // The account id belonged to the old pin's host.
+    expect(orgRows[0].sourceOrgId).toBeNull();
     // The force branch only re-pins; it does not re-import repositories.
     expect(insertedRepoRows).toHaveLength(0);
   });
@@ -694,7 +696,10 @@ describe.skipIf(!isChild)("POST /api/sync/organization with a user account (#644
       createdAt: new Date(),
       updatedAt: new Date(),
     };
-    userReposResult = [userRepoFixture("Hello-World"), userRepoFixture("Spoon-Knife")];
+    userReposResult = [userRepoFixture("Hello-World"), userRepoFixture("Spoon-Knife")].map((repo) => ({
+      ...repo,
+      sourceOwnerId: "7",
+    }));
   });
 
   test("adds a user like an organization, with the repositories it owns", async () => {
@@ -711,6 +716,8 @@ describe.skipIf(!isChild)("POST /api/sync/organization with a user account (#644
       // A role means nothing for a user.
       membershipRole: "member",
       repositoryCount: 2,
+      // Its id comes from the listing, so a later rename can be followed (#714).
+      sourceOrgId: "7",
     });
     // Its repositories belong to it the way an organization's do, which is
     // what the mirror, sync, placement and delete paths go by.
@@ -736,7 +743,8 @@ describe.skipIf(!isChild)("POST /api/sync/organization with a user account (#644
 
     expect(response.status).toBe(200);
     expect(listingCalls).toEqual(["org:acme"]);
-    expect(insertedOrgRecords[0]).toMatchObject({ name: "acme", kind: "organization" });
+    // A listing without owner ids (not GitHub) leaves the id for later.
+    expect(insertedOrgRecords[0]).toMatchObject({ name: "acme", kind: "organization", sourceOrgId: null });
   });
 
   test("a name that is neither 404s and adds nothing", async () => {

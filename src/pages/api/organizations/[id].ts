@@ -142,6 +142,10 @@ export const PATCH: APIRoute = async (context) => {
         }
       }
       updates.sourceId = nextSourceId;
+      // The account id belongs to the old source's host; the next listing fills it again.
+      if (nextSourceId !== existingOrg.sourceId) {
+        updates.sourceOrgId = null;
+      }
     }
 
     await db

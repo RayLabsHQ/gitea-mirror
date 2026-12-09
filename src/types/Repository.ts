@@ -80,6 +80,12 @@ export interface GitRepo {
    * Absent for plain git hosts.
    */
   sourceRepoId?: string | null;
+  /**
+   * The id of the account that owns the repository on its source host, as
+   * text. GitHub only. It lets an organization row notice that its name now
+   * belongs to another account (#714). Repositories do not store it.
+   */
+  sourceOwnerId?: string | null;
   /** Source row this repository belongs to; dangling (or null) after the source was removed. */
   sourceId?: string | null;
   destinationOrg?: string | null;

@@ -26,6 +26,7 @@ import { resolveFlatRepositoryPath } from "./gitea-source";
 import type {
   ListRepositoriesOptions,
   SourceAccount,
+  SourceAccountById,
   SourceConnection,
   SourceOrganizationResult,
   SourceProvider,
@@ -43,7 +44,7 @@ export interface GithubRestRepository {
   full_name: string;
   html_url: string;
   clone_url?: string | null;
-  owner: { login: string; type?: string };
+  owner: { login: string; id?: number; type?: string };
   private?: boolean;
   fork?: boolean;
   parent?: { full_name?: string } | null;
@@ -69,6 +70,7 @@ export function mapGithubRestRepository(
     name: repo.name,
     fullName: repo.full_name,
     sourceRepoId: repo.id != null ? String(repo.id) : null,
+    sourceOwnerId: repo.owner.id != null ? String(repo.owner.id) : null,
     url: repo.html_url,
     cloneUrl: repo.clone_url ?? "",
 
@@ -106,7 +108,8 @@ export function mapGithubRestRepository(
   };
 }
 
-function statusOf(error: unknown): number | undefined {
+/** The HTTP status an Octokit (or similar) error carries, if any. */
+export function statusOf(error: unknown): number | undefined {
   if (error && typeof error === "object" && "status" in error) {
     const status = (error as { status?: unknown }).status;
     return typeof status === "number" ? status : undefined;
@@ -280,6 +283,17 @@ export class GitHubSourceProvider implements SourceProvider {
         createdAt: toDate(data.created_at),
         updatedAt: toDate(data.updated_at),
       };
+    } catch (error) {
+      if (statusOf(error) === 404) return null;
+      throw error;
+    }
+  }
+
+  async getAccountById(id: string): Promise<SourceAccountById | null> {
+    try {
+      // Answers for organizations too, and with 404 once the account is deleted.
+      const { data } = await this.octokit.request("GET /user/{account_id}", { account_id: Number(id) });
+      return { name: data.login, kind: data.type === "Organization" ? "organization" : "user" };
     } catch (error) {
       if (statusOf(error) === 404) return null;
       throw error;

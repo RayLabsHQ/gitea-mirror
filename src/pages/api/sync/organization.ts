@@ -24,7 +24,7 @@ import {
 } from "@/lib/repo-utils";
 import { selectNewRepositories } from "@/lib/repository-renames";
 import { resolveOrganizationSkipForks } from "@/lib/utils/mirror-overrides";
-import { listAccountRepositories } from "@/lib/source-providers/account-repositories";
+import { listAccountRepositories, ownerIdOf } from "@/lib/source-providers/account-repositories";
 import type { OrganizationKind } from "@/lib/db/schema";
 import { requireAuthenticatedUserId } from "@/lib/auth-guards";
 
@@ -194,7 +194,11 @@ export const POST: APIRoute = async ({ request, locals }) => {
           // Only a request that named a source (an explicit pin, or public
           // mode's provider) re-pins; a bare force re-add must leave the
           // organization's own pin, including "every source", alone.
-          ...(source && (sourceId || body.provider) ? { sourceId: source.id } : {}),
+          // A new pin drops the account id, which belongs to the old source's
+          // host; the next listing fills it again (#714).
+          ...(source && (sourceId || body.provider)
+            ? { sourceId: source.id, ...(source.id !== existingOrg.sourceId ? { sourceOrgId: null } : {}) }
+            : {}),
           updatedAt: new Date(),
         })
         .where(eq(organizations.id, existingOrg.id))
@@ -365,6 +369,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
       kind,
       isIncluded: false,
       sourceId: source.id,
+      // The account's id survives a rename, so the organization can follow one (#714).
+      sourceOrgId: ownerIdOf(orgRepos),
       status: "imported" as const,
       repositoryCount: orgRepos.length,
       createdAt: orgData.createdAt,
