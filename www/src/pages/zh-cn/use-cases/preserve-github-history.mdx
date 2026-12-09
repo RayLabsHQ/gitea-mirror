@@ -1,0 +1,109 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: zh-CN
+title: "永久保存 GitHub 历史"
+description: "把提交、Issue、Release 和 LFS 文件归档到 Gitea，即使账号被注销或仓库被删除，业余项目也能留存下来。"
+canonical: "https://gitea-mirror.raylabs.io/zh-cn/use-cases/preserve-github-history/"
+---
+
+# 永久保存 GitHub 历史
+
+## 保留完整的来龙去脉，而不只是代码
+
+GitHub 账号会被封禁，仓库会转为私有，所有者也可能一怒之下删掉历史。如果您在意完整的时间线（Issue、Release、Wiki），Gitea Mirror 会按计划给所有内容做快照，让这些记录在您的家庭实验室里留存下来。
+
+## 准备工作
+
+- 已运行的 Gitea Mirror（按照[备份指南](/zh-cn/use-cases/backup-github-repositories/)操作）
+- 勾选了 `repo` 的 GitHub PAT（要归档组织仓库时，再勾选 `admin:org` 下的 `read:org`；write 和 admin 相关的选项都不要勾）
+- 目标 Gitea 有足够的磁盘空间存放克隆的仓库和附件
+- 可选：用对象存储或快照长期归档镜像服务的数据卷
+
+## 操作步骤
+
+### 1. 设置适合归档的默认值
+
+在 **配置 → 镜像设置** 中，打开 **镜像内容**：
+
+- 启用 **Repository metadata**，并选择您关心的部分（Issue、Pull Request、标签、里程碑、Wiki）。参见[每一部分是怎么迁移过来的](/zh-cn/use-cases/mirror-github-issues-pull-requests/)，其中也说明了 Pull Request 到达后的形态。
+- 启用 **Mirror releases**；如果需要更长的 Release 附件历史，调高 **Latest releases** 的数量上限。
+- 打开 **Git LFS objects**，让二进制文件跟着仓库一起过来（前提是 Gitea 实例已启用 LFS）。老仓库有时会有[损坏的 LFS 存储，导致整个迁移失败](/zh-cn/use-cases/mirror-git-lfs-repositories/)；遇到这种情况，就为那个仓库单独关闭 LFS。
+
+### 2. 在 Gitea 中创建一个“归档”组织
+
+1. 在 Gitea 中创建一个组织，例如 `github-archive`，给所有需要查看历史的人只读权限。
+2. 回到 Gitea Mirror 的 **配置 → 连接配置**，选择 **Preserve Structure** 策略（或者指定一个目标组织），让仓库落到这个归档组织里。
+3. 在 Gitea 中收紧权限：禁止普通用户推送，让归档保持不可变，只由服务通过它的令牌来更新。
+
+<figure class="mt-8 flex flex-col items-center">
+  <img
+    src="/assets/repositories.png"
+    alt="Gitea Mirror 的仓库页面，列出 GitHub 项目及其目标组织、上次镜像时间和状态。"
+    class="w-full max-w-5xl rounded-xl border border-muted shadow-sm dark:hidden"
+    loading="lazy"
+  />
+  <img
+    src="/assets/repositories_dark.png"
+    alt="Gitea Mirror 的仓库页面，列出 GitHub 项目及其目标组织、上次镜像时间和状态。"
+    class="w-full max-w-5xl rounded-xl border border-muted shadow-sm hidden dark:block"
+    loading="lazy"
+  />
+  <figcaption class="mt-3 text-sm text-muted-foreground text-center">
+    所有 GitHub 项目都在仓库页面中一目了然，镜像则被归入专门的归档组织。
+  </figcaption>
+</figure>
+
+### 3. 选择保留策略和同步节奏
+
+- 在 **配置 → 自动化** 中启用 **Automatic syncing** 并设置间隔（`1h` 能让变化快的仓库保持最新；归档通常 `12h` 就够了）。
+- 打开 **仓库清理策略** 卡片，并把操作保持为 **Archive**，这样上游删除的内容会在本地保留下来，只是被标记为只读。
+- 需要更早的 Release 附件时，调高 **Latest releases** 上限，或者偶尔在 **仓库** 表格中手动同步一次。
+
+### 4. 记录来源
+
+- 在归档组织里加一个 README 或标签，写明上游 URL、首次镜像日期和令牌所有者。
+- 每季度把 **活动日志** 导出为 CSV，或者调用一次 `/api/events`，保留一份便于人阅读的变更记录。
+- 把 `data/` 目录（SQLite 数据库保存着您的配置）和灾难恢复文档备份在一起，以备需要重建服务。
+
+### 5. 给备份再做备份
+
+- 快照：对镜像服务的数据卷使用 ZFS/BTRFS 快照或 Proxmox 备份。
+- 异地：用 `restic`/`rclone` 把 `data/` 目录同步到 NAS 或对象存储。
+- 测试：每隔几个月恢复到一个测试用的 Gitea 实例，抽查历史记录。
+
+## 验证归档
+
+1. 在 GitHub 上删除一个测试 Issue。
+2. 等下一次同步完成后，在 Gitea 中打开这个 Issue，应该还能看到原来的内容。
+3. 在两个远程仓库中分别运行 `git tag -l` 并比较，确认 Release 一致。
+4. 用 `git lfs ls-files` 确认大文件已经过来了。
+
+## 维护清单
+
+- 每年轮换一次令牌，并在仓库 README 中记下轮换日期。
+- 关注磁盘增长；如果用的是 Helm Chart，配置 `persistence.size`。
+- 把异常情况（运行失败、冲突）记到家庭实验室的运维记录里，以便观察趋势。
+
+## 相关操作手册
+
+- [自动化 GitHub 备份](/zh-cn/use-cases/github-backup-automation/)
+- [打造加星仓库收藏库](/zh-cn/use-cases/starred-repos-collection/)
+
+## 常见问题
+
+### 这样能保留 Issue、Pull Request 和 Release 吗？
+
+能。在 **配置 → 镜像设置 → 镜像内容** 中启用 Repository metadata 和 Releases & tags。Pull Request 会被复制为增强版的 Issue，保留讨论和标签。
+
+### 如果 GitHub 上的仓库被删除或转为私有，会怎样？
+
+在自动化标签页中打开仓库清理策略卡片，使用 Archive，在本地保留一份只读副本。Delete 会严格保持镜像一致，把仓库删掉。
+
+### 长期需要多少存储空间？
+
+按仓库大小加上附件和 LFS 来规划。留意镜像服务 `data/` 卷的增长，对较早的归档可以考虑 ZFS/BTRFS 快照或对象存储。
+
+## 相关指南
+
+- [备份 GitHub 仓库](/zh-cn/use-cases/backup-github-repositories/)：本指南的日常版本
+- [打造加星仓库收藏库](/zh-cn/use-cases/starred-repos-collection/)，把别人的作品也归档下来

@@ -1,0 +1,136 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: zh-CN
+title: "用 Gitea Mirror 备份 GitHub 仓库"
+description: "一份适合家庭实验室的操作指南：把 GitHub 镜像到自托管的 Gitea，配好自动定时计划、健康检查和恢复演练。"
+canonical: "https://gitea-mirror.raylabs.io/zh-cn/use-cases/backup-github-repositories/"
+---
+
+# 用 Gitea Mirror 备份 GitHub 仓库
+
+## 为什么家庭实验室玩家需要它
+
+GitHub 很好用，可一旦遇上故障、SSO 变更或账号被锁，项目就被困住了。Gitea Mirror 会在自托管环境里保留一份完整副本（历史、元数据、LFS），让您可以继续在本地工作。本指南介绍项目自带的最简 Docker 部署，并演示如何证明备份真的可用。
+
+本指南讲的是默认路径：从 GitHub 到 Gitea。从 3.30 起，源平台也可以是 [GitLab](/zh-cn/use-cases/mirror-gitlab-to-gitea/) 或 [Codeberg、Forgejo 和 Gitea](/zh-cn/use-cases/backup-codeberg-forgejo-repositories/)；从 3.31 起，目标平台可以是 Forgejo，也可以通过推送引擎使用 [GitHub 或 GitLab](/zh-cn/use-cases/mirror-to-github-or-gitlab/)。GitHub 和 GitLab 这两个推送目标在配置中标记为测试版。
+
+## 准备工作
+
+- 运行镜像服务的主机上装好 Docker Engine 和 Compose
+- 一个 GitHub 个人访问令牌（classic），勾选 `repo`；要镜像组织时，再勾选 `admin:org` 下的 `read:org`（write 和 admin 相关的选项都不要勾）
+- 一个自托管的 Gitea 实例（可以在同一台机器上），以及管理员或组织所有者的账号
+- 内网中开放 4321 端口（Web 界面）和 3000 端口（Gitea 默认端口）
+
+## 操作步骤
+
+### 1. 克隆仓库并启动服务
+
+```bash
+git clone https://github.com/RayLabsHQ/gitea-mirror.git
+cd gitea-mirror
+docker compose -f docker-compose.alt.yml up -d
+```
+
+`alt` 这个 compose 文件自带适合单节点备份镜像的合理默认值，数据存放在 `./data`。想换一个路径，修改卷映射即可（例如 `- /srv/gitea-mirror:/app/data`）。
+
+检查容器：
+
+```bash
+docker compose -f docker-compose.alt.yml ps
+docker compose -f docker-compose.alt.yml logs -f gitea-mirror
+```
+
+等日志中出现 `Runtime server listening` 这一行后再继续。
+
+### 2. 生成令牌并连接 GitHub
+
+1. 创建一个 GitHub 个人访问令牌（classic），勾选 `repo`，并在 `admin:org` 一栏中勾选 `read:org`，这样才能列出组织的仓库。`write:org` 和 `admin:org` 保持不勾选。
+2. 登录 Gitea，为管理员或所有者账号创建一个访问令牌，授予 `write:repository` 和 `write:organization`（后者让镜像服务可以创建目标组织）。
+3. 访问 `http://<host>:4321` 并注册，第一个注册的用户就是管理员。
+4. 在仪表盘上点击 **Configure GitHub**，或者从侧边栏打开 **配置**：
+   - 在 **连接配置** 标签页中，用 **源平台** 下的 **添加源平台** 添加您的 GitHub 账号，然后填写 Gitea 的 URL 和令牌。
+   - 选择目标平台上的组织结构。
+   - 在 **自动化** 标签页中打开 **Automatic Syncing**。如果不另选时间，它每天 22:00 运行。
+
+### 3. 跑通第一个备份任务
+
+在仪表盘上：
+
+1. 选一个小的测试项目，点击 **Mirror Repository**。
+2. 打开 Gitea，确认镜像已经出现，并且所属者或组织正确。
+3. 如果需要 Issue、Wiki 或大文件，在 **配置 → 镜像设置** 中打开 **镜像内容** 卡片，启用 **Repository metadata** 和 **Git LFS**。元数据会把 [Issue 和 Pull Request](/zh-cn/use-cases/mirror-github-issues-pull-requests/) 一并带过来；LFS 有一篇[单独的指南](/zh-cn/use-cases/mirror-git-lfs-repositories/)，在整个账号范围内启用之前值得先读一读。
+
+想覆盖得更广，可以把组织策略切换为 **Preserve Structure**，让 Gitea 自动沿用 GitHub 上的组织结构。
+
+### 4. 开启自动同步和清理
+
+在 Web 界面中打开 **配置 → 自动化**。
+
+- 启用 **Automatic syncing**，根据您对镜像新鲜度的要求选择间隔（活跃仓库用 **Every hour**，只作存档的仓库用 **Daily** 就够了）。
+- 保持调度器开启。自动发现随调度器一起运行，新的 GitHub 仓库和新加星的仓库会在下一轮被拉取进来。
+- 如果希望 GitHub 上的仓库消失后镜像也跟着整理，打开 **仓库清理策略** 卡片，并把操作保持为 **Archive**，这样历史记录不会丢失。
+
+<figure class="mt-8 flex flex-col items-center">
+  <img
+    src="/assets/automation.png"
+    alt="Gitea Mirror 的自动化标签页，其中有 Automatic Syncing、Database Maintenance 和 Destructive Update Protection。"
+    class="w-full max-w-5xl rounded-xl border border-muted shadow-sm dark:hidden"
+    loading="lazy"
+  />
+  <img
+    src="/assets/automation_dark.png"
+    alt="Gitea Mirror 的自动化标签页，其中有 Automatic Syncing、Database Maintenance 和 Destructive Update Protection。"
+    class="w-full max-w-5xl rounded-xl border border-muted shadow-sm hidden dark:block"
+    loading="lazy"
+  />
+  <figcaption class="mt-3 text-sm text-muted-foreground text-center">
+    在自动化标签页中配置调度器和清理策略，不用手写 cron 任务，GitHub 镜像也能保持最新。
+  </figcaption>
+</figure>
+
+### 5. 证明备份可用
+
+像对待其他灾难恢复资产一样对待这份镜像：
+
+1. 在本机上暂时屏蔽对 GitHub 的出站访问。
+2. 改从 Gitea 克隆：`git clone http://<gitea-host>/<owner>/<repo>.git`。
+3. 确认提交历史、标签、Release 和 Issue 都在。
+4. 解除屏蔽，并把恢复步骤记到您的家庭实验室 Wiki 里。
+
+## 健康检查与监控
+
+- 容器提供 `/api/health` 端点，可以把它加到 Uptime Kuma、Healthchecks.io 或 Prometheus 中。
+- 镜像失败会显示在活动日志里，可以考虑通过 `/api/events` 端点导出。
+- 留意 Gitea 主机的磁盘占用，镜像的仓库和 LFS 文件实际存放在那里。Gitea Mirror 自己的 `data/` 卷一直很小（SQLite 数据库，外加可选的同步前备份包）。
+
+## 加固建议
+
+- 把服务放在反向代理（Traefik、Caddy、Nginx）后面，并启用 TLS。
+- 每季度轮换一次 GitHub 和 Gitea 令牌；凭据过期时界面会给出提示。
+- 给 `data/` 卷做快照（ZFS/BTRFS），或者用 `restic` 备份，这样主机故障后镜像服务也能恢复。
+
+## 后续步骤
+
+- 把镜像开放给不需要 GitHub 访问权限的只读用户。
+- 单节点部署不够用时，接着看 [Helm](/zh-cn/use-cases/deploy-with-helm-chart/) 或 [Proxmox LXC](/zh-cn/use-cases/proxmox-lxc-homelab/) 指南。
+
+## 常见问题
+
+### Gitea Mirror 会复制 Issue、Pull Request、Release 和 LFS 吗？
+
+会。在 **配置 → 镜像设置 → 镜像内容** 中启用 Repository metadata、Releases & tags 和 Git LFS objects。Pull Request 会被镜像为增强版的 Issue，带有关联的分支和元数据。
+
+### GitHub 备份多久同步一次合适？
+
+大多数家庭实验室选 30–120 分钟。同步越频繁，RPO 越好，但消耗的 GitHub API 配额也越多；如果只有少数项目很关键，可以按组织或仓库分别调整。
+
+### 备份存在哪里，怎么恢复？
+
+镜像的仓库存放在 Gitea 实例的存储中，实际的镜像工作由 Gitea 完成。Gitea Mirror 的 `data/` 目录存放它的 SQLite 数据库（配置、任务历史）和可选的同步前备份包。恢复代码时，从 Gitea 克隆即可；恢复镜像服务时，把 `data/` 卷移到一个新的部署上，重新登录即可。
+
+## 相关指南
+
+- [自动化定时计划](/zh-cn/use-cases/github-backup-automation/)，让备份无需人工值守
+- [GitHub API 速率限制](/zh-cn/use-cases/github-api-rate-limits/)，以及频繁同步为什么依然很省
+- [完全迁移到 Gitea](/zh-cn/use-cases/migrate-github-to-gitea/)，适合备份逐渐变成撤离计划的时候
+- [备份工具对比](/comparison/github-backup-tools/)，如果您还在挑选方案
