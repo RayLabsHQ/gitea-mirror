@@ -1044,6 +1044,23 @@ export function hasMirrorOverrides(value: unknown): boolean {
   return listOverriddenKeys(value).length > 0;
 }
 
+/**
+ * What a repository's Mirror options amount to, for its badge and the Custom
+ * options filter (#693): "custom" when it changes an option it would
+ * otherwise inherit, "images" when all it sets is Image names, which add
+ * images to copy and override nothing, null when nothing is set.
+ */
+export function mirrorOverridesKind(value: unknown): "custom" | "images" | null {
+  const keys = listOverriddenKeys(value);
+  if (keys.length === 0) return null;
+  return keys.every((key) => key === "containerImageNames") ? "images" : "custom";
+}
+
+/** The Image names a repository's Mirror options set, or an empty list. */
+export function listContainerImageNames(value: unknown): string[] {
+  return normalizeContainerImageNames(parseMirrorOverrides(value)?.containerImageNames) ?? [];
+}
+
 /** The keys an overrides object pins, for badges and summaries. */
 export function listOverriddenKeys(
   value: unknown
