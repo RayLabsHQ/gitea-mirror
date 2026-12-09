@@ -72,9 +72,11 @@ fi
 
 # Check if system CA bundle is mounted and use it (only if not already set)
 if [ -z "$NODE_EXTRA_CA_CERTS" ] && [ -f "/etc/ssl/certs/ca-certificates.crt" ] && [ ! -L "/etc/ssl/certs/ca-certificates.crt" ]; then
-  # Check if it's a mounted file (not the default symlink)
-  if [ "$(stat -c '%d' /etc/ssl/certs/ca-certificates.crt 2>/dev/null)" != "$(stat -c '%d' / 2>/dev/null)" ] || \
-     [ "$(stat -f '%d' /etc/ssl/certs/ca-certificates.crt 2>/dev/null)" != "$(stat -f '%d' / 2>/dev/null)" ]; then
+  # A bundle mounted over the image's own sits on another device than /.
+  # (A `stat -f` comparison used to be ORed in here; with -f, '%d' is read as
+  # a file name, the outputs always differed, and every container took this
+  # branch.)
+  if [ "$(stat -c '%d' /etc/ssl/certs/ca-certificates.crt 2>/dev/null)" != "$(stat -c '%d' / 2>/dev/null)" ]; then
     echo "System CA bundle mounted, configuring Node.js to use it..."
     export NODE_EXTRA_CA_CERTS="/etc/ssl/certs/ca-certificates.crt"
     echo "NODE_EXTRA_CA_CERTS set to: $NODE_EXTRA_CA_CERTS"
