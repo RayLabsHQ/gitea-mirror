@@ -12,6 +12,9 @@ import { apiRequest, showErrorToast } from '@/lib/utils';
 import { toast, Toaster } from 'sonner';
 import { Shield, User, Mail, ChevronRight, AlertTriangle, Loader2 } from 'lucide-react';
 import { isValidRedirectUri, parseRedirectUris } from '@/lib/utils/oauth-validation';
+import { I18nProvider } from '@/i18n/I18nProvider';
+import type { Locale } from '@/i18n/config';
+import type { Messages } from '@/i18n/messages';
 
 interface OAuthApplication {
   id: string;
@@ -28,7 +31,15 @@ interface ConsentRequest {
   redirectUri?: string;
 }
 
-export default function ConsentPage() {
+export default function ConsentPage({ locale, messages }: { locale: Locale; messages: Messages }) {
+  return (
+    <I18nProvider locale={locale} messages={messages}>
+      <ConsentContent />
+    </I18nProvider>
+  );
+}
+
+function ConsentContent() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [application, setApplication] = useState<OAuthApplication | null>(null);

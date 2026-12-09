@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useTranslations } from "use-intl";
 import { toast } from "sonner";
 import { KeyRound, LogOut, Mail, ScrollText, ShieldCheck } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
@@ -21,6 +22,7 @@ import { Switch } from "@/components/ui/switch";
 import { openWhatsNew } from "@/components/layout/WhatsNewDialog";
 
 export function AccountMenu() {
+  const t = useTranslations("account");
   const { user, logout, refreshUser } = useAuth();
   const [hasPassword, setHasPassword] = useState<boolean | null>(null);
   const [passwordOpen, setPasswordOpen] = useState(false);
@@ -55,13 +57,13 @@ export function AccountMenu() {
   if (!user) {
     return (
       <Button variant="outline" size="sm" asChild>
-        <a href={withBase("/login")}>Login</a>
+        <a href={withBase("/login")}>{t("login")}</a>
       </Button>
     );
   }
 
   const handleLogout = async () => {
-    toast.success("Logged out successfully");
+    toast.success(t("loggedOut"));
     await new Promise((resolve) => setTimeout(resolve, 500));
     logout();
   };
@@ -103,7 +105,7 @@ export function AccountMenu() {
               className="cursor-pointer"
             >
               <KeyRound className="h-4 w-4 mr-2" />
-              Change password
+              {t("changePassword")}
             </DropdownMenuItem>
           )}
           {/* 2FA only guards the password login, so it needs a password (#552).
@@ -115,10 +117,10 @@ export function AccountMenu() {
             <DropdownMenuItem
               onSelect={() => setTwoFactorOpen(true)}
               className="cursor-pointer"
-              aria-label={user.twoFactorEnabled ? "2FA is on. Turn off" : "Set up 2FA"}
+              aria-label={user.twoFactorEnabled ? t("twoFactorOnAria") : t("twoFactorOffAria")}
             >
               <ShieldCheck className="h-4 w-4 mr-2" />
-              2FA
+              {t("twoFactor")}
               {user.twoFactorEnabled ? (
                 <Switch
                   checked
@@ -127,7 +129,7 @@ export function AccountMenu() {
                   className="ml-auto pointer-events-none"
                 />
               ) : (
-                <span className="ml-auto rounded-md border px-1.5 py-0.5 text-xs font-medium leading-none">Set up</span>
+                <span className="ml-auto rounded-md border px-1.5 py-0.5 text-xs font-medium leading-none">{t("twoFactorSetUp")}</span>
               )}
             </DropdownMenuItem>
           )}
@@ -136,17 +138,17 @@ export function AccountMenu() {
             className="cursor-pointer"
           >
             <Mail className="h-4 w-4 mr-2" />
-            Change email
+            {t("changeEmail")}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={openWhatsNew} className="cursor-pointer">
             <ScrollText className="h-4 w-4 mr-2" />
-            What's new
+            {t("whatsNew")}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={handleLogout} className="cursor-pointer">
             <LogOut className="h-4 w-4 mr-2" />
-            Logout
+            {t("logout")}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

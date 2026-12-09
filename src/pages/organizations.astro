@@ -3,21 +3,24 @@ import '../styles/global.css';
 import App from '@/components/layout/MainLayout';
 import ThemeScript from '@/components/theme/ThemeScript.astro';
 import { withBase } from '@/lib/base-path';
+import { pageI18n } from '@/i18n/page';
 
+
+const { locale, messages, t } = pageI18n(Astro);
 ---
 
-<html lang="en">
+<html lang={locale}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width" />
     <link rel="icon" type="image/svg+xml" href={withBase('/favicon.svg')} />
     <meta name="generator" content={Astro.generator} />
-    <title>Organizations - Gitea Mirror</title>
+    <title>{t("organizations")}</title>
     <ThemeScript />
   </head>
   <body>
 
-    <App page="organizations" client:load />
+    <App page="organizations" locale={locale} messages={messages} client:load />
 
   </body>
 </html>

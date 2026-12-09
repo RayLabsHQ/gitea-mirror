@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
+import { useTranslations } from "use-intl";
 import { cn } from "@/lib/utils";
 import { BookOpen, ExternalLink } from "lucide-react";
 import { links } from "@/data/Sidebar";
 import { VersionInfo } from "./VersionInfo";
 import { SupporterBanner } from "./SupporterBanner";
 import { ThemeSwitcher } from "@/components/theme/ThemeSwitcher";
+import { LanguageSelect } from "@/i18n/LanguageSelect";
 import {
   Tooltip,
   TooltipContent,
@@ -25,6 +27,9 @@ interface SidebarProps {
 }
 
 export function Sidebar({ className, onNavigate, isOpen, isCollapsed = false, onClose, onToggleCollapse }: SidebarProps) {
+  const t = useTranslations("nav");
+  const tTheme = useTranslations("theme");
+  const tLanguage = useTranslations("language");
   const [currentPath, setCurrentPath] = useState<string>("");
 
   useEffect(() => {
@@ -126,7 +131,7 @@ export function Sidebar({ className, onNavigate, isOpen, isCollapsed = false, on
                     "transition-all duration-200",
                     isCollapsed ? "md:hidden xl:inline" : "inline"
                   )}>
-                    {link.label}
+                    {t(link.labelKey)}
                   </span>
                 </button>
               );
@@ -140,7 +145,7 @@ export function Sidebar({ className, onNavigate, isOpen, isCollapsed = false, on
                         {button}
                       </TooltipTrigger>
                       <TooltipContent side="right" className="hidden md:block xl:hidden">
-                        {link.label}
+                        {t(link.labelKey)}
                       </TooltipContent>
                     </Tooltip>
                   </TooltipProvider>
@@ -179,7 +184,7 @@ export function Sidebar({ className, onNavigate, isOpen, isCollapsed = false, on
                         : "h-5 w-5 md:h-4 md:w-4 mr-3"
                     )} />
                     <span className={cn(isCollapsed ? "md:hidden xl:inline" : "inline")}>
-                      Documentation
+                      {t("documentation")}
                     </span>
                     <ExternalLink
                       aria-hidden="true"
@@ -188,7 +193,7 @@ export function Sidebar({ className, onNavigate, isOpen, isCollapsed = false, on
                   </a>
                 </TooltipTrigger>
                 <TooltipContent side="right" className={cn("hidden", isCollapsed && "md:block xl:hidden")}>
-                  Documentation
+                  {t("documentation")}
                 </TooltipContent>
               </Tooltip>
             </TooltipProvider>
@@ -197,9 +202,18 @@ export function Sidebar({ className, onNavigate, isOpen, isCollapsed = false, on
               isCollapsed ? "md:hidden xl:flex" : "flex"
             )}>
               <span className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/70">
-                Theme
+                {tTheme("label")}
               </span>
               <ThemeSwitcher />
+            </div>
+            <div className={cn(
+              "mt-2 flex items-center justify-between",
+              isCollapsed ? "md:hidden xl:flex" : "flex"
+            )}>
+              <span className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/70">
+                {tLanguage("label")}
+              </span>
+              <LanguageSelect />
             </div>
             <div className={cn(
               "mt-1",

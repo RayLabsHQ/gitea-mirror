@@ -5,6 +5,7 @@ import { SignupPage } from '@/components/auth/SignupPage';
 import { db, users } from '@/lib/db';
 import { sql } from 'drizzle-orm';
 import { withBase } from '@/lib/base-path';
+import { pageI18n } from '@/i18n/page';
 
 // Check if any users exist in the database
 const userCountResult = await db
@@ -18,15 +19,17 @@ if (userCount !== null && Number(userCount) > 0) {
 }
 
 const generator = Astro.generator;
+
+const { locale, messages, t } = pageI18n(Astro, ['common', 'language', 'nav', 'signup']);
 ---
 
-<html lang="en">
+<html lang={locale}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width" />
     <link rel="icon" type="image/svg+xml" href={withBase('/favicon.svg')} />
     <meta name="generator" content={generator} />
-    <title>Setup Admin Account - Gitea Mirror</title>
+    <title>{t("signup")}</title>
     <ThemeScript />
   </head>
   <body>
@@ -35,7 +38,7 @@ const generator = Astro.generator;
         <h1 class="text-3xl font-bold mb-2">Welcome to Gitea Mirror</h1>
         <p class="text-muted-foreground">Let's set up your administrator account to get started.</p>
       </div>
-      <SignupPage client:load />
+      <SignupPage locale={locale} messages={messages} client:load />
     </div>
   </body>
 </html>

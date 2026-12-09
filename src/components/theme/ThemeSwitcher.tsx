@@ -1,5 +1,6 @@
 import * as React from "react";
 import { Moon, Sun, Monitor } from "lucide-react";
+import { useTranslations } from "use-intl";
 import { cn } from "@/lib/utils";
 import {
   Tooltip,
@@ -10,10 +11,10 @@ import {
 
 type ThemePreference = "light" | "dark" | "system";
 
-const OPTIONS: { value: ThemePreference; label: string; icon: typeof Sun }[] = [
-  { value: "light", label: "Light", icon: Sun },
-  { value: "dark", label: "Dark", icon: Moon },
-  { value: "system", label: "System", icon: Monitor },
+const OPTIONS: { value: ThemePreference; icon: typeof Sun }[] = [
+  { value: "light", icon: Sun },
+  { value: "dark", icon: Moon },
+  { value: "system", icon: Monitor },
 ];
 
 function resolveIsDark(preference: ThemePreference): boolean {
@@ -26,6 +27,7 @@ function resolveIsDark(preference: ThemePreference): boolean {
 /** Icon-only segmented theme control for the sidebar. Persists the raw
  *  preference (including "system") so it survives reloads. */
 export function ThemeSwitcher({ className }: { className?: string }) {
+  const t = useTranslations("theme");
   const [preference, setPreference] = React.useState<ThemePreference>("system");
 
   React.useEffect(() => {
@@ -58,7 +60,7 @@ export function ThemeSwitcher({ className }: { className?: string }) {
     <div
       className={cn("flex gap-0.5 rounded-lg bg-muted p-0.5", className)}
       role="radiogroup"
-      aria-label="Theme"
+      aria-label={t("label")}
     >
       <TooltipProvider>
         {OPTIONS.map((option) => {
@@ -71,7 +73,7 @@ export function ThemeSwitcher({ className }: { className?: string }) {
                   type="button"
                   role="radio"
                   aria-checked={active}
-                  aria-label={option.label}
+                  aria-label={t(option.value)}
                   onClick={() => select(option.value)}
                   className={cn(
                     "flex h-6.5 w-7.5 items-center justify-center rounded-md transition-colors",
@@ -83,7 +85,7 @@ export function ThemeSwitcher({ className }: { className?: string }) {
                   <Icon className="h-3.5 w-3.5" />
                 </button>
               </TooltipTrigger>
-              <TooltipContent side="top">{option.label}</TooltipContent>
+              <TooltipContent side="top">{t(option.value)}</TooltipContent>
             </Tooltip>
           );
         })}

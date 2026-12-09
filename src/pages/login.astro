@@ -5,6 +5,7 @@ import { LoginPage } from '@/components/auth/LoginPage';
 import { db, users } from '@/lib/db';
 import { sql } from 'drizzle-orm';
 import { withBase } from '@/lib/base-path';
+import { pageI18n } from '@/i18n/page';
 
 // Check if any users exist in the database
 const userCountResult = await db
@@ -18,20 +19,22 @@ if (userCount === 0) {
 }
 
 const generator = Astro.generator;
+
+const { locale, messages, t } = pageI18n(Astro, ['common', 'language', 'nav', 'login', 'twoFactor']);
 ---
 
-<html lang="en">
+<html lang={locale}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width" />
     <link rel="icon" type="image/svg+xml" href={withBase('/favicon.svg')} />
     <meta name="generator" content={generator} />
-    <title>Login - Gitea Mirror</title>
+    <title>{t("login")}</title>
     <ThemeScript />
   </head>
   <body>
     <div class="h-dvh flex items-center justify-center bg-muted/30 p-4">
-      <LoginPage client:load />
+      <LoginPage locale={locale} messages={messages} client:load />
     </div>
   </body>
 </html>

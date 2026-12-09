@@ -1,9 +1,22 @@
+import { useTranslations } from "use-intl";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Home, ArrowLeft, GitBranch, BookOpen, Settings, FileQuestion } from "lucide-react";
 import { withBase } from "@/lib/base-path";
+import { I18nProvider } from "@/i18n/I18nProvider";
+import type { Locale } from "@/i18n/config";
+import type { Messages } from "@/i18n/messages";
 
-export function NotFound() {
+export function NotFound({ locale, messages }: { locale: Locale; messages: Messages }) {
+  return (
+    <I18nProvider locale={locale} messages={messages}>
+      <NotFoundCard />
+    </I18nProvider>
+  );
+}
+
+function NotFoundCard() {
+  const t = useTranslations("notFound");
   return (
     <div className="h-dvh bg-muted/30 flex items-center justify-center p-4">
       <Card className="w-full max-w-md">
@@ -12,9 +25,9 @@ export function NotFound() {
             <FileQuestion className="h-8 w-8 text-muted-foreground" />
           </div>
           <h1 className="text-3xl font-bold">404</h1>
-          <h2 className="text-xl font-semibold mt-2">Page Not Found</h2>
+          <h2 className="text-xl font-semibold mt-2">{t("title")}</h2>
           <p className="text-muted-foreground mt-2">
-            The page you're looking for doesn't exist or has been moved.
+            {t("description")}
           </p>
         </CardHeader>
         
@@ -24,12 +37,12 @@ export function NotFound() {
             <Button asChild className="w-full">
               <a href={withBase("/")}>
                 <Home className="mr-2 h-4 w-4" />
-                Go to Dashboard
+                {t("goToDashboard")}
               </a>
             </Button>
             <Button variant="outline" className="w-full" onClick={() => window.history.back()}>
               <ArrowLeft className="mr-2 h-4 w-4" />
-              Go Back
+              {t("goBack")}
             </Button>
           </div>
 
@@ -39,7 +52,7 @@ export function NotFound() {
               <span className="w-full border-t" />
             </div>
             <div className="relative flex justify-center text-xs uppercase">
-              <span className="bg-card px-2 text-muted-foreground">or visit</span>
+              <span className="bg-card px-2 text-muted-foreground">{t("orVisit")}</span>
             </div>
           </div>
 
@@ -50,28 +63,28 @@ export function NotFound() {
               className="flex flex-col items-center gap-2 p-3 rounded-md hover:bg-muted transition-colors"
             >
               <GitBranch className="h-5 w-5 text-muted-foreground" />
-              <span className="text-xs">Repositories</span>
+              <span className="text-xs">{t("repositories")}</span>
             </a>
             <a 
               href={withBase("/config")} 
               className="flex flex-col items-center gap-2 p-3 rounded-md hover:bg-muted transition-colors"
             >
               <Settings className="h-5 w-5 text-muted-foreground" />
-              <span className="text-xs">Config</span>
+              <span className="text-xs">{t("config")}</span>
             </a>
             <a 
               href="https://gitea-mirror.raylabs.io/docs/" 
               className="flex flex-col items-center gap-2 p-3 rounded-md hover:bg-muted transition-colors"
             >
               <BookOpen className="h-5 w-5 text-muted-foreground" />
-              <span className="text-xs">Docs</span>
+              <span className="text-xs">{t("docs")}</span>
             </a>
           </div>
 
           {/* Error Code */}
           <div className="text-center pt-2">
             <p className="text-xs text-muted-foreground">
-              Error Code: <code className="font-mono">404_NOT_FOUND</code>
+              {t("errorCode")} <code className="font-mono">404_NOT_FOUND</code>
             </p>
           </div>
         </CardContent>

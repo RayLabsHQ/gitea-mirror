@@ -9,6 +9,8 @@
  *   (same mechanism as the theme preference) rather than in the database.
  */
 
+import { formatLocale } from "@/i18n/format-locale";
+
 export type TimeFormatPreference = "auto" | "12h" | "24h";
 
 export const TIME_FORMAT_STORAGE_KEY = "timeFormat";
@@ -84,7 +86,7 @@ export function resolveHour12(
 export interface FormatDateTimeOptions {
   /** Override the stored preference (mainly for tests). */
   preference?: TimeFormatPreference;
-  /** Override the browser/system locale (mainly for tests). */
+  /** Override the interface locale (mainly for tests). */
   locale?: string;
 }
 
@@ -106,7 +108,7 @@ export function formatDateTime(
 ): string {
   const preference = options.preference ?? getTimeFormatPreference();
   return new Intl.DateTimeFormat(
-    options.locale,
+    options.locale ?? formatLocale(),
     buildOptions(
       {
         year: "numeric",
@@ -130,7 +132,7 @@ export function formatShortDateTime(
 ): string {
   const preference = options.preference ?? getTimeFormatPreference();
   return new Intl.DateTimeFormat(
-    options.locale,
+    options.locale ?? formatLocale(),
     buildOptions(
       {
         year: "2-digit",
@@ -153,7 +155,7 @@ export function formatTime(
 ): string {
   const preference = options.preference ?? getTimeFormatPreference();
   return new Intl.DateTimeFormat(
-    options.locale,
+    options.locale ?? formatLocale(),
     buildOptions({ hour: "2-digit", minute: "2-digit" }, preference)
   ).format(new Date(date));
 }
