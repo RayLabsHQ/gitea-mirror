@@ -1702,6 +1702,7 @@ export async function syncGiteaRepoEnhanced({
               repository,
               giteaOwner: repoOwner,
               giteaRepoName: repoName,
+              imageOptions: mirrorOptions,
             });
           } catch (imageError) {
             if (isRateLimitError(imageError)) throw imageError;

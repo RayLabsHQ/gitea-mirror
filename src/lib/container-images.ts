@@ -217,15 +217,23 @@ export async function registryImageVersions(
   return versions;
 }
 
-/** Reads the container image settings, falling back to the defaults. */
-export function containerImageRules(config: Partial<Config>): ContainerImageRules {
-  const gitea = config.giteaConfig as
-    | { containerImageLimit?: unknown; containerImageSkipTags?: unknown; containerImageKeepTags?: unknown }
-    | undefined;
+/** Keep latest, Always copy and Skip tags, as the settings or a repository's resolved options hold them. */
+export interface ContainerImageOptions {
+  containerImageLimit?: unknown;
+  containerImageSkipTags?: unknown;
+  containerImageKeepTags?: unknown;
+}
+
+/**
+ * The container image rules from the global settings or, with per-repository
+ * and per-organization overrides applied (#694), a repository's resolved
+ * mirror options, falling back to the defaults.
+ */
+export function containerImageRules(options: ContainerImageOptions | null | undefined): ContainerImageRules {
   return {
-    limit: normalizeContainerImageLimit(gitea?.containerImageLimit) ?? DEFAULT_CONTAINER_IMAGE_LIMIT,
-    skip: compileReleaseTagPatterns(normalizeReleaseTagPatterns(gitea?.containerImageSkipTags) ?? []),
-    keep: normalizeContainerImageTags(gitea?.containerImageKeepTags) ?? DEFAULT_CONTAINER_IMAGE_KEEP_TAGS,
+    limit: normalizeContainerImageLimit(options?.containerImageLimit) ?? DEFAULT_CONTAINER_IMAGE_LIMIT,
+    skip: compileReleaseTagPatterns(normalizeReleaseTagPatterns(options?.containerImageSkipTags) ?? []),
+    keep: normalizeContainerImageTags(options?.containerImageKeepTags) ?? DEFAULT_CONTAINER_IMAGE_KEEP_TAGS,
   };
 }
 
@@ -362,6 +370,7 @@ export async function mirrorContainerImagesToGitea({
   repository,
   giteaOwner,
   giteaRepoName,
+  imageOptions,
   sourceRegistryUrl,
   fetchImpl,
 }: {
@@ -370,6 +379,8 @@ export async function mirrorContainerImagesToGitea({
   repository: Repository;
   giteaOwner: string;
   giteaRepoName: string;
+  /** The repository's resolved options, with its organization's and its own overrides (#694). */
+  imageOptions: ContainerImageOptions;
   /** Injected in tests; otherwise derived from the GitHub API address. */
   sourceRegistryUrl?: string;
   fetchImpl?: typeof fetch;
@@ -471,7 +482,7 @@ export async function mirrorContainerImagesToGitea({
     throw error;
   }
 
-  const rules = containerImageRules(config);
+  const rules = containerImageRules(imageOptions);
   // Images the destination has a selected tag of, to measure afterwards.
   const onDestination: string[] = [];
   let tempDir: string | undefined;

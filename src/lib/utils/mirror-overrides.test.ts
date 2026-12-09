@@ -2293,3 +2293,73 @@ describe("container images (#633)", () => {
     ).toBe(MIRROR_GATING_REASONS.pushTarget);
   });
 });
+
+describe("container image options per organization and repository (#694)", () => {
+  test("repository beats organization beats global beats the defaults", () => {
+    const repo = (overrides: unknown = null) => makeRepo({ mirrorOverrides: overrides as any });
+    const pick = (resolved: ReturnType<typeof resolveMirrorOptions>) => ({
+      limit: resolved.containerImageLimit,
+      keep: resolved.containerImageKeepTags,
+      skip: resolved.containerImageSkipTags,
+    });
+
+    expect(pick(resolveMirrorOptions({ config: makeConfig(), repository: repo() }))).toEqual({
+      limit: 3,
+      keep: ["latest"],
+      skip: [],
+    });
+
+    const config = makeConfig({ containerImageLimit: 5, containerImageKeepTags: ["latest"], containerImageSkipTags: ["pr-*"] });
+    expect(pick(resolveMirrorOptions({ config, repository: repo() }))).toEqual({ limit: 5, keep: ["latest"], skip: ["pr-*"] });
+
+    const org = { containerImageLimit: 2, containerImageKeepTags: ["stable"], containerImageSkipTags: ["nightly-*"] };
+    expect(pick(resolveMirrorOptions({ config, repository: repo(), orgOverrides: org }))).toEqual({
+      limit: 2,
+      keep: ["stable"],
+      skip: ["nightly-*"],
+    });
+
+    // A pinned 0 is real; empty lists are not pins, so the organization still applies.
+    expect(
+      pick(
+        resolveMirrorOptions({
+          config,
+          repository: repo({ containerImageLimit: 0, containerImageKeepTags: [], containerImageSkipTags: [] }),
+          orgOverrides: org,
+        })
+      )
+    ).toEqual({ limit: 0, keep: ["stable"], skip: ["nightly-*"] });
+
+    // Globally an empty Always copy list is real: no tags kept.
+    expect(resolveMirrorOptions({ config: makeConfig({ containerImageKeepTags: [] }), repository: repo() }).containerImageKeepTags).toEqual([]);
+  });
+
+  test("they are stored, counted as overrides, and drop what is unusable", () => {
+    expect(
+      normalizeMirrorOverrides({
+        containerImageLimit: 4,
+        containerImageKeepTags: ["main", "not a tag"],
+        containerImageSkipTags: ["sha-*"],
+      })
+    ).toEqual({ containerImageLimit: 4, containerImageKeepTags: ["main"], containerImageSkipTags: ["sha-*"] });
+    expect(normalizeMirrorOverrides({ containerImageLimit: -1, containerImageKeepTags: [], containerImageSkipTags: [] })).toBeNull();
+    expect(listOverriddenKeys({ containerImageLimit: 0, containerImageSkipTags: ["pr-*"] })).toEqual([
+      "containerImageLimit",
+      "containerImageSkipTags",
+    ]);
+  });
+
+  test("they are disabled while container images are off, and on push targets", () => {
+    const off = getMirrorOverrideGating({ targetKind: "organization", effective: { mirrorContainerImages: false } });
+    expect(off.containerImageLimit).toBe(MIRROR_GATING_REASONS.containerImagesOff);
+    expect(off.containerImageKeepTags).toBe(MIRROR_GATING_REASONS.containerImagesOff);
+    expect(off.containerImageSkipTags).toBe(MIRROR_GATING_REASONS.containerImagesOff);
+    expect(off.containerImageNames).toBe(MIRROR_GATING_REASONS.containerImagesOff);
+
+    const on = getMirrorOverrideGating({ targetKind: "repository", effective: { mirrorContainerImages: true } });
+    expect(on.containerImageLimit).toBeUndefined();
+
+    const push = getMirrorOverrideGating({ targetKind: "repository", effective: {}, destinationProvider: "github" });
+    expect(push.containerImageSkipTags).toBe(MIRROR_GATING_REASONS.pushTarget);
+  });
+});

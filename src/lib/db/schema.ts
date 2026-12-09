@@ -120,6 +120,11 @@ export type IssueStateFilter = z.infer<typeof issueStateFilterEnum>;
  * `mirrorPullRequestComments` what a pull request pass copies (#630); all
  * default to on when no tier pins them.
  *
+ * `containerImageLimit`, `containerImageKeepTags` and `containerImageSkipTags`
+ * are Keep latest, Always copy and Skip tags for container images (#694), per
+ * organization and per repository. The lists are `z.unknown()` for the same
+ * reason as the tag patterns; `normalizeMirrorOverrides` keeps what is usable.
+ *
  * `containerImageNames` is repository-tier only (#680): images the repository
  * publishes under other names than its own, copied along with what discovery
  * finds. `z.unknown()` for the same reason as the tag patterns;
@@ -156,6 +161,9 @@ export const mirrorOverridesSchema = z.object({
   releaseType: z.string().nullable().optional(),
   releaseIncludeTags: z.unknown().nullable().optional(),
   releaseExcludeTags: z.unknown().nullable().optional(),
+  containerImageLimit: z.number().nullable().optional(),
+  containerImageKeepTags: z.unknown().nullable().optional(),
+  containerImageSkipTags: z.unknown().nullable().optional(),
   containerImageNames: z.unknown().nullable().optional(),
   skipForks: z.boolean().nullable().optional(),
 });

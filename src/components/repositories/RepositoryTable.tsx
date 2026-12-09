@@ -59,6 +59,7 @@ import {
 } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { withBase } from "@/lib/base-path";
+import { normalizeContainerImageLimit, normalizeContainerImageTags } from "@/lib/utils/container-image-settings";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -216,6 +217,13 @@ export default function RepositoryTable({
     if (orgExcludeTags !== undefined) globals.releaseExcludeTags = orgExcludeTags;
     const orgIssueState = normalizeIssueState(orgOverrides.mirrorIssueState);
     if (orgIssueState !== undefined) globals.mirrorIssueState = orgIssueState;
+    // The organization's container image options (#694); empty lists are not pins.
+    const orgImageLimit = normalizeContainerImageLimit(orgOverrides.containerImageLimit);
+    if (orgImageLimit !== undefined) globals.containerImageLimit = orgImageLimit;
+    const orgKeepTags = normalizeContainerImageTags(orgOverrides.containerImageKeepTags);
+    if (orgKeepTags && orgKeepTags.length > 0) globals.containerImageKeepTags = orgKeepTags;
+    const orgSkipTags = normalizeReleaseTagPatterns(orgOverrides.containerImageSkipTags);
+    if (orgSkipTags !== undefined) globals.containerImageSkipTags = orgSkipTags;
     return globals;
   }, [mirrorOptions, orgOverrides]);
 

@@ -128,10 +128,9 @@ describe.skipIf(!isolated)("container images (#633)", async () => {
     });
 
     test("the settings fall back to 3 images and latest", () => {
-      expect(containerImageRules({ giteaConfig: {} as any })).toEqual({ limit: 3, skip: [], keep: ["latest"] });
-      const set = containerImageRules({
-        giteaConfig: { containerImageLimit: 0, containerImageSkipTags: ["pr-*"], containerImageKeepTags: [] } as any,
-      });
+      expect(containerImageRules({})).toEqual({ limit: 3, skip: [], keep: ["latest"] });
+      expect(containerImageRules(undefined)).toEqual({ limit: 3, skip: [], keep: ["latest"] });
+      const set = containerImageRules({ containerImageLimit: 0, containerImageSkipTags: ["pr-*"], containerImageKeepTags: [] });
       expect(set.limit).toBe(0);
       expect(set.keep).toEqual([]);
       expect(set.skip.map(String)).toEqual(["/^(?:pr-.*)$/i"]);
@@ -221,13 +220,14 @@ describe.skipIf(!isolated)("container images (#633)", async () => {
         githubConfig: { owner: "someone" },
         giteaConfig: { url: destination.url, token: "gitea_token", defaultOwner: "mirror", ...gitea },
       } as any;
-      const run = (octokit: unknown, repo = repository()) =>
+      const run = (octokit: unknown, repo = repository(), imageOptions?: Record<string, unknown>) =>
         mirrorContainerImagesToGitea({
           config,
           octokit: octokit as any,
           repository: repo,
           giteaOwner: "Mirror",
           giteaRepoName: "Tool",
+          imageOptions: imageOptions ?? config.giteaConfig,
           sourceRegistryUrl: source.url,
         });
       return { source, destination, run };
@@ -275,6 +275,31 @@ describe.skipIf(!isolated)("container images (#633)", async () => {
       expect(manifestPuts()).toBe(puts);
       expect(destination.requests.filter((r) => r.method === "POST" && r.path.includes("/-/link/")).length).toBe(linkPosts);
       expect(source.requests.filter((r) => r.path.includes("/blobs/"))).toHaveLength(edge.blobCount + release.blobCount - 1);
+    });
+
+    test("a repository's own Keep latest, Always copy and Skip tags win over the global ones (#694)", async () => {
+      const { source, destination, run } = setup({ containerImageLimit: 3, containerImageKeepTags: ["latest"] });
+      const edge = addMultiPlatformImage(source, "acme/tool", ["edge"], "e", "base");
+      const stable = addMultiPlatformImage(source, "acme/tool", ["stable"], "s", "base");
+      const nightly = addMultiPlatformImage(source, "acme/tool", ["nightly-1"], "n", "base");
+      const { octokit } = fakeOctokit({
+        versions: {
+          tool: [
+            { digest: nightly.digest, tags: ["nightly-1"] },
+            { digest: edge.digest, tags: ["edge"] },
+            { digest: stable.digest, tags: ["stable"] },
+          ],
+        },
+      });
+
+      // Resolved for this repository: one image, nightlies skipped, and stable instead of latest.
+      await run(octokit, repository(), {
+        containerImageLimit: 1,
+        containerImageKeepTags: ["stable"],
+        containerImageSkipTags: ["nightly-*"],
+      });
+      const stored = destination.manifests.get("mirror/tool")!;
+      expect([...stored.keys()].filter((key) => !key.startsWith("sha256:")).sort()).toEqual(["edge", "stable"]);
     });
 
     test("measures the images on the destination after a copy, and not again until one sends something (#679)", async () => {
