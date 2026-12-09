@@ -6,7 +6,6 @@ import { links } from "@/data/Sidebar";
 import { VersionInfo } from "./VersionInfo";
 import { SupporterBanner } from "./SupporterBanner";
 import { ThemeSwitcher } from "@/components/theme/ThemeSwitcher";
-import { LanguageSelect } from "@/i18n/LanguageSelect";
 import {
   Tooltip,
   TooltipContent,
@@ -29,7 +28,6 @@ interface SidebarProps {
 export function Sidebar({ className, onNavigate, isOpen, isCollapsed = false, onClose, onToggleCollapse }: SidebarProps) {
   const t = useTranslations("nav");
   const tTheme = useTranslations("theme");
-  const tLanguage = useTranslations("language");
   const [currentPath, setCurrentPath] = useState<string>("");
 
   useEffect(() => {
@@ -205,15 +203,6 @@ export function Sidebar({ className, onNavigate, isOpen, isCollapsed = false, on
                 {tTheme("label")}
               </span>
               <ThemeSwitcher />
-            </div>
-            <div className={cn(
-              "mt-2 flex items-center justify-between",
-              isCollapsed ? "md:hidden xl:flex" : "flex"
-            )}>
-              <span className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/70">
-                {tLanguage("label")}
-              </span>
-              <LanguageSelect />
             </div>
             <div className={cn(
               "mt-1",

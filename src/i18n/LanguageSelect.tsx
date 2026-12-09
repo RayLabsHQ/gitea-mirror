@@ -5,21 +5,22 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { LOCALES, LOCALE_NAMES, isLocale, localeCookie } from "./config";
 
 /**
- * Picks the interface language. The choice is a cookie, so the server
+ * Switches the interface language. The choice is a cookie, so the server
  * renders the next page in it from the first byte; the page reloads to apply it.
  */
+export function switchLocale(next: string, current: string) {
+  if (!isLocale(next) || next === current) return;
+  document.cookie = localeCookie(next);
+  window.location.reload();
+}
+
+/** The language picker under the login and sign-up forms. */
 export function LanguageSelect({ className }: { className?: string }) {
   const locale = useLocale();
   const t = useTranslations("language");
 
-  const choose = (next: string) => {
-    if (!isLocale(next) || next === locale) return;
-    document.cookie = localeCookie(next);
-    window.location.reload();
-  };
-
   return (
-    <Select value={locale} onValueChange={choose}>
+    <Select value={locale} onValueChange={(next) => switchLocale(next, locale)}>
       <SelectTrigger
         aria-label={t("label")}
         className={cn("h-7 w-auto gap-1.5 px-2 text-xs", className)}

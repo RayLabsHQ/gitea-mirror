@@ -3,6 +3,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 
 import { TimeFormatToggle } from "@/components/layout/TimeFormatToggle";
+import { LanguageMenu } from "@/i18n/LanguageMenu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { useConfigStatus } from "@/hooks/useConfigStatus";
@@ -127,6 +128,8 @@ export function Header({ currentPage, onNavigate, onMenuClick, onToggleCollapse,
           )}
 
           <TimeFormatToggle />
+
+          <LanguageMenu />
 
           {isLoading ? <AuthButtonsSkeleton /> : <AccountMenu />}
         </div>

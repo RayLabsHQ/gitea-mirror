@@ -65,7 +65,8 @@ export function TimeFormatToggle() {
           title={t("label")}
         >
           <Clock className="h-[1.1rem] w-[1.1rem]" />
-          <span className="font-mono text-xs text-muted-foreground">
+          {/* The narrowest phones need the room for the language button. */}
+          <span className="font-mono text-xs text-muted-foreground max-[374px]:hidden">
             {formatNow(now, preference)}
           </span>
           <span className="sr-only">{t("toggle")}</span>

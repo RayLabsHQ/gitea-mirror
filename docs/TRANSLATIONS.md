@@ -7,7 +7,7 @@ Server logs, API error messages, the activity log, notification texts and releas
 ## How it works
 
 - Messages live in `src/i18n/messages/<locale>.json`, one file per language, nested by area (`common`, `nav`, `config.github`, ...). They use ICU MessageFormat through [use-intl](https://next-intl.dev/docs/usage/translations).
-- The reader's language comes from the `gm-locale` cookie, which the language picker in the sidebar and on the login screen sets, then from the browser's `Accept-Language`, then English. There are no language prefixes in app URLs.
+- The reader's language comes from the `gm-locale` cookie, which the language menu in the header and the picker on the login screen set, then from the browser's `Accept-Language`, then English. There are no language prefixes in app URLs.
 - Each Astro page calls `pageI18n(Astro)` (`src/i18n/page.ts`), which picks the locale, sets `<html lang>`, translates the `<title>` and hands the island the locale and its messages. English fills any message a translation lacks.
 - Components read messages with `useTranslations("area")`. Keys are type-checked against `en.json`.
 - Dates and numbers follow the interface language through `formatLocale()` (`src/i18n/format-locale.ts`); `formatDateTime`, `formatLastSyncTime` and friends already use it.
