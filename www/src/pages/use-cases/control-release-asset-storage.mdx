@@ -19,7 +19,7 @@ On the **Mirroring** tab of the **Configuration** page, under the **Releases & t
 
 | Box | Setting | Meaning |
 |---|---|---|
-| Keep latest | `releaseLimit` | How many of the newest releases exist on Gitea at all. Default 10, range 1 to 100. |
+| Keep latest | `releaseLimit` | How many of the newest releases exist on Gitea at all. Default 10, at least 1, no upper limit. |
 | With assets | `releaseAssetLimit` | How many of those also get their assets uploaded. Empty means all of them, `0` means notes and tag only, `N` means the newest N. |
 
 Releases are ordered newest first. A release past the asset limit is still created on Gitea with its notes and tag; it just does not get the files. The two limits are independent: **Keep latest** 50 and **With assets** 3 keeps three years of changelog browsable with the last three builds downloadable.
@@ -57,7 +57,7 @@ Patterns are comma separated, and each one is either a glob over the whole tag o
 | `v?` | `v1`, `v2`, but not `v10` |
 | `/^v\d+\.\d+\.\d+$/` | `v1.2.3`, not `v1.2.3-rc.1` or `nightly-20260101` |
 
-Matching ignores case, and a pattern that cannot compile is ignored rather than failing the run. A tag filter widens the search too, up to 100 releases back or the release limit if that is higher, so **Latest 1** with `v*` still finds the newest real release behind a run of nightlies. Releases whose tag no longer matches are removed from Gitea on the next sync, and unlike the type filter a tag pattern can clean up releases the destination has no pre-release flag for, because it only needs the tag name.
+Matching ignores case, and a pattern that cannot compile is ignored rather than failing the run. A tag filter widens the search too, up to 100 releases back or the release limit if that is higher, so **Keep latest** at 1 with `v*` still finds the newest real release behind a run of nightlies. Releases whose tag no longer matches are removed from Gitea on the next sync, and unlike the type filter a tag pattern can clean up releases the destination has no pre-release flag for, because it only needs the tag name.
 
 ## Nothing already uploaded is deleted, unless you ask
 

@@ -27,7 +27,7 @@ Mirroring is idempotent: each mirrored issue carries a marker tying it to its Gi
 
 ### Order matters more than speed
 
-Issues are mirrored sequentially, one at a time, rather than blasted in parallel. That choice is deliberate. Creating issues concurrently means they arrive out of order, and Gitea numbers issues by arrival. Sequential processing keeps the mirror's issue ordering coherent with the source, at the cost of a slower first import. Combined with [ETag-based conditional requests](/use-cases/github-api-rate-limits/), later syncs only touch what changed, so the slow part happens exactly once.
+Issues and pull requests are copied a few at a time: 3 issues and 5 pull requests in parallel by default. Gitea numbers issues by arrival, so items created in parallel can land out of the source's order. Setting `MIRROR_ISSUE_CONCURRENCY` and `MIRROR_PULL_REQUEST_CONCURRENCY` to `1` keeps the source order, at the cost of a slower first import. Combined with [ETag-based conditional requests](/use-cases/github-api-rate-limits/), later syncs only touch what changed, so the slow part happens exactly once.
 
 ## Pull requests: honest conversion, not imitation
 
@@ -63,7 +63,7 @@ They are normal Gitea issues, so nothing stops you, but edits will be overwritte
 
 ### Do issue numbers match between GitHub and Gitea?
 
-Sequential processing keeps ordering consistent, and each mirrored issue records its source number. On a fresh mirror of a repository whose issues were all mirrorable, numbers typically line up; the recorded marker is the reliable link either way.
+Each mirrored issue records its source number. With both concurrency settings at `1`, items are created in source order, so on a fresh mirror of a repository whose issues were all mirrorable the numbers typically line up. At the defaults some can be out of order. The recorded marker is the reliable link either way.
 
 ### How fast do new comments appear on the mirror?
 
