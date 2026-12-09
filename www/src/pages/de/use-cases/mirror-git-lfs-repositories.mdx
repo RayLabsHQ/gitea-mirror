@@ -34,9 +34,9 @@ Ob ein Repository betroffen ist, prüfst du, indem du es in der Oberfläche von 
 
 Bis v3.27.0 war der LFS-Schalter global. Das erzwang einen schlechten Kompromiss: LFS überall ausschalten und die LFS-Inhalte der Repositories verlieren, in denen es darauf ankommt, oder es eingeschaltet lassen und die Repositories, deren LFS-Abruf scheitert, dauerhaft verlieren.
 
-Heute gibt es die Option pro Repository. Öffne in der Zeile eines Repositorys das Drei-Punkte-Menü, wähle **Mirror Options** und setz Git LFS für das Repository, das immer wieder scheitert, auf **Off**. Dein globaler Standard bleibt an, alle anderen Repositories behalten ihre LFS-Objekte, und das Problem-Repository spiegelt seine vollständige Git-Historie mit Pointer-Dateien anstelle der Inhalte, die sich nicht abrufen lassen.
+Heute gibt es die Option pro Repository. Öffne in der Zeile eines Repositorys das Drei-Punkte-Menü, wähle **Mirror-Optionen** und setz **Git-LFS-Dateien** für das Repository, das immer wieder scheitert, auf **Aus**. Dein globaler Standard bleibt an, alle anderen Repositories behalten ihre LFS-Objekte, und das Problem-Repository spiegelt seine vollständige Git-Historie mit Pointer-Dateien anstelle der Inhalte, die sich nicht abrufen lassen.
 
-Dieselbe Einstellung gibt es auf Ebene der Organisation, „alles in dieser Organisation ohne LFS“ ist also eine Einstellung statt fünfzig. Die Einstellungen werden pro Option aufgelöst: zuerst das Repository, dann die Organisation, dann dein globaler Standard. Was auf „Inherit“ steht, fällt zur nächsten Ebene durch.
+Dieselbe Einstellung gibt es auf Ebene der Organisation, „alles in dieser Organisation ohne LFS“ ist also eine Einstellung statt fünfzig. Die Einstellungen werden pro Option aufgelöst: zuerst das Repository, dann die Organisation, dann dein globaler Standard. Was auf „Erben“ steht, fällt zur nächsten Ebene durch.
 
 Die anderen Mirror-Optionen (Issues, Pull Requests, Releases, Wiki) lassen sich genauso überschreiben, was auch jenseits von LFS nützlich ist: Ein Repository mit riesigen Release-Assets kann die Releases auslassen, ein Repository, bei dem [die Issue-Historie mehr zählt als die Binärdateien](/de/use-cases/mirror-github-issues-pull-requests/), kann nur die Metadaten spiegeln.
 
@@ -56,7 +56,7 @@ Die Tabelle der Repositories in Gitea Mirror hält das fest. Repositories mit LF
 
 ### Ein Repository lässt sich mit aktiviertem LFS nicht spiegeln. Was ist die schnellste Lösung?
 
-Setz Git LFS in den **Mirror Options** dieses Repositorys auf **Off** und versuch es erneut. Die Migration läuft dann ohne die LFS-Inhalte durch. Behebst du das Problem in der Quelle später, stell die Option zurück auf **Inherit** und spiegle das Repository neu.
+Setz **Git-LFS-Dateien** in den **Mirror-Optionen** dieses Repositorys auf **Aus** und versuch es erneut. Die Migration läuft dann ohne die LFS-Inhalte durch. Behebst du das Problem in der Quelle später, stell die Option zurück auf **Erben** und spiegle das Repository neu.
 
 ### Werden LFS-Objekte laufend synchronisiert wie Commits?
 

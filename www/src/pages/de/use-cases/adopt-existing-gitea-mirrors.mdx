@@ -19,7 +19,7 @@ Das passiert öfter, als man denkt:
 - Du hast ein älteres Backup von `gitea-mirror.db` zurückgespielt oder auf einem neuen Host mit einer frischen Datenbank angefangen, während Gitea alles behalten hat.
 - Jemand hat einen Mirror in Gitea gelöscht, um Platz zu schaffen, und die App führt ihn noch als gespiegelt.
 
-Seit Version 3.31 vergleicht die Aktion **Reconcile with destination**, was in Gitea liegt, mit dem, was in der Datenbank steht, und bietet zwei optionale Korrekturen an. Sie funktioniert mit Gitea und Forgejo als Ziel.
+Seit Version 3.31 vergleicht die Aktion **Mit dem Ziel abgleichen**, was in Gitea liegt, mit dem, was in der Datenbank steht, und bietet zwei optionale Korrekturen an. Sie funktioniert mit Gitea und Forgejo als Ziel.
 
 ## Voraussetzungen
 
@@ -31,16 +31,16 @@ Seit Version 3.31 vergleicht die Aktion **Reconcile with destination**, was in G
 
 ### 1. Den Probelauf starten
 
-Öffne **Konfiguration → Automation** und such die Karte **Repository Cleanup**. Klicke auf **Reconcile with destination**. Der Dialog startet beim Öffnen sofort einen Probelauf und listet jedes Repository unter den Zielbesitzern, in die dieses Konto spiegelt: der eingetragene Benutzer und die eingetragene Organisation, die Organisation für Repositories mit Stern, abweichend festgelegte Organisationen und jeder Besitzer, auf den die Datenbank schon verweist.
+Öffne **Konfiguration → Automatisierung** und such die Karte **Repository-Bereinigung**. Klicke auf **Mit dem Ziel abgleichen**. Der Dialog startet beim Öffnen sofort einen Probelauf und listet jedes Repository unter den Zielbesitzern, in die dieses Konto spiegelt: der eingetragene Benutzer und die eingetragene Organisation, die Organisation für Repositories mit Stern, abweichend festgelegte Organisationen und jeder Besitzer, auf den die Datenbank schon verweist.
 
 Das Ergebnis wird in vier Gruppen sortiert.
 
 | Gruppe | Bedeutung | Angebotene Korrektur |
 |---|---|---|
-| On the destination, not in the database | Mirrors deiner Quelle, die die App nicht kennt | Adopt |
-| In the database, gone from the destination | Als gespiegelt markierte Zeilen, deren Repository nicht mehr da ist | Reset |
-| Not managed by gitea-mirror | Native Repositories und Mirrors anderer Hosts | Keine, nur zur Information aufgeführt |
-| Could not be verified | Die Prüfung selbst ist fehlgeschlagen | Keine, bleibt unangetastet |
+| Im Ziel, nicht in der Datenbank | Mirrors deiner Quelle, die die App nicht kennt | Übernehmen |
+| In der Datenbank, im Ziel verschwunden | Als gespiegelt markierte Zeilen, deren Repository nicht mehr da ist | Zurücksetzen |
+| Nicht von gitea-mirror verwaltet | Native Repositories und Mirrors anderer Hosts | Keine, nur zur Information aufgeführt |
+| Konnte nicht geprüft werden | Die Prüfung selbst ist fehlgeschlagen | Keine, bleibt unangetastet |
 
 Ein Zähler zeigt, wie viele Zeilen übereinstimmen. Wurden einige Zeilen auf ein früheres Ziel gespiegelt, sagt der Dialog, wie viele beim Vergleich ausgelassen wurden; dass sie hier fehlen, ist zu erwarten, und sie gelten nicht als vermisst.
 
@@ -52,13 +52,13 @@ Alles andere landet in der Gruppe der nicht verwalteten Repositories: Repositori
 
 ### 3. Übernehmen
 
-Setz das Häkchen bei **Adopt** und wende es an. Für jeden nicht erfassten Mirror legt die App anhand der Quell-URL des Mirrors eine Zeile an. Sie bevorzugt dabei die Metadaten der Quelle und greift auf die Angaben von Gitea zurück, wenn die Abfrage bei der Quelle nichts liefert (ein privates Repository ohne Token übernimmt zum Beispiel seine Privat-Markierung von Gitea).
+Setz das Häkchen bei **N nicht erfasste Mirrors übernehmen** (N ist ihre Anzahl) und wende es an. Für jeden nicht erfassten Mirror legt die App anhand der Quell-URL des Mirrors eine Zeile an. Sie bevorzugt dabei die Metadaten der Quelle und greift auf die Angaben von Gitea zurück, wenn die Abfrage bei der Quelle nichts liefert (ein privates Repository ohne Token übernimmt zum Beispiel seine Privat-Markierung von Gitea).
 
 Die neue Zeile hält fest, wo der Mirror bereits liegt, und pinnt ihn dort fest, auch wenn deine Mirror-Strategie einen neuen Mirror woanders anlegen würde. Das ist Absicht: Die nächste Synchronisierung aktualisiert den vorhandenen Mirror, statt eine zweite Kopie in der „richtigen“ Organisation anzulegen. Die Übernahme schreibt mit dem vorhandenen eindeutigen Index auf Benutzer und vollständigen Namen, Duplikate sind also ausgeschlossen.
 
 ### 4. Zurücksetzen
 
-Setz das Häkchen bei **Reset** und wende es an. Jede vermisste Zeile geht mit einem Hinweis im Fehlerfeld zurück auf `imported`, und der nächste Mirror-Lauf legt den Mirror auf Gitea neu an. Als vermisst gilt eine Zeile erst, wenn eine direkte Abfrage am erwarteten Ort 404 geliefert hat. Eine fehlgeschlagene Prüfung lässt die Zeile in Ruhe und führt sie unter **Could not be verified** auf.
+Setz das Häkchen bei **N fehlende Einträge zurücksetzen** und wende es an. Jede vermisste Zeile geht mit einem Hinweis im Fehlerfeld zurück auf `imported`, und der nächste Mirror-Lauf legt den Mirror auf Gitea neu an. Als vermisst gilt eine Zeile erst, wenn eine direkte Abfrage am erwarteten Ort 404 geliefert hat. Eine fehlgeschlagene Prüfung lässt die Zeile in Ruhe und führt sie unter **Konnte nicht geprüft werden** auf.
 
 ### 5. Noch einmal laufen lassen
 

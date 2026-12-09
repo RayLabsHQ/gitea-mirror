@@ -92,7 +92,7 @@ const de: SiteText = {
       repositories: {
         label: 'Repositories',
         short: 'Repos',
-        alt: 'Die Seite Repositories: jedes Repository mit Besitzer, Organisation, Zeit der letzten Spiegelung und Status, mit einer Sync-Schaltfläche in jeder Zeile',
+        alt: 'Die Seite Repositories: jedes Repository mit Besitzer, Organisation, Zeit der letzten Spiegelung und Status, mit der Schaltfläche Synchronisieren in jeder Zeile',
       },
       organizations: {
         label: 'Organisationen',
@@ -102,7 +102,7 @@ const de: SiteText = {
       configuration: {
         label: 'Konfiguration',
         short: 'Konfig',
-        alt: 'Die Seite Konfiguration auf dem Tab Connections: die Quellen, aus denen Repositories importiert werden, und die Verbindung zu Gitea',
+        alt: 'Die Seite Konfiguration auf dem Tab Verbindungen: die Quellen, aus denen Repositories importiert werden, und die Verbindung zu Gitea',
       },
       activity: {
         label: 'Aktivitätsprotokoll',
@@ -145,9 +145,9 @@ const de: SiteText = {
     lede: 'Ein Force-Push auf GitHub kann Commits verwerfen. Ein einfacher Mirror zieht mit, und die alte Historie ist weg. Vor jeder Synchronisierung, die es ausführt, vergleicht Gitea Mirror die Branch-Spitzen mit GitHub. Wenn ein Branch zurückgesprungen, abgewichen oder verschwunden ist, macht es das, was du gewählt hast.',
     modes: {
       smart: { name: 'Smart', note: 'Standard', body: 'Sichert den aktuellen Mirror als Git-Bundle und synchronisiert dann.' },
-      block: { name: 'Block & Approve', note: '', body: 'Hält die Synchronisierung an, bis du sie freigibst oder verwirfst.' },
+      block: { name: 'Blockieren & freigeben', note: '', body: 'Hält die Synchronisierung an, bis du sie freigibst oder verwirfst.' },
       always: {
-        name: 'Always Backup',
+        name: 'Immer sichern',
         note: '',
         body: 'Erstellt vor jeder Synchronisierung einen Snapshot, ob umgeschrieben wurde oder nicht. Braucht den meisten Speicherplatz.',
       },
@@ -156,8 +156,8 @@ const de: SiteText = {
       'Das gilt für GitHub-Quellen und für die Synchronisierungen, die Gitea Mirror ausführt. Gitea und Forgejo ziehen jeden Mirror außerdem nach ihrem eigenen Zeitplan, den Gitea Mirror nicht anhalten kann; eine Umschreibung, die sie zuerst ziehen, wird daher nicht erkannt.',
     unchecked:
       'Kann die Prüfung wegen eines Ratenlimits oder eines Netzwerkfehlers nicht abgeschlossen werden, läuft die Synchronisierung trotzdem. [So funktioniert die Erkennung](/docs/force-push-protection/)',
-    alt: 'Die Karte Destructive Update Protection in der App, mit vier Optionen für Force-Pushes auf GitHub: Disabled, Always Backup, Smart und Block & Approve. Smart ist ausgewählt.',
-    caption: 'Die Einstellung in der App, unter Konfiguration, Automation.',
+    alt: 'Die Karte Schutz vor destruktiven Updates in der App, mit vier Optionen für Force-Pushes auf GitHub: Deaktiviert, Immer sichern, Smart und Blockieren & freigeben. Smart ist ausgewählt.',
+    caption: 'Die Einstellung in der App, unter Konfiguration, Automatisierung.',
   },
 
   automation: {
@@ -170,7 +170,7 @@ const de: SiteText = {
       },
       discovery: {
         title: 'Neue Repositories inklusive',
-        body: 'Auto-Import findet bei jeder Synchronisierung neue Repositories in deinen Quellen, und Auto-Mirror legt ihre Mirrors an.',
+        body: 'Der automatische Import findet bei jeder Synchronisierung neue Repositories in deinen Quellen, und das automatische Spiegeln legt ihre Mirrors an.',
       },
       restart: {
         title: 'Macht nach einem Neustart weiter',
@@ -181,8 +181,8 @@ const de: SiteText = {
         body: 'Fehlgeschlagene Synchronisierungen und Mirrors, die Gitea nicht mehr aktualisiert, können ntfy, Apprise, Gotify oder deinen eigenen Webhook benachrichtigen.',
       },
     },
-    alt: 'Die Karte Automatic Syncing in der App: ein täglicher Zeitplan um 10 PM, mit eingeschaltetem Auto-Import und Auto-Mirror für neue Repositories',
-    caption: 'Automatic Syncing, unter Konfiguration, Automation.',
+    alt: 'Die Karte Automatische Synchronisierung in der App: ein täglicher Zeitplan um 10 PM, mit eingeschaltetem automatischem Import und Spiegeln neuer Repositories',
+    caption: 'Automatische Synchronisierung, unter Konfiguration, Automatisierung.',
   },
 
   cron: {
@@ -197,7 +197,7 @@ const de: SiteText = {
       discovery: {
         topic: 'Repositories finden',
         script: 'Du pflegst die Liste und fügst neue Repositories von Hand hinzu.',
-        app: 'Ist Auto-Import an, werden neue Repositories in deinen Konten, Organisationen und Sternen bei jeder Synchronisierung übernommen.',
+        app: 'Ist der automatische Import an, werden neue Repositories in deinen Konten, Organisationen und Sternen bei jeder Synchronisierung übernommen.',
       },
       metadata: {
         topic: 'Issues, Pull Requests, Releases',

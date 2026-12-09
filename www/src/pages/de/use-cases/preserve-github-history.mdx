@@ -23,16 +23,16 @@ GitHub-Konten werden gesperrt, Repositories werden privat, und Besitzer löschen
 
 ### 1. Archivtaugliche Standardwerte setzen
 
-Öffne unter **Konfiguration → Mirroring** die Karte **Mirror Content**:
+Öffne unter **Konfiguration → Spiegelung** die Karte **Mirror-Inhalt**:
 
-- Aktiviere **Repository metadata** und wähle die Komponenten, die dir wichtig sind (Issues, Pull Requests, Labels, Meilensteine, Wiki). Sieh dir an, [wie jeder Teil übertragen wird](/de/use-cases/mirror-github-issues-pull-requests/), auch in welcher Form Pull Requests ankommen.
-- Aktiviere **Mirror releases** und erhöhe das Limit **Latest releases**, wenn du die Release-Assets weiter zurück brauchst.
-- Schalte **Git LFS objects** ein, damit Binärdateien dem Repository folgen, sofern LFS in deiner Gitea-Instanz aktiviert ist. Alte Repositories haben manchmal [kaputte LFS-Speicher, an denen die ganze Migration scheitert](/de/use-cases/mirror-git-lfs-repositories/); schalte LFS in dem Fall für das betroffene Repository aus.
+- Aktiviere **Repository-Metadaten** und wähle die Komponenten, die dir wichtig sind (Issues, Pull Requests, Labels, Meilensteine, Wiki). Sieh dir an, [wie jeder Teil übertragen wird](/de/use-cases/mirror-github-issues-pull-requests/), auch in welcher Form Pull Requests ankommen.
+- Aktiviere **Releases & Tags** und erhöhe das Limit **Neueste behalten**, wenn du die Release-Assets weiter zurück brauchst.
+- Schalte **Git-LFS-Objekte** ein, damit Binärdateien dem Repository folgen, sofern LFS in deiner Gitea-Instanz aktiviert ist. Alte Repositories haben manchmal [kaputte LFS-Speicher, an denen die ganze Migration scheitert](/de/use-cases/mirror-git-lfs-repositories/); schalte LFS in dem Fall für das betroffene Repository aus.
 
 ### 2. Eine Archiv-Organisation in Gitea anlegen
 
 1. Leg in Gitea eine Organisation wie `github-archive` an und gib allen Lesezugriff, die die Historie brauchen.
-2. Wähle danach in Gitea Mirror unter **Konfiguration → Connections** die Strategie **Preserve Structure** (oder leg eine Zielorganisation fest), damit die Repositories in dieser Archiv-Organisation landen.
+2. Wähle danach in Gitea Mirror unter **Konfiguration → Verbindungen** die Strategie **Struktur beibehalten** (oder leg eine Zielorganisation fest), damit die Repositories in dieser Archiv-Organisation landen.
 3. Schränke die Rechte in Gitea ein: Sperr Pushes für normale Benutzer, damit das Archiv unverändert bleibt, während der Dienst es über sein Token aktualisiert.
 
 <figure class="mt-8 flex flex-col items-center">
@@ -55,9 +55,9 @@ GitHub-Konten werden gesperrt, Repositories werden privat, und Besitzer löschen
 
 ### 3. Aufbewahrung und Takt wählen
 
-- Aktiviere unter **Konfiguration → Automation** die Option **Automatic syncing** und setz das Intervall (`1h` hält schnelllebige Repositories aktuell, `12h` reicht für Archive meist aus).
-- Schalte die Karte **Repository Cleanup** ein und lass die Aktion auf **Archive**, damit alles, was upstream gelöscht wird, lokal erhalten bleibt, aber als schreibgeschützt markiert ist.
-- Erhöhe das Limit **Latest releases** oder starte ab und zu eine manuelle Synchronisierung in der Tabelle **Repositories**, wenn du ältere Release-Assets brauchst.
+- Aktiviere unter **Konfiguration → Automatisierung** die Option **Automatische Synchronisierung** und setz das Intervall (`1h` hält schnelllebige Repositories aktuell, `12h` reicht für Archive meist aus).
+- Schalte die Karte **Repository-Bereinigung** ein und lass die Aktion auf **Archivieren**, damit alles, was upstream gelöscht wird, lokal erhalten bleibt, aber als schreibgeschützt markiert ist.
+- Erhöhe das Limit **Neueste behalten** oder starte ab und zu eine manuelle Synchronisierung in der Tabelle **Repositories**, wenn du ältere Release-Assets brauchst.
 
 ### 4. Herkunft festhalten
 
@@ -93,11 +93,11 @@ GitHub-Konten werden gesperrt, Repositories werden privat, und Besitzer löschen
 
 ### Bleiben dabei Issues, Pull Requests und Releases erhalten?
 
-Ja. Aktiviere **Repository metadata** und **Releases & tags** unter **Konfiguration → Mirroring → Mirror Content**. Pull Requests werden als angereicherte Issues kopiert, Diskussion und Labels bleiben erhalten.
+Ja. Aktiviere **Repository-Metadaten** und **Releases & Tags** unter **Konfiguration → Spiegelung → Mirror-Inhalt**. Pull Requests werden als angereicherte Issues kopiert, Diskussion und Labels bleiben erhalten.
 
 ### Was passiert, wenn ein GitHub-Repository gelöscht oder privat wird?
 
-Schalte im Tab **Automation** die Karte **Repository Cleanup** ein und wähle **Archive**, um lokal eine schreibgeschützte Kopie zu behalten. **Delete** setzt einen strikten Mirror durch und entfernt das Repository.
+Schalte im Tab **Automatisierung** die Karte **Repository-Bereinigung** ein und wähle **Archivieren**, um lokal eine schreibgeschützte Kopie zu behalten. **Löschen** setzt einen strikten Mirror durch und entfernt das Repository.
 
 ### Wie viel Speicher brauche ich langfristig?
 
