@@ -3280,6 +3280,12 @@ export function isDiffNotAvailable(error: unknown): boolean {
  * says so, and the link line then marks the issue as partial so the next
  * sync tries again (#629).
  */
+/**
+ * A date as 2026-12-09, in UTC. The server's own locale would write 12/9/2026,
+ * which half the world reads as the 12th of September.
+ */
+const isoDate = (timestamp: string) => new Date(timestamp).toISOString().slice(0, 10);
+
 export function buildPullRequestIssueBody({ pr, detail, commits, files }: PullRequestBodyParts): {
   body: string;
   kind: "full" | "partial";
@@ -3289,11 +3295,11 @@ export function buildPullRequestIssueBody({ pr, detail, commits, files }: PullRe
   let body = `## 📋 Pull Request Information\n\n`;
   body += `${kind === "full" ? "**Original PR:**" : BASIC_PULL_REQUEST_BODY_START} ${pr.html_url}\n`;
   body += `**Author:** [@${pr.user?.login}](${pr.user?.html_url})\n`;
-  body += `**Created:** ${new Date(pr.created_at).toLocaleDateString()}\n`;
+  body += `**Created:** ${isoDate(pr.created_at)}\n`;
   body += `**Status:** ${pr.state === 'closed' ? (pr.merged_at ? '✅ Merged' : '❌ Closed') : '🔄 Open'}\n`;
 
   if (pr.merged_at) {
-    body += `**Merged:** ${new Date(pr.merged_at).toLocaleDateString()}\n`;
+    body += `**Merged:** ${isoDate(pr.merged_at)}\n`;
     body += `**Merged by:** [@${detail.merged_by?.login}](${detail.merged_by?.html_url})\n`;
   }
 
