@@ -99,7 +99,8 @@ function buildOptions(
 }
 
 /**
- * Full date + time, e.g. "January 15, 2023, 12:30 PM" / "15. Januar 2023, 12:30".
+ * Date + time with the month abbreviated, e.g. "Jan 15, 2023, 12:30 PM" /
+ * "15. Jan. 2023, 12:30".
  * Locale defaults to the browser locale; hour cycle follows the user preference.
  */
 export function formatDateTime(
@@ -112,7 +113,7 @@ export function formatDateTime(
     buildOptions(
       {
         year: "numeric",
-        month: "long",
+        month: "short",
         day: "numeric",
         hour: "2-digit",
         minute: "2-digit",
