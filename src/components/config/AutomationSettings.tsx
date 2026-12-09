@@ -1,5 +1,5 @@
 import { useMemo, type ReactNode } from "react";
-import { useTranslations } from "use-intl";
+import { useLocale, useTranslations } from "use-intl";
 import { Input } from "@/components/ui/input";
 import {
   Select,
@@ -24,6 +24,7 @@ import {
   Trash2,
 } from "lucide-react";
 import type { ScheduleConfig, DatabaseCleanupConfig } from "@/types/config";
+import type { Locale } from "@/i18n/config";
 import { cn, formatDate } from "@/lib/utils";
 import { useTimeFormat } from "@/hooks/useTimeFormat";
 import {
@@ -65,14 +66,26 @@ interface AutomationSettingsProps {
 
 // The last and next run lines in the footers of the two schedule cards. They
 // go side by side only where the card is wide enough for both with the
-// longest labels and dates (about 33rem, in Russian with 12 hour times), and
-// stack otherwise. The choice follows the card's width rather than the text,
-// so the two cards, which always have the same width, switch together and
-// their footers line up.
+// longest date ("Sep 30, 2026 at 09:57 PM" in English), and stack otherwise.
+// Labels and dates are longer in some languages, so each has its own width,
+// measured with 12 hour times plus a little room. The choice follows the
+// card's width rather than the text, so the two cards, which always have the
+// same width, switch together and their footers line up.
+const RUN_TIMES_SIDE_BY_SIDE: Record<Locale, string> = {
+  en: "@min-[29.5rem]:flex-row @min-[29.5rem]:items-center @min-[29.5rem]:justify-between @min-[29.5rem]:gap-4",
+  "zh-CN": "@min-[30.5rem]:flex-row @min-[30.5rem]:items-center @min-[30.5rem]:justify-between @min-[30.5rem]:gap-4",
+  de: "@min-[34rem]:flex-row @min-[34rem]:items-center @min-[34rem]:justify-between @min-[34rem]:gap-4",
+  es: "@min-[37rem]:flex-row @min-[37rem]:items-center @min-[37rem]:justify-between @min-[37rem]:gap-4",
+  fr: "@min-[38rem]:flex-row @min-[38rem]:items-center @min-[38rem]:justify-between @min-[38rem]:gap-4",
+  ru: "@min-[39.5rem]:flex-row @min-[39.5rem]:items-center @min-[39.5rem]:justify-between @min-[39.5rem]:gap-4",
+  "pt-BR": "@min-[39.5rem]:flex-row @min-[39.5rem]:items-center @min-[39.5rem]:justify-between @min-[39.5rem]:gap-4",
+};
+
 function RunTimesFooter({ children }: { children: ReactNode }) {
+  const locale = useLocale() as Locale;
   return (
     <div className="@container w-full">
-      <div className="flex flex-col gap-1.5 @min-[33.5rem]:flex-row @min-[33.5rem]:items-center @min-[33.5rem]:justify-between @min-[33.5rem]:gap-4">
+      <div className={cn("flex flex-col gap-1.5", RUN_TIMES_SIDE_BY_SIDE[locale] ?? RUN_TIMES_SIDE_BY_SIDE.en)}>
         {children}
       </div>
     </div>

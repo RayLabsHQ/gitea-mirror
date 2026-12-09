@@ -3,7 +3,7 @@ import { twMerge } from "tailwind-merge";
 import { httpRequest, HttpError } from "@/lib/http-client";
 import type { RepoStatus } from "@/types/Repository";
 import { withBase } from "@/lib/base-path";
-import { formatShortDateTime } from "@/lib/utils/time-format";
+import { formatDateTime } from "@/lib/utils/time-format";
 import { formatLocale, neverLabel } from "@/i18n/format-locale";
 
 export const API_BASE = withBase("/api");
@@ -25,10 +25,8 @@ export function generateRandomString(length: number): string {
 
 export function formatDate(date?: Date | string | null): string {
   if (!date) return neverLabel();
-  // Numeric, in the order the browser's locale writes dates (12/08/26 in
-  // the US, 08/12/26 in the UK, 08.12.26 in Germany), with the 12h/24h
-  // preference.
-  return formatShortDateTime(date);
+  // Locale-aware and respects the user's 12h/24h time format preference.
+  return formatDateTime(date);
 }
 
 export function formatDateShort(date?: Date | string | null): string | undefined {
