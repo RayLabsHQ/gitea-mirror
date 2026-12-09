@@ -17,13 +17,18 @@ export function cleanupIntervalHours(retentionSeconds: number): number {
   return 168;
 }
 
-/** "every 6 hours", "daily", "weekly" for the settings card. */
-export function cleanupFrequencyText(retentionSeconds: number): string {
+/**
+ * How often maintenance runs, for the settings card to word: daily, weekly,
+ * every `count` days or every `count` hours.
+ */
+export function cleanupFrequency(
+  retentionSeconds: number
+): { unit: "daily" | "weekly" | "days" | "hours"; count: number } {
   const hours = cleanupIntervalHours(retentionSeconds);
-  if (hours === 24) return "daily";
-  if (hours === 168) return "weekly";
-  if (hours % 24 === 0) return `every ${hours / 24} days`;
-  return `every ${hours} hours`;
+  if (hours === 24) return { unit: "daily", count: 1 };
+  if (hours === 168) return { unit: "weekly", count: 1 };
+  if (hours % 24 === 0) return { unit: "days", count: hours / 24 };
+  return { unit: "hours", count: hours };
 }
 
 function toTime(value: unknown): number | undefined {

@@ -5,10 +5,10 @@ import {
   API_KEY_NAME_MAX_LENGTH,
   API_KEY_PREFIX,
   accessToKeyMetadata,
-  describeKeyExpiry,
   expiryOptionToSeconds,
   isKeyExpired,
   keyAccessFromMetadata,
+  keyExpiry,
   maskKeyStart,
   normalizeKeyName,
 } from "./api-keys";
@@ -35,16 +35,16 @@ describe("api-keys helpers", () => {
     }
   });
 
-  test("describeKeyExpiry covers never, future, imminent, past and garbage", () => {
+  test("keyExpiry covers never, future, imminent, past and garbage", () => {
     const now = new Date("2026-09-02T12:00:00Z");
-    expect(describeKeyExpiry(null, now)).toBe("Never");
-    expect(describeKeyExpiry(undefined, now)).toBe("Never");
-    expect(describeKeyExpiry(new Date(now.getTime() + 30 * DAY_MS), now)).toBe("In 30 days");
-    expect(describeKeyExpiry(new Date(now.getTime() + 3600 * 1000), now)).toBe("Within a day");
-    expect(describeKeyExpiry(new Date(now.getTime() - 1000), now)).toBe("Expired");
-    expect(describeKeyExpiry("not a date", now)).toBe("Unknown");
+    expect(keyExpiry(null, now)).toEqual({ kind: "never" });
+    expect(keyExpiry(undefined, now)).toEqual({ kind: "never" });
+    expect(keyExpiry(new Date(now.getTime() + 30 * DAY_MS), now)).toEqual({ kind: "inDays", days: 30 });
+    expect(keyExpiry(new Date(now.getTime() + 3600 * 1000), now)).toEqual({ kind: "withinDay" });
+    expect(keyExpiry(new Date(now.getTime() - 1000), now)).toEqual({ kind: "expired" });
+    expect(keyExpiry("not a date", now)).toEqual({ kind: "unknown" });
     // ISO strings are what the list endpoint returns over JSON.
-    expect(describeKeyExpiry(new Date(now.getTime() + 2 * DAY_MS).toISOString(), now)).toBe("In 2 days");
+    expect(keyExpiry(new Date(now.getTime() + 2 * DAY_MS).toISOString(), now)).toEqual({ kind: "inDays", days: 2 });
   });
 
   test("isKeyExpired treats missing expiry as never expiring", () => {
@@ -62,9 +62,9 @@ describe("api-keys helpers", () => {
 
   test("normalizeKeyName trims and enforces the plugin's name limit", () => {
     expect(normalizeKeyName("  ci deploy ")).toEqual({ value: "ci deploy", error: null });
-    expect(normalizeKeyName("   ").error).toContain("name");
+    expect(normalizeKeyName("   ").error).toBe("empty");
     const long = "x".repeat(API_KEY_NAME_MAX_LENGTH + 1);
-    expect(normalizeKeyName(long).error).toContain(String(API_KEY_NAME_MAX_LENGTH));
+    expect(normalizeKeyName(long).error).toBe("tooLong");
     expect(normalizeKeyName("x".repeat(API_KEY_NAME_MAX_LENGTH)).error).toBeNull();
   });
 

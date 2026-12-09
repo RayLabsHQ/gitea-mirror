@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { cleanupFrequencyText, cleanupIntervalHours, nextCleanupRun } from "./cleanup-schedule";
+import { cleanupFrequency, cleanupIntervalHours, nextCleanupRun } from "./cleanup-schedule";
 
 const DAY = 86400;
 const HOUR_MS = 60 * 60 * 1000;
@@ -14,12 +14,12 @@ describe("cleanupIntervalHours", () => {
     expect(cleanupIntervalHours(90 * DAY)).toBe(168);
   });
 
-  test("reads as text on the settings card", () => {
-    expect(cleanupFrequencyText(1 * DAY)).toBe("every 6 hours");
-    expect(cleanupFrequencyText(3 * DAY)).toBe("every 12 hours");
-    expect(cleanupFrequencyText(7 * DAY)).toBe("daily");
-    expect(cleanupFrequencyText(30 * DAY)).toBe("every 2 days");
-    expect(cleanupFrequencyText(90 * DAY)).toBe("weekly");
+  test("names the frequency for the settings card", () => {
+    expect(cleanupFrequency(1 * DAY)).toEqual({ unit: "hours", count: 6 });
+    expect(cleanupFrequency(3 * DAY)).toEqual({ unit: "hours", count: 12 });
+    expect(cleanupFrequency(7 * DAY)).toEqual({ unit: "daily", count: 1 });
+    expect(cleanupFrequency(30 * DAY)).toEqual({ unit: "days", count: 2 });
+    expect(cleanupFrequency(90 * DAY)).toEqual({ unit: "weekly", count: 1 });
   });
 });
 

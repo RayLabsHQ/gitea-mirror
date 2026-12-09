@@ -18,7 +18,8 @@ function hostnameOf(issuer: string | null | undefined): string | null {
 
 /**
  * True when one of the entries in the Domain field is the issuer's hostname,
- * which is almost always a mistake. Entries are comma separated.
+ * which is almost always a mistake. Entries are comma separated. The SSO
+ * settings show a warning (config.sso.issuerHostWarning) when it is.
  */
 export function domainIsIssuerHost(
   domain: string | null | undefined,
@@ -31,6 +32,3 @@ export function domainIsIssuerHost(
     .map((entry) => entry.trim().toLowerCase().replace(/^www\./, ""))
     .some((entry) => entry === host);
 }
-
-export const ISSUER_HOST_DOMAIN_WARNING =
-  "This is the provider's hostname. Use your users' email domain instead, such as example.com. Until then, new users can't sign up through SSO and existing accounts can't link to it.";
