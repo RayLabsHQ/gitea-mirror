@@ -1,4 +1,5 @@
 import React from "react";
+import { useTranslations } from "use-intl";
 import { CircleCheck, Info, GitBranch, FolderTree, Star, Building2, User } from "lucide-react";
 import {
   HoverCard,
@@ -22,11 +23,17 @@ interface OrganizationStrategyProps {
   giteaUsername?: string;
 }
 
+/** Where each strategy's name and description live under config.strategy.strategies. */
+const STRATEGY_MESSAGE_KEYS = {
+  preserve: "preserve",
+  "single-org": "singleOrg",
+  "flat-user": "flatUser",
+  mixed: "mixed",
+} as const satisfies Record<MirrorStrategy, string>;
+
 const strategyConfig = {
   preserve: {
-    title: "Preserve Structure",
     icon: FolderTree,
-    description: "Keep the exact same org structure as GitHub",
     color: "text-blue-600 dark:text-blue-400",
     bgColor: "bg-blue-50 dark:bg-blue-950/20",
     borderColor: "border-blue-200 dark:border-blue-900",
@@ -36,9 +43,7 @@ const strategyConfig = {
     }
   },
   "single-org": {
-    title: "Single Organization",
     icon: Building2,
-    description: "Consolidate all repositories into one Gitea organization",
     color: "text-purple-600 dark:text-purple-400",
     bgColor: "bg-purple-50 dark:bg-purple-950/20",
     borderColor: "border-purple-200 dark:border-purple-900",
@@ -48,9 +53,7 @@ const strategyConfig = {
     }
   },
   "flat-user": {
-    title: "User Repositories",
     icon: User,
-    description: "Place all repositories directly under your user account",
     color: "text-green-600 dark:text-green-400",
     bgColor: "bg-green-50 dark:bg-green-950/20",
     borderColor: "border-green-200 dark:border-green-900",
@@ -60,9 +63,7 @@ const strategyConfig = {
     }
   },
   "mixed": {
-    title: "Mixed Mode",
     icon: GitBranch,
-    description: "Personal repos in single org, org repos preserve structure",
     color: "text-orange-600 dark:text-orange-400",
     bgColor: "bg-orange-50 dark:bg-orange-950/20",
     borderColor: "border-orange-200 dark:border-orange-900",
@@ -82,8 +83,10 @@ const MappingPreview: React.FC<{
   githubUsername?: string;
   giteaUsername?: string;
 }> = ({ strategy, config, destinationOrg, starredReposOrg, starredReposMode, githubUsername, giteaUsername }) => {
-  const displayGithubUsername = githubUsername || "<username>";
-  const displayGiteaUsername = giteaUsername || "<username>";
+  const t = useTranslations("config.strategy");
+  const usernamePlaceholder = `<${t("usernamePlaceholder")}>`;
+  const displayGithubUsername = githubUsername || usernamePlaceholder;
+  const displayGiteaUsername = giteaUsername || usernamePlaceholder;
   const isGithubPlaceholder = !githubUsername;
   const isGiteaPlaceholder = !giteaUsername;
   // The example starred repository belongs to another person, "awesome". When
@@ -299,12 +302,13 @@ export const OrganizationStrategy: React.FC<OrganizationStrategyProps> = ({
   githubUsername,
   giteaUsername,
 }) => {
+  const t = useTranslations("config.strategy");
   return (
     <div className="space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
         <div className="flex-1">
           <span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
-            Organization strategy
+            {t("heading")}
           </span>
         </div>
         
@@ -316,15 +320,15 @@ export const OrganizationStrategy: React.FC<OrganizationStrategyProps> = ({
                 type="button"
               >
                 <Info className="h-3.5 w-3.5" />
-                <span>Override Options</span>
+                <span>{t("overrideOptions")}</span>
               </button>
             </HoverCardTrigger>
             <HoverCardContent side="bottom" align="start" className="w-[380px]">
               <div className="space-y-3">
                 <div>
-                  <h4 className="font-medium text-sm mb-1.5">Fine-tune Your Mirror Destinations</h4>
+                  <h4 className="font-medium text-sm mb-1.5">{t("fineTuneTitle")}</h4>
                   <p className="text-xs text-muted-foreground">
-                    After selecting a strategy, you can customize destinations for specific organizations and repositories.
+                    {t("fineTuneDescription")}
                   </p>
                 </div>
                 
@@ -332,37 +336,39 @@ export const OrganizationStrategy: React.FC<OrganizationStrategyProps> = ({
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
                       <Building2 className="h-3.5 w-3.5 text-primary" />
-                      <span className="text-xs font-medium">Organization Overrides</span>
+                      <span className="text-xs font-medium">{t("orgOverridesTitle")}</span>
                     </div>
                     <p className="text-xs text-muted-foreground pl-5">
-                      Click the edit button on any organization card to redirect all its repositories to a different Gitea organization.
+                      {t("orgOverridesDescription")}
                     </p>
                   </div>
                   
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
                       <GitBranch className="h-3.5 w-3.5 text-primary" />
-                      <span className="text-xs font-medium">Repository Overrides</span>
+                      <span className="text-xs font-medium">{t("repoOverridesTitle")}</span>
                     </div>
                     <p className="text-xs text-muted-foreground pl-5">
-                      Use the inline editor in the repository table's "Destination" column to set custom destinations for individual repositories.
+                      {t("repoOverridesDescription")}
                     </p>
                   </div>
                   
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
                       <Star className="h-3.5 w-3.5 text-yellow-500" />
-                      <span className="text-xs font-medium">Starred Repositories</span>
+                      <span className="text-xs font-medium">{t("starredTitle")}</span>
                     </div>
                     <p className="text-xs text-muted-foreground pl-5">
-                      Follow your starred-repo mode and cannot be overridden per repository.
+                      {t("starredDescription")}
                     </p>
                   </div>
                 </div>
                 
                 <div className="pt-2 border-t">
                   <p className="text-xs text-muted-foreground">
-                    <span className="font-medium">Priority:</span> Repository override → Organization override → Strategy default
+                    {t.rich("priority", {
+                      label: (chunks) => <span className="font-medium">{chunks}</span>,
+                    })}
                   </p>
                 </div>
               </div>
@@ -409,7 +415,7 @@ export const OrganizationStrategy: React.FC<OrganizationStrategyProps> = ({
                       isSelected ? "text-foreground" : "text-muted-foreground"
                     )}
                   >
-                    {config.title}
+                    {t(`strategies.${STRATEGY_MESSAGE_KEYS[key]}.title`)}
                   </span>
                   <HoverCard openDelay={200}>
                     <HoverCardTrigger asChild>
@@ -422,7 +428,7 @@ export const OrganizationStrategy: React.FC<OrganizationStrategyProps> = ({
                     </HoverCardTrigger>
                     <HoverCardContent side="left" align="center" className="w-[500px]">
                       <div className="space-y-3">
-                        <h4 className="font-medium text-sm">Repository Mapping Preview</h4>
+                        <h4 className="font-medium text-sm">{t("mappingPreview")}</h4>
                         <MappingPreview
                           strategy={key}
                           config={config}
@@ -437,7 +443,7 @@ export const OrganizationStrategy: React.FC<OrganizationStrategyProps> = ({
                   </HoverCard>
                 </span>
                 <span className="block text-[11px] leading-relaxed text-muted-foreground">
-                  {config.description}
+                  {t(`strategies.${STRATEGY_MESSAGE_KEYS[key]}.description`)}
                 </span>
               </span>
 

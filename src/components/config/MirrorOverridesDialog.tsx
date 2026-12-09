@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useTranslations } from "use-intl";
 import {
   Dialog,
   DialogContent,
@@ -27,7 +28,6 @@ import {
   normalizeContainerImageNames,
   DEFAULT_ISSUE_STATE,
   getMirrorOverrideGating,
-  MIRROR_OVERRIDE_LABELS,
   normalizeIssueState,
   normalizeReleaseAssetLimit,
   normalizePrereleaseAssetLimit,
@@ -39,7 +39,9 @@ import {
   splitReleaseTagEntries,
   UI_MIRROR_OVERRIDE_KEYS,
   type InheritedMirrorOptions,
+  type MirrorGatingReason,
   type MirrorOverrideKey,
+  type MirrorOverrideLabelKey,
   type OrgSelectionOverrideKey,
 } from "@/lib/utils/mirror-overrides";
 import {
@@ -64,25 +66,12 @@ type ReleaseTypeChoice = "inherit" | ReleaseType;
 /** Issue state is a choice too, so "inherit" persists as absent. */
 type IssueStateChoice = "inherit" | IssueStateFilter;
 
-/** How the issue-state row describes the value it inherits. */
-const ISSUE_STATE_LABELS: Record<IssueStateFilter, string> = {
-  all: "all issues",
-  open: "open only",
-  closed: "closed only",
-};
-
 /**
  * What the single Releases row offers. It covers both stored fields at once:
  * "off" pins the `mirrorReleases` flag false, the two kinds pin it true
  * together with a `releaseType`, and "inherit" pins neither.
  */
 type ReleaseChoice = "inherit" | ReleaseType | "off";
-
-/** How the value the row inherits is described in the hint beside its label. */
-const RELEASE_TYPE_LABELS: Record<ReleaseType, string> = {
-  all: "all releases",
-  stable: "stable releases only",
-};
 
 type DialogOverrideKey = MirrorOverrideKey | OrgSelectionOverrideKey;
 
@@ -231,6 +220,16 @@ export interface MirrorOverridesDialogProps {
    * already be global merged with its organization's overrides.
    */
   inheritedFrom?: InheritedMirrorOptions;
+  /**
+   * Where Inherit takes its values from: "organization" for a repository in an
+   * organization (its organization's settings, then the global ones), "global"
+   * otherwise.
+   */
+  inheritedScope?: "organization" | "global";
+  /**
+   * The old English wording of the same thing, kept until every caller passes
+   * inheritedScope. Only read when inheritedScope is missing.
+   */
   inheritedLabel?: string;
   /**
    * True while the inherited values are still being fetched. The hint is
@@ -253,13 +252,19 @@ export function MirrorOverridesDialog({
   targetId,
   value,
   inheritedFrom,
-  inheritedLabel = "global settings",
+  inheritedScope,
+  inheritedLabel,
   inheritedLoading = false,
   isStarred,
   starredCodeOnly,
   destinationProvider,
   onSave,
 }: MirrorOverridesDialogProps) {
+  const t = useTranslations("config.overrides");
+  const tc = useTranslations("common");
+  const rowLabel = (key: MirrorOverrideLabelKey) => t(`labels.${key}`);
+  const reasonText = (reason: MirrorGatingReason | undefined) =>
+    reason ? t(`reasons.${reason}`) : null;
   // Skip forks steers which repositories an organization imports and mirrors
   // at all, so it leads the list; it is meaningless for a single repository.
   const dialogKeys = useMemo<DialogOverrideKey[]>(
@@ -606,8 +611,8 @@ export function MirrorOverridesDialog({
   const showReleasesHint =
     !inheritedLoading && !releasesRowDisabled && releaseChoice === "inherit";
   const releasesHintText = effective.mirrorReleases
-    ? RELEASE_TYPE_LABELS[effectiveReleaseType]
-    : "off";
+    ? t(`releaseTypeHint.${effectiveReleaseType}`)
+    : t("hintOff");
 
   // Both boxes are gated by the same condition (they narrow the release filter),
   // so one reason covers the pair.
@@ -627,8 +632,8 @@ export function MirrorOverridesDialog({
   // named as a single hint: "only v*, except *-rc.*". An empty inherited list is
   // no filter, so it is not worth naming.
   const inheritedTagText = [
-    inheritedIncludeTagText ? `only ${inheritedIncludeTagText}` : null,
-    inheritedExcludeTagText ? `except ${inheritedExcludeTagText}` : null,
+    inheritedIncludeTagText ? t("tagsOnly", { patterns: inheritedIncludeTagText }) : null,
+    inheritedExcludeTagText ? t("tagsExcept", { patterns: inheritedExcludeTagText }) : null,
   ]
     .filter((text): text is string => !!text)
     .join(", ");
@@ -637,6 +642,12 @@ export function MirrorOverridesDialog({
     !releaseTagsDisabled &&
     tagPatternCount === 0 &&
     inheritedTagText !== "";
+
+  // Callers that still pass the old English label keep it until they pass a scope.
+  const inheritNote =
+    inheritedScope || inheritedLabel === undefined
+      ? t("inheritNote", { scope: inheritedScope ?? "global" })
+      : `Inherit uses the ${inheritedLabel}.`; // i18n-ignore
 
   const issueStateReason = gating.mirrorIssueState;
   const issueStateDisabled = !!issueStateReason;
@@ -674,7 +685,9 @@ export function MirrorOverridesDialog({
         <Label htmlFor={id} className={imageOptionsReason ? "flex-1 text-muted-foreground" : "flex-1"}>
           {label}
           {showImageHints && hint !== undefined && text.trim() === "" && (
-            <span className="ml-2 text-xs font-normal text-muted-foreground">currently {hint}</span>
+            <span className="ml-2 text-xs font-normal text-muted-foreground">
+              {t("currently", { value: hint })}
+            </span>
           )}
         </Label>
         <Input
@@ -695,30 +708,32 @@ export function MirrorOverridesDialog({
   const imageOptionRows = [
     imageOptionRow({
       id: "override-containerImageLimit",
-      label: MIRROR_OVERRIDE_LABELS.containerImageLimit,
+      label: rowLabel("containerImageLimit"),
       hint: inheritedFrom?.containerImageLimit === undefined ? undefined : String(inheritedFrom.containerImageLimit),
-      placeholder: "Inherit",
+      placeholder: t("inherit"),
       value: imageLimitDraft,
       onChange: setImageLimitDraft,
-      error: imageLimitInvalid ? "Enter a whole number of 0 or more, or leave it empty to inherit." : undefined,
+      error: imageLimitInvalid ? t("wholeNumberFromZero") : undefined,
     }),
     imageOptionRow({
       id: "override-containerImageKeepTags",
-      label: MIRROR_OVERRIDE_LABELS.containerImageKeepTags,
-      hint: inheritedKeepTags === undefined ? undefined : inheritedKeepTags.length > 0 ? inheritedKeepTags.join(", ") : "none",
-      placeholder: "Inherit",
+      label: rowLabel("containerImageKeepTags"),
+      hint: inheritedKeepTags === undefined ? undefined : inheritedKeepTags.length > 0 ? inheritedKeepTags.join(", ") : t("hintNone"),
+      placeholder: t("inherit"),
       value: imageKeepTagsDraft,
       onChange: setImageKeepTagsDraft,
-      error: imageKeepTagsInvalid ? `${imageKeepTags.unusable.join(", ")} cannot be a tag.` : undefined,
+      error: imageKeepTagsInvalid ? t("cannotBeTag", { entries: imageKeepTags.unusable.join(", ") }) : undefined,
     }),
     imageOptionRow({
       id: "override-containerImageSkipTags",
-      label: MIRROR_OVERRIDE_LABELS.containerImageSkipTags,
+      label: rowLabel("containerImageSkipTags"),
       hint: inheritedSkipTags && inheritedSkipTags.length > 0 ? inheritedSkipTags.join(", ") : undefined,
-      placeholder: "Inherit",
+      placeholder: t("inherit"),
       value: imageSkipTagsDraft,
       onChange: setImageSkipTagsDraft,
-      error: imageSkipTagsInvalid ? `${imageSkipTags.unusable.join(", ")} cannot be used as a tag pattern.` : undefined,
+      error: imageSkipTagsInvalid
+        ? t("cannotBeTagPattern", { entries: imageSkipTags.unusable.join(", ") })
+        : undefined,
     }),
   ];
 
@@ -727,7 +742,7 @@ export function MirrorOverridesDialog({
   const imageRowsNote =
     imageOptionsReason && !gating.mirrorContainerImages ? (
       <p key="containerImageReason" className="text-xs text-muted-foreground">
-        {imageOptionsReason}
+        {reasonText(imageOptionsReason)}
       </p>
     ) : null;
 
@@ -741,11 +756,11 @@ export function MirrorOverridesDialog({
           htmlFor="override-containerImageNames"
           className={imageNamesReason ? "flex-1 text-muted-foreground" : "flex-1"}
         >
-          {MIRROR_OVERRIDE_LABELS.containerImageNames}
+          {rowLabel("containerImageNames")}
         </Label>
         <Input
           id="override-containerImageNames"
-          placeholder="None"
+          placeholder={tc("none")}
           className="w-32"
           autoComplete="off"
           spellCheck={false}
@@ -756,12 +771,11 @@ export function MirrorOverridesDialog({
       </div>
       {imageNamesReason ? null : imageNamesInvalid ? (
         <p className="text-xs text-destructive">
-          {imageNames.unusable.join(", ")} cannot be an image name.
+          {t("cannotBeImageName", { entries: imageNames.unusable.join(", ") })}
         </p>
       ) : (
         <p className="text-xs text-muted-foreground">
-          Other images it publishes on ghcr.io/{targetName.split("/")[0].toLowerCase()}, by name, copied
-          along with the one named after it. Separate names with commas.
+          {t("imageNamesHelp", { owner: targetName.split("/")[0].toLowerCase() })}
         </p>
       )}
     </div>
@@ -777,10 +791,10 @@ export function MirrorOverridesDialog({
             issueStateDisabled ? "flex-1 text-muted-foreground" : "flex-1"
           }
         >
-          {MIRROR_OVERRIDE_LABELS.mirrorIssueState}
+          {rowLabel("mirrorIssueState")}
           {showIssueStateHint && (
             <span className="ml-2 text-xs font-normal text-muted-foreground">
-              currently {ISSUE_STATE_LABELS[effectiveIssueState]}
+              {t("currently", { value: t(`issueStateHint.${effectiveIssueState}`) })}
             </span>
           )}
         </Label>
@@ -798,16 +812,16 @@ export function MirrorOverridesDialog({
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="inherit">Inherit</SelectItem>
-            <SelectItem value="all">All issues</SelectItem>
-            <SelectItem value="open">Open only</SelectItem>
-            <SelectItem value="closed">Closed only</SelectItem>
+            <SelectItem value="inherit">{t("inherit")}</SelectItem>
+            <SelectItem value="all">{t("issueStateOptions.all")}</SelectItem>
+            <SelectItem value="open">{t("issueStateOptions.open")}</SelectItem>
+            <SelectItem value="closed">{t("issueStateOptions.closed")}</SelectItem>
           </SelectContent>
         </Select>
       </div>
       {issueStateReason && (
         <p className="text-xs text-muted-foreground">
-          {issueStateReason}
+          {reasonText(issueStateReason)}
         </p>
       )}
     </div>
@@ -817,11 +831,13 @@ export function MirrorOverridesDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Mirror options</DialogTitle>
+          <DialogTitle>{t("title")}</DialogTitle>
           <DialogDescription>
-            Override what gets mirrored for this {targetKind}.{" "}
-            <span className="font-medium text-foreground">{targetName}</span>{" "}
-            inherits anything left on Inherit.
+            {t.rich("description", {
+              kind: targetKind,
+              target: targetName,
+              name: (chunks) => <span className="font-medium text-foreground">{chunks}</span>,
+            })}
           </DialogDescription>
         </DialogHeader>
 
@@ -844,10 +860,10 @@ export function MirrorOverridesDialog({
                               : "flex-1"
                           }
                         >
-                          {MIRROR_OVERRIDE_LABELS.mirrorReleases}
+                          {rowLabel("mirrorReleases")}
                           {showReleasesHint && (
                             <span className="ml-2 text-xs font-normal text-muted-foreground">
-                              currently {releasesHintText}
+                              {t("currently", { value: releasesHintText })}
                             </span>
                           )}
                         </Label>
@@ -862,16 +878,16 @@ export function MirrorOverridesDialog({
                             <SelectValue />
                           </SelectTrigger>
                           <SelectContent>
-                            <SelectItem value="inherit">Inherit</SelectItem>
-                            <SelectItem value="all">All</SelectItem>
-                            <SelectItem value="stable">Stable only</SelectItem>
-                            <SelectItem value="off">Off</SelectItem>
+                            <SelectItem value="inherit">{t("inherit")}</SelectItem>
+                            <SelectItem value="all">{tc("all")}</SelectItem>
+                            <SelectItem value="stable">{t("stableOnly")}</SelectItem>
+                            <SelectItem value="off">{tc("off")}</SelectItem>
                           </SelectContent>
                         </Select>
                       </div>
                       {releasesRowReason && (
                         <p className="text-xs text-muted-foreground">
-                          {releasesRowReason}
+                          {reasonText(releasesRowReason)}
                         </p>
                       )}
                     </div>
@@ -886,10 +902,10 @@ export function MirrorOverridesDialog({
                               : "flex-1"
                           }
                         >
-                          {MIRROR_OVERRIDE_LABELS.releaseLimit}
+                          {rowLabel("releaseLimit")}
                           {showReleaseLimitHint && (
                             <span className="ml-2 text-xs font-normal text-muted-foreground">
-                              currently {inheritedReleaseLimit}
+                              {t("currently", { value: String(inheritedReleaseLimit) })}
                             </span>
                           )}
                         </Label>
@@ -899,7 +915,7 @@ export function MirrorOverridesDialog({
                           inputMode="numeric"
                           min={1}
                           step={1}
-                          placeholder="Inherit"
+                          placeholder={t("inherit")}
                           className="w-32"
                           value={releaseLimitDraft}
                           disabled={releaseLimitDisabled}
@@ -910,10 +926,7 @@ export function MirrorOverridesDialog({
                         />
                       </div>
                       {!releaseLimitDisabled && releaseLimitInvalid && (
-                        <p className="text-xs text-destructive">
-                          Enter a whole number of 1 or more, or leave it empty to
-                          inherit.
-                        </p>
+                        <p className="text-xs text-destructive">{t("wholeNumberFromOne")}</p>
                       )}
                     </div>
 
@@ -927,13 +940,15 @@ export function MirrorOverridesDialog({
                               : "flex-1"
                           }
                         >
-                          {MIRROR_OVERRIDE_LABELS.releaseAssetLimit}
+                          {rowLabel("releaseAssetLimit")}
                           {showReleaseAssetLimitHint && (
                             <span className="ml-2 text-xs font-normal text-muted-foreground">
-                              currently{" "}
-                              {inheritedReleaseAssetLimit === null
-                                ? "all"
-                                : inheritedReleaseAssetLimit}
+                              {t("currently", {
+                                value:
+                                  inheritedReleaseAssetLimit === null
+                                    ? t("hintAll")
+                                    : String(inheritedReleaseAssetLimit),
+                              })}
                             </span>
                           )}
                         </Label>
@@ -943,7 +958,7 @@ export function MirrorOverridesDialog({
                           inputMode="numeric"
                           min={0}
                           step={1}
-                          placeholder="Inherit"
+                          placeholder={t("inherit")}
                           className="w-32"
                           value={releaseAssetLimitDraft}
                           disabled={releaseAssetLimitDisabled}
@@ -954,10 +969,7 @@ export function MirrorOverridesDialog({
                         />
                       </div>
                       {!releaseAssetLimitDisabled && releaseAssetLimitInvalid && (
-                        <p className="text-xs text-destructive">
-                          Enter a whole number of 0 or more, or leave it empty to
-                          inherit.
-                        </p>
+                        <p className="text-xs text-destructive">{t("wholeNumberFromZero")}</p>
                       )}
                     </div>
 
@@ -973,13 +985,15 @@ export function MirrorOverridesDialog({
                               : "flex-1"
                           }
                         >
-                          {MIRROR_OVERRIDE_LABELS.prereleaseLimit}
+                          {rowLabel("prereleaseLimit")}
                           {showPrereleaseLimitHint && (
                             <span className="ml-2 text-xs font-normal text-muted-foreground">
-                              currently{" "}
-                              {inheritedPrereleaseLimit === null
-                                ? "no limit"
-                                : inheritedPrereleaseLimit}
+                              {t("currently", {
+                                value:
+                                  inheritedPrereleaseLimit === null
+                                    ? t("hintNoLimit")
+                                    : String(inheritedPrereleaseLimit),
+                              })}
                             </span>
                           )}
                         </Label>
@@ -989,7 +1003,7 @@ export function MirrorOverridesDialog({
                           inputMode="numeric"
                           min={0}
                           step={1}
-                          placeholder="Inherit"
+                          placeholder={t("inherit")}
                           className="w-32"
                           value={prereleaseLimitDraft}
                           disabled={prereleaseLimitDisabled}
@@ -1001,15 +1015,10 @@ export function MirrorOverridesDialog({
                       </div>
                       {prereleaseLimitDisabled &&
                         prereleaseLimitReason === MIRROR_GATING_REASONS.stableOnly && (
-                          <p className="text-xs text-muted-foreground">
-                            Only stable releases are mirrored, so no pre-release is kept.
-                          </p>
+                          <p className="text-xs text-muted-foreground">{t("stableOnlyNote")}</p>
                         )}
                       {!prereleaseLimitDisabled && prereleaseLimitInvalid && (
-                        <p className="text-xs text-destructive">
-                          Enter a whole number of 0 or more, or leave it empty to
-                          inherit.
-                        </p>
+                        <p className="text-xs text-destructive">{t("wholeNumberFromZero")}</p>
                       )}
                     </div>
 
@@ -1025,13 +1034,15 @@ export function MirrorOverridesDialog({
                               : "flex-1"
                           }
                         >
-                          {MIRROR_OVERRIDE_LABELS.prereleaseAssetLimit}
+                          {rowLabel("prereleaseAssetLimit")}
                           {showPrereleaseAssetLimitHint && (
                             <span className="ml-2 text-xs font-normal text-muted-foreground">
-                              currently{" "}
-                              {inheritedPrereleaseAssetLimit === null
-                                ? "no limit"
-                                : inheritedPrereleaseAssetLimit}
+                              {t("currently", {
+                                value:
+                                  inheritedPrereleaseAssetLimit === null
+                                    ? t("hintNoLimit")
+                                    : String(inheritedPrereleaseAssetLimit),
+                              })}
                             </span>
                           )}
                         </Label>
@@ -1041,7 +1052,7 @@ export function MirrorOverridesDialog({
                           inputMode="numeric"
                           min={0}
                           step={1}
-                          placeholder="Inherit"
+                          placeholder={t("inherit")}
                           className="w-32"
                           value={prereleaseAssetLimitDraft}
                           disabled={prereleaseAssetLimitDisabled}
@@ -1052,10 +1063,7 @@ export function MirrorOverridesDialog({
                         />
                       </div>
                       {!prereleaseAssetLimitDisabled && prereleaseAssetLimitInvalid && (
-                        <p className="text-xs text-destructive">
-                          Enter a whole number of 0 or more, or leave it empty to
-                          inherit.
-                        </p>
+                        <p className="text-xs text-destructive">{t("wholeNumberFromZero")}</p>
                       )}
                     </div>
 
@@ -1073,26 +1081,25 @@ export function MirrorOverridesDialog({
                         onClick={() => setTagRulesOpen(true)}
                       >
                         <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-                        <span className="text-sm font-medium">Custom tag rules</span>
+                        <span className="text-sm font-medium">{t("customTagRules")}</span>
                         <span className="text-xs text-muted-foreground">
-                          optional
+                          {t("optional")}
                         </span>
                         <span className="ml-auto text-xs text-muted-foreground">
                           {tagPatternCount > 0
-                            ? `${tagPatternCount} set`
+                            ? t("tagRulesSet", { count: tagPatternCount })
                             : showTagsHint
-                              ? `currently ${inheritedTagText}`
-                              : "none set"}
+                              ? t("currently", { value: inheritedTagText })
+                              : t("tagRulesNoneSet")}
                         </span>
                       </button>
                       {releaseTagsReason ? (
                         <p className="text-xs text-muted-foreground">
-                          {releaseTagsReason}
+                          {reasonText(releaseTagsReason)}
                         </p>
                       ) : tagPatternsInvalid ? (
                         <p className="text-xs text-destructive">
-                          {unusableTagPatterns.join(", ")} cannot be used as a tag
-                          pattern.
+                          {t("cannotBeTagPattern", { entries: unusableTagPatterns.join(", ") })}
                         </p>
                       ) : null}
                     </div>
@@ -1117,10 +1124,10 @@ export function MirrorOverridesDialog({
                       htmlFor={`override-${key}`}
                       className={isDisabled ? "flex-1 text-muted-foreground" : "flex-1"}
                     >
-                      {MIRROR_OVERRIDE_LABELS[key]}
+                      {rowLabel(key)}
                       {showHint && (
                         <span className="ml-2 text-xs font-normal text-muted-foreground">
-                          currently {inherited ? "on" : "off"}
+                          {t("currently", { value: inherited ? t("hintOn") : t("hintOff") })}
                         </span>
                       )}
                     </Label>
@@ -1135,15 +1142,15 @@ export function MirrorOverridesDialog({
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="inherit">Inherit</SelectItem>
-                        <SelectItem value="on">On</SelectItem>
-                        <SelectItem value="off">Off</SelectItem>
+                        <SelectItem value="inherit">{t("inherit")}</SelectItem>
+                        <SelectItem value="on">{tc("on")}</SelectItem>
+                        <SelectItem value="off">{tc("off")}</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
                   {isDisabled && (
                     <p className="text-xs text-muted-foreground">
-                      {disabledReason}
+                      {reasonText(disabledReason)}
                     </p>
                   )}
                 </div>
@@ -1157,9 +1164,7 @@ export function MirrorOverridesDialog({
               return row;
             })}
 
-            <p className="text-xs text-muted-foreground">
-              Inherit uses the {inheritedLabel}.
-            </p>
+            <p className="text-xs text-muted-foreground">{inheritNote}</p>
           </div>
         </div>
 
@@ -1169,14 +1174,14 @@ export function MirrorOverridesDialog({
             onClick={handleResetAll}
             disabled={isSaving || overriddenCount === 0}
           >
-            Reset all
+            {t("resetAll")}
           </Button>
           <Button
             variant="outline"
             onClick={() => onOpenChange(false)}
             disabled={isSaving}
           >
-            Cancel
+            {tc("cancel")}
           </Button>
           <Button
             onClick={handleSave}
@@ -1194,7 +1199,7 @@ export function MirrorOverridesDialog({
               (targetKind === "repository" && imageNamesInvalid)
             }
           >
-            {isSaving ? "Saving..." : "Save"}
+            {isSaving ? tc("saving") : tc("save")}
           </Button>
         </DialogFooter>
 

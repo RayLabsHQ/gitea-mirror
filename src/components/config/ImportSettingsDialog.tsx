@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { CircleCheck, FileJson, LoaderCircle, TriangleAlert, Upload } from "lucide-react";
 import { toast } from "sonner";
+import { useTranslations } from "use-intl";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -17,25 +18,31 @@ import type { SettingsImportSummary } from "@/lib/settings-import";
 const IMPORT_API_PATH = withBase("/api/config/import");
 const MAX_LISTED = 6;
 
-const SECTION_LABELS: Record<string, string> = {
-  githubConfig: "Sources",
-  giteaConfig: "Destination and mirroring",
-  include: "Include list",
-  exclude: "Exclude list",
-  scheduleConfig: "Schedule",
-  cleanupConfig: "Cleanup",
-  notificationConfig: "Notifications",
-};
+/** The settings sections a file can hold, named under config.importSettings.sections. */
+const SECTIONS = [
+  "githubConfig",
+  "giteaConfig",
+  "include",
+  "exclude",
+  "scheduleConfig",
+  "cleanupConfig",
+  "notificationConfig",
+] as const;
 
-/** "giteaConfig.releaseLimit" → "Destination and mirroring: release limit". */
-function describeSettingPath(path: string): string {
+type Section = (typeof SECTIONS)[number];
+
+const isSection = (value: string): value is Section => (SECTIONS as readonly string[]).includes(value);
+
+/**
+ * "giteaConfig.releaseLimit" → { section: "giteaConfig", fields: "release limit" }.
+ * The field words come from the setting's name, so they stay English.
+ */
+function splitSettingPath(path: string): { section: string; fields: string } {
   const [section, ...rest] = path.split(".");
-  const label = SECTION_LABELS[section] ?? section;
-  if (rest.length === 0) return label;
-  const words = rest
+  const fields = rest
     .map((part) => part.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase().replace(/\burl\b/, "address"))
     .join(", ");
-  return `${label}: ${words}`;
+  return { section, fields };
 }
 
 interface ImportResponse {
@@ -68,6 +75,7 @@ function ChangeList({
   extra?: string;
   tone?: "muted" | "amber";
 }) {
+  const t = useTranslations("config.importSettings");
   if (items.length === 0 && !extra) return null;
   const shown = items.slice(0, MAX_LISTED);
   const rest = items.length - shown.length;
@@ -88,7 +96,7 @@ function ChangeList({
               {item}
             </li>
           ))}
-          {rest > 0 && <li className="pt-1 text-muted-foreground">and {rest} more</li>}
+          {rest > 0 && <li className="pt-1 text-muted-foreground">{t("andMore", { count: rest })}</li>}
         </ul>
       )}
       {extra && <p className="text-[12px] text-muted-foreground">{extra}</p>}
@@ -111,11 +119,20 @@ function hasChanges(summary: SettingsImportSummary): boolean {
 }
 
 function SummaryView({ summary, applied }: { summary: SettingsImportSummary; applied: boolean }) {
-  const unchanged = (count: number) => (count > 0 ? `${count} already match` : undefined);
+  const t = useTranslations("config.importSettings");
+  const unchanged = (count: number) => (count > 0 ? t("alreadyMatch", { count }) : undefined);
+  /** "giteaConfig.releaseLimit" → "Destination and mirroring: release limit". */
+  const describeSettingPath = (path: string) => {
+    const { section, fields } = splitSettingPath(path);
+    const label = isSection(section) ? t(`sections.${section}`) : section;
+    return fields ? t("settingPath", { section: label, fields }) : label;
+  };
+  const sourceStatus = (enabled: boolean) =>
+    applied ? (enabled ? "added" : "addedOff") : enabled ? "toAdd" : "toAddOff";
   const todo =
     summary.todo.length > 0 ? (
       <div className="space-y-1.5 rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2">
-        <p className="text-sm font-medium">{applied ? "Left to do" : "After the import"}</p>
+        <p className="text-sm font-medium">{applied ? t("leftToDo") : t("afterImport")}</p>
         <ul className="list-disc space-y-1 pl-4 text-[12px] text-muted-foreground">
           {summary.todo.map((item) => (
             <li key={item}>{item}</li>
@@ -129,35 +146,37 @@ function SummaryView({ summary, applied }: { summary: SettingsImportSummary; app
       {applied && todo}
       {!hasChanges(summary) && (
         <p className="text-sm text-muted-foreground">
-          {applied ? "Nothing needed to change." : "This instance already matches the file."}
+          {applied ? t("nothingChanged") : t("alreadyMatches")}
         </p>
       )}
-      <ChangeList title="Settings" items={summary.settings.map(describeSettingPath)} />
+      <ChangeList title={t("settingsTitle")} items={summary.settings.map(describeSettingPath)} />
       <ChangeList
-        title="Sources"
+        title={t("sourcesTitle")}
         items={[
-          ...summary.sources.added.map((s) => `${s.name}: ${applied ? "added" : "to add"}${s.enabled ? "" : ", turned off"}`),
+          ...summary.sources.added.map((s) =>
+            t("sourceAdded", { name: s.name, status: sourceStatus(s.enabled) })
+          ),
           ...summary.sources.updated.map(rowLine),
         ]}
         extra={unchanged(summary.sources.unchanged)}
       />
       <ChangeList
-        title="Organizations"
+        title={t("organizationsTitle")}
         items={summary.organizations.updated.map(rowLine)}
         extra={unchanged(summary.organizations.unchanged)}
       />
       <ChangeList
-        title="Repositories"
+        title={t("repositoriesTitle")}
         items={summary.repositories.updated.map(rowLine)}
         extra={unchanged(summary.repositories.unchanged)}
       />
       <ChangeList
-        title="Not on this instance yet"
+        title={t("notFoundTitle")}
         items={[...summary.organizations.notFound, ...summary.repositories.notFound].map((row) => row.name)}
         tone="amber"
       />
       {!applied && todo}
-      <ChangeList title="Not imported" items={summary.skipped} />
+      <ChangeList title={t("notImportedTitle")} items={summary.skipped} />
     </div>
   );
 }
@@ -173,6 +192,8 @@ interface ImportSettingsDialogProps {
  * checks; the dialog only shows the preview and the result.
  */
 export function ImportSettingsDialog({ onImported }: ImportSettingsDialogProps) {
+  const t = useTranslations("config.importSettings");
+  const tc = useTranslations("common");
   const [open, setOpen] = useState(false);
   const [fileName, setFileName] = useState<string | null>(null);
   const [file, setFile] = useState<unknown>(null);
@@ -200,7 +221,7 @@ export function ImportSettingsDialog({ onImported }: ImportSettingsDialogProps) 
     try {
       parsed = JSON.parse(await picked.text());
     } catch {
-      setError({ message: "This file is not JSON. Choose a file made with Export settings.", details: [] });
+      setError({ message: t("notJson"), details: [] });
       return;
     }
     setFile(parsed);
@@ -208,12 +229,12 @@ export function ImportSettingsDialog({ onImported }: ImportSettingsDialogProps) 
     try {
       const { data } = await postImport({ file: parsed });
       if (!data.success || !data.summary) {
-        setError({ message: data.message || "The file could not be read.", details: data.details ?? [] });
+        setError({ message: data.message || t("unreadable"), details: data.details ?? [] });
         return;
       }
       setSummary(data.summary);
     } catch {
-      setError({ message: "Could not reach the server.", details: [] });
+      setError({ message: t("unreachable"), details: [] });
     } finally {
       setLoading(false);
     }
@@ -234,18 +255,17 @@ export function ImportSettingsDialog({ onImported }: ImportSettingsDialogProps) 
         return;
       }
       if (!data.success || !data.summary) {
-        setError({ message: data.message || "The import failed.", details: data.details ?? [] });
+        setError({ message: data.message || t("importFailed"), details: data.details ?? [] });
         return;
       }
       setSummary(data.summary);
       setApplied(true);
-      toast.success("Settings imported", {
-        description:
-          data.summary.todo.length > 0 ? "Some things are left to do, listed in the dialog." : undefined,
+      toast.success(t("importedToast"), {
+        description: data.summary.todo.length > 0 ? t("importedToastLeftToDo") : undefined,
       });
       await onImported();
     } catch {
-      setError({ message: "Could not reach the server.", details: [] });
+      setError({ message: t("unreachable"), details: [] });
     } finally {
       setLoading(false);
     }
@@ -260,14 +280,14 @@ export function ImportSettingsDialog({ onImported }: ImportSettingsDialogProps) 
         type="button"
         variant="outline"
         size="sm"
-        title="Restore settings from a file made with Export settings"
+        title={t("buttonTitle")}
         onClick={() => {
           reset();
           setOpen(true);
         }}
       >
         <Upload className="mr-2 h-4 w-4" />
-        Import settings
+        {t("title")}
       </Button>
       <Dialog
         open={open}
@@ -279,12 +299,8 @@ export function ImportSettingsDialog({ onImported }: ImportSettingsDialogProps) 
         {/* Header and buttons stay in view; only the middle scrolls. */}
         <DialogContent className="flex max-h-[min(90vh,52rem)] flex-col sm:max-w-[520px]">
           <DialogHeader>
-            <DialogTitle>Import settings</DialogTitle>
-            <DialogDescription>
-              Restore settings, sources and organization and repository choices from a file made with Export
-              settings. You will see what changes before anything is saved. Tokens are not in the file, so you
-              enter those again.
-            </DialogDescription>
+            <DialogTitle>{t("title")}</DialogTitle>
+            <DialogDescription>{t("description")}</DialogDescription>
           </DialogHeader>
 
           <div className="-mx-6 min-h-0 flex-1 space-y-4 overflow-y-auto px-6">
@@ -307,7 +323,8 @@ export function ImportSettingsDialog({ onImported }: ImportSettingsDialogProps) 
               >
                 <FileJson className="h-6 w-6" />
                 <span>
-                  <span className="font-medium text-foreground">Choose a settings file</span>
+                  <span className="font-medium text-foreground">{t("chooseFile")}</span>
+                  {/* i18n-ignore */}
                   <span className="block text-[12px]">gitea-mirror-settings-….json</span>
                 </span>
               </label>
@@ -330,7 +347,7 @@ export function ImportSettingsDialog({ onImported }: ImportSettingsDialogProps) 
                     disabled={loading}
                     onClick={() => inputRef.current?.click()}
                   >
-                    Choose another
+                    {t("chooseAnother")}
                   </Button>
                 )}
               </div>
@@ -339,7 +356,7 @@ export function ImportSettingsDialog({ onImported }: ImportSettingsDialogProps) 
             {loading && !summary && (
               <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
                 <LoaderCircle className="h-4 w-4 animate-spin" />
-                Reading the file…
+                {t("reading")}
               </div>
             )}
 
@@ -359,7 +376,7 @@ export function ImportSettingsDialog({ onImported }: ImportSettingsDialogProps) 
             {applied && (
               <p className="flex items-center gap-2 text-sm text-emerald-600 dark:text-emerald-500">
                 <CircleCheck className="h-4 w-4" />
-                Imported.
+                {t("imported")}
               </p>
             )}
 
@@ -377,7 +394,7 @@ export function ImportSettingsDialog({ onImported }: ImportSettingsDialogProps) 
                     onCheckedChange={(checked) => setConfirmDestination(checked === true)}
                     disabled={loading}
                   />
-                  Switch the destination anyway
+                  {t("switchDestination")}
                 </label>
               </div>
             )}
@@ -386,16 +403,16 @@ export function ImportSettingsDialog({ onImported }: ImportSettingsDialogProps) 
           <DialogFooter>
             {applied ? (
               <Button type="button" onClick={() => setOpen(false)}>
-                Done
+                {tc("done")}
               </Button>
             ) : (
               <>
                 <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={loading}>
-                  Cancel
+                  {tc("cancel")}
                 </Button>
                 <Button type="button" onClick={() => void apply()} disabled={loading || !canApply}>
                   {loading && summary ? <LoaderCircle className="h-4 w-4 animate-spin" /> : null}
-                  Import
+                  {tc("import")}
                 </Button>
               </>
             )}

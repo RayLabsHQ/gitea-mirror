@@ -879,19 +879,23 @@ export function mirrorOptionsToFlags(
   };
 }
 
-/** Reasons a toggle is disabled. Shown verbatim in the dialog. */
+/**
+ * Why a toggle is disabled, as a code. The overrides dialog shows the text of
+ * each under config.overrides.reasons in src/i18n/messages.
+ */
 export const MIRROR_GATING_REASONS = {
-  starredCodeOnly:
-    "Starred repos mirror code only (Advanced Options > starred code only)",
-  labelsFollowIssues: "Issues mirroring already syncs labels",
-  issuesOff: "Issues are not being mirrored",
-  pullRequestsOff: "Pull requests are not being mirrored",
-  nothingWithUploads: "Issues, pull requests, discussions and advisories are not being mirrored",
-  releasesOff: "Releases are not being mirrored",
-  containerImagesOff: "Container images are not being copied",
-  stableOnly: "Only stable releases are mirrored (Release type)",
-  pushTarget: "Not available for GitHub and GitLab destinations: only branches and tags are pushed",
+  starredCodeOnly: "starredCodeOnly",
+  labelsFollowIssues: "labelsFollowIssues",
+  issuesOff: "issuesOff",
+  pullRequestsOff: "pullRequestsOff",
+  nothingWithUploads: "nothingWithUploads",
+  releasesOff: "releasesOff",
+  containerImagesOff: "containerImagesOff",
+  stableOnly: "stableOnly",
+  pushTarget: "pushTarget",
 } as const;
+
+export type MirrorGatingReason = (typeof MIRROR_GATING_REASONS)[keyof typeof MIRROR_GATING_REASONS];
 
 /** key -> reason it cannot take effect. Absent key means editable. */
 export type MirrorOverrideGating = Partial<
@@ -903,7 +907,7 @@ export type MirrorOverrideGating = Partial<
     | MirrorOverrideImageKey
     | RepositoryListOverrideKey
     | OrgSelectionOverrideKey,
-    string
+    MirrorGatingReason
   >
 >;
 
@@ -1051,47 +1055,18 @@ export function getMirrorOverrideGating({
   return gating;
 }
 
-export const MIRROR_OVERRIDE_LABELS: Record<
+/**
+ * Every setting the overrides dialog has a row for. Their labels are under
+ * config.overrides.labels in src/i18n/messages.
+ */
+export type MirrorOverrideLabelKey =
   | MirrorOverrideKey
   | MirrorOverrideLimitKey
   | MirrorOverrideChoiceKey
   | MirrorOverridePatternKey
   | MirrorOverrideImageKey
   | RepositoryListOverrideKey
-  | OrgSelectionOverrideKey,
-  string
-> = {
-  lfs: "Git LFS files",
-  wiki: "Wiki",
-  mirrorReleases: "Releases",
-  mirrorMetadata: "Metadata",
-  mirrorIssues: "Issues",
-  mirrorIssueComments: "Issue comments",
-  mirrorIssueMedia: "Issue images and attachments",
-  mirrorIssueState: "Issue state",
-  mirrorPullRequests: "Pull requests",
-  mirrorPullRequestComments: "Pull request comments and reviews",
-  mirrorLabels: "Labels",
-  mirrorMilestones: "Milestones",
-  mirrorSecurityAdvisories: "Security advisories",
-  mirrorDiscussions: "Discussions",
-  mirrorUploads: "Uploaded images and files",
-  mirrorContainerImages: "Container images",
-  // Same words as the release table on the Configuration page.
-  releaseLimit: "Releases to keep",
-  releaseAssetLimit: "Releases with assets",
-  prereleaseLimit: "Pre-releases to keep",
-  prereleaseAssetLimit: "Pre-releases with assets",
-  releaseType: "Release type",
-  releaseIncludeTags: "Include tags",
-  releaseExcludeTags: "Exclude tags",
-  // Same words as the container image settings on the Configuration page.
-  containerImageLimit: "Keep latest",
-  containerImageKeepTags: "Always copy",
-  containerImageSkipTags: "Skip tags",
-  containerImageNames: "Image names",
-  skipForks: "Skip forks",
-};
+  | OrgSelectionOverrideKey;
 
 /**
  * Normalize a persisted overrides value into a plain object.

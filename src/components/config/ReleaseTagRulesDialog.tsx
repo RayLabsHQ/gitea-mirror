@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Check, XCircle } from "lucide-react";
+import { useTranslations } from "use-intl";
 import {
   Dialog,
   DialogContent,
@@ -50,7 +51,8 @@ type PreviewRepository = {
 
 type PreviewState =
   | { status: "loading" }
-  | { status: "error"; error: string }
+  /** `error` is the server's message; without one the dialog words `httpStatus`. */
+  | { status: "error"; error: string | null; httpStatus?: number }
   | {
       status: "ready";
       destination: string;
@@ -116,6 +118,8 @@ export function ReleaseTagRulesDialog({
   previewRepositories,
   releaseType = "all",
 }: ReleaseTagRulesDialogProps) {
+  const t = useTranslations("config.releaseRules");
+  const tc = useTranslations("common");
   const [includeText, setIncludeText] = useState("");
   const [excludeText, setExcludeText] = useState("");
   const [preview, setPreview] = useState<PreviewState | null>(null);
@@ -155,8 +159,8 @@ export function ReleaseTagRulesDialog({
         if (!response.ok || data?.success === false) {
           setPreview({
             status: "error",
-            error:
-              typeof data?.error === "string" ? data.error : `Request failed (${response.status})`,
+            error: typeof data?.error === "string" ? data.error : null,
+            httpStatus: response.status,
           });
           return;
         }
@@ -170,7 +174,7 @@ export function ReleaseTagRulesDialog({
         if (controller.signal.aborted) return;
         setPreview({
           status: "error",
-          error: error instanceof Error ? error.message : "The destination could not be reached",
+          error: error instanceof Error ? error.message : null,
         });
       }
     })();
@@ -193,8 +197,8 @@ export function ReleaseTagRulesDialog({
   const include = readTagRuleDraft(includeText);
   const exclude = readTagRuleDraft(excludeText);
   const unusable = [
-    ...include.unusable.map((pattern) => `Include: ${pattern}`),
-    ...exclude.unusable.map((pattern) => `Exclude: ${pattern}`),
+    ...include.unusable.map((pattern) => t("unusableInclude", { pattern })),
+    ...exclude.unusable.map((pattern) => t("unusableExclude", { pattern })),
   ];
 
   // Re-run what the retention pass does to the destination: a published release
@@ -220,16 +224,13 @@ export function ReleaseTagRulesDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Custom release tag rules</DialogTitle>
-          <DialogDescription>
-            Narrow which releases are mirrored by their tag name. An excluded tag
-            wins when both lists name it.
-          </DialogDescription>
+          <DialogTitle>{t("title")}</DialogTitle>
+          <DialogDescription>{t("description")}</DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4">
           <div className="space-y-1">
-            <Label htmlFor="tag-rules-include">Include tags</Label>
+            <Label htmlFor="tag-rules-include">{t("includeLabel")}</Label>
             <Input
               id="tag-rules-include"
               type="text"
@@ -237,14 +238,11 @@ export function ReleaseTagRulesDialog({
               value={includeText}
               onChange={(e) => setIncludeText(e.target.value)}
             />
-            <p className="text-xs text-muted-foreground">
-              When set, only releases whose tag matches one of these are mirrored.
-              Empty means no include filter.
-            </p>
+            <p className="text-xs text-muted-foreground">{t("includeHelp")}</p>
           </div>
 
           <div className="space-y-1">
-            <Label htmlFor="tag-rules-exclude">Exclude tags</Label>
+            <Label htmlFor="tag-rules-exclude">{t("excludeLabel")}</Label>
             <Input
               id="tag-rules-exclude"
               type="text"
@@ -252,34 +250,31 @@ export function ReleaseTagRulesDialog({
               value={excludeText}
               onChange={(e) => setExcludeText(e.target.value)}
             />
-            <p className="text-xs text-muted-foreground">
-              Releases whose tag matches one of these are skipped, even when an
-              include pattern matches. Empty means no exclude filter.
-            </p>
+            <p className="text-xs text-muted-foreground">{t("excludeHelp")}</p>
           </div>
 
           <p className="text-xs text-muted-foreground">
-            Patterns are matched against the whole tag name, ignoring case:{" "}
-            <code className="rounded bg-muted px-1 py-0.5">v1.*</code> matches v1.4
-            and v1.4.0, <code className="rounded bg-muted px-1 py-0.5">?</code> is
-            exactly one character, and{" "}
-            <code className="rounded bg-muted px-1 py-0.5">/^\d+\.\d+$/</code> is a
-            regular expression. Up to {MAX_RELEASE_TAG_PATTERNS} patterns of{" "}
-            {MAX_RELEASE_TAG_PATTERN_LENGTH} characters each. Releases already in
-            Gitea that stop matching are removed on the next sync.
+            {t.rich("syntax", {
+              code: (chunks) => <code className="rounded bg-muted px-1 py-0.5">{chunks}</code>,
+              glob: "v1.*",
+              single: "?",
+              regex: "/^\\d+\\.\\d+$/",
+              max: MAX_RELEASE_TAG_PATTERNS,
+              length: MAX_RELEASE_TAG_PATTERN_LENGTH,
+            })}
           </p>
 
           {previewRepositories && previewRepositories.length > 0 ? (
             <div className="space-y-2 rounded-md border p-3">
               {previewRepositories.length > 1 ? (
                 <div className="space-y-1">
-                  <Label htmlFor="tag-rules-preview-repo">Preview repository</Label>
+                  <Label htmlFor="tag-rules-preview-repo">{t("previewRepository")}</Label>
                   <Select
                     value={selectedRepoId ?? ""}
                     onValueChange={(next) => setSelectedRepoId(next)}
                   >
                     <SelectTrigger id="tag-rules-preview-repo" className="w-full">
-                      <SelectValue placeholder="Choose a repository" />
+                      <SelectValue placeholder={t("chooseRepository")} />
                     </SelectTrigger>
                     <SelectContent>
                       {previewRepositories.map((repository) => (
@@ -292,7 +287,7 @@ export function ReleaseTagRulesDialog({
                 </div>
               ) : null}
               <div className="flex items-center justify-between gap-2">
-                <span className="text-sm font-medium">Already in Gitea</span>
+                <span className="text-sm font-medium">{t("alreadyInGitea")}</span>
                 {preview?.status === "ready" && preview.releases.length > 0 ? (
                   <span
                     className={cn(
@@ -301,25 +296,30 @@ export function ReleaseTagRulesDialog({
                     )}
                   >
                     {removed.length === 0
-                      ? `all ${kept.length} kept`
-                      : `${removed.length} of ${preview.releases.length} would be removed`}
+                      ? t("allKept", { count: kept.length })
+                      : t("wouldBeRemoved", { removed: removed.length, total: preview.releases.length })}
                   </span>
                 ) : null}
               </div>
 
               {preview?.status === "loading" ? (
-                <p className="text-xs text-muted-foreground">Checking the destination…</p>
+                <p className="text-xs text-muted-foreground">{t("checkingDestination")}</p>
               ) : null}
 
               {preview?.status === "error" ? (
-                <p className="text-xs text-destructive">{preview.error}</p>
+                <p className="text-xs text-destructive">
+                  {preview.error ??
+                    (preview.httpStatus !== undefined
+                      ? t("requestFailed", { status: String(preview.httpStatus) })
+                      : t("unreachable"))}
+                </p>
               ) : null}
 
               {preview?.status === "ready" && preview.releases.length === 0 ? (
                 <p className="text-xs text-muted-foreground">
                   {preview.destination
-                    ? `Nothing is published in ${preview.destination} yet.`
-                    : "Nothing is published there yet."}
+                    ? t("nothingPublishedIn", { destination: preview.destination })
+                    : t("nothingPublished")}
                 </p>
               ) : null}
 
@@ -342,11 +342,9 @@ export function ReleaseTagRulesDialog({
                     ))}
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    The destination is checked against these rules on every sync, so a
-                    crossed-out release is deleted the next time this repository syncs.
                     {preview.truncated
-                      ? ` Only the newest ${preview.releases.length} published releases are listed.`
-                      : ""}
+                      ? t("previewNoteTruncated", { count: preview.releases.length })
+                      : t("previewNote")}
                   </p>
                 </>
               ) : null}
@@ -355,14 +353,14 @@ export function ReleaseTagRulesDialog({
 
           {unusable.length > 0 && (
             <p className="rounded-md bg-destructive/10 px-3 py-2 text-xs text-destructive">
-              Cannot be used: {unusable.join(", ")}
+              {t("cannotBeUsed", { entries: unusable.join(", ") })}
             </p>
           )}
         </div>
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
+            {tc("cancel")}
           </Button>
           <Button
             onClick={() => {
@@ -371,7 +369,7 @@ export function ReleaseTagRulesDialog({
             }}
             disabled={unusable.length > 0}
           >
-            Save rules
+            {t("saveRules")}
           </Button>
         </DialogFooter>
       </DialogContent>
