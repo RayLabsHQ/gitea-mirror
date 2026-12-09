@@ -27,6 +27,7 @@ import type {
   MirrorStrategy,
 } from "@/types/config";
 import { toast } from "sonner";
+import { useTranslations } from "use-intl";
 import { OrganizationStrategy } from "./OrganizationStrategy";
 import { OrganizationConfiguration } from "./OrganizationConfiguration";
 import { MirrorPlacementFooter } from "./MirrorPlacement";
@@ -71,6 +72,8 @@ const destinationProviders: {
 const HOSTED_DEFAULT_URLS = new Set(Object.values(DESTINATION_PROVIDER_DEFAULT_URLS));
 
 export function GiteaConfigForm({ config, setConfig, onAutoSave, isAutoSaving, githubUsername, destinationLock, part = "connection" }: GiteaConfigFormProps) {
+  const t = useTranslations("config.destination");
+  const tCommon = useTranslations("common");
   const [isLoading, setIsLoading] = useState(false);
   const [destinationUnlocked, setDestinationUnlocked] = useState(false);
   const destinationLocked = Boolean(destinationLock?.locked) && !destinationUnlocked;
@@ -169,8 +172,7 @@ export function GiteaConfigForm({ config, setConfig, onAutoSave, isAutoSaving, g
       config.preserveOrgStructure !== checked
     ) {
       toast.info(
-        "Changing this setting may affect how repositories are accessed in Gitea. " +
-          "Existing mirrored repositories will still be accessible during sync operations.",
+        t("preserveOrgNotice"),
         {
           duration: 6000,
           position: "top-center",
@@ -202,7 +204,7 @@ export function GiteaConfigForm({ config, setConfig, onAutoSave, isAutoSaving, g
 
   const testConnection = async () => {
     if (!hasAnyToken || (!isPushTarget && !config.url)) {
-      toast.error(`${providerLabel} URL and token are required to test the connection`);
+      toast.error(t("urlTokenRequired", { provider: providerLabel }));
       return;
     }
 
@@ -215,17 +217,17 @@ export function GiteaConfigForm({ config, setConfig, onAutoSave, isAutoSaving, g
       });
       if (result.success) {
         setServerInfo(result.serverInfo ?? null);
-        toast.success(`Successfully connected to ${providerLabel}!`);
+        toast.success(t("connected", { provider: providerLabel }));
       } else {
         setServerInfo(null);
         toast.error(
-          result.message || `Failed to connect to ${providerLabel}. Please check your URL and token.`
+          result.message || t("connectFailed", { provider: providerLabel })
         );
       }
     } catch (error) {
       setServerInfo(null);
       toast.error(
-        error instanceof Error ? error.message : "An unknown error occurred"
+        error instanceof Error ? error.message : tCommon("unknownError")
       );
     } finally {
       setIsLoading(false);
@@ -234,16 +236,19 @@ export function GiteaConfigForm({ config, setConfig, onAutoSave, isAutoSaving, g
 
   const serverInfoLabel = (info: GiteaServerInfo): string => {
     if (info.type === "github" || info.type === "gitlab") {
-      return `Connected to ${info.version}`;
+      return t("serverConnected", { version: info.version });
     }
-    return `${info.type === "forgejo" ? "Forgejo" : "Gitea"} ${info.version} detected`;
+    return t("serverDetected", {
+      product: info.type === "forgejo" ? "Forgejo" : "Gitea",
+      version: info.version,
+    });
   };
 
   if (part === "connection") {
     return (
       <SettingsCard
         icon={providerMeta.icon}
-        title={`${providerLabel} Connection`}
+        title={t("connectionTitle", { provider: providerLabel })}
         headerAction={
           <div className="flex items-center gap-3">
             {isAutoSaving && (
@@ -257,7 +262,7 @@ export function GiteaConfigForm({ config, setConfig, onAutoSave, isAutoSaving, g
               disabled={isLoading || !hasAnyToken || (!isPushTarget && !config.url)}
             >
               <PlugZap className="mr-1.5 h-3.5 w-3.5" />
-              {isLoading ? "Testing..." : "Test"}
+              {isLoading ? tCommon("testing") : tCommon("test")}
             </Button>
           </div>
         }
@@ -272,23 +277,28 @@ export function GiteaConfigForm({ config, setConfig, onAutoSave, isAutoSaving, g
             <Alert variant="warning">
               <AlertTriangle className="h-4 w-4" />
               <AlertTitle>
-                Forgejo {serverInfo.version} has a known mirror-credential bug
+                {t("forgejoBugTitle", { version: serverInfo.version })}
               </AlertTitle>
               <AlertDescription>
                 <p>
-                  Pull-mirror credentials sent via Forgejo's migrate API aren't persisted on this version, so subsequent syncs of private repos fail with <code className="text-xs font-mono bg-amber-100 dark:bg-amber-900/40 px-1 py-0.5 rounded">terminal prompts disabled</code>. Fixed in Forgejo 15.0.0 (
-                  <a
-                    href="https://codeberg.org/forgejo/forgejo/pulls/11909"
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="underline underline-offset-2"
-                  >
-                    PR #11909
-                  </a>
-                  ).
+                  {t.rich("forgejoBugBody", {
+                    code: (chunks) => (
+                      <code className="text-xs font-mono bg-amber-100 dark:bg-amber-900/40 px-1 py-0.5 rounded">{chunks}</code>
+                    ),
+                    link: (chunks) => (
+                      <a
+                        href="https://codeberg.org/forgejo/forgejo/pulls/11909"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="underline underline-offset-2"
+                      >
+                        {chunks}
+                      </a>
+                    ),
+                  })}
                 </p>
                 <p>
-                  Upgrade Forgejo to 15.0.0 or later, then delete and re-mirror affected repos — or open each repo's Settings → Mirror Settings in Forgejo and re-enter the GitHub token once.
+                  {t("forgejoBugFix")}
                 </p>
               </AlertDescription>
             </Alert>
@@ -299,7 +309,7 @@ export function GiteaConfigForm({ config, setConfig, onAutoSave, isAutoSaving, g
               htmlFor="destination-provider"
               className="text-xs font-medium text-muted-foreground"
             >
-              Destination
+              {t("destinationLabel")}
             </Label>
             <Select value={provider} onValueChange={handleProviderChange} disabled={destinationLocked}>
               <SelectTrigger id="destination-provider" className="w-full">
@@ -323,23 +333,24 @@ export function GiteaConfigForm({ config, setConfig, onAutoSave, isAutoSaving, g
             </Select>
             <p className="text-[11px] text-muted-foreground/80">
               {isPushTarget
-                ? `${providerLabel} has no pull mirror API, so this app keeps a bare clone of each source repository and pushes its branches and tags there.`
+                ? t("helpPush", { provider: providerLabel })
                 : provider === "forgejo"
-                  ? "Where mirrors are created. Forgejo shares Gitea's API, so everything Gitea supports works here."
-                  : "Where mirrors are created."}
+                  ? t("helpForgejo")
+                  : t("helpGitea")}
             </p>
             {destinationLock?.locked && (
               <HostLockNotice
-                summary={`${destinationLock.mirroredCount} ${
-                  destinationLock.mirroredCount === 1 ? "repository is" : "repositories are"
-                } mirrored to this ${providerLabel}`}
-                title="Change the destination?"
+                summary={t("lockSummary", {
+                  count: destinationLock.mirroredCount,
+                  provider: providerLabel,
+                })}
+                title={t("changeTitle")}
                 consequences={[
-                  "Existing mirrors stay on the current server and are not moved.",
-                  "Syncing them from here fails until they exist on the new server or are removed and mirrored again.",
-                  "New mirrors go to the new server only.",
+                  t("consequenceStay"),
+                  t("consequenceSyncFails"),
+                  t("consequenceNewMirrors"),
                 ]}
-                changeLabel="Change destination"
+                changeLabel={t("changeDestination")}
                 unlocked={destinationUnlocked}
                 onUnlock={() => setDestinationUnlocked(true)}
               />
@@ -349,12 +360,10 @@ export function GiteaConfigForm({ config, setConfig, onAutoSave, isAutoSaving, g
           {isPushTarget && (
             <Alert>
               <UploadCloud className="h-4 w-4" />
-              <AlertTitle>Push target (beta)</AlertTitle>
+              <AlertTitle>{t("pushTargetTitle")}</AlertTitle>
               <AlertDescription>
                 <p>
-                  Branches and tags are pushed with force and prune, so the {providerLabel} copy always matches the
-                  source and is overwritten on every sync. Issues, pull requests, releases, wiki and LFS objects are
-                  not mirrored. Bare clones live in the data directory next to the database.
+                  {t("pushTargetBody", { provider: providerLabel })}
                 </p>
               </AlertDescription>
             </Alert>
@@ -365,7 +374,7 @@ export function GiteaConfigForm({ config, setConfig, onAutoSave, isAutoSaving, g
               htmlFor="gitea-username"
               className="text-xs font-medium text-muted-foreground"
             >
-              {isPushTarget ? "Account" : "Username"}
+              {isPushTarget ? t("account") : t("username")}
             </Label>
             <Input
               id="gitea-username"
@@ -374,12 +383,12 @@ export function GiteaConfigForm({ config, setConfig, onAutoSave, isAutoSaving, g
               autoComplete="off"
               value={config.username}
               onChange={handleChange}
-              placeholder={`Your ${providerLabel} username`}
+              placeholder={t("usernamePlaceholder", { provider: providerLabel })}
               required
             />
             {isPushTarget && (
               <p className="text-[11px] text-muted-foreground/80">
-                {`The user the token belongs to. Repositories go under this account, or under the ${orgNoun} the mirror strategy picks.`}
+                {t("accountHelp", { orgNoun })}
               </p>
             )}
           </div>
@@ -389,7 +398,7 @@ export function GiteaConfigForm({ config, setConfig, onAutoSave, isAutoSaving, g
               htmlFor="gitea-url"
               className="text-xs font-medium text-muted-foreground"
             >
-              {isPushTarget ? "Instance URL" : "Server URL"}
+              {isPushTarget ? t("instanceUrl") : t("serverUrl")}
             </Label>
             <Input
               id="gitea-url"
@@ -398,6 +407,7 @@ export function GiteaConfigForm({ config, setConfig, onAutoSave, isAutoSaving, g
               value={config.url}
               onChange={handleChange}
               placeholder={
+                // i18n-ignore: an example URL
                 DESTINATION_PROVIDER_DEFAULT_URLS[provider] ?? `https://your-${provider}-instance.com`
               }
               disabled={destinationLocked}
@@ -406,8 +416,8 @@ export function GiteaConfigForm({ config, setConfig, onAutoSave, isAutoSaving, g
             {isPushTarget && (
               <p className="text-[11px] text-muted-foreground/80">
                 {provider === "github"
-                  ? "github.com, or the URL of your GitHub Enterprise Server"
-                  : "gitlab.com, or the URL of your self hosted GitLab"}
+                  ? t("urlHelpGithub")
+                  : t("urlHelpGitlab")}
               </p>
             )}
           </div>
@@ -418,7 +428,7 @@ export function GiteaConfigForm({ config, setConfig, onAutoSave, isAutoSaving, g
                 htmlFor="gitea-external-url"
                 className="text-xs font-medium text-muted-foreground"
               >
-                External URL (optional)
+                {t("externalUrl")}
               </Label>
               <Input
                 id="gitea-external-url"
@@ -429,7 +439,7 @@ export function GiteaConfigForm({ config, setConfig, onAutoSave, isAutoSaving, g
                 placeholder="https://gitea.example.com"
               />
               <p className="text-[11px] text-muted-foreground/80">
-                Dashboard links only, syncing always uses the server URL
+                {t("externalUrlHelp")}
               </p>
             </div>
           )}
@@ -439,7 +449,7 @@ export function GiteaConfigForm({ config, setConfig, onAutoSave, isAutoSaving, g
               htmlFor="gitea-token"
               className="text-xs font-medium text-muted-foreground"
             >
-              Access token
+              {t("accessToken")}
             </Label>
             <Input
               id="gitea-token"
@@ -450,19 +460,17 @@ export function GiteaConfigForm({ config, setConfig, onAutoSave, isAutoSaving, g
               onChange={handleChange}
               placeholder={
                 config.hasToken
-                  ? "Saved. Leave empty to keep it"
-                  : `Your ${providerLabel} access token`
+                  ? t("tokenSaved")
+                  : t("tokenPlaceholder", { provider: providerLabel })
               }
               required={!config.hasToken}
             />
             <p className="text-[11px] text-muted-foreground/80">
               {isPushTarget
-                ? `A personal access token with the scopes ${PUSH_DESTINATION_TOKEN_SCOPES[provider].join(", ")}. ${
-                    provider === "github"
-                      ? "GitHub rejects pushes that add workflow files unless the token has the workflow scope."
-                      : "Groups the token cannot see are created as new top level groups."
-                  }`
-                : `Create one in ${providerLabel} under Settings → Applications`}
+                ? provider === "github"
+                  ? t("tokenHelpPushGithub", { scopes: PUSH_DESTINATION_TOKEN_SCOPES[provider].join(", ") })
+                  : t("tokenHelpPushGitlab", { scopes: PUSH_DESTINATION_TOKEN_SCOPES[provider].join(", ") })
+                : t("tokenHelpGitea", { provider: providerLabel })}
             </p>
           </div>
         </CardSection>
@@ -475,7 +483,7 @@ export function GiteaConfigForm({ config, setConfig, onAutoSave, isAutoSaving, g
       {/* Organization Structure */}
       <SettingsCard
         icon={Building2}
-        title="Organization Structure"
+        title={t("orgStructureTitle")}
         footer={
           <MirrorPlacementFooter />
         }

@@ -28,6 +28,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { apiRequest, showErrorToast } from '@/lib/utils';
 import { Download, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
+import { useTranslations } from 'use-intl';
 import { Skeleton } from '@/components/ui/skeleton';
 import { invalidateConfigCache } from '@/hooks/useConfigStatus';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -47,6 +48,8 @@ type ConfigState = {
 const CONFIG_API_PATH = withBase('/api/config');
 
 export function ConfigTabs() {
+  const t = useTranslations('config.tabs');
+  const tCommon = useTranslations('common');
   const [config, setConfig] = useState<ConfigState>({
     githubConfig: {
       provider: 'github',
@@ -195,27 +198,28 @@ export function ConfigTabs() {
         { method: 'POST' },
       );
       if (result.success) {
-        toast.success(
-          'Repositories imported. Head to the Repositories page to start mirroring.',
-        );
+        toast.success(t('importSuccess'));
         if (result.failedOrgs && result.failedOrgs.length > 0) {
           toast.warning(
-            `${result.failedOrgs.length} org${result.failedOrgs.length > 1 ? 's' : ''} failed to import (${result.failedOrgs.join(', ')}). Check the Organizations tab for details.`,
+            t('orgsFailed', {
+              count: result.failedOrgs.length,
+              orgs: result.failedOrgs.join(', '),
+            }),
           );
         }
         if (result.recoveredOrgs && result.recoveredOrgs > 0) {
-          toast.success(
-            `${result.recoveredOrgs} previously failed org${result.recoveredOrgs > 1 ? 's' : ''} recovered successfully.`,
-          );
+          toast.success(t('orgsRecovered', { count: result.recoveredOrgs }));
         }
       } else {
         toast.error(
-          `Import failed: ${result.message || 'Unknown error'}`,
+          t('importFailed', { message: result.message || t('unknownError') }),
         );
       }
     } catch (error) {
       toast.error(
-        `Import failed: ${error instanceof Error ? error.message : String(error)}`,
+        t('importFailed', {
+          message: error instanceof Error ? error.message : String(error),
+        }),
       );
     } finally {
       setIsSyncing(false);
@@ -276,7 +280,7 @@ export function ConfigTabs() {
           }
         } else {
           showErrorToast(
-            `Auto-save failed: ${result.message || 'Unknown error'}`,
+            t('autoSaveFailed', { message: result.message || t('unknownError') }),
             toast
           );
         }
@@ -341,7 +345,7 @@ export function ConfigTabs() {
           }
         } else {
           showErrorToast(
-            `Auto-save failed: ${result.message || 'Unknown error'}`,
+            t('autoSaveFailed', { message: result.message || t('unknownError') }),
             toast
           );
         }
@@ -394,7 +398,7 @@ export function ConfigTabs() {
           invalidateConfigCache();
         } else {
           showErrorToast(
-            `Auto-save failed: ${result.message || 'Unknown error'}`,
+            t('autoSaveFailed', { message: result.message || t('unknownError') }),
             toast
           );
         }
@@ -449,7 +453,7 @@ export function ConfigTabs() {
         } else {
           setGiteaSaveFailed(true);
           showErrorToast(
-            `Auto-save failed: ${result.message || 'Unknown error'}`,
+            t('autoSaveFailed', { message: result.message || t('unknownError') }),
             toast
           );
         }
@@ -488,7 +492,7 @@ export function ConfigTabs() {
         invalidateConfigCache();
       } else {
         showErrorToast(
-          `Auto-save failed: ${result.message || 'Unknown error'}`,
+          t('autoSaveFailed', { message: result.message || t('unknownError') }),
           toast
         );
       }
@@ -523,7 +527,7 @@ export function ConfigTabs() {
         invalidateConfigCache();
       } else {
         showErrorToast(
-          `Auto-save failed: ${result.message || 'Unknown error'}`,
+          t('autoSaveFailed', { message: result.message || t('unknownError') }),
           toast
         );
       }
@@ -569,7 +573,7 @@ export function ConfigTabs() {
           invalidateConfigCache();
         } else {
           showErrorToast(
-            `Auto-save failed: ${result.message || 'Unknown error'}`,
+            t('autoSaveFailed', { message: result.message || t('unknownError') }),
             toast
           );
         }
@@ -817,14 +821,14 @@ export function ConfigTabs() {
       disabled={isSyncing || !isGitHubConfigValid()}
       title={
         !isGitHubConfigValid()
-          ? 'Connect a source with a token first'
+          ? t('importConnectFirst')
           : isSyncing
-          ? 'Import in progress'
-          : 'Read the repositories every source can list'
+          ? t('importInProgress')
+          : t('importTooltip')
       }
     >
       <RefreshCw className={`mr-1.5 h-3.5 w-3.5${isSyncing ? ' animate-spin' : ''}`} />
-      {isSyncing ? 'Importing...' : 'Import repositories'}
+      {isSyncing ? tCommon('importing') : t('importRepos')}
     </Button>
   );
 
@@ -850,11 +854,10 @@ export function ConfigTabs() {
       <div className="flex flex-col md:flex-row justify-between gap-y-4 items-start">
         <div className="flex flex-col gap-y-1.5">
           <h1 className="text-2xl font-semibold leading-none tracking-tight">
-            Configuration
+            {t('title')}
           </h1>
           <p className="text-sm text-muted-foreground">
-            Connect your sources and destination, and set up automatic
-            mirroring.
+            {t('subtitle')}
           </p>
         </div>
         {/* A JSON copy of the settings without tokens, and the way back in (#587). */}
@@ -869,11 +872,11 @@ export function ConfigTabs() {
             asChild
             variant="outline"
             size="sm"
-            title="Download the settings as JSON, without tokens or passwords"
+            title={t('exportTooltip')}
           >
             <a href={withBase('/api/config/export')} download>
               <Download className="mr-2 h-4 w-4" />
-              Export settings
+              {t('exportSettings')}
             </a>
           </Button>
         </div>
@@ -882,11 +885,11 @@ export function ConfigTabs() {
       {/* Content section - Tabs layout */}
       <Tabs defaultValue="connections" className="space-y-4">
         <TabsList className="grid h-auto w-full grid-cols-3 gap-1 sm:grid-cols-5">
-          <TabsTrigger value="connections">Connections</TabsTrigger>
-          <TabsTrigger value="mirroring">Mirroring</TabsTrigger>
-          <TabsTrigger value="automation">Automation</TabsTrigger>
-          <TabsTrigger value="notifications">Notifications</TabsTrigger>
-          <TabsTrigger value="sso">Access</TabsTrigger>
+          <TabsTrigger value="connections">{t('tabConnections')}</TabsTrigger>
+          <TabsTrigger value="mirroring">{t('tabMirroring')}</TabsTrigger>
+          <TabsTrigger value="automation">{t('tabAutomation')}</TabsTrigger>
+          <TabsTrigger value="notifications">{t('tabNotifications')}</TabsTrigger>
+          <TabsTrigger value="sso">{t('tabAccess')}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="connections" className="space-y-6">

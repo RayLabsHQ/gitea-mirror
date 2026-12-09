@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Lock, LockOpen } from "lucide-react";
+import { useTranslations } from "use-intl";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -35,13 +36,14 @@ export function HostLockNotice({
   unlocked,
   onUnlock,
 }: HostLockNoticeProps) {
+  const t = useTranslations("config.hostLock");
   const [open, setOpen] = useState(false);
 
   if (unlocked) {
     return (
       <div className="flex items-center gap-2 rounded-lg border border-dashed border-amber-500/40 bg-amber-500/5 px-3 py-2 text-[11px] text-muted-foreground">
         <LockOpen className="h-3.5 w-3.5 shrink-0 text-amber-500" />
-        <span>Unlocked for this edit. Existing repositories stay tied to the previous host.</span>
+        <span>{t("unlocked")}</span>
       </div>
     );
   }
@@ -68,7 +70,7 @@ export function HostLockNotice({
         <DialogContent className="sm:max-w-[440px]">
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>
-            <DialogDescription>{summary}.</DialogDescription>
+            <DialogDescription>{t("summarySentence", { summary })}</DialogDescription>
           </DialogHeader>
           <ul className="list-disc space-y-1.5 pl-5 text-sm text-muted-foreground">
             {consequences.map((line) => (
@@ -77,7 +79,7 @@ export function HostLockNotice({
           </ul>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setOpen(false)}>
-              Keep it
+              {t("keepIt")}
             </Button>
             <Button
               type="button"
