@@ -23,7 +23,7 @@ import {
   PlugZap,
   Trash2,
 } from "lucide-react";
-import { SiGit, SiGitea, SiGithub, SiGitlab } from "react-icons/si";
+import { SiGit, SiGitea, SiGitee, SiGithub, SiGitlab } from "react-icons/si";
 import {
   Select,
   SelectContent,
@@ -109,6 +109,22 @@ const sourceProviders: SourceProviderMeta[] = [
       "Paste the token here",
     ],
     scopes: ["read:repository", "read:user", "read:organization"],
+  },
+  {
+    value: "gitee",
+    label: SOURCE_PROVIDER_LABELS.gitee,
+    icon: SiGitee,
+    badge: isBetaSourceProvider("gitee") ? "BETA" : undefined,
+    usernamePlaceholder: "Your Gitee username",
+    tokenPlaceholder: "Your Gitee personal access token",
+    tokenHint: "Needed for private repos, organizations, and starred repositories",
+    tokenSettingsPath: "/profile/personal_access_tokens",
+    tokenSteps: [
+      "Gitee → Settings → Personal access tokens",
+      "Generate a new token with the scopes below",
+      "Paste the token here",
+    ],
+    scopes: ["projects", "user_info", "groups"],
   },
   {
     value: "git",

@@ -26,6 +26,7 @@ import {
   sourceConnectionFromSource,
 } from "./source-providers";
 import { GiteaSourceProvider } from "./source-providers/gitea-source";
+import { GiteeSourceProvider } from "./source-providers/gitee-source";
 import { SOURCE_PROVIDER_LABELS } from "./source-providers/kinds";
 import type { SourceConnection, SourceRelease } from "./source-providers/types";
 import {
@@ -192,6 +193,24 @@ export async function mirrorRepositoryReleases({
 
   if (sourceConnection.provider === "gitea") {
     await mirrorGiteaSourceReleasesToGitea({
+      config,
+      repository,
+      connection: { ...sourceConnection, token: sourceToken },
+      giteaOwner,
+      giteaRepoName,
+      releaseLimit,
+      releaseAssetLimit,
+      prereleaseLimit,
+      prereleaseAssetLimit,
+      releaseType,
+      releaseIncludeTags,
+      releaseExcludeTags,
+    });
+    return true;
+  }
+
+  if (sourceConnection.provider === "gitee") {
+    await mirrorGiteeSourceReleasesToGitea({
       config,
       repository,
       connection: { ...sourceConnection, token: sourceToken },
@@ -5017,6 +5036,29 @@ export async function mirrorGiteaSourceReleasesToGitea(
     source: {
       label: SOURCE_PROVIDER_LABELS.gitea,
       downloadAuthorization: token ? `token ${token}` : null,
+      listReleases: (owner, repo, limit, enough) => provider.listReleases(owner, repo, limit, enough),
+    },
+  });
+}
+
+/**
+ * Mirror releases from a Gitee source into the destination.
+ *
+ * Uses Gitee's v5 releases API (`direction=desc` for newest first) and
+ * downloads attachments with `Bearer <token>` when a token is configured.
+ */
+export async function mirrorGiteeSourceReleasesToGitea(
+  params: Omit<MirrorReleasesParams, "octokit"> & { connection: SourceConnection }
+) {
+  const { connection, ...rest } = params;
+  const provider = new GiteeSourceProvider(connection);
+  const token = connection.token.trim();
+
+  return mirrorSourceReleasesToGitea({
+    ...rest,
+    source: {
+      label: SOURCE_PROVIDER_LABELS.gitee,
+      downloadAuthorization: token ? `Bearer ${token}` : null,
       listReleases: (owner, repo, limit, enough) => provider.listReleases(owner, repo, limit, enough),
     },
   });

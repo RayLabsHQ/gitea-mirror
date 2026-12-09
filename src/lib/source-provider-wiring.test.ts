@@ -55,6 +55,8 @@ describe("gitea.ts migrate sites", () => {
     expect(count(source, "sourceToken: repoSourceToken,")).toBe(2);
     expect(source).toContain('if (sourceConnection.provider === "gitea") {');
     expect(source).toContain("await mirrorGiteaSourceReleasesToGitea({");
+    expect(source).toContain('if (sourceConnection.provider === "gitee") {');
+    expect(source).toContain("await mirrorGiteeSourceReleasesToGitea({");
   });
 });
 
@@ -100,9 +102,11 @@ describe("discovery and housekeeping go through the source provider", () => {
     expect(enhanced).toContain("const repoSourceKind = getRepositorySource(repository).provider;");
     expect(enhanced).toContain('const repoIsGitHub = repoSourceKind === "github";');
     expect(enhanced).toContain("findSourceForRepository(repository, sources)");
-    // The sync path mirrors releases from a Gitea/Forgejo source too (#440).
+    // The sync path mirrors releases from a Gitea/Forgejo or Gitee source too (#440).
     expect(enhanced).toContain('repoSourceKind === "gitea" && repoSource');
     expect(enhanced).toContain("mirrorGiteaSourceReleasesToGitea");
+    expect(enhanced).toContain('repoSourceKind === "gitee" && repoSource');
+    expect(enhanced).toContain("mirrorGiteeSourceReleasesToGitea");
   });
 
   test("the metadata resolver clamps GitHub only options for other sources", () => {

@@ -7,7 +7,7 @@
  * and has no API this app knows: repositories are added one clone URL at a
  * time and only the code is mirrored (#514).
  */
-export const SOURCE_PROVIDER_KINDS = ["github", "gitlab", "gitea", "git"] as const;
+export const SOURCE_PROVIDER_KINDS = ["github", "gitlab", "gitea", "gitee", "git"] as const;
 
 export type SourceProviderKind = (typeof SOURCE_PROVIDER_KINDS)[number];
 
@@ -35,6 +35,7 @@ export function isBetaSourceProvider(kind: SourceProviderKind): boolean {
 export const RELEASE_CAPABLE_SOURCE_KINDS = [
   "github",
   "gitea",
+  "gitee",
 ] as const satisfies readonly SourceProviderKind[];
 
 /** True when a source kind's API can list releases. Unknown values are GitHub rows. */
@@ -70,6 +71,7 @@ export const SOURCE_PROVIDER_DEFAULT_URLS: Record<SourceProviderKind, string> = 
   github: "https://github.com",
   gitlab: "https://gitlab.com",
   gitea: "https://codeberg.org",
+  gitee: "https://gitee.com",
   git: "",
 };
 
@@ -77,6 +79,7 @@ export const SOURCE_PROVIDER_LABELS: Record<SourceProviderKind, string> = {
   github: "GitHub",
   gitlab: "GitLab",
   gitea: "Gitea / Forgejo",
+  gitee: "Gitee",
   git: "Git URL",
 };
 
@@ -85,6 +88,7 @@ export const SOURCE_PROVIDER_ORG_NOUNS: Record<SourceProviderKind, string> = {
   github: "organization",
   gitlab: "group",
   gitea: "organization",
+  gitee: "organization",
   git: "organization",
 };
 

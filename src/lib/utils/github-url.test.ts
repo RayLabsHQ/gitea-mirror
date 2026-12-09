@@ -93,6 +93,8 @@ describe("parseGitHubOwnerReference", () => {
     expect(parseGitHubOwnerReference("https://gitlab.example.com/my_group")).toBe("my_group");
     expect(parseGitHubOwnerReference("https://codeberg.org/acme.io")).toBe("acme.io");
     expect(parseGitHubOwnerReference("https://gitlab.com/groups/acme/-/issues")).toBe("acme");
+    expect(parseGitHubOwnerReference("https://gitee.com/organizations/oschina/projects")).toBe("oschina");
+    expect(parseGitHubOwnerReference("https://gitee.com/oschina")).toBe("oschina");
     // github.com keeps GitHub's rule.
     expect(parseGitHubOwnerReference("https://github.com/my_org")).toBeNull();
   });

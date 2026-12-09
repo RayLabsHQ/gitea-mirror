@@ -197,9 +197,13 @@ export function parseGitHubOwnerReference(input: string): string | null {
   if (!parts) return null;
   const { host, segments } = parts;
 
-  // GitHub lists organizations under /orgs/<name>, GitLab under /groups/<path>.
+  // GitHub lists organizations under /orgs/<name>, GitLab under /groups/<path>,
+  // and Gitee under /organizations/<name>.
   const root = segments[0]?.toLowerCase();
-  const candidate = root === "orgs" || root === "groups" ? segments[1] : segments[0];
+  const candidate =
+    root === "orgs" || root === "groups" || root === "organizations"
+      ? segments[1]
+      : segments[0];
 
   // Only github.com gets GitHub's account rule; a URL pasted from another
   // host follows that host's looser naming.

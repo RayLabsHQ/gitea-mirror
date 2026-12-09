@@ -232,7 +232,7 @@ function parseEnvConfig(): EnvConfig {
 
   return {
     github: {
-      // SOURCE_PROVIDER picks GitHub, GitLab or Gitea/Forgejo; SOURCE_URL is
+      // SOURCE_PROVIDER picks GitHub, GitLab, Gitea/Forgejo, Gitee or Git URL; SOURCE_URL is
       // the instance base URL for the last two. Username and token still come
       // from GITHUB_USERNAME and GITHUB_TOKEN whatever the provider.
       provider: isSourceProviderKind(process.env.SOURCE_PROVIDER)

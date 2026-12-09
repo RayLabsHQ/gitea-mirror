@@ -136,6 +136,8 @@ type SyncDependencies = {
    * back to importing it when a double leaves it out.
    */
   mirrorGiteaSourceReleasesToGitea?: typeof import("./gitea")["mirrorGiteaSourceReleasesToGitea"];
+  /** Optional for the same reason as mirrorGiteaSourceReleasesToGitea. */
+  mirrorGiteeSourceReleasesToGitea?: typeof import("./gitea")["mirrorGiteeSourceReleasesToGitea"];
   mirrorGitRepoIssuesToGitea: typeof import("./gitea")["mirrorGitRepoIssuesToGitea"];
   mirrorGitRepoPullRequestsToGitea: typeof import("./gitea")["mirrorGitRepoPullRequestsToGitea"];
   mirrorGitRepoLabelsToGitea: typeof import("./gitea")["mirrorGitRepoLabelsToGitea"];
@@ -1435,6 +1437,27 @@ export async function syncGiteaRepoEnhanced({
                 releaseIncludeTags: mirrorOptions.releaseIncludeTags,
                 releaseExcludeTags: mirrorOptions.releaseExcludeTags,
               });
+            mirrored = true;
+          } else if (repoSourceKind === "gitee" && repoSource) {
+            const mirrorGiteeSourceReleases =
+              dependencies.mirrorGiteeSourceReleasesToGitea ??
+              (await import("./gitea")).mirrorGiteeSourceReleasesToGitea;
+            await mirrorGiteeSourceReleases({
+              config,
+              repository,
+              connection: sourceConnectionFromSource(repoSource, {
+                userId: config.userId,
+              }),
+              giteaOwner: repoOwner,
+              giteaRepoName: repoName,
+              releaseLimit: mirrorOptions.releaseLimit,
+              releaseAssetLimit: mirrorOptions.releaseAssetLimit,
+              prereleaseLimit: mirrorOptions.prereleaseLimit,
+              prereleaseAssetLimit: mirrorOptions.prereleaseAssetLimit,
+              releaseType: mirrorOptions.releaseType,
+              releaseIncludeTags: mirrorOptions.releaseIncludeTags,
+              releaseExcludeTags: mirrorOptions.releaseExcludeTags,
+            });
             mirrored = true;
           } else {
             console.warn(

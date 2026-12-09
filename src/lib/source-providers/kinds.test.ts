@@ -17,6 +17,7 @@ describe("isBetaSourceProvider", () => {
     expect(isBetaSourceProvider("github")).toBe(false);
     expect(isBetaSourceProvider("gitlab")).toBe(false);
     expect(isBetaSourceProvider("gitea")).toBe(false);
+    expect(isBetaSourceProvider("gitee")).toBe(false);
     expect(isBetaSourceProvider("git")).toBe(true);
   });
 });
@@ -41,6 +42,7 @@ describe("normalizeSourceProviderKind", () => {
     expect(normalizeSourceProviderKind("github")).toBe("github");
     expect(normalizeSourceProviderKind("gitlab")).toBe("gitlab");
     expect(normalizeSourceProviderKind("gitea")).toBe("gitea");
+    expect(normalizeSourceProviderKind("gitee")).toBe("gitee");
     expect(normalizeSourceProviderKind(undefined)).toBe("github");
     expect(normalizeSourceProviderKind(null)).toBe("github");
     expect(normalizeSourceProviderKind("bitbucket")).toBe("github");
@@ -58,6 +60,7 @@ describe("normalizeSourceUrl", () => {
   test("falls back to the provider default when empty", () => {
     expect(normalizeSourceUrl("", "gitlab")).toBe("https://gitlab.com");
     expect(normalizeSourceUrl(undefined, "gitea")).toBe("https://codeberg.org");
+    expect(normalizeSourceUrl("", "gitee")).toBe("https://gitee.com");
     expect(normalizeSourceUrl(null, "github")).toBe(SOURCE_PROVIDER_DEFAULT_URLS.github);
   });
 

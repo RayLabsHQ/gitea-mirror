@@ -982,6 +982,7 @@ describe("sourceKindSupportsReleases", () => {
   test("GitHub and Gitea can list releases, GitLab cannot", () => {
     expect(sourceKindSupportsReleases("github")).toBe(true);
     expect(sourceKindSupportsReleases("gitea")).toBe(true);
+    expect(sourceKindSupportsReleases("gitee")).toBe(true);
     expect(sourceKindSupportsReleases("forgejo")).toBe(true);
     expect(sourceKindSupportsReleases("codeberg")).toBe(true);
     expect(sourceKindSupportsReleases("gitlab")).toBe(false);

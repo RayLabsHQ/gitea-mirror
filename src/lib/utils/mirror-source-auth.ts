@@ -60,6 +60,7 @@ interface BuildSourceAuthPayloadParams {
 
 const GITLAB_AUTH_USERNAME = "oauth2";
 const DEFAULT_GITEA_AUTH_USERNAME = "token";
+const DEFAULT_GITEE_AUTH_USERNAME = "oauth2";
 const DEFAULT_GIT_AUTH_USERNAME = "git";
 
 /**
@@ -68,6 +69,7 @@ const DEFAULT_GIT_AUTH_USERNAME = "git";
  * - GitHub: account name plus the token as password.
  * - GitLab: the documented "oauth2" username plus a personal access token.
  * - Gitea and Forgejo: any username plus the token as password.
+ * - Gitee: account name (or "oauth2" when absent) plus the personal access token.
  * - Plain git host: the source's username and password as given.
  *
  * Returns an empty object when no token is available so callers can
@@ -101,6 +103,13 @@ export function buildSourceAuthPayload({
       return {
         auth_username:
           normalize(username) || normalize(repositoryOwner) || DEFAULT_GITEA_AUTH_USERNAME,
+        auth_password: normalizedToken,
+        auth_token: normalizedToken,
+      };
+    case "gitee":
+      return {
+        auth_username:
+          normalize(username) || normalize(repositoryOwner) || DEFAULT_GITEE_AUTH_USERNAME,
         auth_password: normalizedToken,
         auth_token: normalizedToken,
       };

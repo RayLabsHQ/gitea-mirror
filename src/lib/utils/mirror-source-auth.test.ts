@@ -109,8 +109,19 @@ describe("buildSourceAuthPayload", () => {
     ).toBe("git");
   });
 
+  test("Gitee uses the configured username, then the repository owner, then oauth2", () => {
+    expect(
+      buildSourceAuthPayload({ provider: "gitee", token: "gt-secret", username: "me", repositoryOwner: "oschina" })
+    ).toEqual({ auth_username: "me", auth_password: "gt-secret", auth_token: "gt-secret" });
+    expect(
+      buildSourceAuthPayload({ provider: "gitee", token: "gt-secret", username: "", repositoryOwner: "oschina" })
+        .auth_username
+    ).toBe("oschina");
+    expect(buildSourceAuthPayload({ provider: "gitee", token: "gt-secret" }).auth_username).toBe("oauth2");
+  });
+
   test("returns an empty object without a token for every provider", () => {
-    for (const provider of ["github", "gitlab", "gitea", "git"] as const) {
+    for (const provider of ["github", "gitlab", "gitea", "gitee", "git"] as const) {
       expect(buildSourceAuthPayload({ provider, token: "  ", username: "me" })).toEqual({});
     }
   });

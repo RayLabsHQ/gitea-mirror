@@ -13,9 +13,10 @@ A source is the host Gitea Mirror pulls repositories from. Each account can conn
 | GitHub | github.com and GitHub Enterprise | `https://github.com` |
 | GitLab | gitlab.com and self-hosted GitLab | `https://gitlab.com` |
 | Gitea / Forgejo | Codeberg and any self-hosted Gitea or Forgejo | `https://codeberg.org` |
+| Gitee | gitee.com and self-hosted Gitee Enterprise | `https://gitee.com` |
 | Git URL (beta) | Any host that can be cloned over http(s): cgit, gitweb, Gitflic, kernel.org and the like | none, the host is required |
 
-GitHub, GitLab and Gitea / Forgejo are supported. Git URL carries a BETA pill in the dropdown: it is tested end to end against real hosts, but has had little time in the field. Sources other than GitHub also carry a short note under the dropdown saying what they cannot mirror.
+GitHub, GitLab, Gitea / Forgejo and Gitee are supported. Git URL carries a BETA pill in the dropdown: it is tested end to end against real hosts, but has had little time in the field. Sources other than GitHub also carry a short note under the dropdown saying what they cannot mirror.
 
 <img src="/assets/sources.png" alt="The Add source editor on the Sources card, with the Source dropdown, instance URL, username and token fields" class="dark:hidden" />
 <img src="/assets/sources_dark.png" alt="The Add source editor on the Sources card, with the Source dropdown, instance URL, username and token fields" class="hidden dark:block" />
@@ -24,7 +25,7 @@ GitHub, GitLab and Gitea / Forgejo are supported. Git URL carries a BETA pill in
 
 Click **Add source** on the Sources card and pick the host. The editor adapts to it:
 
-- **Instance URL** is empty for github.com, gitlab.com or codeberg.org. For your own instance enter its base URL, for example `https://github.example.com`, `https://gitlab.example.com` or `http://gitea.local:3000/gitea`. Values without a scheme get `https://` added.
+- **Instance URL** is empty for github.com, gitlab.com, codeberg.org or gitee.com. For your own instance enter its base URL, for example `https://github.example.com`, `https://gitlab.example.com` or `http://gitea.local:3000/gitea`. Values without a scheme get `https://` added.
 - **Username** and **Personal access token** hold the account and token on the selected host.
 - The **Test** button makes a live authenticated call against the selected host, so you can confirm the token before saving.
 
@@ -58,6 +59,7 @@ The card lists the scopes it needs and links to the token page of the selected i
 | GitHub | Settings, Developer settings, Personal access tokens (classic) | `repo`, `read:org` |
 | GitLab | Preferences, Access tokens | `read_api`, `read_repository` |
 | Gitea / Forgejo | Settings, Applications | `read:repository`, `read:user`, `read:organization` |
+| Gitee | Settings, Personal access tokens | `projects`, `user_info`, `groups` |
 
 The card asks for `admin:org` on GitHub; `read:org`, one of its checkboxes, is all the app uses. [Tokens and permissions](/docs/tokens/) explains each scope.
 
@@ -69,25 +71,25 @@ Tokens are encrypted with AES-256-GCM before they are stored, whether they come 
 
 The code itself is copied by the destination: Gitea and Forgejo pull from the source as a plain git remote, and the push engine used for GitHub and GitLab destinations clones and pushes the same way. Sources therefore differ only in what their API offers on top of git.
 
-| | GitHub | GitLab | Gitea / Forgejo | Git URL |
-| --- | :---: | :---: | :---: | :---: |
-| Code, branches, tags | yes | yes | yes | yes |
-| Wiki | yes | yes | yes | no |
-| LFS objects | yes | yes | yes | beta |
-| Scheduled sync | yes | yes | yes | yes |
-| Auto import of new repositories | yes | yes | yes | no |
-| Cleanup of repositories deleted upstream | yes | yes | yes | no |
-| Entire organizations (GitLab: top level groups) | yes | yes | yes | no |
-| Starred repositories | yes | yes | yes | no |
-| Private repositories | yes | yes | yes | yes, with a login |
-| Add a single repository by URL | yes | yes | yes | yes |
-| Issues, pull requests, labels, milestones, security advisories, discussions | yes | no | no | no |
-| Releases with assets | yes | no | yes | no |
-| Container images | yes | no | no | no |
-| Star lists | yes | no | no | no |
-| Force push detection | yes | no | no | no |
+| | GitHub | GitLab | Gitea / Forgejo | Gitee | Git URL |
+| --- | :---: | :---: | :---: | :---: | :---: |
+| Code, branches, tags | yes | yes | yes | yes | yes |
+| Wiki | yes | yes | yes | yes | no |
+| LFS objects | yes | yes | yes | yes | beta |
+| Scheduled sync | yes | yes | yes | yes | yes |
+| Auto import of new repositories | yes | yes | yes | yes | no |
+| Cleanup of repositories deleted upstream | yes | yes | yes | yes | no |
+| Entire organizations (GitLab: top level groups) | yes | yes | yes | yes | no |
+| Starred repositories | yes | yes | yes | yes | no |
+| Private repositories | yes | yes | yes | yes | yes, with a login |
+| Add a single repository by URL | yes | yes | yes | yes | yes |
+| Issues, pull requests, labels, milestones, security advisories, discussions | yes | no | no | no | no |
+| Releases with assets | yes | no | yes | yes | no |
+| Container images | yes | no | no | no | no |
+| Star lists | yes | no | no | no | no |
+| Force push detection | yes | no | no | no | no |
 
-The GitHub only rows read the GitHub API. With another source the corresponding switches in the mirror settings are disabled and say why. Releases are the exception: Gitea and Forgejo expose them through their own API, so a Gitea, Forgejo or Codeberg source mirrors releases and their assets with that instance's token, or anonymously for a public repository. A Forgejo release asset can also be a link to any address. Those are downloaded without your token, only from public addresses, and only up to 512 MB and 15 minutes; anything else is skipped with a warning in the log. Wiki and LFS also depend on the destination: they travel to Gitea and Forgejo, not to GitHub or GitLab. See [Destinations](/docs/destinations/).
+The GitHub only rows read the GitHub API. With another source the corresponding switches in the mirror settings are disabled and say why. Releases are the exception: Gitea, Forgejo and Gitee expose them through their own APIs, so a Gitea, Forgejo, Codeberg or Gitee source mirrors releases and their assets with that instance's token, or anonymously for a public repository. A Forgejo release asset can also be a link to any address. Those are downloaded without your token, only from public addresses, and only up to 512 MB and 15 minutes; anything else is skipped with a warning in the log. Wiki and LFS also depend on the destination: they travel to Gitea and Forgejo, not to GitHub or GitLab. See [Destinations](/docs/destinations/).
 
 ## Adding repositories
 
@@ -123,8 +125,8 @@ A save that tries to switch a locked source without that confirmation is refused
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `SOURCE_PROVIDER` | `github` | `github`, `gitlab`, `gitea` or `git`. `gitea` also covers Forgejo and Codeberg; `git` is a [Git URL source](#git-url-sources). |
-| `SOURCE_URL` | per source | Base URL of the GitLab or Gitea / Forgejo instance. Ignored for GitHub. |
+| `SOURCE_PROVIDER` | `github` | `github`, `gitlab`, `gitea`, `gitee` or `git`. `gitea` also covers Forgejo and Codeberg; `git` is a [Git URL source](#git-url-sources). |
+| `SOURCE_URL` | per source | Base URL of the GitLab, Gitea / Forgejo or Gitee instance. Ignored for GitHub. |
 | `GITLAB_PAGE_SIZE` | `100` | Projects per GitLab listing request, from 10 to 100. Lower it for a slow GitLab that times out at 100; see [Environment variables](/docs/environment-variables/#source). |
 | `GITHUB_USERNAME` | none | Username on the selected host. The name is kept for every source. |
 | `GITHUB_TOKEN` | none | Token for the selected host, with the scopes listed above. |
@@ -144,5 +146,5 @@ These variables set up the first source, and create it when there is none. Add m
 ## Not yet
 
 - Issues, pull requests, merge requests, labels, milestones, security advisories, discussions and container images are read from GitHub only.
-- Releases from GitLab are not mirrored. Gitea, Forgejo and Codeberg sources do mirror releases.
+- Releases from GitLab are not mirrored. Gitea, Forgejo, Codeberg and Gitee sources do mirror releases.
 - The import filters on the card apply to all sources at once, and when one GitHub source hits its rate limit, the other GitHub sources of the same user pause with it.
