@@ -64,15 +64,15 @@ interface AutomationSettingsProps {
 }
 
 // The last and next run lines in the footers of the two schedule cards. They
-// go side by side only where the card is wide enough for the longest dates
-// (about 36rem, with 12 hour times and September), and stack otherwise. The
-// choice follows the card's width rather than the text, so the two cards,
-// which always have the same width, switch together and their footers line
-// up.
+// go side by side only where the card is wide enough for both with the
+// longest labels and dates (about 33rem, in Russian with 12 hour times), and
+// stack otherwise. The choice follows the card's width rather than the text,
+// so the two cards, which always have the same width, switch together and
+// their footers line up.
 function RunTimesFooter({ children }: { children: ReactNode }) {
   return (
     <div className="@container w-full">
-      <div className="flex flex-col gap-1.5 @min-[36rem]:flex-row @min-[36rem]:items-center @min-[36rem]:justify-between @min-[36rem]:gap-4">
+      <div className="flex flex-col gap-1.5 @min-[33.5rem]:flex-row @min-[33.5rem]:items-center @min-[33.5rem]:justify-between @min-[33.5rem]:gap-4">
         {children}
       </div>
     </div>

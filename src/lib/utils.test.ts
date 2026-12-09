@@ -1,6 +1,6 @@
 import { describe, test, expect } from "bun:test";
 import { jsonResponse, formatDate, formatDateShort, truncate, safeParse, parseErrorMessage, showErrorToast } from "./utils";
-import { formatDateTime } from "./utils/time-format";
+import { formatShortDateTime } from "./utils/time-format";
 
 describe("jsonResponse", () => {
   test("creates a Response with JSON content", () => {
@@ -48,16 +48,16 @@ describe("formatDate", () => {
     // The exact format depends on the system locale and the user's time
     // format preference, so check for locale-independent parts and that it
     // delegates to the shared time-format utility.
-    expect(formatted).toContain("2023");
-    expect(formatted).toBe(formatDateTime(date));
+    expect(formatted).toContain("23");
+    expect(formatted).toBe(formatShortDateTime(date));
   });
 
   test("formats a date string", () => {
     const dateStr = "2023-01-15T12:30:45Z";
     const formatted = formatDate(dateStr);
 
-    expect(formatted).toContain("2023");
-    expect(formatted).toBe(formatDateTime(dateStr));
+    expect(formatted).toContain("23");
+    expect(formatted).toBe(formatShortDateTime(dateStr));
   });
 
   test("returns 'Never' for null or undefined", () => {

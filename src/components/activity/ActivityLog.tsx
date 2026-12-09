@@ -314,7 +314,9 @@ export function ActivityLog() {
       headers.join(','),
       ...rows.map((a) =>
         [
-          formatDate(a.timestamp),
+          // ISO 8601: no comma to split the column, sorts as text, and reads
+          // the same in every locale.
+          new Date(a.timestamp).toISOString(),
           escape(a.message),
           a.status,
           escape(a.repositoryName),

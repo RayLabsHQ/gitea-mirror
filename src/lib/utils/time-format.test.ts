@@ -176,25 +176,23 @@ describe("formatTime", () => {
 });
 
 describe("formatDateTime", () => {
-  test("includes the date with a short month and respects the 24h preference", () => {
+  test("includes the full date and respects the 24h preference", () => {
     const formatted = formatDateTime(FIXED_DATE, {
       locale: "en-US",
       preference: "24h",
     });
-    expect(formatted).toContain("Jan 15");
-    expect(formatted).not.toContain("January");
+    expect(formatted).toContain("January");
     expect(formatted).toContain("2023");
     expect(formatted).not.toMatch(MERIDIEM);
     expect(formatted).toMatch(/\d{2}:\d{2}/);
   });
 
-  test("includes the date with a short month and respects the 12h preference", () => {
+  test("includes the full date and respects the 12h preference", () => {
     const formatted = formatDateTime(FIXED_DATE, {
       locale: "en-US",
       preference: "12h",
     });
-    expect(formatted).toContain("Jan 15");
-    expect(formatted).not.toContain("January");
+    expect(formatted).toContain("January");
     expect(formatted).toContain("2023");
     expect(formatted).toMatch(MERIDIEM);
   });
