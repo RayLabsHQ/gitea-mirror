@@ -1,6 +1,8 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { ExternalLink, Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { useTranslations } from "use-intl";
+import { formatLocale } from "@/i18n/format-locale";
 import { withBase } from "@/lib/base-path";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -124,6 +126,7 @@ export function SponsorHeart({ className }: { className?: string }) {
  * sponsorship found on GitHub hides it for good, per account.
  */
 export function SupporterBanner({ isCollapsed }: { isCollapsed: boolean }) {
+  const t = useTranslations("supporter");
   const supporter = useSupporter();
   const [dialog, setDialog] = useState<"intro" | "check" | null>(null);
 
@@ -135,7 +138,7 @@ export function SupporterBanner({ isCollapsed }: { isCollapsed: boolean }) {
       if (state) setState({ ...state, banner: false });
       setDialog(null);
       await post({ action: "hide" });
-      toast.success("Reminder hidden. No GitHub token is saved, so the sponsorship was not checked.");
+      toast.success(t("hiddenUnchecked"));
       return;
     }
     setDialog("check");
@@ -146,14 +149,14 @@ export function SupporterBanner({ isCollapsed }: { isCollapsed: boolean }) {
       {supporter?.banner && (
         <div className={cn("mb-3 space-y-3 rounded-md border p-3", isCollapsed ? "md:hidden xl:block" : "block")}>
           <div className="space-y-1">
-            <h4 className="text-sm font-medium">Support Gitea Mirror</h4>
-            <p className="text-xs text-muted-foreground">Help fund its upkeep. Every feature stays free.</p>
+            <h4 className="text-sm font-medium">{t("title")}</h4>
+            <p className="text-xs text-muted-foreground">{t("pitch")}</p>
           </div>
           <SponsorButtons />
           <div className="flex items-center justify-between border-t pt-2">
-            <QuietButton onClick={sponsored}>I've sponsored</QuietButton>
-            <QuietButton onClick={snooze} title="Hide for 15 days">
-              Not now
+            <QuietButton onClick={sponsored}>{t("sponsored")}</QuietButton>
+            <QuietButton onClick={snooze} title={t("hideFor15Days")}>
+              {t("notNow")}
             </QuietButton>
           </div>
         </div>
@@ -165,7 +168,7 @@ export function SupporterBanner({ isCollapsed }: { isCollapsed: boolean }) {
               <button
                 type="button"
                 onClick={() => setDialog("intro")}
-                aria-label="Support Gitea Mirror"
+                aria-label={t("title")}
                 className={cn(
                   "mx-auto mb-3 hidden h-12 w-12 items-center justify-center rounded-md border text-sponsors transition-colors hover:bg-accent",
                   isCollapsed && "md:flex xl:hidden",
@@ -174,7 +177,7 @@ export function SupporterBanner({ isCollapsed }: { isCollapsed: boolean }) {
                 <SponsorHeart />
               </button>
             </TooltipTrigger>
-            <TooltipContent side="right">Support Gitea Mirror</TooltipContent>
+            <TooltipContent side="right">{t("title")}</TooltipContent>
           </Tooltip>
         </TooltipProvider>
       )}
@@ -184,12 +187,13 @@ export function SupporterBanner({ isCollapsed }: { isCollapsed: boolean }) {
 }
 
 function SponsorButtons() {
+  const t = useTranslations("supporter");
   return (
     <div className="space-y-1.5">
       <Button size="sm" className="h-10 w-full gap-1.5 text-xs md:h-8" asChild>
         <a href={SPONSOR_TIER_URL} target="_blank" rel="noopener noreferrer">
           <SponsorHeart className="size-3.5 text-sponsors-on-primary" />
-          Sponsor $25 once
+          {t("sponsorOnce")}
           <ExternalLink className="size-3" aria-hidden="true" />
         </a>
       </Button>
@@ -199,7 +203,7 @@ function SponsorButtons() {
         rel="noopener noreferrer"
         className="block py-1.5 text-center text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline md:py-0.5"
       >
-        or any amount
+        {t("anyAmount")}
       </a>
     </div>
   );
@@ -231,24 +235,26 @@ function ThanksBody({
   firstTime: boolean;
   onDone: () => void;
 }) {
+  const t = useTranslations("supporter");
+  const tCommon = useTranslations("common");
   const since = new Date(supporter.since);
   return (
     <>
       <DialogHeader>
         <DialogTitle className="flex items-center gap-2">
           <SponsorHeart className="size-5 text-sponsors" />
-          Thank you for your support
+          {t("thanksTitle")}
         </DialogTitle>
         <DialogDescription>
-          {supporter.login
-            ? `Your sponsorship from @${supporter.login} keeps Gitea Mirror maintained and moving.`
-            : "Your support keeps Gitea Mirror maintained and moving."}
-          {firstTime && " The support banner is gone for good."}
+          {supporter.login ? t("thanksFrom", { login: supporter.login }) : t("thanksAnonymous")}
+          {firstTime && ` ${t("bannerGone")}`}
         </DialogDescription>
       </DialogHeader>
       {!Number.isNaN(since.getTime()) && (
         <p className="text-sm text-muted-foreground">
-          Supporter since {since.toLocaleDateString(undefined, { day: "numeric", month: "long", year: "numeric" })}.
+          {t("since", {
+            date: since.toLocaleDateString(formatLocale(), { day: "numeric", month: "long", year: "numeric" }),
+          })}
         </p>
       )}
       <DialogFooter className="flex-row items-center justify-between sm:justify-between">
@@ -258,10 +264,10 @@ function ThanksBody({
           rel="noopener noreferrer"
           className="inline-flex items-center gap-1.5 text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
         >
-          Your sponsorship on GitHub
+          {t("yourSponsorship")}
           <ExternalLink className="size-3" aria-hidden="true" />
         </a>
-        <Button onClick={onDone}>Done</Button>
+        <Button onClick={onDone}>{tCommon("done")}</Button>
       </DialogFooter>
     </>
   );
@@ -277,6 +283,7 @@ function SupporterDialog({
   onSponsored: () => void;
   onClose: () => void;
 }) {
+  const t = useTranslations("supporter");
   const [checking, setChecking] = useState(false);
   const [outcome, setOutcome] = useState<CheckResult | null>(null);
   const [login, setLogin] = useState("");
@@ -314,20 +321,20 @@ function SupporterDialog({
         {mode === "intro" ? (
           <>
             <DialogHeader>
-              <DialogTitle>Support Gitea Mirror</DialogTitle>
-              <DialogDescription>Help fund its upkeep. Every feature stays free.</DialogDescription>
+              <DialogTitle>{t("title")}</DialogTitle>
+              <DialogDescription>{t("pitch")}</DialogDescription>
             </DialogHeader>
             <SponsorButtons />
             <DialogFooter className="flex-row justify-between sm:justify-between">
-              <QuietButton onClick={onSponsored}>I've sponsored</QuietButton>
+              <QuietButton onClick={onSponsored}>{t("sponsored")}</QuietButton>
               <QuietButton
                 onClick={() => {
                   void snooze();
                   close();
                 }}
-                title="Hide for 15 days"
+                title={t("hideFor15Days")}
               >
-                Not now
+                {t("notNow")}
               </QuietButton>
             </DialogFooter>
           </>
@@ -336,19 +343,19 @@ function SupporterDialog({
         ) : (
           <>
             <DialogHeader>
-              <DialogTitle>Check your sponsorship</DialogTitle>
-              <DialogDescription>Gitea Mirror asks GitHub with the token you saved.</DialogDescription>
+              <DialogTitle>{t("checkTitle")}</DialogTitle>
+              <DialogDescription>{t("checkDescription")}</DialogDescription>
             </DialogHeader>
 
             <div aria-live="polite" className="text-sm">
               {checking && (
                 <p className="flex items-center gap-2 text-muted-foreground">
                   <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                  Checking GitHub…
+                  {t("checking")}
                 </p>
               )}
               {!checking && (outcome?.result === "error" || outcome?.result === "skipped") && (
-                <p className="text-muted-foreground">GitHub could not be reached. Try again in a moment.</p>
+                <p className="text-muted-foreground">{t("unreachable")}</p>
               )}
               {!checking && outcome?.result === "not-found" && (
                 <form
@@ -359,13 +366,11 @@ function SupporterDialog({
                   }}
                 >
                   <p className="text-muted-foreground">
-                    {outcome.login ? `No sponsorship found for @${outcome.login}.` : "No sponsorship found."}{" "}
-                    {checked
-                      ? "For another account, only public sponsorships show up."
-                      : "A new sponsorship can take a minute to show up. Sponsored from another account? Enter its GitHub username."}
+                    {outcome.login ? t("notFoundFor", { login: outcome.login }) : t("notFound")}{" "}
+                    {checked ? t("otherAccountPublicOnly") : t("newSponsorshipHint")}
                   </p>
                   <div className="space-y-1.5">
-                    <Label htmlFor="supporter-login">GitHub username</Label>
+                    <Label htmlFor="supporter-login">{t("username")}</Label>
                     <div className="flex gap-2">
                       <Input
                         id="supporter-login"
@@ -376,7 +381,7 @@ function SupporterDialog({
                         spellCheck={false}
                       />
                       <Button type="submit" variant="outline" disabled={!login.trim()}>
-                        Check
+                        {t("check")}
                       </Button>
                     </div>
                   </div>
@@ -387,7 +392,7 @@ function SupporterDialog({
             <DialogFooter className="flex-row justify-end gap-2">
               {!checking && outcome && (
                 <Button variant="outline" onClick={() => void check(checked)}>
-                  {outcome.result === "not-found" ? "Check again" : "Try again"}
+                  {outcome.result === "not-found" ? t("checkAgain") : t("tryAgain")}
                 </Button>
               )}
               <Button
@@ -397,7 +402,7 @@ function SupporterDialog({
                   close();
                 }}
               >
-                Not now
+                {t("notNow")}
               </Button>
             </DialogFooter>
           </>
@@ -412,6 +417,7 @@ function SupporterDialog({
  * also opens by itself once when the quiet check found a sponsorship.
  */
 export function SupporterMark() {
+  const t = useTranslations("supporter");
   const supporter = useSupporter();
   const [open, setOpen] = useState(false);
   const [firstTime, setFirstTime] = useState(false);
@@ -436,13 +442,13 @@ export function SupporterMark() {
                 setFirstTime(false);
                 setOpen(true);
               }}
-              aria-label="Thank you for supporting Gitea Mirror"
+              aria-label={t("markLabel")}
               className="inline-flex items-center rounded-sm text-sponsors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <SponsorHeart className="size-3" />
             </button>
           </TooltipTrigger>
-          <TooltipContent>Thank you for supporting Gitea Mirror</TooltipContent>
+          <TooltipContent>{t("markLabel")}</TooltipContent>
         </Tooltip>
       </TooltipProvider>
       <Dialog open={open} onOpenChange={setOpen}>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
+import { useTranslations } from "use-intl";
 import { Check, Copy, Download } from "lucide-react";
 import { authClient } from "@/lib/auth-client";
 import { Button } from "@/components/ui/button";
@@ -40,6 +41,10 @@ interface TwoFactorDialogProps {
  * action asks for the password.
  */
 export function TwoFactorDialog({ open, onOpenChange, enabled, onChanged }: TwoFactorDialogProps) {
+  const t = useTranslations("twoFactor.dialog");
+  const tTwoFactor = useTranslations("twoFactor");
+  const tErrors = useTranslations("twoFactor.errors");
+  const tCommon = useTranslations("common");
   const initial: Step = { kind: "password", purpose: enabled ? "disable" : "enable" };
   const [step, setStep] = useState<Step>(initial);
   const [password, setPassword] = useState("");
@@ -73,14 +78,14 @@ export function TwoFactorDialog({ open, onOpenChange, enabled, onChanged }: TwoF
       setCopied(what);
       setTimeout(() => setCopied(null), 1500);
     } catch {
-      toast.error("Could not copy. Select the text and copy it instead.");
+      toast.error(t("copyFailed"));
     }
   };
 
   const download = (codes: string[]) => {
     const text = [
-      "Gitea Mirror backup codes",
-      `Saved ${new Date().toISOString().slice(0, 10)}. Each code works once.`,
+      t("fileTitle"),
+      t("fileSaved", { date: new Date().toISOString().slice(0, 10) }),
       "",
       ...codes,
       "",
@@ -101,23 +106,23 @@ export function TwoFactorDialog({ open, onOpenChange, enabled, onChanged }: TwoF
       if (step.purpose === "enable") {
         const { data, error } = await authClient.twoFactor.enable({ password });
         if (error || !data || !("totpURI" in data) || !data.totpURI) {
-          toast.error(twoFactorErrorText(error, "Could not start the setup"));
+          toast.error(twoFactorErrorText(error, tErrors, t("startFailed")));
           return;
         }
         setStep({ kind: "scan", totpURI: data.totpURI, backupCodes: data.backupCodes ?? [] });
       } else if (step.purpose === "disable") {
         const { error } = await authClient.twoFactor.disable({ password });
         if (error) {
-          toast.error(twoFactorErrorText(error, "Could not turn it off"));
+          toast.error(twoFactorErrorText(error, tErrors, t("disableFailed")));
           return;
         }
-        toast.success("2FA is off");
+        toast.success(t("turnedOff"));
         await onChanged();
         handleOpenChange(false);
       } else {
         const { data, error } = await authClient.twoFactor.generateBackupCodes({ password });
         if (error || !data) {
-          toast.error(twoFactorErrorText(error, "Could not make new codes"));
+          toast.error(twoFactorErrorText(error, tErrors, t("newCodesFailed")));
           return;
         }
         setStep({ kind: "codes", backupCodes: data.backupCodes, fresh: false });
@@ -137,7 +142,7 @@ export function TwoFactorDialog({ open, onOpenChange, enabled, onChanged }: TwoF
     try {
       const { error } = await authClient.twoFactor.verifyTotp({ code: value });
       if (error) {
-        toast.error(twoFactorErrorText(error));
+        toast.error(twoFactorErrorText(error, tErrors));
         setCode("");
         return;
       }
@@ -150,14 +155,14 @@ export function TwoFactorDialog({ open, onOpenChange, enabled, onChanged }: TwoF
 
   const title =
     step.kind === "codes"
-      ? "Save your backup codes"
+      ? t("titleSaveCodes")
       : step.kind === "scan"
-        ? "Scan the QR code"
+        ? t("titleScan")
         : step.purpose === "disable"
-          ? "Turn off 2FA"
+          ? t("titleDisable")
           : step.purpose === "codes"
-            ? "New backup codes"
-            : "Set up 2FA";
+            ? t("titleNewCodes")
+            : t("titleEnable");
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
@@ -165,23 +170,18 @@ export function TwoFactorDialog({ open, onOpenChange, enabled, onChanged }: TwoF
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
-            {step.kind === "password" && step.purpose === "enable" &&
-              "With 2FA, each login with your password also asks for a 6‑digit code from an authenticator app, such as 1Password, Google Authenticator, Authy or Aegis. Enter your password to start."}
-            {step.kind === "password" && step.purpose === "disable" &&
-              "Logging in will only need your password again. Enter it to confirm. Turning 2FA on later means scanning a new QR code."}
-            {step.kind === "password" && step.purpose === "codes" &&
-              "Your current backup codes stop working and you get ten new ones. Enter your password to continue."}
-            {step.kind === "scan" &&
-              "Scan it with your authenticator app, then enter the 6-digit code the app shows."}
-            {step.kind === "codes" &&
-              "If you lose your phone, each of these codes lets you log in once. Keep them somewhere safe, like a password manager. They won't be shown again."}
+            {step.kind === "password" && step.purpose === "enable" && t("descEnable")}
+            {step.kind === "password" && step.purpose === "disable" && t("descDisable")}
+            {step.kind === "password" && step.purpose === "codes" && t("descNewCodes")}
+            {step.kind === "scan" && t("descScan")}
+            {step.kind === "codes" && t("descSaveCodes")}
           </DialogDescription>
         </DialogHeader>
 
         {step.kind === "password" && (
           <form onSubmit={submitPassword} className="space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="two-factor-password">Password</Label>
+              <Label htmlFor="two-factor-password">{t("password")}</Label>
               <Input
                 id="two-factor-password"
                 type="password"
@@ -202,7 +202,7 @@ export function TwoFactorDialog({ open, onOpenChange, enabled, onChanged }: TwoF
                   onClick={() => setStep({ kind: "password", purpose: "codes" })}
                   disabled={busy}
                 >
-                  New backup codes
+                  {t("newCodesButton")}
                 </Button>
               )}
               <Button
@@ -215,7 +215,7 @@ export function TwoFactorDialog({ open, onOpenChange, enabled, onChanged }: TwoF
                 }
                 disabled={busy}
               >
-                {step.purpose === "codes" ? "Back" : "Cancel"}
+                {step.purpose === "codes" ? tCommon("back") : tCommon("cancel")}
               </Button>
               <Button
                 type="submit"
@@ -223,12 +223,12 @@ export function TwoFactorDialog({ open, onOpenChange, enabled, onChanged }: TwoF
                 disabled={busy || !password}
               >
                 {busy
-                  ? "Checking..."
+                  ? t("checking")
                   : step.purpose === "disable"
-                    ? "Turn off"
+                    ? t("turnOff")
                     : step.purpose === "codes"
-                      ? "Make new codes"
-                      : "Continue"}
+                      ? t("makeNewCodes")
+                      : tCommon("continue")}
               </Button>
             </DialogFooter>
           </form>
@@ -238,10 +238,10 @@ export function TwoFactorDialog({ open, onOpenChange, enabled, onChanged }: TwoF
           <form onSubmit={submitCode} className="space-y-4">
             <div className="flex flex-col items-center gap-3">
               <div className="rounded-lg border bg-white p-2">
-                <QrCode value={step.totpURI} label="QR code for your authenticator app" />
+                <QrCode value={step.totpURI} label={t("qrLabel")} />
               </div>
               <div className="w-full space-y-1 text-center">
-                <p className="text-xs text-muted-foreground">Can't scan it? Enter this key in the app instead:</p>
+                <p className="text-xs text-muted-foreground">{t("cantScan")}</p>
                 <div className="flex items-center justify-center gap-1">
                   <code className="max-w-[19rem] rounded bg-muted px-2 py-1 text-center font-mono text-xs leading-relaxed">
                     {manualEntryKey(step.totpURI)}
@@ -251,7 +251,7 @@ export function TwoFactorDialog({ open, onOpenChange, enabled, onChanged }: TwoF
                     variant="ghost"
                     size="icon"
                     className="h-7 w-7 shrink-0"
-                    aria-label="Copy key"
+                    aria-label={t("copyKey")}
                     onClick={() => copy(manualEntryKey(step.totpURI).replace(/\s/g, ""), "key")}
                   >
                     {copied === "key" ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
@@ -260,7 +260,7 @@ export function TwoFactorDialog({ open, onOpenChange, enabled, onChanged }: TwoF
               </div>
             </div>
             <div className="space-y-2">
-              <Label htmlFor="two-factor-setup-code">Code from the app</Label>
+              <Label htmlFor="two-factor-setup-code">{t("setupCodeLabel")}</Label>
               <Input
                 id="two-factor-setup-code"
                 inputMode="numeric"
@@ -275,10 +275,10 @@ export function TwoFactorDialog({ open, onOpenChange, enabled, onChanged }: TwoF
             </div>
             <DialogFooter className="gap-2">
               <Button type="button" variant="outline" onClick={() => handleOpenChange(false)} disabled={busy}>
-                Cancel
+                {tCommon("cancel")}
               </Button>
               <Button type="submit" disabled={busy || !/^\d{6}$/.test(code.replace(/\s/g, ""))}>
-                {busy ? "Verifying..." : "Turn on"}
+                {busy ? tTwoFactor("verifying") : t("turnOn")}
               </Button>
             </DialogFooter>
           </form>
@@ -302,7 +302,7 @@ export function TwoFactorDialog({ open, onOpenChange, enabled, onChanged }: TwoF
                 onClick={() => copy(step.backupCodes.join("\n"), "codes")}
               >
                 {copied === "codes" ? <Check className="mr-2 h-4 w-4" /> : <Copy className="mr-2 h-4 w-4" />}
-                {copied === "codes" ? "Copied" : "Copy"}
+                {copied === "codes" ? tCommon("copied") : tCommon("copy")}
               </Button>
               <Button
                 type="button"
@@ -312,18 +312,18 @@ export function TwoFactorDialog({ open, onOpenChange, enabled, onChanged }: TwoF
                 onClick={() => download(step.backupCodes)}
               >
                 <Download className="mr-2 h-4 w-4" />
-                Download
+                {t("download")}
               </Button>
             </div>
             <DialogFooter>
               <Button
                 type="button"
                 onClick={() => {
-                  if (step.fresh) toast.success("2FA is on");
+                  if (step.fresh) toast.success(t("turnedOn"));
                   handleOpenChange(false);
                 }}
               >
-                I saved them
+                {t("savedThem")}
               </Button>
             </DialogFooter>
           </>
