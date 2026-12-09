@@ -1,7 +1,7 @@
 import type { ComponentType, ReactNode } from "react";
 type IconComponent = ComponentType<{ className?: string }>;
 import { CircleCheck, Info } from "lucide-react";
-import { useTranslations } from "use-intl";
+import { useLocale, useTranslations } from "use-intl";
 import { cn } from "@/lib/utils";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -41,6 +41,10 @@ export function SettingsCard({
   children,
 }: SettingsCardProps) {
   const t = useTranslations("config.ui");
+  const locale = useLocale();
+  // The title sits mid-sentence in the toggle's label. German keeps its
+  // capitals there (nouns are always capitalized).
+  const inlineTitle = locale === "de" ? title : title.toLocaleLowerCase(locale);
   return (
     <div
       className={cn(
@@ -59,7 +63,7 @@ export function SettingsCard({
             <Switch
               checked={enabled}
               onCheckedChange={onEnabledChange}
-              aria-label={t("enableTitle", { title: title.toLowerCase() })}
+              aria-label={t("enableTitle", { title: inlineTitle })}
             />
           )}
         </div>

@@ -411,7 +411,7 @@
         "customListPlaceholder": "Ajouter un nom de liste personnalisé",
         "sizeLimitLabel": "Taille maximale",
         "sizeLimitDescription": "Ignorer les dépôts étoilés plus volumineux",
-        "sizeLimitInfo": "Les dépôts étoilés au-delà de la limite ne sont pas importés. Ceux importés avant que vous la définissiez sont exclus de la mise en miroir automatique et de Tout mettre en miroir, et peuvent toujours être mis en miroir un par un. La taille est la taille git compressée indiquée par GitHub, relevée à l’import. Laissez vide pour aucune limite.",
+        "sizeLimitInfo": "Les dépôts étoilés au-delà de la limite ne sont pas importés. Ceux importés avant que vous la définissiez sont exclus de la mise en miroir automatique et de « Tout mettre en miroir », et peuvent toujours être mis en miroir un par un. La taille est la taille git compressée indiquée par GitHub, relevée à l’import. Laissez vide pour aucune limite.",
         "noLimit": "Aucune limite",
         "sizeLimitAria": "Taille maximale des dépôts étoilés en Mo",
         "collisionLabel": "Stratégie en cas de conflit de noms",

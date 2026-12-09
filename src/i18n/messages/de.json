@@ -1871,7 +1871,7 @@
       "updateFailed": "Ziel konnte nicht aktualisiert werden",
       "customBadge": "eigenes",
       "atOwner": "unter {owner}",
-      "mismatchTitle": "Der Mirror liegt unter {location}, nicht unter {destination}. Bearbeite das Ziel und hake „Verschieben“ an, um ihn zu übertragen, oder führe „Mit Ziel abgleichen“ aus.",
+      "mismatchTitle": "Der Mirror liegt unter {location}, nicht unter {destination}. Bearbeite das Ziel und hake „Verschieben“ an, um ihn zu übertragen, oder führe „Mit dem Ziel abgleichen“ aus.",
       "starredBadge": "mit Stern",
       "editTitle": "Ziel bearbeiten"
     },

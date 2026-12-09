@@ -755,6 +755,8 @@ export function SSOSettings() {
                         size="icon"
                         className="text-muted-foreground hover:text-foreground"
                         onClick={() => startEditProvider(provider)}
+                        aria-label={tCommon('edit')}
+                        title={tCommon('edit')}
                       >
                         <Edit2 className="h-4 w-4" />
                       </Button>
@@ -763,6 +765,8 @@ export function SSOSettings() {
                         size="icon"
                         className="text-muted-foreground hover:text-destructive"
                         onClick={() => deleteProvider(provider.id)}
+                        aria-label={tCommon('delete')}
+                        title={tCommon('delete')}
                       >
                         <Trash2 className="h-4 w-4" />
                       </Button>

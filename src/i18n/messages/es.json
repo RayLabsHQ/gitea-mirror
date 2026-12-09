@@ -411,7 +411,7 @@
         "customListPlaceholder": "Añadir un nombre de lista personalizado",
         "sizeLimitLabel": "Límite de tamaño",
         "sizeLimitDescription": "Omite los repositorios con estrella más grandes que esto",
-        "sizeLimitInfo": "Los repositorios con estrella que superan el límite no se importan. Los importados antes de fijarlo quedan fuera de la réplica automática y de Replicar todo, y aún se pueden replicar uno a uno. El tamaño es el tamaño git empaquetado que informa GitHub, registrado al importar. Déjalo vacío para no tener límite.",
+        "sizeLimitInfo": "Los repositorios con estrella que superan el límite no se importan. Los importados antes de fijarlo quedan fuera de la réplica automática y de «Replicar todo», y aún se pueden replicar uno a uno. El tamaño es el tamaño git empaquetado que informa GitHub, registrado al importar. Déjalo vacío para no tener límite.",
         "noLimit": "Sin límite",
         "sizeLimitAria": "Límite de tamaño de los repositorios con estrella en MB",
         "collisionLabel": "Estrategia ante nombres repetidos",
