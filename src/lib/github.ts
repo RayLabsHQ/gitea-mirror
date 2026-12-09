@@ -490,16 +490,18 @@ export async function getGithubRepoCloneUrl({
  * listing so both import the same repositories.
  */
 export function filterGithubRepositories<
-  T extends { fork?: boolean; owner: { login: string; type?: string } },
+  T extends { fork?: boolean; archived?: boolean; owner: { login: string; type?: string } },
 >(
   repos: T[],
   config: Partial<Config>,
   {
     includeAllOrgsOverride,
+    includeArchivedOverride,
     orgForkOverrides,
     authenticatedUserLogin,
   }: {
     includeAllOrgsOverride?: boolean;
+    includeArchivedOverride?: boolean;
     orgForkOverrides?: Map<string, boolean>;
     authenticatedUserLogin: string;
   }
@@ -516,6 +518,11 @@ export function filterGithubRepositories<
   const allowedOrgs = new Set(
     includeOrgs.map((org) => org.trim().toLowerCase()).filter(Boolean),
   );
+  // Archived repositories are skipped unless includeArchived is on. The
+  // cleanup service passes the override so a mirror whose source was
+  // archived later is not looked up again as a possible orphan.
+  const includeArchived =
+    includeArchivedOverride ?? config.githubConfig?.includeArchived ?? false;
 
   return repos.filter((repo) => {
     const skipForks = forkSkipFor(
@@ -536,7 +543,8 @@ export function filterGithubRepositories<
       allowedOrgs.size === 0 ||
       repo.owner.type !== "Organization" ||
       allowedOrgs.has(repo.owner.login.toLowerCase());
-    return isForkAllowed && !isPersonalRepo && isOrgAllowed;
+    const isArchiveAllowed = includeArchived || !repo.archived;
+    return isForkAllowed && !isPersonalRepo && isOrgAllowed && isArchiveAllowed;
   });
 }
 
@@ -549,6 +557,7 @@ export async function getGithubRepositories({
   config,
   includeCollaboratorReposOverride,
   includeAllOrgsOverride,
+  includeArchivedOverride,
   orgForkOverrides,
   onListed,
 }: {
@@ -562,6 +571,9 @@ export async function getGithubRepositories({
   // Used by the cleanup service so a previously-mirrored org repo isn't flagged
   // as orphaned just because the user narrowed the allowlist.
   includeAllOrgsOverride?: boolean;
+  // Return archived repositories even when includeArchived is off. Used by the
+  // cleanup service so an archived source is not treated as a possible orphan.
+  includeArchivedOverride?: boolean;
   // Per-organization fork pins (normalized org name -> skip forks). A fork
   // owned by a pinned org follows the pin instead of the global skipForks.
   orgForkOverrides?: Map<string, boolean>;
@@ -589,6 +601,7 @@ export async function getGithubRepositories({
 
     const filteredRepos = filterGithubRepositories(repos, config, {
       includeAllOrgsOverride,
+      includeArchivedOverride,
       orgForkOverrides,
       // The authenticated user's login — used to identify personally-owned repos
       authenticatedUserLogin: config.githubConfig?.owner ?? "",

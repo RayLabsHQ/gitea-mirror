@@ -12,6 +12,7 @@ import type { ListRepositoriesOptions } from "./types";
  * - skipPersonalRepos drops repos the configured account owns
  * - includeCollaboratorRepos=false drops personal repos of other users
  * - includeOrganizations, when non-empty, keeps only org repos from listed orgs
+ * - includeArchived=false drops archived repos
  * - options.orgForkOverrides pins skipForks per organization: a fork owned by
  *   a pinned org follows the pin instead of the global skipForks
  */
@@ -40,6 +41,8 @@ export function filterSourceRepositories(
     includeOrgs.map((org) => org.trim().toLowerCase()).filter(Boolean)
   );
   const me = username.trim().toLowerCase();
+  const includeArchived =
+    options.includeArchivedOverride ?? config.githubConfig?.includeArchived ?? false;
 
   return repos.filter((repo) => {
     const ownerKey = repo.owner.trim().toLowerCase();
@@ -52,6 +55,7 @@ export function filterSourceRepositories(
     if (skipPersonalRepos && isOwnRepo) return false;
     if (!includeCollab && !isOrgRepo && !isOwnRepo) return false;
     if (allowedOrgs.size > 0 && isOrgRepo && !allowedOrgs.has(orgKey)) return false;
+    if (!includeArchived && repo.isArchived) return false;
 
     return true;
   });

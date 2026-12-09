@@ -92,6 +92,33 @@ describe("filterSourceRepositories", () => {
   });
 });
 
+describe("filterSourceRepositories - archived repositories", () => {
+  const archived = repo({ owner: "acme", name: "old-tool", organization: "acme", isArchived: true });
+  const repos = [acme, archived];
+
+  test("drops archived repos with the default config", () => {
+    const kept = filterSourceRepositories(repos, { config: {}, username: "me" });
+    expect(kept.map((r) => r.name)).toEqual(["tool"]);
+  });
+
+  test("includeArchived keeps archived repos", () => {
+    const kept = filterSourceRepositories(repos, {
+      config: { githubConfig: { includeArchived: true } as any },
+      username: "me",
+    });
+    expect(kept.map((r) => r.name).sort()).toEqual(["old-tool", "tool"]);
+  });
+
+  test("includeArchivedOverride keeps archived repos when includeArchived is off", () => {
+    const kept = filterSourceRepositories(repos, {
+      config: { githubConfig: { includeArchived: false } as any },
+      options: { includeArchivedOverride: true },
+      username: "me",
+    });
+    expect(kept.map((r) => r.name).sort()).toEqual(["old-tool", "tool"]);
+  });
+});
+
 describe("filterSourceRepositories - per-organization fork pins", () => {
   const acmeFork = repo({ owner: "acme", name: "forked-tool", organization: "acme", isForked: true });
   const globexFork = repo({ owner: "globex", name: "forked-app", organization: "globex", isForked: true });

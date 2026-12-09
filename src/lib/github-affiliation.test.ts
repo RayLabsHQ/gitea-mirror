@@ -297,3 +297,33 @@ describe("getGithubRepositories - per-organization fork pins", () => {
     ]);
   });
 });
+
+describe("getGithubRepositories - archived repositories", () => {
+  const active = makeRepo({ name: "active", ownerLogin: "my-org", ownerType: "Organization" });
+  const archived = { ...makeRepo({ name: "archived", ownerLogin: "my-org", ownerType: "Organization" }), archived: true };
+
+  test("default (includeArchived unset) drops archived repos", async () => {
+    const { octokit } = makeOctokit([active, archived]);
+    const repos = await getGithubRepositories({ octokit, config: { githubConfig: {} as any } });
+    expect(repos.map((r) => r.name)).toEqual(["active"]);
+  });
+
+  test("includeArchived=true keeps archived repos", async () => {
+    const { octokit } = makeOctokit([active, archived]);
+    const repos = await getGithubRepositories({
+      octokit,
+      config: { githubConfig: { includeArchived: true } as any },
+    });
+    expect(repos.map((r) => r.name)).toEqual(["active", "archived"]);
+  });
+
+  test("includeArchivedOverride keeps archived repos (cleanup safety)", async () => {
+    const { octokit } = makeOctokit([active, archived]);
+    const repos = await getGithubRepositories({
+      octokit,
+      config: { githubConfig: { includeArchived: false } as any },
+      includeArchivedOverride: true,
+    });
+    expect(repos.map((r) => r.name)).toEqual(["active", "archived"]);
+  });
+});
