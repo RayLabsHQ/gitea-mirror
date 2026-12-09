@@ -2272,6 +2272,67 @@ describe("Enhanced Gitea Operations", () => {
       expect(recorded?.status).toBe("synced");
     });
 
+    test("points copied links at a mirror found under another owner, and saves where they point (#700)", async () => {
+      const config = {
+        userId: "user123",
+        githubConfig: {
+          username: "testuser",
+          token: "github-token",
+          privateRepositories: false,
+          mirrorStarred: true,
+        },
+        giteaConfig: {
+          url: "https://gitea.example.com",
+          token: "encrypted-token",
+          defaultOwner: "testuser",
+          mirrorReleases: true,
+        },
+      } as unknown as Partial<Config>;
+
+      const repository = {
+        id: "repo700",
+        name: "moved-repo",
+        fullName: "user/moved-repo",
+        owner: "user",
+        url: "https://github.com/user/moved-repo",
+        cloneUrl: "https://github.com/user/moved-repo.git",
+        isPrivate: false,
+        isStarred: true,
+        status: repoStatusEnum.parse("mirrored"),
+        visibility: "public",
+        userId: "user123",
+        mirroredLocation: "starred/moved-repo",
+        metadata: JSON.stringify({ linksLocation: "starred/moved-repo" }),
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      } as Repository;
+
+      const pointed: Array<{ owner: string; repo: string; was?: string }> = [];
+      const result = await syncGiteaRepoEnhanced(
+        { config, repository },
+        {
+          getGiteaRepoOwnerAsync: mockGetGiteaRepoOwnerAsync,
+          mirrorGitHubReleasesToGitea: mockMirrorGitHubReleasesToGitea,
+          mirrorGitRepoIssuesToGitea: mockMirrorGitRepoIssuesToGitea,
+          mirrorGitRepoPullRequestsToGitea: mockMirrorGitRepoPullRequestsToGitea,
+          mirrorGitRepoLabelsToGitea: mockMirrorGitRepoLabelsToGitea,
+          mirrorGitRepoMilestonesToGitea: mockMirrorGitRepoMilestonesToGitea,
+          syncRepositoryMetadataToGitea: mockSyncRepositoryMetadataToGitea,
+          pointLinksAtMirror: async ({ mirror, state }) => {
+            pointed.push({ ...mirror, was: state.linksLocation });
+            state.linksLocation = `${mirror.owner}/${mirror.repo}`;
+            return true;
+          },
+        }
+      );
+
+      expect(result).toEqual({ success: true });
+      expect(pointed).toEqual([{ owner: "neworg", repo: "moved-repo", was: "starred/moved-repo" }]);
+      const recorded = dbUpdateSetCalls.filter((call) => call.mirroredLocation).pop();
+      expect(recorded?.mirroredLocation).toBe("neworg/moved-repo");
+      expect(JSON.parse(String(recorded?.metadata)).linksLocation).toBe("neworg/moved-repo");
+    });
+
     test("still reports not found when every search hit mirrors another source", async () => {
       const config = {
         userId: "user123",

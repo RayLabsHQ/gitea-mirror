@@ -140,7 +140,8 @@ const REPLIES_QUERY = `
 const TITLE_MARKER = /^\[GH-DISCUSSION #(\d+)\]/i;
 const COMMENT_MARKER = /^<!--\s*gh-discussion-comment-id:(\d+)\s*-->/i;
 const SYNCED_MARKER = /^<!--\s*gh-discussion-synced:(\S+?)\s*-->\n/;
-const ANSWER_LINE = /^Answer: \[the comment\]\((\S+?)\) .*<!-- gh-discussion-answer:(\d+) -->$/;
+/** The answer line of a discussion issue: its link, then the GitHub comment id. */
+export const ANSWER_LINE = /^Answer: \[the comment\]\((\S+?)\) .*<!-- gh-discussion-answer:(\d+) -->$/;
 
 /**
  * An issue body that says its comments are copied as of this version of the

@@ -139,6 +139,11 @@ export interface RepositoryMetadataState {
    * for an issue and `c<id>` for a comment (#701).
    */
   uploadsRetry?: { issues: number[]; comments: number[]; waits?: RetryWaits };
+  /**
+   * `owner/name` the links in copied comments and discussions name (#700).
+   * When the mirror is found elsewhere, they are pointed at it.
+   */
+  linksLocation?: string;
 }
 
 /**
@@ -528,6 +533,7 @@ export function parseRepositoryMetadataState(
 
   if (typeof parsed.wikiMissingNoticedAt === "string") base.wikiMissingNoticedAt = parsed.wikiMissingNoticedAt;
   if (typeof parsed.uploadsCheckedAt === "string") base.uploadsCheckedAt = parsed.uploadsCheckedAt;
+  if (typeof parsed.linksLocation === "string" && parsed.linksLocation) base.linksLocation = parsed.linksLocation;
   if (parsed.uploadsRetry && typeof parsed.uploadsRetry === "object") {
     const ids = (value: unknown) =>
       Array.isArray(value) ? value.filter((id): id is number => Number.isInteger(id) && id > 0) : [];
