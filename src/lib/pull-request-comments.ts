@@ -56,8 +56,6 @@ export interface ReviewComment {
   commit_id?: string | null;
   original_commit_id?: string | null;
   subject_type?: string | null;
-  /** `https://api.github.com/repos/{owner}/{repo}/pulls/{number}`. */
-  pull_request_url?: string | null;
 }
 
 /** Where the mirror lives, for links to files and lines in it. */
@@ -94,12 +92,6 @@ export function mirroredCommentKeys(giteaComments: Array<{ body?: string | null 
     if (match) keys.add(`${match[1].toLowerCase()}:${match[2]}`);
   }
   return keys;
-}
-
-/** The pull request number a review comment belongs to, from its API link. */
-export function reviewCommentPullNumber(comment: ReviewComment): number | null {
-  const match = String(comment.pull_request_url ?? "").match(/\/pulls\/(\d+)$/);
-  return match ? Number.parseInt(match[1], 10) : null;
 }
 
 function author(user: GitHubUser | null | undefined): string {

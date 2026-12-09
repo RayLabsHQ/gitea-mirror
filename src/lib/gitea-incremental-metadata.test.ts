@@ -232,6 +232,8 @@ interface GitHubData {
   timeline?: Record<number, any[]>;
   /** Review comments by pull request number. */
   reviewComments?: Record<number, any[]>;
+  /** pulls.listReviewComments throws GitHub's 502 for these numbers. */
+  failReviewCommentsFor?: number[];
   /** The timeline listing throws for these numbers. */
   failTimelineFor?: number[];
   /** What repos.get returns; it throws when unset. */
@@ -312,18 +314,10 @@ function fakeOctokit(data: GitHubData) {
     },
     listReviewComments: async (params: any) => {
       calls.push({ endpoint: "pulls.listReviewComments", params });
+      if (data.failReviewCommentsFor?.includes(params.pull_number)) {
+        throw Object.assign(new Error("Server Error"), { status: 502 });
+      }
       return { data: data.reviewComments?.[params.pull_number] ?? [] };
-    },
-    listReviewCommentsForRepo: async (params: any) => {
-      calls.push({ endpoint: "pulls.listReviewCommentsForRepo", params });
-      return {
-        data: Object.entries(data.reviewComments ?? {}).flatMap(([number, comments]) =>
-          comments.map((comment) => ({
-            pull_request_url: `https://api.github.com/repos/acme/demo/pulls/${number}`,
-            ...comment,
-          }))
-        ),
-      };
     },
     listFiles: async (params: any) => {
       calls.push({ endpoint: "pulls.listFiles", params });
@@ -1523,13 +1517,34 @@ describe.skipIf(!isChild)("pull request comments and reviews (#630)", () => {
     expect(github.callsTo("issues.listForRepo")).toHaveLength(0);
     expect(github.callsTo("pulls.get")).toHaveLength(0);
     expect(github.callsTo("issues.listEventsForTimeline")).toHaveLength(2);
-    // One listing for the whole repository, not one per pull request.
-    expect(github.callsTo("pulls.listReviewCommentsForRepo")).toHaveLength(1);
-    expect(github.callsTo("pulls.listReviewComments")).toHaveLength(0);
+    // Each pull request lists its own line comments (#703).
+    expect(github.callsTo("pulls.listReviewComments").map((c) => c.params.pull_number).sort()).toEqual([5, 6]);
     expect(gitea.postedComments(21)).toHaveLength(3);
     expect(gitea.postedComments(22)).toHaveLength(0);
     expect(cursor?.comments).toBe(true);
     expect(cursor!.lastFullPassStartedAt).toBe(cursor!.lastPassStartedAt);
+  });
+
+  it("lists each pull request's own line comments, so one GitHub fails to list leaves the others alone (#703)", async () => {
+    const gitea = fakeGitea([
+      { number: 21, title: "[PR #5] PR 5" },
+      { number: 22, title: "[PR #6] PR 6" },
+    ]);
+    const github = fakeOctokit({
+      issueListing: [],
+      pullListing: [ghPull(5, { updated_at: old }), ghPull(6, { updated_at: old })],
+      timeline: { 5: timeline, 6: timeline },
+      reviewComments: { 5: [lineComment], 6: [lineComment] },
+      failReviewCommentsFor: [5],
+    });
+
+    await run(github, unflagged());
+
+    // Asked once each: the 502 for #5 does not send #6 back to GitHub, and
+    // nothing lists the whole repository's review comments.
+    expect(github.callsTo("pulls.listReviewComments").map((c) => c.params.pull_number).sort()).toEqual([5, 6]);
+    expect(gitea.postedComments(21)).toHaveLength(0);
+    expect(gitea.postedComments(22)).toHaveLength(3);
   });
 
   it("does not look at unchanged pull requests again once caught up", async () => {

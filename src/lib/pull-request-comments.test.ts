@@ -2,7 +2,6 @@ import { describe, expect, it } from "bun:test";
 import {
   buildPullRequestCommentEntries,
   mirroredCommentKeys,
-  reviewCommentPullNumber,
   type ReviewComment,
   type TimelineEvent,
 } from "./pull-request-comments";
@@ -179,12 +178,5 @@ describe("mirroredCommentKeys", () => {
       { body: "Written in Gitea: <!-- gh-review-comment-id:97 -->" },
     ]);
     expect([...keys]).toEqual(["comment:1"]);
-  });
-});
-
-describe("reviewCommentPullNumber", () => {
-  it("takes the number from the pull request link", () => {
-    expect(reviewCommentPullNumber({ id: 1, pull_request_url: "https://api.github.com/repos/a/b/pulls/42" })).toBe(42);
-    expect(reviewCommentPullNumber({ id: 1 })).toBeNull();
   });
 });

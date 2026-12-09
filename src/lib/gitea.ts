@@ -77,7 +77,6 @@ import { loadDestinationLabels } from "./destination-labels";
 import {
   buildPullRequestCommentEntries,
   mirroredCommentKeys,
-  reviewCommentPullNumber,
   type ReviewComment,
   type TimelineEvent,
 } from "./pull-request-comments";
@@ -5998,39 +5997,18 @@ export async function mirrorGitRepoPullRequestsToGitea({
   // Comments, reviews and review comments (#630). The timeline holds the
   // conversation comments and the reviews in one listing; comments on lines
   // of code need their own, skipped when the detail says there are none.
-  // Pull requests mirrored before get theirs from one listing of every
-  // review comment in the repository instead of one request each.
+  // Each pull request lists its own: one listing of every review comment in
+  // the repository saved requests when REST read every pull request, but
+  // GraphQL reads most of them now, and on a large repository GitHub times
+  // out deep in that listing (#703).
   const giteaAuth = { Authorization: `token ${decryptedConfig.giteaConfig!.token}` };
   const mirrorLocation = { giteaUrl: config.giteaConfig!.url!, owner: giteaOwner, repo: repoName };
-  let repositoryReviewComments: Promise<Map<number, ReviewComment[]>> | undefined;
-  const reviewCommentsFromRepository = async (number: number): Promise<ReviewComment[]> => {
-    repositoryReviewComments ??= octokit
-      .paginate(
-        octokit.rest.pulls.listReviewCommentsForRepo,
-        { owner, repo, sort: "created", direction: "asc", per_page: 100 },
-        (res) => res.data as unknown as ReviewComment[]
-      )
-      .then((all) => {
-        const byNumber = new Map<number, ReviewComment[]>();
-        for (const comment of all) {
-          const pullNumber = reviewCommentPullNumber(comment);
-          if (pullNumber === null) continue;
-          byNumber.set(pullNumber, [...(byNumber.get(pullNumber) ?? []), comment]);
-        }
-        return byNumber;
-      })
-      .catch((error) => {
-        // Not kept, so the next pull request asks again.
-        repositoryReviewComments = undefined;
-        throw error;
-      });
-    return (await repositoryReviewComments).get(number) ?? [];
-  };
   let commentsPosted = 0;
   let commentFailedCount = 0;
   /**
    * Post what Gitea does not have yet. `reviewComments` is the count from
-   * the detail, or "repository" for a pull request mirrored before.
+   * the detail, or "unknown" for a pull request mirrored before, whose
+   * detail is not read.
    * `conversation` is what a GraphQL query read already; without it REST
    * lists them. Throws when something could not be read or posted; what
    * was posted stays, and the next try posts the rest.
@@ -6044,7 +6022,7 @@ export async function mirrorGitRepoPullRequestsToGitea({
   }: {
     number: number;
     giteaIssueNumber: number;
-    reviewComments: number | "repository";
+    reviewComments: number | "unknown";
     newIssue: boolean;
     conversation?: PullRequestDetails["conversation"];
   }): Promise<void> => {
@@ -6057,15 +6035,13 @@ export async function mirrorGitRepoPullRequestsToGitea({
       ));
     const lineComments = conversation
       ? conversation.reviewComments
-      : reviewComments === "repository"
-        ? await reviewCommentsFromRepository(number)
-        : reviewComments > 0
-          ? await octokit.paginate(
-              octokit.rest.pulls.listReviewComments,
-              { owner, repo, pull_number: number, per_page: 100 },
-              (res) => res.data as unknown as ReviewComment[]
-            )
-          : [];
+      : reviewComments === "unknown" || reviewComments > 0
+        ? await octokit.paginate(
+            octokit.rest.pulls.listReviewComments,
+            { owner, repo, pull_number: number, per_page: 100 },
+            (res) => res.data as unknown as ReviewComment[]
+          )
+        : [];
     const entries = buildPullRequestCommentEntries({
       timeline,
       reviewComments: lineComments,
@@ -6313,7 +6289,7 @@ export async function mirrorGitRepoPullRequestsToGitea({
             const copied = await tryPullRequestComments({
               number: listedPr.number,
               giteaIssueNumber: existing.number,
-              reviewComments: "repository",
+              reviewComments: "unknown",
               newIssue: false,
               conversation: fetched?.conversation,
             });
