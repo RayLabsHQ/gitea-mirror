@@ -4,8 +4,10 @@ name: Docs Links
 # relative .md links the site cannot serve, site links to pages or headings
 # that do not exist, and markdown links to missing files. See scripts/check-docs-links.ts.
 on:
+  # Branches are checked by the pull_request run; a push trigger on them too
+  # ran every check twice per PR.
   push:
-    branches: ['**']
+    branches: [main]
     paths:
       - 'www/src/**'
       - '**/*.md'
