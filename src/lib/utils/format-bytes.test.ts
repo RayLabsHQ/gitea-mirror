@@ -10,6 +10,13 @@ describe("formatBytes", () => {
     expect(formatBytes(2.25 * 1024 ** 4)).toBe("2.3 TiB");
   });
 
+  test("writes the number the interface language's way", () => {
+    expect(formatBytes(1536, "de")).toBe("1,5 KiB");
+    expect(formatBytes(1536, "fr")).toBe("1,5 KiB");
+    expect(formatBytes(141 * 1024 ** 3, "de")).toBe("141 GiB");
+    expect(formatBytes(1010 * 1024 ** 2, "en-US")).toBe("1010 MiB");
+  });
+
   test("shows nothing as zero", () => {
     expect(formatBytes(0)).toBe("0 B");
     expect(formatBytes(-5)).toBe("0 B");

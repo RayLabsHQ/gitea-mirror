@@ -12,6 +12,7 @@ import {
   Search,
 } from "lucide-react";
 import { toast } from "sonner";
+import { useTranslations } from "use-intl";
 import { StatusCard } from "@/components/dashboard/StatusCard";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -38,6 +39,8 @@ import { readPageCache, writePageCache } from "@/lib/page-cache";
 import { apiRequest, cn, formatLastSyncTime, showErrorToast } from "@/lib/utils";
 import { buildGiteaWebUrl } from "@/lib/gitea-url";
 import { formatBytes } from "@/lib/utils/format-bytes";
+import { formatDateTime } from "@/lib/utils/time-format";
+import { formatLocale } from "@/i18n/format-locale";
 import type { StorageOverview, StorageRepository } from "@/lib/repository-storage";
 import type { StorageRefreshProgress } from "@/lib/storage-refresh";
 
@@ -90,6 +93,7 @@ function SplitBar({ git, assets, images, max }: { git: number; assets: number; i
 }
 
 function Legend({ showImages }: { showImages: boolean }) {
+  const t = useTranslations("storage");
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-normal text-muted-foreground">
       <span className="flex items-center gap-1.5">
@@ -98,12 +102,12 @@ function Legend({ showImages }: { showImages: boolean }) {
       </span>
       <span className="flex items-center gap-1.5">
         <span className="h-2 w-2 rounded-full bg-amber-500" />
-        Release assets
+        {t("releaseAssets")}
       </span>
       {showImages && (
         <span className="flex items-center gap-1.5">
           <span className="h-2 w-2 rounded-full bg-blue-500" />
-          Container images
+          {t("containerImages")}
         </span>
       )}
     </div>
@@ -212,6 +216,7 @@ function RefreshSizesButton({
   onClick: () => void;
   className?: string;
 }) {
+  const t = useTranslations("storage");
   const running = !!refresh?.running;
   return (
     <TooltipProvider>
@@ -219,23 +224,17 @@ function RefreshSizesButton({
         <TooltipTrigger asChild>
           <Button variant="outline" className={cn("h-10", className)} onClick={onClick} disabled={running || starting}>
             <RefreshCw className={cn("h-4 w-4", (running || starting) && "animate-spin")} />
-            {running ? `Measuring ${refresh.done} of ${refresh.total}` : "Refresh sizes"}
+            {running ? t("measuring", { done: refresh.done, total: refresh.total }) : t("refreshSizes")}
           </Button>
         </TooltipTrigger>
-        <TooltipContent className="max-w-xs">
-          Reads every mirror's size from the destination now instead of waiting for its next sync. Nothing is
-          asked of the source.
-        </TooltipContent>
+        <TooltipContent className="max-w-xs">{t("refreshSizesTooltip")}</TooltipContent>
       </Tooltip>
     </TooltipProvider>
   );
 }
 
-function announceRefresh(progress: StorageRefreshProgress) {
-  const parts = [`Measured ${progress.measured} ${progress.measured === 1 ? "repository" : "repositories"}`];
-  if (progress.missing > 0) parts.push(`${progress.missing} not found on the destination`);
-  if (progress.failed > 0) parts.push(`${progress.failed} could not be read and kept their sizes`);
-  const message = parts.join(", ");
+/** A run that missed or could not read some mirrors ends with a warning. */
+function announceRefresh(progress: StorageRefreshProgress, message: string) {
   if (progress.missing > 0 || progress.failed > 0) toast.warning(message);
   else toast.success(message);
 }
@@ -263,6 +262,8 @@ function StorageSkeleton() {
  * database.
  */
 export function Storage() {
+  const t = useTranslations("storage");
+  const tCommon = useTranslations("common");
   const { user } = useAuth();
   const { registerRefreshCallback } = useLiveRefresh();
   const { navigationKey } = useNavigation();
@@ -295,20 +296,21 @@ export function Storage() {
             watchingRefreshRef.current = true;
           } else if (watchingRefreshRef.current && response.refresh) {
             watchingRefreshRef.current = false;
-            announceRefresh(response.refresh);
+            const { measured, missing, failed } = response.refresh;
+            announceRefresh(response.refresh, t("refreshResult", { measured, missing, failed }));
           }
         } else if (!isLiveRefresh) {
-          toast.error(response.error || "Error fetching storage");
+          toast.error(response.error || t("fetchFailed"));
         }
       } catch (error) {
         if (!isLiveRefresh) {
-          toast.error(error instanceof Error ? error.message : "Error fetching storage");
+          toast.error(error instanceof Error ? error.message : t("fetchFailed"));
         }
       } finally {
         if (!isLiveRefresh) setIsLoading(false);
       }
     },
-    [user?.id]
+    [user?.id, t]
   );
 
   useEffect(() => {
@@ -339,7 +341,7 @@ export function Storage() {
         watchingRefreshRef.current = true;
         setRefresh(response.refresh);
       } else {
-        toast.error(response.error || "Could not start Refresh sizes");
+        toast.error(response.error || t("refreshStartFailed"));
       }
     } catch (error) {
       showErrorToast(error, toast);
@@ -391,12 +393,8 @@ export function Storage() {
       <Card>
         <CardContent className="flex flex-col items-center justify-center py-16 text-center">
           <HardDrive className="h-10 w-10 text-muted-foreground mb-4" />
-          <h3 className="text-lg font-medium">No sizes recorded yet</h3>
-          <p className="text-sm text-muted-foreground mt-1 max-w-md">
-            Each sync records how much space the mirror takes on the destination, from data the sync
-            already fetches. Sizes show up here after the next sync, or now with Refresh sizes, which only
-            reads the destination.
-          </p>
+          <h3 className="text-lg font-medium">{t("emptyTitle")}</h3>
+          <p className="text-sm text-muted-foreground mt-1 max-w-md">{t("emptyDescription")}</p>
           <RefreshSizesButton refresh={refresh} starting={startingRefresh} onClick={startRefresh} className="mt-6" />
         </CardContent>
       </Card>
@@ -405,8 +403,8 @@ export function Storage() {
 
   const ownerRows: BarRow[] = overview.owners.slice(0, BAR_ROWS).map((owner) => ({
     key: owner.owner || "(unknown)",
-    label: owner.owner || "Unknown owner",
-    detail: `${owner.repositories} ${owner.repositories === 1 ? "repo" : "repos"}`,
+    label: owner.owner || t("unknownOwner"),
+    detail: t("ownerRepos", { count: owner.repositories }),
     git: owner.destinationSize,
     assets: owner.releaseAssetsSize,
     images: owner.containerImagesSize,
@@ -435,46 +433,52 @@ export function Storage() {
           )}
         >
           <StatusCard
-            title="Total stored"
+            title={t("totalStored")}
             value={formatBytes(totals.total)}
             icon={<HardDrive className="h-4 w-4" />}
-            description="Your mirrors, not the whole destination"
+            description={t("totalStoredDescription")}
             className={showImages ? "col-span-2 xl:col-span-1" : undefined}
           />
           <StatusCard
             title="Git + LFS"
             value={formatBytes(totals.destinationSize)}
             icon={<Database className="h-4 w-4" />}
-            description="As the destination reports each mirror"
+            description={t("gitLfsDescription")}
           />
           <StatusCard
-            title="Release assets"
+            title={t("releaseAssets")}
             value={formatBytes(totals.releaseAssetsSize)}
             icon={<Package className="h-4 w-4" />}
-            description={`${percent(totals.releaseAssetsSize, totals.total)}% of the total, ${totals.releaseAssetsCount.toLocaleString()} files`}
+            description={t("releaseAssetsDescription", {
+              percent: percent(totals.releaseAssetsSize, totals.total),
+              count: totals.releaseAssetsCount,
+            })}
           />
           {showImages && (
             <StatusCard
-              title="Container images"
+              title={t("containerImages")}
               value={formatBytes(totals.containerImagesSize)}
               icon={<Boxes className="h-4 w-4" />}
-              description={`${percent(totals.containerImagesSize, totals.total)}% of the total, ${totals.containerImagesCount.toLocaleString()} ${totals.containerImagesCount === 1 ? "image" : "images"}`}
+              description={t("containerImagesDescription", {
+                percent: percent(totals.containerImagesSize, totals.total),
+                count: totals.containerImagesCount,
+              })}
             />
           )}
           <StatusCard
-            title="Measured"
-            value={`${totals.measured} / ${totals.mirrored}`}
+            title={t("measured")}
+            value={`${totals.measured.toLocaleString(formatLocale())} / ${totals.mirrored.toLocaleString(formatLocale())}`}
             icon={<ScanSearch className="h-4 w-4" />}
-            description={unmeasured > 0 ? "The rest at their next sync" : "Every mirror is measured"}
+            description={unmeasured > 0 ? t("measuredPending") : t("measuredAll")}
           />
         </div>
 
         <div className="flex flex-col lg:flex-row gap-6">
           <div className="w-full lg:w-1/2">
-            <BarPanel title="By owner" icon={<HardDrive className="h-5 w-5 text-muted-foreground" />} rows={ownerRows} showImages={showImages} />
+            <BarPanel title={t("byOwner")} icon={<HardDrive className="h-5 w-5 text-muted-foreground" />} rows={ownerRows} showImages={showImages} />
           </div>
           <div className="w-full lg:w-1/2">
-            <BarPanel title="Largest repositories" icon={<Database className="h-5 w-5 text-muted-foreground" />} rows={largestRows} showImages={showImages} />
+            <BarPanel title={t("largestRepositories")} icon={<Database className="h-5 w-5 text-muted-foreground" />} rows={largestRows} showImages={showImages} />
           </div>
         </div>
 
@@ -484,7 +488,7 @@ export function Storage() {
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <input
                 type="text"
-                placeholder="Search repositories..."
+                placeholder={t("searchPlaceholder")}
                 className="pl-10 pr-3 h-10 w-full rounded-md border border-input bg-background text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
@@ -492,10 +496,10 @@ export function Storage() {
             </div>
             <Select value={ownerFilter} onValueChange={setOwnerFilter}>
               <SelectTrigger className="h-10 w-full sm:w-52">
-                <SelectValue placeholder="All owners" />
+                <SelectValue placeholder={t("allOwners")} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All owners</SelectItem>
+                <SelectItem value="all">{t("allOwners")}</SelectItem>
                 {overview.owners
                   .filter((owner) => owner.owner)
                   .map((owner) => (
@@ -517,35 +521,35 @@ export function Storage() {
             <div className={cn("border rounded-md", showImages ? "min-w-[62rem]" : "min-w-[56rem]")}>
               <div className="h-[45px] flex items-center border-b bg-muted/50 text-sm font-medium">
                 <div className="h-full p-3 flex items-center flex-[2.4] sticky left-0 z-10 bg-background before:absolute before:inset-0 before:-z-10 before:bg-muted/50">
-                  <SortHeader label="Repository" sortKey="fullName" sort={sort} onSort={handleSort} />
+                  <SortHeader label={t("columnRepository")} sortKey="fullName" sort={sort} onSort={handleSort} />
                 </div>
                 <div className="h-full p-3 flex items-center flex-[1.1]">
-                  <SortHeader label="Owner" sortKey="owner" sort={sort} onSort={handleSort} />
+                  <SortHeader label={t("columnOwner")} sortKey="owner" sort={sort} onSort={handleSort} />
                 </div>
                 <div className="h-full p-3 flex items-center justify-end flex-[1]">
                   <SortHeader label="Git + LFS" sortKey="destinationSize" sort={sort} onSort={handleSort} />
                 </div>
                 <div className="h-full p-3 flex items-center justify-end flex-[1.1]">
-                  <SortHeader label="Release assets" sortKey="releaseAssetsSize" sort={sort} onSort={handleSort} />
+                  <SortHeader label={t("releaseAssets")} sortKey="releaseAssetsSize" sort={sort} onSort={handleSort} />
                 </div>
                 <div className="h-full p-3 flex items-center justify-end flex-[0.7]">
-                  <SortHeader label="Files" sortKey="releaseAssetsCount" sort={sort} onSort={handleSort} />
+                  <SortHeader label={t("columnFiles")} sortKey="releaseAssetsCount" sort={sort} onSort={handleSort} />
                 </div>
                 {showImages && (
                   <div className="h-full p-3 flex items-center justify-end flex-[1]">
-                    <SortHeader label="Images" sortKey="containerImagesSize" sort={sort} onSort={handleSort} />
+                    <SortHeader label={t("columnImages")} sortKey="containerImagesSize" sort={sort} onSort={handleSort} />
                   </div>
                 )}
                 <div className="h-full p-3 flex items-center justify-end flex-[1]">
-                  <SortHeader label="Total" sortKey="total" sort={sort} onSort={handleSort} />
+                  <SortHeader label={t("columnTotal")} sortKey="total" sort={sort} onSort={handleSort} />
                 </div>
                 <div className="h-full p-3 flex items-center justify-end flex-[1]">
-                  <SortHeader label="Checked" sortKey="checkedAt" sort={sort} onSort={handleSort} />
+                  <SortHeader label={t("columnChecked")} sortKey="checkedAt" sort={sort} onSort={handleSort} />
                 </div>
               </div>
 
               {visibleRepositories.length === 0 && (
-                <div className="p-6 text-center text-sm text-muted-foreground">No repositories match.</div>
+                <div className="p-6 text-center text-sm text-muted-foreground">{t("noMatch")}</div>
               )}
 
               <div ref={rowListRef} className="relative" style={{ height: rowVirtualizer.getTotalSize() }}>
@@ -574,7 +578,7 @@ export function Storage() {
                             target="_blank"
                             rel="noopener noreferrer"
                             className="block font-medium truncate hover:underline"
-                            title={`Open ${repo.location} on the destination`}
+                            title={t("openOnDestination", { location: repo.location })}
                           >
                             {repo.location}
                           </a>
@@ -582,12 +586,14 @@ export function Storage() {
                           <span className="block font-medium truncate">{repo.location || repo.fullName}</span>
                         )}
                         {repo.location && repo.location !== repo.fullName && (
-                          <span className="block text-xs text-muted-foreground truncate">from {repo.fullName}</span>
+                          <span className="block text-xs text-muted-foreground truncate">
+                            {t("fromSource", { fullName: repo.fullName })}
+                          </span>
                         )}
                       </div>
                     </div>
                     <div className="h-full px-3 py-2 flex items-center flex-[1.1] min-w-0 text-muted-foreground truncate">
-                      {repo.owner || "Unknown"}
+                      {repo.owner || tCommon("unknown")}
                     </div>
                     <div className="h-full px-3 py-2 flex items-center justify-end flex-[1] tabular-nums">
                       {repo.destinationSize === null ? <span className="text-muted-foreground">-</span> : formatBytes(repo.destinationSize)}
@@ -596,25 +602,24 @@ export function Storage() {
                       {heavy && (
                         <Tooltip>
                           <TooltipTrigger asChild>
-                            <Info className="h-3.5 w-3.5 shrink-0 text-amber-500" aria-label="Release assets take most of this repository" />
+                            <Info className="h-3.5 w-3.5 shrink-0 text-amber-500" aria-label={t("releaseHeavyLabel")} />
                           </TooltipTrigger>
                           <TooltipContent className="max-w-xs">
-                            Release assets are {percent(repo.releaseAssetsSize ?? 0, repo.total)}% of this repository. A lower
-                            release limit in its Mirror options removes the oldest releases on the next sync.
+                            {t("releaseHeavyTooltip", { percent: percent(repo.releaseAssetsSize ?? 0, repo.total) })}
                           </TooltipContent>
                         </Tooltip>
                       )}
                       {repo.releaseAssetsSize === null ? <span className="text-muted-foreground">-</span> : formatBytes(repo.releaseAssetsSize)}
                     </div>
                     <div className="h-full px-3 py-2 flex items-center justify-end flex-[0.7] tabular-nums text-muted-foreground">
-                      {repo.releaseAssetsCount === null ? "-" : repo.releaseAssetsCount.toLocaleString()}
+                      {repo.releaseAssetsCount === null ? "-" : repo.releaseAssetsCount.toLocaleString(formatLocale())}
                     </div>
                     {showImages && (
                       <div
                         className="h-full px-3 py-2 flex items-center justify-end flex-[1] tabular-nums"
                         title={
                           repo.containerImagesCount
-                            ? `${repo.containerImagesCount} ${repo.containerImagesCount === 1 ? "image" : "images"}`
+                            ? t("imageCount", { count: repo.containerImagesCount })
                             : undefined
                         }
                       >
@@ -626,7 +631,7 @@ export function Storage() {
                     </div>
                     <div
                       className="h-full px-3 py-2 flex items-center justify-end flex-[1] text-muted-foreground"
-                      title={repo.checkedAt ? new Date(repo.checkedAt).toLocaleString() : undefined}
+                      title={repo.checkedAt ? formatDateTime(repo.checkedAt) : undefined}
                     >
                       {formatLastSyncTime(repo.checkedAt)}
                     </div>
@@ -636,14 +641,7 @@ export function Storage() {
               </div>
             </div>
           </div>
-          <p className="text-xs text-muted-foreground">
-            Sizes are what the destination reports: Git and LFS together, plus the release assets and container images it
-            stores. Each sync records them from data it already fetches, and container images are measured after a sync that
-            copies something new. Refresh sizes reads all of them from the destination on demand. The Git size a sync records
-            is read before it pulls, so it trails by one sync. Only these mirrors are counted:
-            the destination's own database and search indexes, wikis, files attached to issues and repositories
-            gitea-mirror doesn't manage are not, so its data folder on disk is bigger than the total.
-          </p>
+          <p className="text-xs text-muted-foreground">{t("footnote")}</p>
         </div>
       </div>
     </TooltipProvider>
