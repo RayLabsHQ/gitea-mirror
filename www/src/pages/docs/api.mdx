@@ -392,6 +392,8 @@ Every endpoint below takes the key the same way. Ids are the ones the list endpo
 | `GET /api/activities` | The whole activity log, newest first. |
 | `POST /api/activities/cleanup` | Clears the activity log. Stops nothing. |
 | `GET /api/rate-limit` | GitHub's rate limit as last seen. Add `?refresh=true` to ask GitHub now. |
+| `GET /api/log-level` | The level the server log is written at (`level`), the one picked in the app or `null` (`chosen`), and what `LOG_LEVEL` asked for (`startup`). |
+| `POST /api/log-level` | Body: `{ "level": "debug" }`, or `info`, `warn`, `error`, or `null` to go back to `LOG_LEVEL`. Applies to the whole server until it restarts, see [Logs](/docs/deployment/#logs). |
 | `GET /api/storage` | Sizes, see [above](#storage). |
 | `POST /api/storage/refresh` | Starts Refresh sizes. |
 | `POST /api/cleanup/trigger` | Runs repository cleanup now. `GET` returns its settings and run times. |

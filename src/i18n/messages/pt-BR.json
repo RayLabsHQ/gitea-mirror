@@ -83,6 +83,23 @@
   "language": {
     "label": "Idioma"
   },
+  "logLevel": {
+    "label": "Log do servidor",
+    "trigger": "Log do servidor: {level}",
+    "debug": "Depuração",
+    "info": "Info",
+    "warn": "Aviso",
+    "error": "Erro",
+    "debugHint": "Tudo",
+    "infoHint": "O que aconteceu",
+    "warnHint": "Problemas",
+    "errorHint": "Só erros",
+    "useEnv": "Usar LOG_LEVEL",
+    "auto": "auto",
+    "note": "Vale para o servidor inteiro na hora, até ele reiniciar. Depois disso, LOG_LEVEL decide.",
+    "changed": "Log do servidor em {level} até o servidor reiniciar",
+    "reset": "Log do servidor de volta ao LOG_LEVEL ({level})"
+  },
   "titles": {
     "dashboard": "Painel - Gitea Mirror",
     "repositories": "Repositórios - Gitea Mirror",

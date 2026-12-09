@@ -16,7 +16,9 @@
  * The time is UTC, or local to TZ when it is set (see log-time.ts).
  *
  * LOG_LEVEL is read from the environment when the process starts and never
- * stored, so environment seeding does not apply to it.
+ * stored, so environment seeding does not apply to it. The account menu can
+ * pick another level while the server runs (#717); that is not stored either,
+ * so the next start goes by LOG_LEVEL again.
  */
 
 import { formatLogTime, logTimeZoneProblem } from "./log-time";
@@ -144,7 +146,13 @@ export function filterConsole(
 
 interface LogState {
   installed: boolean;
+  /** What LOG_LEVEL asked for when the process started. */
   mode: LogMode;
+  /** The level LOG_LEVEL gives now: auto mode moves it from debug to info. */
+  startupLevel: LogLevel;
+  /** The level picked in the app, until the process ends. */
+  chosen: LogLevel | null;
+  /** The level the console is filtered at. */
   level: LogLevel;
   autoStarted: boolean;
 }
@@ -156,7 +164,14 @@ const STATE_KEY = Symbol.for("gitea-mirror.log-level");
 
 function state(): LogState {
   const holder = globalThis as unknown as Record<symbol, LogState | undefined>;
-  holder[STATE_KEY] ??= { installed: false, mode: "auto", level: "debug", autoStarted: false };
+  holder[STATE_KEY] ??= {
+    installed: false,
+    mode: "auto",
+    startupLevel: "debug",
+    chosen: null,
+    level: "debug",
+    autoStarted: false,
+  };
   return holder[STATE_KEY]!;
 }
 
@@ -176,7 +191,8 @@ export function installLogLevel(rawLevel: string | undefined = process.env.LOG_L
 
   const { mode, invalid } = parseLogLevel(rawLevel);
   current.mode = mode;
-  current.level = mode === "auto" ? "debug" : mode;
+  current.startupLevel = mode === "auto" ? "debug" : mode;
+  current.level = current.chosen ?? current.startupLevel;
   const color = colorEnabled(process.env, Boolean(process.stdout?.isTTY));
   filterConsole(
     console,
@@ -224,6 +240,9 @@ export function startAutoLogLevel(
     }
 
     if (autoLevel(setupAt, now()) === "info") {
+      current.startupLevel = "info";
+      // A level picked in the app stays until the server restarts.
+      if (current.chosen) return;
       current.level = "info";
       console.log(
         "[Logs] Showing less detail: full detail is only on for the first day after setup. Set LOG_LEVEL=debug to see everything, or warn or error for less."
@@ -247,6 +266,49 @@ export function startAutoLogLevel(
   };
 
   void check();
+}
+
+export interface LogLevelStatus {
+  /** The level the log is written at now. */
+  level: LogLevel;
+  /** The level picked in the app, or null when LOG_LEVEL decides. */
+  chosen: LogLevel | null;
+  /** What LOG_LEVEL asked for, and the level that gives now. */
+  startup: { mode: LogMode; level: LogLevel };
+}
+
+export function logLevelStatus(): LogLevelStatus {
+  const current = state();
+  return {
+    level: current.level,
+    chosen: current.chosen,
+    startup: { mode: current.mode, level: current.startupLevel },
+  };
+}
+
+/**
+ * Write the log at `level` until the server restarts, or at what LOG_LEVEL
+ * gives again with null (#717). Nothing is stored. The change is logged while
+ * the more detailed of the two levels applies, so it shows at either one.
+ */
+export function chooseLogLevel(level: LogLevel | null, changedBy: string): LogLevelStatus {
+  const current = state();
+  const before = current.level;
+  const after = level ?? current.startupLevel;
+  const setting = () => {
+    current.chosen = level;
+    current.level = after;
+  };
+  const message = level
+    ? `[Logs] ${changedBy} set the log level to ${level} until the server restarts.`
+    : `[Logs] ${changedBy} set the log level back to LOG_LEVEL (${current.mode === "auto" ? `auto, ${after} now` : after}).`;
+  const moreDetail = RANK[after] < RANK[before];
+  if (moreDetail) setting();
+  const shownAt = moreDetail ? after : before;
+  if (writesAt("log", shownAt)) console.log(message);
+  else console.warn(message);
+  if (!moreDetail) setting();
+  return logLevelStatus();
 }
 
 /** Clears the shared state. Tests only. */

@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 
 import { TimeFormatToggle } from "@/components/layout/TimeFormatToggle";
 import { LanguageMenu } from "@/i18n/LanguageMenu";
+import { LogLevelMenu } from "@/components/layout/LogLevelMenu";
 import { headerControl } from "@/components/layout/header-controls";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
@@ -127,6 +128,10 @@ export function Header({ currentPage, onNavigate, onMenuClick, onToggleCollapse,
               <span className="text-[13px] font-medium hidden sm:inline">{t("live")}</span>
             </Button>
           )}
+
+          {/* Live refreshes nothing on the Configuration page, so the server
+              log's level takes its place there (#717). */}
+          {currentPage === "configuration" && <LogLevelMenu />}
 
           <TimeFormatToggle />
 

@@ -83,6 +83,23 @@
   "language": {
     "label": "Sprache"
   },
+  "logLevel": {
+    "label": "Server-Log",
+    "trigger": "Server-Log: {level}",
+    "debug": "Debug",
+    "info": "Info",
+    "warn": "Warnung",
+    "error": "Fehler",
+    "debugHint": "Alles",
+    "infoHint": "Was passiert ist",
+    "warnHint": "Probleme",
+    "errorHint": "Nur Fehler",
+    "useEnv": "LOG_LEVEL verwenden",
+    "auto": "auto",
+    "note": "Gilt sofort für den ganzen Server, bis er neu startet. Danach entscheidet LOG_LEVEL.",
+    "changed": "Server-Log bis zum Neustart des Servers auf {level} gestellt",
+    "reset": "Server-Log wieder nach LOG_LEVEL ({level})"
+  },
   "titles": {
     "dashboard": "Dashboard - Gitea Mirror",
     "repositories": "Repositories - Gitea Mirror",

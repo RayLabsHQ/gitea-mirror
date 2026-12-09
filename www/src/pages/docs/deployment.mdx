@@ -150,7 +150,9 @@ GitHub request lines name the request path instead, such as `GET /repos/bar/foo/
 | `warn` | Warnings and errors only. |
 | `error` | Errors only. |
 
-Left unset, it is `auto`: everything for the first day after the first account is created, so setup problems are easy to follow, then `info`. The log says when it switches. Set `LOG_LEVEL` to pick a level yourself; it is read when the container starts, so restart it after a change. Startup steps that run before the server, such as recovery, show everything unless `LOG_LEVEL` is set. The container's own first lines, about certificates and secrets, are plain text and always shown.
+Left unset, it is `auto`: everything for the first day after the first account is created, so setup problems are easy to follow, then `info`. The log says when it switches. Set `LOG_LEVEL` to pick a level yourself; it is read when the container starts, so restart it after a change.
+
+To change the level without a restart, while chasing a problem for example, open the Configuration page and click the bug at the top, beside the clock. Its color is the current level: blue for `debug`, green for `info`, yellow for `warn` and red for `error`. The level you pick applies to the whole server right away and is not stored, so the next start goes by `LOG_LEVEL` again; **Use LOG_LEVEL** goes back sooner. The log says who changed the level and to what. Startup steps that run before the server, such as recovery, show everything unless `LOG_LEVEL` is set. The container's own first lines, about certificates and secrets, are plain text and always shown.
 
 The level is colored when the log goes to a terminal. A container has none unless you give it one, so its log is plain. Set `FORCE_COLOR=1` if your log viewer shows colors, or `NO_COLOR=1` to turn them off in a terminal.
 
