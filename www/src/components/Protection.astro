@@ -1,26 +1,25 @@
 ---
 import { Info } from 'lucide-react';
+import { DEFAULT_LANG, type Lang } from '../i18n/locales';
+import { inlineHtml } from '../i18n/inline';
+import { siteText } from '../i18n/site';
 
-const alt =
-  'The Destructive Update Protection card in the app, with four choices for force pushes on GitHub: Disabled, Always Backup, Smart and Block & Approve. Smart is selected.';
+interface Props {
+  lang?: Lang;
+}
 
-const modes = [
-  { name: 'Smart', note: 'Default', body: 'Saves the current mirror as a git bundle, then syncs.' },
-  { name: 'Block & Approve', body: 'Holds the sync until you approve or dismiss it.' },
-  { name: 'Always Backup', body: 'Takes a snapshot before every sync, rewrite or not. Uses the most disk.' },
-];
+const { lang = DEFAULT_LANG } = Astro.props;
+const t = siteText(lang).protection;
+const alt = t.alt;
+const modes = [t.modes.smart, t.modes.block, t.modes.always];
 ---
 
 <section id="protection" class="border-t border-border">
   <div class="site-container py-16 sm:py-20">
     <div class="grid gap-x-12 gap-y-10 lg:grid-cols-12">
       <div class="min-w-0 lg:col-span-5">
-        <h2 class="section-title">Catch rewritten history before it syncs</h2>
-        <p class="section-lede mt-4">
-          A force push on GitHub can drop commits. A plain mirror follows along and the old history is gone. Before each
-          sync it runs, Gitea Mirror compares branch tips with GitHub. When a branch moved backwards, diverged or
-          disappeared, it does what you chose.
-        </p>
+        <h2 class="section-title">{t.title}</h2>
+        <p class="section-lede mt-4">{t.lede}</p>
       </div>
 
       <div class="min-w-0 lg:col-span-7">
@@ -40,17 +39,11 @@ const modes = [
         <ul class="mt-5 space-y-2.5 text-[0.9375rem] leading-relaxed text-muted-foreground">
           <li class="flex gap-3">
             <Info className="mt-1 h-4 w-4 shrink-0 text-warn" aria-hidden="true" />
-            <span>
-              It covers GitHub sources and the syncs Gitea Mirror runs. Gitea and Forgejo also pull each mirror on their
-              own schedule, which Gitea Mirror can't pause, so a rewrite they pull first is not caught.
-            </span>
+            <span>{t.scope}</span>
           </li>
           <li class="flex gap-3">
             <Info className="mt-1 h-4 w-4 shrink-0 text-warn" aria-hidden="true" />
-            <span>
-              If the check can't complete, because of a rate limit or a network error, the sync goes ahead.{' '}
-              <a href="/docs/force-push-protection/" class="text-link">How detection works</a>
-            </span>
+            <span set:html={inlineHtml(t.unchecked, { link: 'text-link' })} />
           </li>
         </ul>
       </div>
@@ -66,7 +59,7 @@ const modes = [
         <img src="/assets/site/protection-light.webp" width="2588" height="402" alt={alt} class="h-auto w-full only-light" loading="lazy" decoding="async" />
         <img src="/assets/site/protection-dark.webp" width="2588" height="402" alt={alt} class="h-auto w-full only-dark" loading="lazy" decoding="async" />
       </div>
-      <figcaption class="mt-3 text-sm text-muted-foreground">The setting in the app, under Configuration, Automation.</figcaption>
+      <figcaption class="mt-3 text-sm text-muted-foreground">{t.caption}</figcaption>
     </figure>
   </div>
 </section>

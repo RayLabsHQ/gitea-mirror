@@ -3,7 +3,7 @@
 // page. Without it, unknown paths got the homepage with a 200, which hid
 // broken links in the docs.
 import '../styles/global.css';
-import { Header } from '../components/Header';
+import SiteHeader from '../components/SiteHeader.astro';
 import Footer from '../components/Footer.astro';
 ---
 
@@ -26,7 +26,7 @@ import Footer from '../components/Footer.astro';
     </script>
   </head>
   <body class="min-h-screen bg-background text-foreground antialiased">
-    <Header client:load />
+    <SiteHeader />
     <main class="mx-auto flex max-w-2xl flex-col items-start gap-6 px-4 pt-24 pb-32 sm:px-6">
       <p class="font-mono text-sm text-muted-foreground">404</p>
       <h1 class="text-3xl font-bold tracking-tight sm:text-4xl">This page does not exist</h1>

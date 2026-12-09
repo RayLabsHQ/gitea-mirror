@@ -21,5 +21,15 @@ export default defineConfig({
     },
   },
 
-  integrations: [react(), mdx(), sitemap()]
+  integrations: [
+    react(),
+    mdx(),
+    // Translated pages live under a prefix (/de/, /zh-cn/); the sitemap links each page to its translations.
+    sitemap({
+      i18n: {
+        defaultLocale: 'en',
+        locales: { en: 'en', 'zh-cn': 'zh-CN', de: 'de', fr: 'fr', es: 'es', ru: 'ru', 'pt-br': 'pt-BR' },
+      },
+    }),
+  ],
 });

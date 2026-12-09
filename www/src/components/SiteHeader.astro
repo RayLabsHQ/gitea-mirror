@@ -1,0 +1,36 @@
+---
+/*
+ * The header on every page, in the page's language. Links to the home page
+ * and the guides stay in that language; the docs and the comparison are
+ * English only. The language picker offers the same page in each language
+ * when it exists, and that language's home page when not.
+ */
+import { Header } from './Header';
+import { DEFAULT_LANG, pathIn, type Lang } from '../i18n/locales';
+import { languageLinks, localizeHref } from '../i18n/pages';
+import { siteText } from '../i18n/site';
+
+interface Props {
+  lang?: Lang;
+}
+
+const { lang = DEFAULT_LANG } = Astro.props;
+const text = siteText(lang).header;
+const nav = [
+  { href: localizeHref(lang, '/#coverage'), label: text.nav.coverage },
+  { href: localizeHref(lang, '/#install'), label: text.nav.install },
+  { href: '/docs/', label: text.nav.docs },
+  { href: localizeHref(lang, '/use-cases/'), label: text.nav.guides },
+  { href: '/comparison/github-backup-tools/', label: text.nav.compare },
+];
+---
+
+<Header
+  client:load
+  lang={lang}
+  home={pathIn(lang, '/')}
+  nav={nav}
+  install={localizeHref(lang, '/#install')}
+  text={text}
+  languages={languageLinks(Astro.url.pathname, lang)}
+/>

@@ -1,25 +1,31 @@
 ---
 import '../styles/global.css';
-import { Header } from '../components/Header';
+import SiteHeader from '../components/SiteHeader.astro';
+import Alternates from '../components/Alternates.astro';
 import Footer from '../components/Footer.astro';
 import CopyMarkdown from '../components/CopyMarkdown.astro';
 import { markdownPathFor } from '../lib/page-markdown';
+import { DEFAULT_LANG, LANG_INFO, toLang } from '../i18n/locales';
 
 const {
   content: {
     title = 'Use Case',
     description = 'Explore how Gitea Mirror helps engineering teams stay resilient.',
     canonical = 'https://gitea-mirror.raylabs.io/use-cases',
+    lang: langValue,
   }
 } = Astro.props;
+const lang = toLang(langValue);
 
-const markdownPath = markdownPathFor(Astro.url.pathname);
+// The Markdown copy is English only: a translated guide has no copy button.
+const markdownPath = lang === DEFAULT_LANG ? markdownPathFor(Astro.url.pathname) : undefined;
 const ogImage = 'https://gitea-mirror.raylabs.io/og-image.png';
 const jsonLd = {
   '@context': 'https://schema.org',
   '@type': 'TechArticle',
   headline: title,
   description,
+  inLanguage: lang,
   url: canonical,
   image: ogImage,
   publisher: {
@@ -30,7 +36,7 @@ const jsonLd = {
 };
 ---
 
-<html lang="en">
+<html lang={lang}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -38,11 +44,13 @@ const jsonLd = {
     <meta name="description" content={description} />
     <link rel="icon" type="image/x-icon" href="/favicon.ico" />
     <link rel="canonical" href={canonical} />
+    <Alternates />
     {markdownPath && <link rel="alternate" type="text/markdown" href={markdownPath} />}
     <meta property="og:title" content={`${title} · Gitea Mirror`} />
     <meta property="og:description" content={description} />
     <meta property="og:type" content="article" />
     <meta property="og:url" content={canonical} />
+    <meta property="og:locale" content={LANG_INFO[lang].ogLocale} />
     <meta property="og:image" content={ogImage} />
     <meta name="twitter:card" content="summary_large_image" />
     <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
@@ -58,7 +66,7 @@ const jsonLd = {
     </script>
   </head>
   <body class="min-h-screen bg-background text-foreground antialiased">
-    <Header client:load />
+    <SiteHeader lang={lang} />
     <main class="pt-6 pb-20">
       <div class="relative mx-auto max-w-3xl px-4 sm:px-6 lg:px-8">
         {markdownPath && <CopyMarkdown href={markdownPath} class="guide-copy absolute right-4 sm:right-6 lg:right-8" />}
@@ -67,7 +75,7 @@ const jsonLd = {
         </article>
       </div>
     </main>
-    <Footer />
+    <Footer lang={lang} />
   </body>
 </html>
 

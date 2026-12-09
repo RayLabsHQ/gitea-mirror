@@ -1,0 +1,79 @@
+---
+/*
+ * The guides index in another language, at /<prefix>/use-cases/. The groups
+ * and their order come from src/pages/use-cases/index.mdx and the guides from
+ * src/lib/use-cases.ts; the texts from src/i18n/use-cases/<prefix>.ts. What a
+ * language lacks shows in English, and a guide not translated yet links to
+ * the English one.
+ */
+import UseCaseIndexLayout from './UseCaseIndexLayout.astro';
+import { groups, frontmatter } from '../pages/use-cases/index.mdx';
+import { useCases } from '../lib/use-cases';
+import { SITE_URL, pathIn, type Lang } from '../i18n/locales';
+import { inlineHtml } from '../i18n/inline';
+import { localizeHref } from '../i18n/pages';
+import { indexText, useCaseTranslations } from '../i18n/use-cases';
+
+interface Props {
+  lang: Lang;
+}
+
+const { lang } = Astro.props;
+const t = useCaseTranslations(lang);
+const bySlug = Object.fromEntries(useCases.map((u) => [u.slug, u]));
+
+// The visible text of index.mdx, links as [label](href); keep in step with that page.
+const english = {
+  heading: 'Guides',
+  intro:
+    'Walkthroughs for the jobs people use Gitea Mirror for. Each one says what to set up and what to expect, including the limits. For every setting, see the [documentation](/docs/).',
+  missing:
+    'Missing a guide for your setup? [Ask in the discussions](https://github.com/RayLabsHQ/gitea-mirror/discussions) or open a pull request.',
+};
+
+const sections = (groups as { title: string; slugs: string[] }[]).map((group) => ({
+  title: t?.groups[group.title] ?? group.title,
+  guides: group.slugs
+    .filter((slug) => bySlug[slug])
+    .map((slug) => ({
+      href: localizeHref(lang, `/use-cases/${slug}/`),
+      title: t?.cases[slug]?.title ?? bySlug[slug].title,
+      summary: t?.cases[slug]?.summary ?? bySlug[slug].summary,
+    })),
+}));
+
+// links open where the English page opens them: in the same tab
+const marks = { href: (href: string) => localizeHref(lang, href), newTab: false };
+---
+
+<UseCaseIndexLayout
+  lang={lang}
+  title={t?.title ?? frontmatter.title}
+  description={t?.description ?? frontmatter.description}
+  canonical={`${SITE_URL}${pathIn(lang, '/use-cases/')}`}
+>
+  <div class="max-w-3xl">
+    <h1 class="text-foreground text-[2.25rem] leading-tight font-[680] tracking-[-0.03em] sm:text-[2.75rem]">
+      {indexText(lang, english.heading)}
+    </h1>
+    <p class="mt-4 text-lg text-muted-foreground" set:html={inlineHtml(indexText(lang, english.intro), marks)} />
+  </div>
+
+  {sections.map((section) => (
+    <section class="border-t border-border pt-8">
+      <h2 class="text-xl font-semibold tracking-[-0.015em] text-foreground">{section.title}</h2>
+      <ul class="mt-6 grid gap-x-12 gap-y-7 md:grid-cols-2">
+        {section.guides.map((guide) => (
+          <li>
+            <a href={guide.href} class="guide-link group block">
+              <span class="font-semibold text-foreground underline decoration-transparent decoration-[1.5px] underline-offset-[3px] group-hover:decoration-brand">{guide.title}</span>
+              <span class="mt-1 block text-[0.9375rem] leading-relaxed text-muted-foreground">{guide.summary}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  ))}
+
+  <p class="border-t border-border pt-8 text-[0.9375rem]" set:html={inlineHtml(indexText(lang, english.missing), marks)} />
+</UseCaseIndexLayout>

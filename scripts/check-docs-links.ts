@@ -6,8 +6,9 @@
  * answered every unknown path with the homepage, so 38 links in the docs sent
  * readers to the homepage for months without anyone noticing. This fails on:
  * - a relative link to a .md file in a site page
- * - a site link (/docs/..., /use-cases/..., /comparison/...) to a page that
- *   does not exist, or to a heading anchor the page does not have
+ * - a site link (/docs/..., /use-cases/..., /comparison/..., and the
+ *   translated pages under a language prefix such as /de/ or /de/use-cases/...)
+ *   to a page that does not exist, or to a heading anchor the page does not have
  * - a relative link in a repository markdown file (README.md, docs/ and the
  *   rest) to a file that does not exist
  *
@@ -15,11 +16,13 @@
  */
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
+import { PREFIXES } from "../www/src/i18n/locales";
 
 const root = path.resolve(import.meta.dir, "..");
 const pagesDir = path.join(root, "www/src/pages");
 const SITE = "https://gitea-mirror.raylabs.io";
-const SITE_SECTIONS = /^\/(docs|use-cases|comparison)(\/|$)/;
+const LANG_PREFIX = `(?:${PREFIXES.join("|")})`;
+const SITE_SECTIONS = new RegExp(`^/(?:${LANG_PREFIX}/)?(docs|use-cases|comparison)(/|$)|^/${LANG_PREFIX}/?(#|$)`);
 
 function walk(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
