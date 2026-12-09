@@ -1402,35 +1402,38 @@ function MirrorOptionsBadge({
   const kind = mirrorOverridesKind(overrides);
   if (!kind) return null;
   const names = listContainerImageNames(overrides);
-  const images = names.length > 0 ? `these container images: ${names.join(", ")}` : "";
+  // Only what is set: whether the images get copied depends on the
+  // Container images option this badge does not resolve.
+  const imageNames = names.length > 0 ? `Image names: ${names.join(", ")}` : "";
   const description =
     kind === "custom"
-      ? `This repository overrides the global mirror options${images ? `. It also copies ${images}` : ""}`
-      : `Also copies ${images}`;
+      ? `This repository overrides the global mirror options${imageNames ? `. ${imageNames}` : ""}`
+      : imageNames;
   const label = kind === "custom" ? "Custom" : "Images";
+  const Icon = kind === "custom" ? SlidersHorizontal : Container;
 
-  if (variant === "card") {
-    const Icon = kind === "custom" ? SlidersHorizontal : Container;
-    return (
-      <Badge variant="outline" className="h-6 shrink-0 text-xs" title={description}>
+  // Focusable, so the tooltip opens from the keyboard too.
+  const trigger =
+    variant === "card" ? (
+      <Badge variant="outline" className="h-6 shrink-0 text-xs" tabIndex={0}>
         <Icon className="h-3 w-3" />
         {label}
       </Badge>
+    ) : (
+      <span
+        tabIndex={0}
+        className={cn(
+          "ml-2 shrink-0 rounded-full px-2 py-0.5 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+          kind === "custom" ? "bg-amber-500/10 text-amber-600 dark:text-amber-400" : "bg-muted"
+        )}
+      >
+        {label}
+      </span>
     );
-  }
   return (
     <TooltipProvider>
       <Tooltip>
-        <TooltipTrigger asChild>
-          <span
-            className={cn(
-              "ml-2 shrink-0 rounded-full px-2 py-0.5 text-xs",
-              kind === "custom" ? "bg-amber-500/10 text-amber-600 dark:text-amber-400" : "bg-muted"
-            )}
-          >
-            {label}
-          </span>
-        </TooltipTrigger>
+        <TooltipTrigger asChild>{trigger}</TooltipTrigger>
         <TooltipContent className="max-w-xs">{description}</TooltipContent>
       </Tooltip>
     </TooltipProvider>
