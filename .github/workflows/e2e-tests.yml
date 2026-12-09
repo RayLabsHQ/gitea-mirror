@@ -67,9 +67,25 @@ jobs:
           bun install
           echo "✓ Dependencies installed"
 
+      # The tests run headless, which uses Chromium's headless shell, so the
+      # full browser is not downloaded. The download is cached per Playwright
+      # version; the system packages it needs still come from apt.
+      - name: Playwright version
+        id: playwright
+        run: echo "version=$(npx playwright --version | awk '{print $2}')" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Playwright browser
+        id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}-shell
+
       - name: Install Playwright
         run: |
-          npx playwright install chromium
+          if [ "${{ steps.playwright-cache.outputs.cache-hit }}" != "true" ]; then
+            npx playwright install --only-shell chromium
+          fi
           npx playwright install-deps chromium
           echo "✓ Playwright ready"
 

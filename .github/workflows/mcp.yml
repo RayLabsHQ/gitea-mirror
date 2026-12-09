@@ -4,8 +4,10 @@ name: MCP Server
 # when an mcp-v* tag is pushed. Path filters do not apply to tag pushes. The
 # tools themselves live in the app (src/lib/mcp) and are tested with it.
 on:
+  # Branches are checked by the pull_request run; a push trigger on them too
+  # ran every check twice per PR.
   push:
-    branches: ['**']
+    branches: [main]
     tags: ['mcp-v*']
     paths:
       - 'mcp/**'

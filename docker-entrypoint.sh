@@ -49,7 +49,17 @@ if [ -d "/app/certs" ] && [ "$(ls -A /app/certs/*.crt 2>/dev/null)" ]; then
   # Set Node.js to use the custom CA bundle
   export NODE_EXTRA_CA_CERTS="$CA_BUNDLE"
   echo "NODE_EXTRA_CA_CERTS set to: $NODE_EXTRA_CA_CERTS"
-  
+
+  # git (pre-sync backups, push destinations) does not read
+  # NODE_EXTRA_CA_CERTS, and GIT_SSL_CAINFO replaces its trust store rather
+  # than adding to it, so give it the system bundle plus these certificates.
+  GIT_CA_BUNDLE="${CA_BUNDLE%.crt}-git.crt"
+  if [ -f /etc/ssl/certs/ca-certificates.crt ] && \
+     cat /etc/ssl/certs/ca-certificates.crt "$CA_BUNDLE" > "$GIT_CA_BUNDLE" 2>/dev/null; then
+    export GIT_SSL_CAINFO="$GIT_CA_BUNDLE"
+    echo "GIT_SSL_CAINFO set to: $GIT_SSL_CAINFO"
+  fi
+
   # For Bun compatibility, also set the CA bundle in system location if writable
   if [ -f "/etc/ssl/certs/ca-certificates.crt" ] && [ -w "/etc/ssl/certs/" ]; then
     echo "Appending custom certificates to system CA bundle..."
@@ -62,9 +72,11 @@ fi
 
 # Check if system CA bundle is mounted and use it (only if not already set)
 if [ -z "$NODE_EXTRA_CA_CERTS" ] && [ -f "/etc/ssl/certs/ca-certificates.crt" ] && [ ! -L "/etc/ssl/certs/ca-certificates.crt" ]; then
-  # Check if it's a mounted file (not the default symlink)
-  if [ "$(stat -c '%d' /etc/ssl/certs/ca-certificates.crt 2>/dev/null)" != "$(stat -c '%d' / 2>/dev/null)" ] || \
-     [ "$(stat -f '%d' /etc/ssl/certs/ca-certificates.crt 2>/dev/null)" != "$(stat -f '%d' / 2>/dev/null)" ]; then
+  # A bundle mounted over the image's own sits on another device than /.
+  # (A `stat -f` comparison used to be ORed in here; with -f, '%d' is read as
+  # a file name, the outputs always differed, and every container took this
+  # branch.)
+  if [ "$(stat -c '%d' /etc/ssl/certs/ca-certificates.crt 2>/dev/null)" != "$(stat -c '%d' / 2>/dev/null)" ]; then
     echo "System CA bundle mounted, configuring Node.js to use it..."
     export NODE_EXTRA_CA_CERTS="/etc/ssl/certs/ca-certificates.crt"
     echo "NODE_EXTRA_CA_CERTS set to: $NODE_EXTRA_CA_CERTS"

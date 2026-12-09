@@ -42,6 +42,7 @@ This workflow builds Docker images on pushes and pull requests, scans them, and 
 - Pushes images for main/tags and same-repo PRs
 - Skips registry push for fork PRs (avoids package write permission failures)
 - Uses build caching to speed up builds
+- Leaves the Buildx builder in place at the end of a job (`cleanup: false`): the runner is discarded anyway, and removing it took about 20 seconds
 - Creates multiple tags for each image (latest, semver, sha)
 - Auto-syncs `package.json` version from `v*` tags during release builds
 - Validates release tags use semver format before building
@@ -49,7 +50,7 @@ This workflow builds Docker images on pushes and pull requests, scans them, and 
 
 **Security scanning:**
 - Docker Scout runs on main/tag pushes, the weekly schedule, and same-repo PRs. It needs the `DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN` secrets, posts a PR comment, and uploads SARIF to the Security tab.
-- Trivy runs on every PR, including forks. It needs no credentials and writes critical/high (fixable) findings to the job summary.
+- Trivy runs on fork PRs, which cannot use Scout. It needs no credentials and writes critical/high (fixable) findings to the job summary. Same-repo PRs get Scout only.
 - Fork PRs cannot use Docker Scout because GitHub never exposes repository secrets to them. Do not "fix" that with `pull_request_target`; it would run untrusted PR code with the secrets available.
 - Both scanners are informational and do not fail the build.
 

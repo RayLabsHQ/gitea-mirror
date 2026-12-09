@@ -59,6 +59,7 @@ import { createReleaseAssetDir } from "@/lib/utils/release-asset-files";
 import type { RepositoryMetadataState } from "@/lib/metadata-state";
 import { INCREMENTAL_SYNC_SAFETY_MARGIN_MS } from "@/lib/metadata-state";
 import { DEFAULT_UPLOAD_MAX_SIZE_MB, normalizeUploadMaxSizeMb } from "@/lib/utils/upload-settings";
+import { capRetryWaits, isRetryDue, noteRetryFailure, type RetryWaits } from "@/lib/retry-wait";
 
 
 const DOWNLOAD_LIMITS = { stallTimeoutMs: 60_000, totalTimeoutMs: 10 * 60_000 };
@@ -378,7 +379,7 @@ export function describeUploadCounts(
         : reasons.length > 1
           ? ` (${reasons.map(([reason, n]) => `${n} because ${reason}`).join(", ")})`
           : "";
-    parts.push(`${countOf(counts.failed)} could not be copied this time${why}; trying again next sync`);
+    parts.push(`${countOf(counts.failed)} could not be copied this time${why}; trying again later`);
   }
   if (incomplete) {
     parts.push(`Could not read every issue and comment on ${destination}; looking again next sync`);
@@ -517,7 +518,7 @@ export async function createUploadCopier({
     failures.set(why, (failures.get(why) ?? 0) + 1);
     if (target.kind === "issue") retry.issues.add(target.number);
     else retry.comments.add(target.id);
-    console.debug(`[Uploads] ${detail}. Trying again next sync`);
+    console.debug(`[Uploads] ${detail}. Trying again later`);
   };
   /** Uploads already found impossible this run, so a second link to one costs nothing. */
   const skipped = new Map<string, SkipReason>();
@@ -702,6 +703,9 @@ export async function createUploadCopier({
       ? { since: new Date(lastSweep - INCREMENTAL_SYNC_SAFETY_MARGIN_MS).toISOString() }
       : undefined;
     const pending = state.uploadsRetry;
+    // Each failure in a row waits longer before the next try (#701).
+    const waits: RetryWaits = { ...(pending?.waits ?? {}) };
+    const waiting = new Set<string>();
     const seen = { issues: new Set<number>(), comments: new Set<number>() };
     let edited = 0;
 
@@ -794,15 +798,26 @@ export async function createUploadCopier({
     });
     for (const comment of comments.items) await relinkComment(comment);
 
-    // What failed before and has not changed since, so the listings left it out.
+    // What failed before and has not changed since, so the listings left it
+    // out. Left for later while its wait lasts.
     for (const number of pending?.issues ?? []) {
       if (seen.issues.has(number)) continue;
+      if (!isRetryDue(waits[`i${number}`], startedAt)) {
+        waiting.add(`i${number}`);
+        retry.issues.add(number);
+        continue;
+      }
       const issue = await fetchOne<SweptIssue>(`${base}/issues/${number}`);
       if (issue === undefined) retry.issues.add(number);
       else if (issue) await relinkIssue(issue);
     }
     for (const id of pending?.comments ?? []) {
       if (seen.comments.has(id)) continue;
+      if (!isRetryDue(waits[`c${id}`], startedAt)) {
+        waiting.add(`c${id}`);
+        retry.comments.add(id);
+        continue;
+      }
       const comment = await fetchOne<SweptComment>(`${base}/issues/comments/${id}`);
       if (comment === undefined) retry.comments.add(id);
       else if (comment) await relinkComment(comment);
@@ -811,10 +826,15 @@ export async function createUploadCopier({
     const complete = issues.complete && comments.complete;
     if (complete) state.uploadsCheckedAt = startedAt.toISOString();
     if (retry.issues.size > 0 || retry.comments.size > 0) {
-      state.uploadsRetry = {
-        issues: [...retry.issues].slice(0, MAX_UPLOAD_RETRIES),
-        comments: [...retry.comments].slice(0, MAX_UPLOAD_RETRIES),
-      };
+      const issueIds = [...retry.issues].slice(0, MAX_UPLOAD_RETRIES);
+      const commentIds = [...retry.comments].slice(0, MAX_UPLOAD_RETRIES);
+      const nextWaits: RetryWaits = {};
+      for (const key of [...issueIds.map((n) => `i${n}`), ...commentIds.map((id) => `c${id}`)]) {
+        if (waiting.has(key) && waits[key]) nextWaits[key] = waits[key];
+        else nextWaits[key] = noteRetryFailure(waits, key, startedAt);
+      }
+      const kept = capRetryWaits(nextWaits);
+      state.uploadsRetry = { issues: issueIds, comments: commentIds, ...(kept ? { waits: kept } : {}) };
     } else {
       delete state.uploadsRetry;
     }

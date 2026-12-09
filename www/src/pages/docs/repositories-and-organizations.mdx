@@ -22,7 +22,7 @@ An added repository starts as `imported`. Nothing is created on the destination 
 
 GitHub, GitLab and Gitea give every repository an id that stays the same when it is renamed or moved to another owner. When an import or a scheduled run lists a repository under a new name with an id Gitea Mirror already tracks, the existing entry takes the new name and owner instead of a second entry being added. It keeps its mirror, its settings and its history, and the Activity Log says what changed.
 
-The mirror keeps its name on the destination. A Gitea or Forgejo mirror also keeps pulling from the old address, which the source redirects to the new one until another repository takes the old name. To match the new name, rename the mirror on Gitea or Forgejo; the next sync finds it there. GitHub and GitLab destinations fetch from the new address.
+The mirror keeps its name on the destination. A Gitea or Forgejo mirror also keeps pulling from the old address, which the source redirects to the new one until another repository takes the old name. To match the new name, rename the mirror on Gitea or Forgejo; the next sync finds it there and points the links in its copied comments and discussions at the new name. GitHub and GitLab destinations fetch from the new address.
 
 Repositories added before Gitea Mirror kept these ids get theirs the next time a listing names them, so a rename before that is not followed. Plain git hosts have no ids.
 
