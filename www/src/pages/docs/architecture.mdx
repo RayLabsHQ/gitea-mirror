@@ -223,7 +223,7 @@ Sessions are cookie-based and validated in the middleware on every request. An A
 
 ## Deployment options
 
-**Docker** is the primary path. A multi-architecture image is published to `ghcr.io/raylabshq/gitea-mirror`, built from a multi-stage `Dockerfile` on the official Bun base image, with a statically compiled `git-lfs` binary included for LFS mirroring. Three compose files ship with the repository: `docker-compose.alt.yml` for a minimal prebuilt deployment, `docker-compose.yml` for a full environment-driven one, and `docker-compose.dev.yml` for development with hot reload.
+**Docker** is the primary path. A multi-architecture image is published to `ghcr.io/raylabshq/gitea-mirror`, built from a multi-stage `Dockerfile`: Bun builds the app, and the runtime is a minimal Wolfi image with Bun, git and the few tools the entrypoint and healthcheck use. Gitea and Forgejo fetch LFS objects themselves, so the image has no `git-lfs`. Three compose files ship with the repository: `docker-compose.alt.yml` for a minimal prebuilt deployment, `docker-compose.yml` for a full environment-driven one, and `docker-compose.dev.yml` for development with hot reload.
 
 **Kubernetes** is supported through the Helm chart, published as an OCI package at `oci://ghcr.io/raylabshq/charts/gitea-mirror` with every release and kept in source at `helm/gitea-mirror`. It packages a Deployment, Service, ConfigMap, Secret, optional PersistentVolumeClaim, optional ServiceAccount, and a choice of Ingress or Gateway API HTTPRoute. It needs Kubernetes 1.23 or newer and Helm 3.8 or newer.
 

@@ -26,7 +26,7 @@ They surface when you use the test button on the Gitea Connection card, and in t
 
 ## Docker
 
-The container image handles this for you. On startup, the entrypoint scans `/app/certs` for files ending in `.crt`, concatenates them into a bundle in the container's temporary folder, and sets `NODE_EXTRA_CA_CERTS` to point at it. It would also append them to the system CA bundle, but the published image runs as an unprivileged user, so that file is not writable and the step is skipped.
+The container image handles this for you. On startup, the entrypoint scans `/app/certs` for files ending in `.crt`, concatenates them into a bundle in the container's temporary folder, and sets `NODE_EXTRA_CA_CERTS` to point at it. It also writes a second bundle, the system CAs plus yours, and points `GIT_SSL_CAINFO` at it, so git trusts the same certificates as the app. It would also append them to the system CA bundle, but the published image runs as an unprivileged user, so that file is not writable and the step is skipped.
 
 That means the whole setup is a volume mount.
 
@@ -76,6 +76,7 @@ The startup logs confirm what happened. You should see a line naming each certif
 Custom CA certificates found, configuring Node.js to use them...
 Adding certificate: your-ca-cert.crt
 NODE_EXTRA_CA_CERTS set to: /tmp/gitea-mirror-ca-bundle.crt
+GIT_SSL_CAINFO set to: /tmp/gitea-mirror-ca-bundle-git.crt
 ```
 
 If instead you see `No custom CA certificates found in /app/certs`, the mount did not land or the files do not end in `.crt`.
@@ -84,7 +85,7 @@ If instead you see `No custom CA certificates found in /app/certs`, the mount di
 
 ### Git and your CA
 
-Gitea Mirror runs git itself for force-push snapshots and for GitHub or GitLab destinations, and git does not read `NODE_EXTRA_CA_CERTS`. It only trusts the system CA bundle. If those features talk to a server with a private CA, mount a full system bundle or bake the CA into the image, as described next.
+Gitea Mirror runs git itself for force-push snapshots and for GitHub or GitLab destinations, and git does not read `NODE_EXTRA_CA_CERTS`. The `GIT_SSL_CAINFO` line above covers it: certificates in `/app/certs` reach git too. Before v3.70.0 git trusted only the system bundle, so a snapshot of a repository on a server with a private CA failed and blocked the sync.
 
 ### Mounting an existing system bundle
 
@@ -105,11 +106,7 @@ Rarely necessary, since the volume mount covers most cases, but useful if you di
 ```dockerfile
 FROM ghcr.io/raylabshq/gitea-mirror:latest
 
-USER root
-COPY ./certs/*.crt /usr/local/share/ca-certificates/
-RUN update-ca-certificates
-ENV NODE_EXTRA_CA_CERTS=/etc/ssl/certs/ca-certificates.crt
-USER gitea-mirror
+COPY ./certs/*.crt /app/certs/
 ```
 
 Build it:
@@ -118,7 +115,7 @@ Build it:
 docker build -t my-gitea-mirror .
 ```
 
-The base image is Debian-based, so `update-ca-certificates` is available. It rebuilds the system bundle, which git uses. The `ENV` line points the app at the same bundle, because the app only picks up extra CAs through `NODE_EXTRA_CA_CERTS`. The last line switches back to the image's own unprivileged user.
+The entrypoint picks the certificates up from `/app/certs` as if they were mounted there, for the app and for git. Before v3.70.0 the image was based on Debian and this example ran `update-ca-certificates`; the image is now based on Wolfi, which does not include that tool, so an image built from the old example fails to build and needs the line above instead.
 
 ## Bare metal with Bun
 
