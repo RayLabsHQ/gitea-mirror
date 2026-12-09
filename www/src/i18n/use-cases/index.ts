@@ -29,7 +29,7 @@ const hasLink = (text: string) => parseInline(text).some((token) => token.kind =
  * A text of use-cases/index.mdx in a language. `english` is the text as the
  * page shows it, links as [label](href). The file may key it with or without
  * the link, as a whole paragraph or sentence by sentence; the translation
- * keeps its links as [label](href) or <a href>. A sentence whose translation
+ * keeps its links as [label](href). A sentence whose translation
  * lost its link becomes the link.
  */
 export function indexText(lang: Lang, english: string): string {

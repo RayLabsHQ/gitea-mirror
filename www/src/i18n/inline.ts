@@ -1,7 +1,7 @@
 /**
  * The few inline marks the site's texts use, so a translated sentence keeps
  * its link or code where its own word order puts it:
- * [label](href), `code`, **strong**, and <a href="...">label</a>.
+ * [label](href), `code` and **strong**.
  * Plain module: the React islands use it too.
  */
 export type InlineToken =
@@ -10,7 +10,7 @@ export type InlineToken =
   | { kind: 'strong'; text: string }
   | { kind: 'link'; text: string; href: string };
 
-const MARKS = /\[([^\]]+)\]\(([^)\s]+)\)|<a\s[^>]*?href="([^"]+)"[^>]*>([\s\S]*?)<\/a>|`([^`]+)`|\*\*([^*]+)\*\*/g;
+const MARKS = /\[([^\]]+)\]\(([^)\s]+)\)|`([^`]+)`|\*\*([^*]+)\*\*/g;
 
 export function parseInline(text: string): InlineToken[] {
   const tokens: InlineToken[] = [];
@@ -18,9 +18,8 @@ export function parseInline(text: string): InlineToken[] {
   for (const match of text.matchAll(MARKS)) {
     if (match.index > last) tokens.push({ kind: 'text', text: text.slice(last, match.index) });
     if (match[1] !== undefined) tokens.push({ kind: 'link', text: match[1], href: match[2] });
-    else if (match[3] !== undefined) tokens.push({ kind: 'link', text: match[4].replace(/<[^>]*>/g, ''), href: match[3] });
-    else if (match[5] !== undefined) tokens.push({ kind: 'code', text: match[5] });
-    else tokens.push({ kind: 'strong', text: match[6] });
+    else if (match[3] !== undefined) tokens.push({ kind: 'code', text: match[3] });
+    else tokens.push({ kind: 'strong', text: match[4] });
     last = match.index + match[0].length;
   }
   if (last < text.length) tokens.push({ kind: 'text', text: text.slice(last) });
