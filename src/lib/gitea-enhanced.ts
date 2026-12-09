@@ -152,6 +152,8 @@ type SyncDependencies = {
   waitForGiteaImport?: typeof waitForGiteaImport;
   /** Optional for the same reason as mirrorGiteaSourceReleasesToGitea. */
   sourceWikiMissingOnMirror?: typeof sourceWikiMissingOnMirror;
+  /** Optional for the same reason as mirrorGiteaSourceReleasesToGitea. */
+  pointLinksAtMirror?: typeof import("./mirror-links")["pointLinksAtMirror"];
 };
 
 /**
@@ -1562,6 +1564,26 @@ export async function syncGiteaRepoEnhanced({
             );
           }
         }
+      }
+
+      // Copied comments and discussions link to the mirror by name: point
+      // them here when they were written for another place, such as before
+      // a move or a rename in Gitea (#700).
+      const pointLinks =
+        dependencies.pointLinksAtMirror ?? (await import("./mirror-links")).pointLinksAtMirror;
+      if (
+        await pointLinks({
+          config,
+          mirror: { owner: repoOwner, repo: repoName },
+          state: metadataState,
+          copiesLinks:
+            withSource &&
+            repoIsGitHub &&
+            ((mirrorOptions.mirrorPullRequests && mirrorOptions.mirrorPullRequestComments) ||
+              mirrorOptions.mirrorDiscussions),
+        })
+      ) {
+        metadataUpdated = true;
       }
 
       if (shouldMirrorPullRequests) {

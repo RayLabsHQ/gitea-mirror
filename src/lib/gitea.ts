@@ -74,6 +74,8 @@ import { summarizeReleaseAssets } from "./repository-storage";
 import { recordReleaseAssetStorage } from "./repository-storage-store";
 import { listDestinationPages, listDestinationReleases } from "./destination-listing";
 import { loadDestinationLabels } from "./destination-labels";
+import { pointLinksAtMirror } from "./mirror-links";
+export { pointLinksAtMirror };
 import {
   buildPullRequestCommentEntries,
   mirroredCommentKeys,
@@ -1547,6 +1549,22 @@ export const mirrorGithubRepoToGitea = async ({
       }
     }
 
+    // Copied comments and discussions link to the mirror by name: point
+    // them here when they were written for another place (#700).
+    if (
+      await pointLinksAtMirror({
+        config,
+        mirror: { owner: repoOwner, repo: targetRepoName },
+        state: metadataState,
+        copiesLinks:
+          octokit !== null &&
+          ((mirrorOptions.mirrorPullRequests && mirrorOptions.mirrorPullRequestComments) ||
+            mirrorOptions.mirrorDiscussions),
+      })
+    ) {
+      metadataUpdated = true;
+    }
+
     const shouldMirrorPullRequests = mirrorOptions.mirrorPullRequests && octokit !== null;
 
     console.debug(
@@ -2478,6 +2496,22 @@ export async function mirrorGitHubRepoToGiteaOrg({
         );
         // Continue with other metadata operations even if issues fail
       }
+    }
+
+    // Copied comments and discussions link to the mirror by name: point
+    // them here when they were written for another place (#700).
+    if (
+      await pointLinksAtMirror({
+        config,
+        mirror: { owner: orgName, repo: targetRepoName },
+        state: metadataState,
+        copiesLinks:
+          octokit !== null &&
+          ((mirrorOptions.mirrorPullRequests && mirrorOptions.mirrorPullRequestComments) ||
+            mirrorOptions.mirrorDiscussions),
+      })
+    ) {
+      metadataUpdated = true;
     }
 
     const shouldMirrorPullRequests = mirrorOptions.mirrorPullRequests && octokit !== null;

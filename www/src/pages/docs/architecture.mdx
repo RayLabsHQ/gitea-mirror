@@ -167,6 +167,8 @@ With **Copy comments and reviews** on, which is the default, the pull request's 
 
 Each comment carries a hidden marker with its GitHub id, so a sync never posts it twice. Comments edited or deleted on GitHub after they were copied stay as they were. They are read with the pull request's details, see below. Pull requests mirrored before, or while the option was off, get their comments in the next sync, which goes through all pull requests once. Comments are copied with the full version of an issue, so a short one gets them once it is completed.
 
+The links to lines of code, and the link to a discussion's answer, name the mirror by owner and name. Gitea and Forgejo send the old address on to the new one after a move or rename, but only until another repository takes the old name or its owner is deleted. So when a sync finds the mirror somewhere other than where its links point, moved by **Move** or renamed or transferred on Gitea or Forgejo, it edits those links to the new place before it copies pull requests and discussions. This lists the mirror's comments on the destination once and asks GitHub nothing. The first sync after updating to v3.70.0 does the same check once for each mirror that copies pull request comments or discussions.
+
 ### Pull request details and issue comments through GraphQL
 
 A new or changed pull request needs its details, commits, changed files, comments, reviews and line comments, which take four or five REST requests. With a token, the pass reads them through GitHub's GraphQL API instead, 20 pull requests to a query for about 7 points from GraphQL's own budget of 5,000 points an hour. The comments of issues are read the same way, 50 issues to a query for about one point. REST keeps its budget for everything else.
