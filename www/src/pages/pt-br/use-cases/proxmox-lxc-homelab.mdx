@@ -1,0 +1,123 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: pt-BR
+title: "Backup auto-hospedado do GitHub no Proxmox LXC | Gitea Mirror no homelab"
+description: "Monte um appliance dedicado de backup do GitHub no seu homelab Proxmox com o instalador LXC de uma linha. Sincronização automática, pronto para snapshots, feito para homelab."
+canonical: "https://gitea-mirror.raylabs.io/pt-br/use-cases/proxmox-lxc-homelab/"
+---
+
+# Backup auto-hospedado do GitHub no Proxmox LXC
+
+## O appliance de backup do GitHub para o homelab
+
+Rodar backups do GitHub no seu homelab significa **ter controle total dos seus dados** sem mensalidade de SaaS. Quando a maior parte da sua infraestrutura vive no Proxmox VE, o script LXC da comunidade é o caminho mais rápido do zero até um appliance de backup dedicado.
+
+Ele cuida do runtime Bun, dos serviços do systemd, do armazenamento persistente e das atualizações futuras, para você se concentrar em manter seu histórico do GitHub seguro e sincronizado localmente. É ideal para quem tem homelab e quer a tranquilidade de backups offline sem depender da nuvem.
+
+## Requisitos
+
+- Host Proxmox VE com o [repositório community-scripts](https://community-scripts.github.io/ProxmoxVE/) habilitado
+- Pool de armazenamento com cerca de 6 GB livres (alocação padrão do script) e uma bridge disponível (geralmente `vmbr0`)
+- PAT do GitHub e token do Gitea com os escopos para espelhamento
+- DNS ou endereço IP para o contêiner na sua rede local
+
+## Passo a passo
+
+### 1. Rode o instalador
+
+Entre no host Proxmox por SSH e rode:
+
+```bash
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/gitea-mirror.sh)"
+```
+
+O script pergunta:
+
+- **Node**: o host Proxmox que vai ser dono do contêiner
+- **Storage**: local-lvm, dataset ZFS etc.
+- **Network bridge**: por exemplo `vmbr0`
+- **IP assignment**: DHCP ou estático (considere estático para um appliance de backup)
+- **Container size**: o padrão é 2 vCPU, 2 GiB de RAM e 6 GiB de disco; aumente a RAM se você espelha organizações grandes
+
+Aceite os padrões ou ajuste o que precisar. O script baixa a release, instala o Bun, configura o systemd e mostra a URL de acesso ao terminar.
+
+### 2. Primeiro acesso e configuração
+
+1. Abra `http://<container-ip>:4321` no navegador.
+2. Crie a conta de administrador (primeiro usuário = administrador).
+3. Clique em **Configure GitHub** no painel. Na aba **Connections**, adicione seu PAT do GitHub em **Sources** e preencha a URL e o token de API do Gitea.
+4. Clique em **Import repositories** no cartão Sources e depois ative **Automatic Syncing** na aba **Automation**. A descoberta automática roda a cada sincronização agendada, então novos repositórios aparecem sozinhos.
+
+### 3. Confira a persistência e os serviços
+
+Dentro do contêiner (`pct enter <CTID>`):
+
+```bash
+systemctl status gitea-mirror
+ls /opt/gitea-mirror/data
+```
+
+Você deve ver `gitea-mirror.db` (e um diretório `repo-backups/` quando os backups anteriores à sincronização começarem a rodar). Os dados ficam em `/opt/gitea-mirror/data`; faça backup desse diretório ou snapshots do pool de armazenamento com regularidade. Os repositórios espelhados em si ficam no seu servidor Gitea.
+
+### 4. Exponha o serviço (opcional)
+
+- Adicione uma regra no firewall do Proxmox ou uma entrada no proxy reverso (Traefik/Caddy/HAProxy) se quiser TLS.
+- Crie um registro DNS (`mirror.lab.local`) apontando para o contêiner para facilitar o acesso.
+
+### 5. Atualizações e manutenção
+
+- Rode o script do instalador de novo; ele detecta instalações existentes, faz backup de `/opt/gitea-mirror/data`, baixa a release mais recente e reinicia o serviço.
+- Preste atenção aos avisos de que a atualização da v2 para a v3 apaga a configuração: tire um snapshot antes se você ainda roda artefatos da v2.
+- Veja os logs com `journalctl -u gitea-mirror -n 200`, ou `journalctl -u gitea-mirror -f` para acompanhar ao vivo.
+
+## Simulação de recuperação de desastres
+
+1. No Proxmox, tire um snapshot do contêiner (ou use snapshots ZFS/BTRFS no pool de armazenamento).
+2. Corte temporariamente o acesso ao GitHub e clone a partir do espelho no Gitea para confirmar que o backup funciona.
+3. Restaure o snapshot em outro nó para garantir que o serviço sobe sem problemas com o volume de dados preservado.
+
+<figure class="mt-8 flex flex-col items-center">
+  <img
+    src="/assets/dashboard_mobile.png"
+    alt="Visão em celular do painel do Gitea Mirror rodando dentro de um contêiner LXC no Proxmox."
+    class="w-full max-w-sm rounded-xl border border-muted shadow-sm dark:hidden"
+    loading="lazy"
+  />
+  <img
+    src="/assets/dashboard_mobile_dark.png"
+    alt="Visão em celular do painel do Gitea Mirror rodando dentro de um contêiner LXC no Proxmox."
+    class="w-full max-w-sm rounded-xl border border-muted shadow-sm hidden dark:block"
+    loading="lazy"
+  />
+  <figcaption class="mt-3 text-sm text-muted-foreground text-center">
+    Mesmo dentro de um contêiner LXC leve, o painel continua ágil para verificações rápidas de qualquer lugar.
+  </figcaption>
+</figure>
+
+## Solução de problemas
+
+- **Porta 4321 já em uso**: mude `PORT` em `/opt/gitea-mirror.env` e reinicie com `systemctl restart gitea-mirror`.
+- **Disco cheio**: aumente o disco do contêiner no Proxmox e depois rode `pct resize <CTID> rootfs +5G`.
+- **Token expirado**: entre na interface → Configuração para atualizar as credenciais do GitHub e do Gitea.
+
+Procurando uma instalação nativa de cluster? Experimente o [roteiro de Helm](/pt-br/use-cases/deploy-with-helm-chart/).
+
+## Perguntas frequentes
+
+### Com que tamanho de contêiner devo começar?
+
+O script usa por padrão 2 vCPU, 2 GiB de RAM e 6 GiB de disco. Aumente a RAM para organizações grandes ou muitos espelhos simultâneos; o disco pode ser aumentado depois com `pct resize`.
+
+### Como eu atualizo a instalação LXC?
+
+Rode de novo o instalador da comunidade. Ele detecta instalações existentes, faz backup de `/opt/gitea-mirror/data`, baixa a release mais recente e reinicia o serviço.
+
+### Como devo fazer backup e restaurar?
+
+Tire um snapshot do contêiner ou faça backup de `/opt/gitea-mirror/data`. Para restaurar, conecte o volume a um contêiner novo e inicie o serviço; sua configuração é preservada.
+
+## Guias relacionados
+
+- [Unraid em vez de Proxmox?](/pt-br/use-cases/unraid-github-backup/) O template do Unraid faz o mesmo trabalho por lá
+- [Cluster Kubernetes?](/pt-br/use-cases/deploy-with-helm-chart/) O Helm chart é o caminho nativo de cluster
+- [O que configurar depois que ele subir](/pt-br/use-cases/backup-github-repositories/)

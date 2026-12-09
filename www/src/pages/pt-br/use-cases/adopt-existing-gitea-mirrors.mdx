@@ -1,0 +1,98 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: pt-BR
+title: "Adote espelhos existentes do Gitea com a reconciliação"
+description: "Coloque sob o controle do Gitea Mirror os espelhos que você criou à mão ou com uma ferramenta antiga, e conserte o banco de dados depois de uma restauração, sem excluir nada de nenhum dos lados."
+canonical: "https://gitea-mirror.raylabs.io/pt-br/use-cases/adopt-existing-gitea-mirrors/"
+---
+
+# Adote espelhos existentes do Gitea com a reconciliação
+
+## O banco de dados é a única coisa que o aplicativo olha
+
+O Gitea Mirror mantém uma linha para cada repositório que conhece. A sincronização agendada, a limpeza, o painel e as contagens de status funcionam todos a partir dessas linhas. Um espelho que existe no Gitea sem uma linha é invisível para todos esses recursos, e uma linha cujo espelho foi excluído no Gitea parece saudável até a próxima sincronização falhar.
+
+Isso acontece mais do que você imagina:
+
+- Você criou pull mirrors à mão no Gitea antes de conhecer este aplicativo.
+- Você migrou de um script ou de outra ferramenta que deixou espelhos para trás.
+- Você restaurou um backup antigo de `gitea-mirror.db`, ou começou com um banco de dados novo em outro host, enquanto o Gitea manteve tudo.
+- Alguém excluiu um espelho no Gitea para liberar espaço, e o aplicativo ainda o lista como espelhado.
+
+Desde a versão 3.31, a ação **Reconcile with destination** compara o que o Gitea tem com o que o banco de dados tem e oferece duas correções opcionais. Ela funciona com destinos Gitea e Forgejo.
+
+## Requisitos
+
+- Gitea Mirror 3.31 ou mais recente com a URL, o usuário e o token do destino configurados
+- Uma origem configurada, porque a reconciliação usa a origem para decidir quais espelhos são seus
+- Um token do Gitea que consiga listar os proprietários em que o aplicativo espelha
+
+## Passo a passo
+
+### 1. Rode a simulação
+
+Abra **Configuração → Automation** e encontre o cartão **Repository Cleanup**. Clique em **Reconcile with destination**. A caixa de diálogo roda uma simulação assim que abre e lista todos os repositórios dos proprietários de destino em que esta conta espelha: o usuário e a organização configurados, a organização dos repositórios com estrela, as substituições por organização e todos os proprietários para os quais o banco de dados já aponta.
+
+O resultado é dividido em quatro grupos.
+
+| Grupo | O que significa | Correção oferecida |
+|---|---|---|
+| **On the destination, not in the database** | Espelhos da sua origem que o aplicativo não conhece | Adopt |
+| **In the database, gone from the destination** | Linhas marcadas como espelhadas cujo repositório não está mais lá | Reset |
+| **Not managed by gitea-mirror** | Repositórios nativos e espelhos de outros hosts | Nenhuma, listados só para informação |
+| **Could not be verified** | A própria verificação de presença falhou | Nenhuma, ficam como estão |
+
+Uma contagem de saudáveis mostra quantas linhas bateram. Se algumas linhas foram espelhadas em um destino anterior, a caixa de diálogo diz quantas ficaram fora da comparação; espera-se que elas não estejam aqui, e elas não são tratadas como ausentes.
+
+### 2. Decida o que conta como seu
+
+Só contam como deste aplicativo os espelhos cuja URL original aponta para a origem configurada. Os hosts conhecidos são a própria origem, o host da API pelo qual ela é acessada e o host de cada URL de clone já guardada, o que cobre o GitHub Enterprise e as configurações em que o host de clone é diferente da origem nominal.
+
+Todo o resto cai no grupo **Not managed by gitea-mirror**: repositórios que nem são espelhos e espelhos de hosts dos quais você não espelha. A reconciliação nunca mexe neles, e o serviço de limpeza também não sabe que eles existem.
+
+### 3. Adote
+
+Marque **Adopt** e aplique. Para cada espelho não acompanhado, o aplicativo cria uma linha a partir da URL de origem do espelho, dando preferência aos metadados da própria origem e recorrendo ao que o Gitea informa se a consulta à origem não retornar nada (um repositório privado sem token, por exemplo, pega do Gitea a marcação de privado).
+
+A nova linha registra onde o espelho já está e o fixa ali, mesmo quando a sua estratégia de espelhamento colocaria um espelho novo em outro lugar. Isso é proposital: a próxima sincronização atualiza o espelho existente em vez de criar uma segunda cópia na organização "certa". A adoção insere usando o índice único que já existe sobre usuário e nome completo, então não consegue criar duplicatas.
+
+### 4. Redefina
+
+Marque **Reset** e aplique. Cada linha ausente volta para `imported` com uma nota no campo de erro, e a próxima execução de espelhamento recria o espelho no Gitea. Uma linha só é considerada ausente depois que uma consulta direta ao local esperado retornou 404. Uma verificação que falhou deixa a linha como está e a lista em **Could not be verified**.
+
+### 5. Rode de novo
+
+Uma segunda simulação deve voltar limpa: zero não acompanhados, zero ausentes. O que ainda aparecer listado é não gerenciado, o que não tem problema, ou não verificado, o que geralmente indica um problema de rede ou de permissão que vale investigar nos logs do Gitea.
+
+## O que a reconciliação nunca faz
+
+- Ela não exclui nem arquiva nada no Gitea.
+- Ela não exclui linhas. As linhas ausentes são redefinidas, não removidas.
+- Ela não move espelhos entre organizações.
+- Ela não mexe em repositórios nativos nem em espelhos de outros hosts.
+
+O serviço de limpeza mantém as próprias regras para repositórios excluídos na origem. A reconciliação trata de o banco de dados bater com o destino, não de o destino bater com a origem.
+
+## A partir de um script
+
+A mesma ação é `POST /api/cleanup/reconcile`. Um corpo vazio é uma simulação; `{"dryRun": false, "adoptUntracked": true, "resetMissing": true}` aplica as duas correções. A resposta traz os quatro grupos, as contagens de saudáveis e de espelhados em outro lugar, os proprietários verificados e os que foram pulados porque o destino não os tem. Veja [Automatize os espelhos com a API](/pt-br/use-cases/automate-mirrors-with-the-api/) para as chaves e os cabeçalhos.
+
+## Perguntas frequentes
+
+### Restaurei um backup do banco de dados e agora o aplicativo mostra metade dos meus repositórios. A reconciliação resolve?
+
+Sim. Rode a simulação, confira se a lista de não acompanhados é o que você espera e adote. A partir daí, a sincronização agendada e a limpeza incluem as linhas adotadas.
+
+### A adoção traz issues e releases para o espelho adotado?
+
+A adoção só cria a linha. Os metadados vêm na próxima sincronização, de acordo com as suas configurações de espelhamento, e só de origens GitHub.
+
+### Por que a reconciliação não está disponível para um destino GitHub ou GitLab?
+
+Destinos push não têm estado de espelho no servidor. O clone bare do aplicativo e a linha são o estado, então não há nada no destino para comparar. Veja [Espelhe para o GitHub ou o GitLab](/pt-br/use-cases/mirror-to-github-or-gitlab/).
+
+## Guias relacionados
+
+- [Referência de limpeza e reconciliação](/docs/cleanup-and-reconcile/)
+- [Automatize os backups do GitHub](/pt-br/use-cases/github-backup-automation/)
+- [Migre do GitHub para o Gitea](/pt-br/use-cases/migrate-github-to-gitea/)

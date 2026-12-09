@@ -1,0 +1,98 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: pt-BR
+title: "Backup de repositórios do Codeberg, do Forgejo e do Gitea"
+description: "Use uma instância do Gitea ou do Forgejo, Codeberg incluído, como origem do Gitea Mirror, e use o Forgejo como destino para a direção contrária."
+canonical: "https://gitea-mirror.raylabs.io/pt-br/use-cases/backup-codeberg-forgejo-repositories/"
+---
+
+# Backup de repositórios do Codeberg, do Forgejo e do Gitea
+
+## Do Gitea para o Gitea é um caso de uso real
+
+Muitos projetos vivem no Codeberg ou no Forgejo de outra pessoa. Muitos homelabs rodam duas instâncias do Gitea, uma em que as pessoas fazem push e outra que só existe como cópia. Desde a versão 3.30 o Gitea Mirror cobre os dois casos: a lista **Source** tem a opção **Gitea / Forgejo**, e a lista **Destination** tem **Forgejo** ao lado do Gitea.
+
+Os dois começaram como beta e agora são suportados. O Forgejo e o Gitea compartilham a mesma API, então tudo o que o caminho do Gitea suporta funciona.
+
+## Requisitos
+
+- Gitea Mirror 3.30 ou mais recente
+- A URL da instância de origem, por exemplo `https://codeberg.org` ou `http://gitea.local:3000`
+- Um token de acesso na origem com `read:repository`, `read:user` e `read:organization`
+- Um Gitea ou Forgejo de destino com um token de API, como no [roteiro com Docker](/pt-br/use-cases/backup-github-repositories/)
+
+## Passo a passo
+
+### 1. Selecione a origem
+
+Abra **Configuração → Connections** e defina **Source** como **Gitea / Forgejo**. A **Instance URL** vem com o Codeberg por padrão; troque pela URL base da sua instância se é lá que estão os repositórios. Se a instância é servida em um subcaminho, inclua-o, por exemplo `http://gitea.local:3000/gitea`. Informe o nome de usuário nessa instância.
+
+### 2. Crie o token
+
+Na instância de origem, abra **Settings → Applications** e gere um token com acesso de leitura a repositórios, usuário e organização. Cole-o e clique em **Test**. Para repositórios públicos o token é opcional: sem ele, o Gitea Mirror vê os repositórios públicos do usuário configurado e as estrelas dele, e adicionar um repositório público pela URL também funciona.
+
+### 3. Importe e espelhe
+
+Use **Import repositories** no cartão Sources para descobrir os repositórios que o token consegue ver, ou cole a URL de um único repositório em **Repositórios → Add Repository**. Um link do Codeberg como `https://codeberg.org/forgejo/forgejo` preenche o proprietário e o nome.
+
+Espelhe na página de repositórios e depois ative **Automatic Syncing** na aba **Automation**. As organizações da origem viram organizações do Gitea no destino com a estratégia **Preserve Structure**, ou vão todas para uma organização com **Single Organization**, igual ao GitHub.
+
+### 4. Decida o que é a "origem" para você
+
+Como a origem e o destino são o mesmo tipo de software, é fácil apontar o aplicativo para a instância errada. A origem é a instância em que as pessoas fazem push. O destino é onde o Gitea Mirror cria os pull mirrors somente leitura. Se você apontar a origem para o seu backup, vai espelhar repositórios vazios.
+
+## O que é espelhado
+
+Para origens Gitea e Forgejo, o lado do Git está completo: código, branches, tags, a wiki quando ativada, objetos LFS, sincronização agendada, importação automática de novos repositórios, limpeza de repositórios excluídos na origem, repositórios com estrela e privados, e adição pela URL.
+
+As releases e os arquivos delas também são espelhados, lidos da instância de origem com o token dela, ou sem token no caso de um repositório público.
+
+Issues, pull requests, etiquetas e marcos ainda são lidos só da API do GitHub, então esses interruptores ficam desativados para uma origem Gitea ou Forgejo. A detecção de force push também é só do GitHub. Se o histórico de issues importa para você, leve isso em conta ao escolher a direção do espelhamento.
+
+## O Forgejo como destino
+
+A lista **Destination** do cartão de destino oferece o **Forgejo** como um tipo próprio. Por baixo, é o caminho de pull mirror do Gitea, porque o Forgejo manteve a API do Gitea, mas dar um nome a ele permite que o aplicativo mostre o ícone e o rótulo certos, e registra em cada linha de repositório para qual host ele foi espelhado.
+
+Esse registro importa quando você troca de destino. Depois que qualquer coisa é espelhada, o destino fica bloqueado e uma mudança passa por uma caixa de confirmação. As linhas lembram para onde foram espelhadas, e uma linha espelhada em um host é recusada em outro até ser removida e espelhada de novo, para que um token nunca vá para o servidor errado. Os espelhos existentes ficam no servidor antigo e não são movidos; só os novos espelhos vão para o servidor novo.
+
+`DESTINATION_PROVIDER=forgejo` define isso pelo ambiente. Os nomes `GITEA_URL`, `GITEA_USERNAME` e `GITEA_TOKEN` são mantidos para todos os tipos de destino.
+
+## Duas direções, duas contas
+
+Cada conta do Gitea Mirror tem exatamente uma origem e um destino, e o espelhamento é de mão única. Se você quer o Codeberg com backup no seu Gitea e o seu Gitea enviado para o GitHub, são duas contas no Gitea Mirror: uma com origem Gitea / Forgejo e destino Gitea, e outra com origem Gitea e destino GitHub. A segunda usa o push engine descrito em [Espelhe para o GitHub ou o GitLab](/pt-br/use-cases/mirror-to-github-or-gitlab/).
+
+O espelhamento bidirecional está fora do escopo de propósito. Uma ferramenta de backup que escreve de volta na origem tem jeitos demais de dar errado.
+
+## Variáveis de ambiente
+
+```env
+SOURCE_PROVIDER=gitea
+SOURCE_URL=https://codeberg.org
+GITHUB_USERNAME=your-codeberg-username
+GITHUB_TOKEN=your-codeberg-token
+
+DESTINATION_PROVIDER=forgejo      # or gitea
+GITEA_URL=https://forgejo.lab.local
+GITEA_USERNAME=mirror-bot
+GITEA_TOKEN=your-destination-token
+```
+
+## Perguntas frequentes
+
+### A origem e o destino podem ser a mesma instância?
+
+Tecnicamente sim, com proprietários diferentes, mas os recursos de limpeza e de reconciliação partem do princípio de que o destino só guarda espelhos nos proprietários que eles verificam. Use duas instâncias se puder.
+
+### O Forgejo precisa de algo especial?
+
+Não. A API de migração, o endpoint de sincronização de espelhos e a API de repositórios são as mesmas chamadas que o Gitea Mirror já faz ao Gitea. Se uma versão futura do Forgejo divergir, o tipo separado é onde a diferença seria tratada.
+
+### E os limites de requisições do Codeberg?
+
+O Codeberg é uma instância compartilhada. Mantenha um intervalo de sincronização razoável, uma hora ou mais para uma conta grande, e use um token para que as suas requisições sejam atribuídas a você.
+
+## Guias relacionados
+
+- [Referência de origens](/docs/sources/)
+- [Referência de destinos](/docs/destinations/)
+- [Espelhe projetos do GitLab no Gitea](/pt-br/use-cases/mirror-gitlab-to-gitea/)
