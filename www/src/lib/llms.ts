@@ -8,7 +8,7 @@ import { useCases } from './use-cases';
  */
 
 const summary =
-  'Gitea Mirror is a self-hosted web app that mirrors repositories from GitHub, GitLab, Gitea, Forgejo or any git URL into your own Gitea or Forgejo, with issues, pull requests, releases, wikis and LFS. It can also push mirrors to GitHub or GitLab. Free and open source (AGPL-3.0), and runs with Docker, Helm, Nix, a Proxmox LXC container or Bun.';
+  'Gitea Mirror is a self-hosted web app that mirrors repositories from GitHub, GitLab, Gitea, Forgejo, Gitee (beta) or any git URL into your own Gitea or Forgejo, with issues, pull requests, releases, wikis and LFS. It can also push mirrors to GitHub or GitLab. Free and open source (AGPL-3.0), and runs with Docker, Helm, Nix, a Proxmox LXC container or Bun.';
 
 const byPath = new Map(markdownPages.map((page) => [`/${page.section}/${page.slug}/`, page]));
 

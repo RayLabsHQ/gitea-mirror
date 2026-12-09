@@ -14,6 +14,7 @@ import {
   type SourceRecord,
 } from "@/lib/sources";
 import { GiteaSourceProvider } from "./gitea-source";
+import { GiteeSourceProvider } from "./gitee-source";
 import { GitSourceProvider } from "./git-source";
 import { GitHubSourceProvider } from "./github-source";
 import { GitLabSourceProvider } from "./gitlab";
@@ -60,6 +61,8 @@ export function createSourceProvider(connection: SourceConnection): SourceProvid
       return new GitLabSourceProvider(connection);
     case "gitea":
       return new GiteaSourceProvider(connection);
+    case "gitee":
+      return new GiteeSourceProvider(connection);
     case "git":
       return new GitSourceProvider(connection);
     case "github":

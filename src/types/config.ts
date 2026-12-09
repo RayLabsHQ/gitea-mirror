@@ -15,7 +15,7 @@ export type ScheduleMode = "interval" | "clock";
  * Which host repositories are pulled from. "gitea" also covers Forgejo;
  * "git" is any host that serves a repository over http(s).
  */
-export type SourceProvider = "github" | "gitlab" | "gitea" | "git";
+export type SourceProvider = "github" | "gitlab" | "gitea" | "gitee" | "git";
 /**
  * Which host repositories are mirrored into. Gitea and Forgejo are pull
  * mirrors; GitHub and GitLab are push targets served by the push engine.

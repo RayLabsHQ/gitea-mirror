@@ -1,4 +1,4 @@
-import { SiGit, SiGitea, SiGithub, SiGitlab } from "react-icons/si";
+import { SiGit, SiGitea, SiGitee, SiGithub, SiGitlab } from "react-icons/si";
 import {
   SOURCE_PROVIDER_LABELS,
   getRepositorySource,
@@ -10,6 +10,7 @@ const icons: Record<SourceProviderKind, React.ComponentType<{ className?: string
   github: SiGithub,
   gitlab: SiGitlab,
   gitea: SiGitea,
+  gitee: SiGitee,
   git: SiGit,
 };
 

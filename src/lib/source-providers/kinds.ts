@@ -7,7 +7,7 @@
  * and has no API this app knows: repositories are added one clone URL at a
  * time and only the code is mirrored (#514).
  */
-export const SOURCE_PROVIDER_KINDS = ["github", "gitlab", "gitea", "git"] as const;
+export const SOURCE_PROVIDER_KINDS = ["github", "gitlab", "gitea", "gitee", "git"] as const;
 
 export type SourceProviderKind = (typeof SOURCE_PROVIDER_KINDS)[number];
 
@@ -16,9 +16,9 @@ export const DEFAULT_SOURCE_PROVIDER: SourceProviderKind = "github";
 /**
  * Sources still in beta: they work end to end but have had little time in the
  * field. GitLab and Gitea / Forgejo left beta after three months of use and
- * fixes (#506, #440); Git URL arrived in 3.52.
+ * fixes (#506, #440); Git URL arrived in 3.52 and Gitee in #713.
  */
-const BETA_SOURCE_PROVIDERS: readonly SourceProviderKind[] = ["git"];
+const BETA_SOURCE_PROVIDERS: readonly SourceProviderKind[] = ["gitee", "git"];
 
 export function isBetaSourceProvider(kind: SourceProviderKind): boolean {
   return BETA_SOURCE_PROVIDERS.includes(kind);
@@ -35,6 +35,7 @@ export function isBetaSourceProvider(kind: SourceProviderKind): boolean {
 export const RELEASE_CAPABLE_SOURCE_KINDS = [
   "github",
   "gitea",
+  "gitee",
 ] as const satisfies readonly SourceProviderKind[];
 
 /** True when a source kind's API can list releases. Unknown values are GitHub rows. */
@@ -54,6 +55,15 @@ export function sourceKindListsRepositories(kind: unknown): boolean {
 }
 
 /**
+ * Whether an organization on this kind of host can be mirrored without an
+ * account ("Public only" on the Organizations page). Gitee answers 500 to an
+ * anonymous listing of an organization's repositories, so it needs a token.
+ */
+export function sourceKindListsPublicOrganizations(kind: unknown): boolean {
+  return sourceKindListsRepositories(kind) && normalizeSourceProviderKind(kind) !== "gitee";
+}
+
+/**
  * Whether a user account can be added on the Organizations page to mirror
  * the repositories it owns (#644). Matches the providers that implement
  * getUser and listUserRepositories.
@@ -70,6 +80,7 @@ export const SOURCE_PROVIDER_DEFAULT_URLS: Record<SourceProviderKind, string> = 
   github: "https://github.com",
   gitlab: "https://gitlab.com",
   gitea: "https://codeberg.org",
+  gitee: "https://gitee.com",
   git: "",
 };
 
@@ -77,6 +88,7 @@ export const SOURCE_PROVIDER_LABELS: Record<SourceProviderKind, string> = {
   github: "GitHub",
   gitlab: "GitLab",
   gitea: "Gitea / Forgejo",
+  gitee: "Gitee",
   git: "Git URL",
 };
 
@@ -85,6 +97,7 @@ export const SOURCE_PROVIDER_ORG_NOUNS: Record<SourceProviderKind, string> = {
   github: "organization",
   gitlab: "group",
   gitea: "organization",
+  gitee: "organization",
   git: "organization",
 };
 

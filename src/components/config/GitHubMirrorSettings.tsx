@@ -1172,7 +1172,7 @@ export function GitHubMirrorSettings({
               isPushTarget
                 ? pushTargetReason
                 : !isReleaseCapableSource
-                ? "Release assets need a GitHub or Gitea/Forgejo source. Tags always come with the code"
+                ? "Release assets need a GitHub, Gitea/Forgejo or Gitee source. Tags always come with the code"
                 : mirrorOptions.mirrorReleases
                   ? "Release notes and tags, with the files attached to each release (assets)"
                   : "Includes release assets and tags"
@@ -1226,7 +1226,7 @@ export function GitHubMirrorSettings({
                         className="flex items-center gap-2 whitespace-nowrap text-[13px] sm:pr-4"
                         title={
                           !isReleaseCapableSource
-                            ? "Release filtering needs a GitHub or Gitea/Forgejo source"
+                            ? "Release filtering needs a GitHub, Gitea/Forgejo or Gitee source"
                             : "Clear to skip releases the source marks as pre-release"
                         }
                       >

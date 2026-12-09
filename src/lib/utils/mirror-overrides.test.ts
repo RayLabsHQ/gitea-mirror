@@ -976,12 +976,26 @@ describe("resolveMirrorOptions for non-GitHub sources", () => {
     });
     expect(resolved.mirrorReleases).toBe(false);
   });
+
+  test("a Gitee repository keeps wiki, LFS and releases while clamping GitHub-only metadata", () => {
+    const resolved = resolveOptionsForSource({
+      config: config as any,
+      repository: { isStarred: false, mirrorOverrides: null, sourceProvider: "gitee" } as any,
+    });
+    expect(resolved.wiki).toBe(true);
+    expect(resolved.lfs).toBe(true);
+    expect(resolved.mirrorReleases).toBe(true);
+    for (const key of GITHUB_ONLY_METADATA_KEYS) {
+      expect(resolved[key]).toBe(false);
+    }
+  });
 });
 
 describe("sourceKindSupportsReleases", () => {
   test("GitHub and Gitea can list releases, GitLab cannot", () => {
     expect(sourceKindSupportsReleases("github")).toBe(true);
     expect(sourceKindSupportsReleases("gitea")).toBe(true);
+    expect(sourceKindSupportsReleases("gitee")).toBe(true);
     expect(sourceKindSupportsReleases("forgejo")).toBe(true);
     expect(sourceKindSupportsReleases("codeberg")).toBe(true);
     expect(sourceKindSupportsReleases("gitlab")).toBe(false);

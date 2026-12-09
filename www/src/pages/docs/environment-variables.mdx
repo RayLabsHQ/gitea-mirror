@@ -81,11 +81,11 @@ The variable names are historical: `GITHUB_USERNAME` and `GITHUB_TOKEN` hold the
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `SOURCE_PROVIDER` | `github` | Which host repositories are pulled from: `github`, `gitlab`, `gitea` or `git`. `gitea` also covers Forgejo and Codeberg, and `git` is a plain git host. `git` is beta. |
-| `SOURCE_URL` | `https://gitlab.com` or `https://codeberg.org` | Base URL of the GitLab or Gitea / Forgejo instance. Ignored for GitHub, which uses `GH_API_URL`. |
+| `SOURCE_PROVIDER` | `github` | Which host repositories are pulled from: `github`, `gitlab`, `gitea`, `gitee` or `git`. `gitea` also covers Forgejo and Codeberg, and `git` is a plain git host. `gitee` and `git` are beta. |
+| `SOURCE_URL` | per source | Base URL of the GitLab, Gitea / Forgejo or Gitee instance (`https://gitlab.com`, `https://codeberg.org`, or `https://gitee.com`). Ignored for GitHub, which uses `GH_API_URL`. |
 | `GITLAB_PAGE_SIZE` | `100` | How many projects a GitLab listing asks for at a time, from 10 to 100. Gitea Mirror starts at 100 and drops to 50, 20, then 10 when a page times out, which costs about 30 s per step on every import. Set a lower value for a slow GitLab so it starts there; it still steps down below it. |
 | `GITHUB_USERNAME` | none | Your username on the source host. |
-| `GITHUB_TOKEN` | none | Personal access token for the source host. GitHub needs `repo` and `read:org`, GitLab `read_api` and `read_repository`, Gitea / Forgejo `read:repository`, `read:user` and `read:organization`. |
+| `GITHUB_TOKEN` | none | Personal access token for the source host. GitHub needs `repo` and `read:org`, GitLab `read_api` and `read_repository`, Gitea / Forgejo `read:repository`, `read:user` and `read:organization`, Gitee `projects`, `user_info` and `groups`. |
 | `GH_API_URL` | `https://api.github.com` | GitHub API base URL. Point this at GitHub Enterprise Server (`https://ghe.example.com/api/v3`) or Enterprise Cloud with data residency (`https://api.TENANT.ghe.com`). |
 | `GITHUB_API_URL` | none | Alternate name for `GH_API_URL`, checked second. Prefer `GH_API_URL`, since `GITHUB_API_URL` is set automatically inside GitHub Actions and can collide. |
 
