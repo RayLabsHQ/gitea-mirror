@@ -1,0 +1,100 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: fr
+title: "Constituer une collection de dépôts étoilés"
+description: "Mettez en miroir les projets GitHub que vous avez étoilés dans une bibliothèque Gitea dédiée, pour que vos favoris restent disponibles hors ligne."
+canonical: "https://gitea-mirror.raylabs.io/fr/use-cases/starred-repos-collection/"
+---
+
+# Constituer une collection de dépôts étoilés
+
+## Faire sa sélection sans perdre de projets
+
+Les étoiles forment une bibliothèque personnelle, mais elles disparaissent quand les auteurs suppriment leurs dépôts ou que votre compte est limité. Gitea Mirror peut capturer automatiquement chaque dépôt étoilé dans une organisation Gitea dédiée, tickets et publications compris, pour que vos sources d’inspiration restent disponibles.
+
+## Prérequis
+
+- Gitea Mirror installé et en marche (Docker, LXC ou Helm)
+- Un PAT GitHub pour le compte dont vous voulez mettre les étoiles en miroir
+- Un Gitea de destination avec une organisation personnelle prête (par exemple `stars`)
+- Facultatif : une entrée DNS pour le miroir, pour que vos amis puissent parcourir la collection
+
+## Étape par étape
+
+### 1. Activer le suivi des dépôts étoilés
+
+1. Sous **Configuration → Connections**, ajoutez votre compte GitHub sous **Sources** s’il n’y est pas encore.
+2. Activez **Mirror starred repositories** et réglez **Starred repos organization** sur un espace dédié comme `stars-jamie`.
+3. Utilisez le sélecteur de contenu des dépôts étoilés pour choisir entre toutes les métadonnées (tickets, publications, PR, wiki) et le mode léger, code seulement. Le code seul est généralement le bon choix pour des étoiles : [vous avez rarement besoin d’une copie privée du gestionnaire de tickets de quelqu’un d’autre](/fr/use-cases/mirror-github-issues-pull-requests/), et cela économise beaucoup de [budget d’API](/fr/use-cases/github-api-rate-limits/).
+
+### 2. Classer la collection
+
+- Créez des sous-organisations dans Gitea (par exemple `stars-iot`, `stars-ai`) si vous voulez des espaces séparés à organiser à la main.
+- Les miroirs de dépôts étoilés atterrissent toujours dans l’organisation dédiée aux étoiles : utilisez des labels de dépôt ou des équipes Gitea pour découper la collection par langage, par sujet ou par priorité.
+- Étiquetez les dépôts dans Gitea avec des labels comme `language:rust`, `topic:homelab` pour filtrer rapidement.
+
+<figure class="mt-8 flex flex-col items-center">
+  <img
+    src="/assets/organisation.png"
+    alt="La page Organisations de Gitea Mirror listant chaque organisation GitHub avec ses dépôts, sa source et son statut de mise en miroir."
+    class="w-full max-w-5xl rounded-xl border border-muted shadow-sm dark:hidden"
+    loading="lazy"
+  />
+  <img
+    src="/assets/organisation_dark.png"
+    alt="La page Organisations de Gitea Mirror listant chaque organisation GitHub avec ses dépôts, sa source et son statut de mise en miroir."
+    class="w-full max-w-5xl rounded-xl border border-muted shadow-sm hidden dark:block"
+    loading="lazy"
+  />
+  <figcaption class="mt-3 text-sm text-muted-foreground text-center">
+    Regroupez les dépôts GitHub étoilés dans des organisations Gitea choisies avec soin, pour les parcourir plus facilement et les préserver sur le long terme.
+  </figcaption>
+</figure>
+
+### 3. Garder la collection à jour
+
+- Activez **Automatic syncing** dans **Configuration → Automation** et choisissez un intervalle d’environ `1h` pour que les nouvelles étoiles apparaissent vite.
+- Laissez tourner le planificateur : la découverte automatique récupère les nouvelles étoiles à chaque passage, sans configuration supplémentaire.
+- Si vous voulez que les projets retirés de vos étoiles soient archivés ou supprimés, activez la carte **Repository Cleanup** et choisissez **Archive** (recommandé) ou **Delete** pour un miroir strict.
+
+### 4. Mettre la bibliothèque en valeur
+
+- Donnez à un utilisateur Gitea en lecture seule l’accès à l’organisation pour que vos amis puissent la parcourir sans droit d’écriture.
+- Placez l’instance Gitea derrière un reverse proxy avec HTTPS, puis mettez un lien sur votre blog.
+- Exportez la liste des dépôts chaque semaine et partagez-la comme une newsletter de sélection.
+
+## Vérifier que la collection fonctionne
+
+1. Étoilez un nouveau dépôt sur GitHub.
+2. Attendez l’intervalle prévu ou lancez **Sync Repository** depuis le tableau de bord pour un rafraîchissement immédiat.
+3. Vérifiez que le dépôt apparaît dans votre organisation `stars` avec ses tickets et ses publications intacts.
+4. Retirez l’étoile sur GitHub ; si le nettoyage est réglé sur **Archive**, vérifiez que le miroir est renommé avec un préfixe `archived-` et marqué en lecture seule. Si vous avez choisi **Delete**, vérifiez qu’il disparaît à la synchronisation suivante.
+
+## En bonus
+
+- Ajoutez un `README.md` sur la page d’accueil de l’organisation Gitea pour expliquer vos règles d’étiquetage.
+- Associez ce guide à [Préserver l’historique GitHub](/fr/use-cases/preserve-github-history/) pour garder les métadonnées, pas seulement le code.
+- Utilisez le [déploiement Helm](/fr/use-cases/deploy-with-helm-chart/) si vous voulez la collection disponible dans votre cluster.
+
+## Guides liés
+
+- [Sauvegarder vos dépôts GitHub](/fr/use-cases/backup-github-repositories/)
+- [Automatiser les sauvegardes GitHub](/fr/use-cases/github-backup-automation/)
+
+## FAQ
+
+### Puis-je mettre en miroir uniquement le code, ou inclure les métadonnées ?
+
+Les deux. Utilisez le sélecteur de contenu des dépôts étoilés pour choisir le code seul, ou inclure les tickets, les publications, les pull requests et les wikis.
+
+### Que se passe-t-il quand je retire l’étoile d’un dépôt ?
+
+Activez la carte Repository Cleanup dans l’onglet Automation et choisissez Archive (recommandé) pour préserver l’historique en lecture seule, ou Delete pour un miroir strict.
+
+### D’autres personnes peuvent-elles parcourir ma collection sans risque ?
+
+Créez un utilisateur Gitea en lecture seule, ou des membres de l’organisation sans droit d’écriture, puis partagez l’URL de l’organisation derrière HTTPS.
+
+## Guides associés
+
+- [Préserver l’historique GitHub](/fr/use-cases/preserve-github-history/) pour la version archivage de cette démarche

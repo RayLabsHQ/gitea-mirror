@@ -1,0 +1,98 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: fr
+title: "Reprendre des miroirs Gitea existants avec Reconcile"
+description: "Placez sous la gestion de Gitea Mirror les miroirs créés à la main ou avec un ancien outil, et réparez la base de données après une restauration, sans rien supprimer d’un côté ni de l’autre."
+canonical: "https://gitea-mirror.raylabs.io/fr/use-cases/adopt-existing-gitea-mirrors/"
+---
+
+# Reprendre des miroirs Gitea existants avec Reconcile
+
+## La base de données est la seule chose que l’application regarde
+
+Gitea Mirror garde une ligne pour chaque dépôt qu’il connaît. La synchronisation planifiée, le nettoyage, le tableau de bord et les compteurs de statut fonctionnent tous à partir de ces lignes. Un miroir qui existe sur Gitea sans ligne est invisible pour toutes ces fonctions, et une ligne dont le miroir a été supprimé sur Gitea a l’air saine jusqu’à l’échec de la synchronisation suivante.
+
+Cela arrive plus souvent qu’on ne le croit :
+
+- Vous aviez créé des miroirs pull à la main dans Gitea avant de découvrir cette application.
+- Vous avez migré depuis un script ou un autre outil qui a laissé des miroirs derrière lui.
+- Vous avez restauré une ancienne sauvegarde de `gitea-mirror.db`, ou démarré avec une base neuve sur une nouvelle machine, alors que Gitea avait tout gardé.
+- Quelqu’un a supprimé un miroir dans Gitea pour libérer de la place, et l’application l’affiche toujours comme en miroir.
+
+Depuis la version 3.31, l’action **Reconcile with destination** compare ce que contient Gitea avec ce que contient la base de données et propose deux corrections facultatives. Elle fonctionne avec les destinations Gitea et Forgejo.
+
+## Prérequis
+
+- Gitea Mirror 3.31 ou plus récent, avec l’URL, le nom d’utilisateur et le jeton de la destination configurés
+- Une source configurée, car la réconciliation s’appuie sur la source pour décider quels miroirs sont les vôtres
+- Un jeton Gitea capable de lister les propriétaires dans lesquels l’application met en miroir
+
+## Étape par étape
+
+### 1. Lancer la simulation
+
+Ouvrez **Configuration → Automation** et trouvez la carte **Repository Cleanup**. Cliquez sur **Reconcile with destination**. La boîte de dialogue lance une simulation dès son ouverture et liste chaque dépôt présent sous les propriétaires de destination de ce compte : l’utilisateur et l’organisation configurés, l’organisation des dépôts étoilés, les organisations définies par des surcharges, et chaque propriétaire vers lequel la base pointe déjà.
+
+Le résultat est réparti en quatre groupes.
+
+| Groupe | Ce que cela signifie | Correction proposée |
+|---|---|---|
+| Sur la destination, absent de la base | Des miroirs de votre source que l’application ne connaît pas | Adopter |
+| Dans la base, disparu de la destination | Des lignes marquées en miroir dont le dépôt n’existe plus | Réinitialiser |
+| Non géré par gitea-mirror | Des dépôts natifs et des miroirs d’autres hôtes | Aucune, listé pour information |
+| Impossible à vérifier | La vérification de présence elle-même a échoué | Aucune, laissé tel quel |
+
+Un compteur de lignes saines indique combien de lignes correspondent. Si certaines lignes ont été mises en miroir vers une destination précédente, la boîte de dialogue indique combien ont été exclues de la comparaison ; leur absence ici est normale et elles ne sont pas considérées comme manquantes.
+
+### 2. Décider de ce qui vous appartient
+
+Seuls les miroirs dont l’URL d’origine pointe vers la source configurée sont considérés comme ceux de l’application. Les hôtes connus sont la source elle-même, l’hôte de l’API par lequel on l’atteint, et l’hôte de chaque URL de clonage déjà enregistrée, ce qui couvre GitHub Enterprise et les installations où l’hôte de clonage diffère de la source nominale.
+
+Tout le reste tombe dans le groupe non géré : les dépôts qui ne sont pas du tout des miroirs, et les miroirs d’hôtes depuis lesquels vous ne mettez pas en miroir. La réconciliation n’y touche jamais, et le service de nettoyage ne les connaît pas non plus.
+
+### 3. Adopter
+
+Cochez **Adopt** et appliquez. Pour chaque miroir non suivi, l’application crée une ligne à partir de l’URL source du miroir, en privilégiant les métadonnées de la source elle-même et en se rabattant sur ce que Gitea indique si la recherche sur la source ne renvoie rien (un dépôt privé sans jeton, par exemple, prend son attribut privé depuis Gitea).
+
+La nouvelle ligne enregistre l’emplacement actuel du miroir et l’y épingle, même si votre stratégie de miroir placerait un nouveau miroir ailleurs. C’est voulu : la synchronisation suivante met à jour le miroir existant au lieu de créer une seconde copie dans la « bonne » organisation. L’adoption insère les lignes en respectant l’index unique existant sur l’utilisateur et le nom complet, elle ne peut donc pas créer de doublons.
+
+### 4. Réinitialiser
+
+Cochez **Reset** et appliquez. Chaque ligne manquante repasse à `imported` avec une note dans son champ d’erreur, et la prochaine mise en miroir recrée le miroir sur Gitea. Une ligne n’est déclarée manquante qu’après qu’une recherche directe à l’emplacement attendu a renvoyé 404. Une vérification qui échoue laisse la ligne intacte et la range sous « impossible à vérifier ».
+
+### 5. Relancer
+
+Une seconde simulation devrait revenir propre : zéro non suivi, zéro manquant. Ce qui reste listé est soit non géré, ce qui est normal, soit non vérifié, ce qui signale en général un problème de réseau ou de permissions qui mérite un coup d’œil aux logs de Gitea.
+
+## Ce que la réconciliation ne fait jamais
+
+- Elle ne supprime ni n’archive rien sur Gitea.
+- Elle ne supprime pas de lignes. Les lignes manquantes sont réinitialisées, pas retirées.
+- Elle ne déplace pas de miroirs d’une organisation à une autre.
+- Elle ne touche ni aux dépôts natifs ni aux miroirs d’autres hôtes.
+
+Le service de nettoyage garde ses propres règles pour les dépôts supprimés en amont. La réconciliation fait correspondre la base de données à la destination, pas la destination à la source.
+
+## Depuis un script
+
+La même action est `POST /api/cleanup/reconcile`. Un corps vide lance une simulation ; `{"dryRun": false, "adoptUntracked": true, "resetMissing": true}` applique les deux corrections. La réponse contient les quatre groupes, le nombre de lignes saines et de lignes mises en miroir ailleurs, les propriétaires parcourus et ceux qui ont été ignorés parce que la destination ne les a pas. Voir [Automatiser les miroirs avec l’API](/fr/use-cases/automate-mirrors-with-the-api/) pour les clés et les en-têtes.
+
+## FAQ
+
+### J’ai restauré une sauvegarde de la base et l’application n’affiche plus que la moitié de mes dépôts. La réconciliation est-elle la solution ?
+
+Oui. Lancez la simulation, vérifiez que la liste des miroirs non suivis correspond à ce que vous attendez, puis adoptez. La synchronisation planifiée et le nettoyage prennent en compte les lignes adoptées à partir de ce moment.
+
+### L’adoption va-t-elle récupérer les tickets et les publications dans le miroir adopté ?
+
+L’adoption crée seulement la ligne. Les métadonnées arrivent avec la synchronisation suivante, selon vos paramètres de miroir, et uniquement depuis des sources GitHub.
+
+### Pourquoi la réconciliation n’est-elle pas disponible pour une destination GitHub ou GitLab ?
+
+Les cibles push n’ont pas d’état de miroir côté serveur. Le clone nu de l’application et la ligne constituent l’état, il n’y a donc rien sur la cible à comparer. Voir [Mettre en miroir vers GitHub ou GitLab](/fr/use-cases/mirror-to-github-or-gitlab/).
+
+## Guides associés
+
+- [Référence du nettoyage et de la réconciliation](/docs/cleanup-and-reconcile/)
+- [Automatiser les sauvegardes GitHub](/fr/use-cases/github-backup-automation/)
+- [Migrer de GitHub vers Gitea](/fr/use-cases/migrate-github-to-gitea/)

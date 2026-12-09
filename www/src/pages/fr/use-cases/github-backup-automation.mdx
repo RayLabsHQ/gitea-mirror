@@ -1,0 +1,106 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: fr
+title: "Automatiser les sauvegardes GitHub"
+description: "Remplacez les scripts cron fragiles par des miroirs planifiés, des contrôles de santé et des logs qui gardent vos sauvegardes GitHub dignes de confiance."
+canonical: "https://gitea-mirror.raylabs.io/fr/use-cases/github-backup-automation/"
+---
+
+# Automatiser les sauvegardes GitHub
+
+## Pourquoi l’automatisation vaut mieux que cron
+
+Les scripts shell et les tâches `git clone --mirror` fonctionnent jusqu’au jour où ils cessent de fonctionner, en général quand GitHub fait tourner les jetons, que des dépôts sont renommés ou que des métadonnées passent à la trappe. Gitea Mirror réunit la planification, la découverte automatique et le nettoyage des dépôts pour que vos sauvegardes continuent de tourner pendant que vous dormez.
+
+## Prérequis
+
+- Un déploiement de Gitea Mirror avec un accès HTTPS sortant
+- Un PAT GitHub et un jeton Gitea enregistrés dans l’interface ou fournis par des variables d’environnement
+- Un outil de supervision capable d’interroger des endpoints HTTP (Healthchecks.io, Uptime Kuma, Prometheus, etc.)
+
+## Étape par étape
+
+### 1. Activer la synchronisation automatique
+
+1. Allez dans **Configuration → Automation**.
+2. Activez **Automatic syncing** et choisissez un intervalle adapté à votre objectif de point de reprise (commencez par **Every hour** pour des équipes actives, allez jusqu’à **Every 12 hours** pour des archives). Des vérifications fréquentes coûtent peu : [les dépôts inchangés ne consomment presque rien du budget d’API](/fr/use-cases/github-api-rate-limits/).
+3. Vérifiez que le planificateur tourne en regardant les horodatages **Last sync** et **Next sync** dans la carte Automation.
+
+### 2. Garder la liste des dépôts à jour
+
+- Dans **Configuration → Connections**, cliquez sur **Import repositories** sur la carte Sources pour que le tableau de bord connaisse chaque dépôt, organisation et étoile que vous avez sélectionnés.
+- Activez **Mirror starred repositories** si vous voulez sauvegarder vos favoris personnels, et réglez **Starred repos organization** pour les ranger proprement dans Gitea.
+- Utilisez l’éditeur de destination en ligne sur la page **Dépôts** quand un dépôt doit atterrir dans une autre organisation Gitea.
+
+### 3. Configurer le nettoyage des dépôts (facultatif)
+
+- Toujours dans **Configuration → Automation**, activez la carte **Repository Cleanup**.
+- Laissez l’action sur **Archive** pour garder une sauvegarde en lecture seule quand un dépôt GitHub disparaît, ou passez à **Delete** si vous avez besoin d’un miroir strict.
+- Désactivez **Dry run** après votre premier test pour que le service de nettoyage puisse agir sur ce qu’il trouve.
+
+### 4. Surveiller la santé du planificateur
+
+- Pointez votre outil de supervision vers `http://<mirror-host>:4321/api/health` pour suivre la disponibilité.
+- Consultez les échecs de synchronisation depuis la page **Journal d’activité** ou exportez-les via `/api/events` pour les conserver sur le long terme.
+- Lancez `bun run manage-db check` pendant vos fenêtres de maintenance pour vérifier que la base de données et les migrations sont saines.
+
+<figure class="mt-8 flex flex-col items-center">
+  <img
+    src="/assets/activity.png"
+    alt="Le journal d’activité de Gitea Mirror affichant les dernières tâches de sauvegarde GitHub et leur statut."
+    class="w-full max-w-5xl rounded-xl border border-muted shadow-sm dark:hidden"
+    loading="lazy"
+  />
+  <img
+    src="/assets/activity_dark.png"
+    alt="Le journal d’activité de Gitea Mirror affichant les dernières tâches de sauvegarde GitHub et leur statut."
+    class="w-full max-w-5xl rounded-xl border border-muted shadow-sm hidden dark:block"
+    loading="lazy"
+  />
+  <figcaption class="mt-3 text-sm text-muted-foreground text-center">
+    Le Journal d’activité met en évidence les synchronisations réussies et les échecs pour que vous puissiez réagir avant que les sauvegardes GitHub prennent du retard.
+  </figcaption>
+</figure>
+
+### 5. Sécuriser les identifiants et les procédures
+
+- Enregistrez les jetons GitHub et Gitea via l’interface de Configuration : Gitea Mirror les chiffre au repos.
+- Renouvelez les jetons à intervalles réguliers et notez les dates d’expiration dans la documentation d’exploitation de votre homelab ; le tableau de bord signale les échecs quand des identifiants expirent.
+- Sauvegardez le dossier `data/` avec votre documentation : la base SQLite contient votre configuration, et la restaurer reconstruit rapidement le miroir si vous devez redéployer.
+
+## Valider l’automatisation
+
+- Provoquez un échec en révoquant temporairement un PAT ; la prochaine exécution du planificateur devrait signaler le dépôt dans le Journal d’activité. Rétablissez le jeton et utilisez **Sync Repository** pour confirmer le retour à la normale.
+- Lancez `bun run manage-db check` (ou le contrôle de santé de l’interface) pour vous assurer que les migrations et les tâches sont propres.
+- Contrôlez quelques lignes du tableau **Dépôts** ou exportez le CSV du Journal d’activité pour vérifier que les horodatages `Last mirrored` correspondent à l’intervalle configuré.
+
+## Bonnes pratiques
+
+- Ajustez l’intervalle de synchronisation pour concilier fraîcheur et limites de débit de GitHub ; la plupart des homelabs se situent entre 30 et 120 minutes.
+- Commencez avec l’action de nettoyage sur **Archive** jusqu’à être sûr de ne rien retirer dont vous avez encore besoin.
+- Associez l’automatisation au guide [Préserver l’historique GitHub](/fr/use-cases/preserve-github-history/) pour garder le contexte, pas seulement le code.
+
+## Guides liés
+
+- [Sauvegarder vos dépôts GitHub](/fr/use-cases/backup-github-repositories/)
+- [Faire tourner Gitea Mirror dans un LXC Proxmox](/fr/use-cases/proxmox-lxc-homelab/)
+
+## FAQ
+
+### Qu’est-ce qui remplace mes scripts cron ?
+
+Le planificateur intégré gère les intervalles, les nouvelles tentatives et la découverte. Une fois activé, il pilote aussi le nettoyage des dépôts supprimés en amont (Archive/Delete).
+
+### Comment être alerté si des sauvegardes échouent ?
+
+Surveillez `/api/health` avec Healthchecks.io ou Uptime Kuma et consultez le Journal d’activité. Vous pouvez exporter les échecs via `/api/events` pour une journalisation centralisée.
+
+### Les nouveaux dépôts seront-ils découverts automatiquement ?
+
+Oui. Après un premier import de vos données GitHub, l’étape de découverte du planificateur tient l’inventaire à jour et met les nouveaux dépôts en miroir à l’exécution suivante.
+
+## Guides associés
+
+- [Le guide de sauvegarde de base](/fr/use-cases/backup-github-repositories/) sur lequel s’appuie cette automatisation
+- [Garder Gitea synchronisé avec GitHub](/fr/use-cases/sync-github-to-self-hosted-gitea/)
+- [Les options de miroir par dépôt](/fr/use-cases/mirror-git-lfs-repositories/) quand un dépôt a besoin de réglages différents

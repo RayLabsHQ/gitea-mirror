@@ -1,0 +1,119 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: fr
+title: "Mettre en miroir des dépôts vers GitHub ou GitLab"
+description: "Utilisez GitHub ou GitLab comme destination avec le moteur de push : ce qu’il fait à chaque synchronisation, où les dépôts sont créés, quelles portées de jeton il lui faut, et ce qui ne passe pas encore."
+canonical: "https://gitea-mirror.raylabs.io/fr/use-cases/mirror-to-github-or-gitlab/"
+---
+
+# Mettre en miroir des dépôts vers GitHub ou GitLab
+
+## Quand la copie doit vivre sur un service hébergé
+
+L’installation habituelle de Gitea Mirror copie GitHub dans un Gitea que vous faites tourner. Parfois, c’est l’inverse : les dépôts vivent sur votre propre Gitea ou Forgejo, et vous voulez une copie sur GitHub pour que les gens puissent la trouver, ou votre équipe vit sur GitHub et vous voulez une seconde copie dans un groupe GitLab, par précaution.
+
+Depuis la version 3.31, la liste déroulante **Destination** propose **GitHub** et **GitLab**, tous deux marqués **beta**. Aucun de ces hôtes n’a d’API de miroir pull utilisable par l’application (GitHub n’en a pas, GitLab la réserve aux offres payantes) ; pour ces deux-là, l’application fait donc tourner un moteur de push au lieu de demander à la destination de récupérer les données.
+
+## Ce que fait le moteur de push
+
+Pour chaque dépôt dont la destination est GitHub ou GitLab, chaque synchronisation fait ce qui suit :
+
+1. **Elle garde un clone nu sur le disque.** Il se trouve sous `<data dir>/mirrors/<source host>/<owner>/<name>.git`, à côté de la base SQLite. La première exécution clone, les suivantes font un fetch avec prune : une branche ou un tag supprimé à la source disparaît du clone.
+2. **Elle crée le dépôt cible s’il n’existe pas.** Sur GitHub, sous le compte de la carte de connexion, ou sous une organisation choisie par la stratégie de miroir. Sur GitLab, sous l’utilisateur ou dans un groupe ; un groupe de premier niveau manquant est créé, un groupe imbriqué ne l’est pas.
+3. **Elle pousse les branches et les tags** avec force et prune. La cible finit par correspondre à la source, y compris l’historique réécrit et les branches supprimées.
+4. **Elle règle la branche par défaut** de la cible sur celle de la source.
+
+Les statuts, les tâches de miroir et les lignes d’activité sont les mêmes que pour un miroir Gitea : le tableau de bord, le planificateur, la récupération et le nettoyage traitent les deux de la même façon. Le tableau des dépôts affiche l’icône de la destination et un lien vers le dépôt cible.
+
+## La cible est écrasée à chaque synchronisation
+
+C’est la phrase à retenir. Chaque push utilise force et prune. Un commit fait directement sur la cible, une branche créée là-bas, un tag déplacé là-bas, tout est remplacé par ce que contient la source à la synchronisation suivante. Traitez une cible push comme étant en lecture seule, de la même façon qu’un miroir pull Gitea est en lecture seule.
+
+## Ce qui n’est pas poussé
+
+Les cibles push ne reçoivent que les branches et les tags. Les éléments suivants sont désactivés dans les paramètres pour les destinations push, avec une note qui explique pourquoi :
+
+- tickets, pull requests, labels et jalons
+- publications et fichiers de publication (les tags eux-mêmes passent)
+- le wiki
+- les objets LFS
+- la protection contre les force-push et ses stratégies de sauvegarde
+
+Les refs de pull requests sur GitHub et les refs de merge requests sur GitLab ne sont pas poussées non plus, car les hôtes refusent les écritures dans leurs propres espaces de noms.
+
+La mise en miroir reste à sens unique, et un dépôt a une seule destination. Rien n’est rapatrié depuis la cible.
+
+## Prérequis
+
+- Gitea Mirror 3.31 ou plus récent avec `git` disponible dans le conteneur (l’image officielle l’inclut)
+- De l’espace disque à côté de la base de données, à peu près la taille des objets git de tout ce que vous mettez en miroir de cette façon
+- Un jeton sur la cible avec les portées ci-dessous
+
+| Cible | Portées | Remarques |
+|---|---|---|
+| GitHub | `repo`, `workflow` | `workflow` est obligatoire dès qu’un dépôt contient des fichiers GitHub Actions, sinon le push est rejeté. N’ajoutez `delete_repo` que si le nettoyage doit supprimer des dépôts sur GitHub. |
+| GitLab | `api`, `write_repository` | Les push s’authentifient en tant qu’utilisateur `oauth2` avec le jeton, comme le documente GitLab. |
+
+Les jetons n’apparaissent jamais dans une URL et ne sont jamais écrits sur le disque. Chaque processus git reçoit un credential helper en ligne qui lit le jeton depuis une variable d’environnement définie pour ce seul processus : le jeton de la source pour le fetch, le jeton de la cible pour le push.
+
+## Étape par étape
+
+### 1. Configurer la destination
+
+Ouvrez **Configuration → Connections**. Dans la carte de destination, réglez **Destination** sur **GitHub** ou **GitLab**. L’URL de l’instance est préremplie avec github.com ou gitlab.com ; changez-la pour GitHub Enterprise Server ou un GitLab auto-hébergé. Saisissez le compte auquel appartient le jeton, le jeton, et cliquez sur **Test**.
+
+Pour la stratégie à organisation unique, saisissez le nom de l’organisation ou du groupe. Les organisations GitHub ne peuvent pas être créées via l’API : créez d’abord l’organisation et faites de l’utilisateur du jeton un membre autorisé à créer des dépôts. Sur GitLab, un groupe de premier niveau manquant est créé pour vous.
+
+### 2. Mettre un dépôt en miroir
+
+Ajoutez et mettez en miroir des dépôts comme d’habitude. La première exécution pour un dépôt clone la source et pousse tout. Un premier push volumineux vers GitHub peut dépasser sa limite par push ; le moteur réessaie alors par lots de 50 refs, les branches d’abord, puis les tags, puis un prune. Un projet GitLab tout juste créé répond parfois « not found » pendant une ou deux secondes après le retour de l’appel de création ; le premier push vers un dépôt que l’exécution vient de créer est donc retenté quelques fois avant d’être compté comme un échec.
+
+### 3. Vérifier le résultat
+
+Ouvrez le dépôt cible depuis le lien du tableau des dépôts et comparez les branches et les tags avec la source. Une seconde synchronisation d’un dépôt inchangé indique que la cible était déjà à jour.
+
+### 4. Planifier
+
+Activez **Automatic Syncing** dans l’onglet **Automation**. Chaque synchronisation planifiée refait un fetch puis un push. Les deux étapes sont idempotentes : une exécution interrompue est simplement relancée.
+
+## Attention à la mise en miroir automatique
+
+Avec une destination push, **Auto-mirror new repositories** crée un dépôt sur la cible pour tout ce que l’import trouve. Si le jeton de la source voit quelques centaines de dépôts, cela fait quelques centaines de nouveaux dépôts sur GitHub ou dans votre groupe GitLab. Importez d’abord, regardez la liste, et seulement ensuite activez la mise en miroir automatique.
+
+## Nettoyage et changement de destination
+
+Quand la source supprime un dépôt, le service de nettoyage applique l’action configurée via l’API de la cible : archiver ou supprimer. La suppression sur GitHub exige la portée `delete_repo` ; sans elle, le nettoyage échoue avec un message qui nomme la portée, et le dépôt reste. Sur gitlab.com et sur les instances avec suppression différée, un projet supprimé est renommé et conservé pendant le nombre de jours configuré. Le clone nu est retiré avec la ligne.
+
+Dès que quelque chose a été mis en miroir, la destination est verrouillée, et la changer demande une confirmation. Les lignes se souviennent de la destination vers laquelle elles ont été mises en miroir, et une ligne mise en miroir vers un hôte est refusée sur un autre tant qu’elle n’a pas été retirée puis remise en miroir.
+
+L’action **Reconcile with destination** concerne Gitea et Forgejo. Les cibles push n’ont pas d’état de miroir côté serveur à comparer, le bouton n’est donc pas proposé pour elles.
+
+## Réglages
+
+| Variable | Valeur par défaut | Signification |
+|---|---|---|
+| `MIRROR_CLONE_DIR` | `<data dir>/mirrors` | L’emplacement des clones nus. Pointez-le vers un disque plus grand si le dossier de données est petit. |
+| `PUSH_CONCURRENCY` | `2` | Combien d’opérations git fetch ou push tournent en même temps, tous dépôts confondus. |
+| `DESTINATION_PROVIDER` | `gitea` | `github` ou `gitlab` pour choisir une cible push depuis l’environnement. |
+
+Un seul processus git à la fois par dépôt est garanti par un fichier de verrou à côté du clone. Un verrou de plus d’une heure appartient à une exécution morte et il est repris ; un clone à moitié écrit est supprimé puis cloné à nouveau.
+
+## FAQ
+
+### Puis-je pousser vers GitHub et garder mon miroir Gitea ?
+
+Pas depuis un seul compte : chaque compte Gitea Mirror a une seule destination. Créez un second compte pour la seconde destination. Les deux peuvent partager la même source.
+
+### La source doit-elle être Gitea pour cela ?
+
+Non. N’importe quelle source fonctionne : GitHub vers un groupe GitLab, un projet GitLab vers GitHub, un dépôt Forgejo vers GitHub. Chaque paire source-destination est testée sur de vrais hôtes avant chaque version.
+
+### Où vont les notes de publication ?
+
+Nulle part, pour l’instant. Les tags sont poussés, les publications ne sont pas créées sur la cible. Si les publications comptent, gardez une destination Gitea pour ce dépôt.
+
+## Guides associés
+
+- [Référence des destinations](/docs/destinations/)
+- [Sauvegarder des dépôts Codeberg et Forgejo](/fr/use-cases/backup-codeberg-forgejo-repositories/)
+- [Rester prêt à quitter GitHub](/fr/use-cases/vendor-lock-in-prevention/)
