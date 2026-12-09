@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { withBase } from "@/lib/base-path";
 import { useTimeFormat } from "@/hooks/useTimeFormat";
+import { useTranslations } from "use-intl";
 
 interface RecentActivityProps {
   activities: MirrorJob[];
@@ -37,6 +38,8 @@ function activityIcon(status: MirrorJob["status"]) {
 }
 
 export function RecentActivity({ activities }: RecentActivityProps) {
+  const t = useTranslations("dashboard");
+  const tCommon = useTranslations("common");
   // Re-render timestamps when the user changes the 12h/24h preference.
   useTimeFormat();
 
@@ -45,25 +48,25 @@ export function RecentActivity({ activities }: RecentActivityProps) {
       <CardHeader className="flex flex-row items-center justify-between">
         <CardTitle className="flex items-center gap-3 text-base font-semibold">
           <Activity className="h-5 w-5 text-muted-foreground" />
-          Recent Activity
+          {t("recentActivity")}
         </CardTitle>
         <Button variant="ghost" size="sm" asChild className="text-foreground underline-offset-4 hover:bg-transparent hover:underline focus-visible:underline">
-          <a href={withBase("/activity")}>View all</a>
+          <a href={withBase("/activity")}>{tCommon("viewAll")}</a>
         </Button>
       </CardHeader>
       <CardContent>
         {activities.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-6 text-center">
             <Clock className="h-10 w-10 text-muted-foreground mb-4" />
-            <h3 className="text-lg font-medium">No recent activity</h3>
+            <h3 className="text-lg font-medium">{t("noActivityTitle")}</h3>
             <p className="text-sm text-muted-foreground mt-1 mb-4">
-              Activity will appear here when you start mirroring repositories.
+              {t("noActivityDescription")}
             </p>
             <div className="flex gap-2">
               <Button variant="outline" size="sm" asChild>
                 <a href={withBase("/activity")}>
                   <Activity className="h-3.5 w-3.5 mr-1.5" />
-                  View History
+                  {t("viewHistory")}
                 </a>
               </Button>
             </div>
