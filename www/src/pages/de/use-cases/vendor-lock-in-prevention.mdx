@@ -1,0 +1,88 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: de
+title: "Bereit sein, GitHub zu verlassen"
+description: "Halte mit Gitea Mirror eine stets aktuelle Ausweichlösung bereit, damit neue Regeln oder Preise bei GitHub deine Projekte nie ausbremsen."
+canonical: "https://gitea-mirror.raylabs.io/de/use-cases/vendor-lock-in-prevention/"
+---
+
+# Bereit sein, GitHub zu verlassen
+
+## Halte dir den Notausgang offen
+
+GitHub kann Preise, Anmelderegeln oder Nutzungsbedingungen ohne Vorwarnung ändern. Mit einem laufenden Gitea Mirror hast du immer eine aktuelle Kopie von Code und Metadaten auf Infrastruktur, die du kontrollierst. Der Wechsel zu einem selbst gehosteten Gitea, zu Forgejo oder etwas anderem wird dann zu einer DNS-Änderung statt zu einem Feuerwehreinsatz.
+
+## Voraussetzungen
+
+- Eine produktionsreife Gitea-Instanz (mit deinem üblichen Speicher und TLS)
+- Gitea Mirror, eingerichtet mit Erkennung der Besitzer und Synchronisierung der Metadaten
+- Eine Dokumentation deiner aktuellen GitHub-Organisationsstruktur (zum Abgleich)
+- Optional: Reverse Proxy und SSO für einen reibungslosen Umstieg
+
+## Schritt für Schritt
+
+### 1. Alles laufend spiegeln
+
+- Füge unter **Konfiguration → Connections** jede GitHub-Organisation, die dir wichtig ist, als Besitzer hinzu. Die automatische Erkennung übernimmt neue Repositories beim nächsten Lauf des Schedulers.
+- Stell die Organisationsstrategie auf **Preserve Structure**, damit Gitea die Organisationsstruktur von GitHub abbildet.
+- Öffne **Mirror Content** und aktiviere Metadaten, Releases und Git LFS, damit [Issues, Pull Requests](/de/use-cases/mirror-github-issues-pull-requests/) und [Binärdateien](/de/use-cases/mirror-git-lfs-repositories/) den Umstieg überstehen.
+
+### 2. Einen Umstieg proben
+
+1. Such dir ein Pilot-Team aus.
+2. Bitte es, einen Sprint lang ausschließlich mit dem Gitea-Mirror zu arbeiten.
+3. Sammle Rückmeldungen zu Berechtigungen, Webhooks und CI-Integrationen und pass entsprechend an.
+
+### 3. Integrationen an beiden Orten betreiben
+
+- Richte dein CI (z. B. Woodpecker, Jenkins) mit gespiegelten Tokens sowohl auf GitHub als auch auf Gitea.
+- Halte die Webhook-Payloads gleich, damit Automatisierungen nach dem Wechsel weiterlaufen.
+- Übertrage Secrets (Deploy-Keys, Bot-Konten) in die Gitea-Organisation, damit nichts blockiert.
+
+### 4. Den Ablauf für den Wechsel dokumentieren
+
+- Schreib ein Runbook: DNS-Änderungen, Webhook-Anpassungen, `git remote set-url`-Befehle.
+- Versioniere das Dokument im Mirror, damit Änderungen synchron bleiben.
+- Probe den Ablauf zweimal im Jahr; nimm Schritte für die Rückkehr zu GitHub auf, falls nötig.
+
+### 5. Eine zweite Kopie bei einem anderen Anbieter halten
+
+Seit 3.31 muss das Ziel nicht Gitea sein. **Forgejo** ist ein eigenes Ziel, und **GitHub** und **GitLab** sind Push-Ziele (diese beiden als Beta). Ein zweites Konto in Gitea Mirror mit einer GitLab-Gruppe als Ziel gibt dir ohne Mehrkosten eine Kopie auf der Infrastruktur einer anderen Firma, und die Push-Engine hält sie bei jeder Synchronisierung identisch mit der Quelle. Jedes Konto hat eine Quelle und ein Ziel, nutze also ein Konto pro Richtung. Siehe [Nach GitHub oder GitLab spiegeln](/de/use-cases/mirror-to-github-or-gitlab/).
+
+### 6. Auf Abweichungen achten
+
+- Sieh dir wöchentlich die Übersicht der Repositories an, ob es neue Projekte, Teams oder abweichende Berechtigungen gibt.
+- Prüfe den Tab **Automation**: Ist der Scheduler aktiv, hält die automatische Erkennung die Besitzer aktuell.
+- Nutze das Aktivitätsprotokoll und den Export über `/api/events`, um bei Fehlern zu alarmieren, bevor dein Recovery Point Objective verletzt wird.
+- Führ ab und zu **Reconcile with destination** auf der Karte **Repository Cleanup** aus. Es listet Mirrors auf Gitea, die die Datenbank nicht kennt, und Zeilen, deren Mirror verschwunden ist, und korrigiert beides auf Wunsch, ohne etwas zu löschen. Siehe [Vorhandene Gitea-Mirrors übernehmen](/de/use-cases/adopt-existing-gitea-mirrors/).
+
+## Erfolgskriterien
+
+- Jemand aus dem Team kann das Remote `origin` auf Gitea umstellen und ohne Fehler pushen.
+- CI-Pipelines laufen erfolgreich, wenn sie ausschließlich auf den Mirror zeigen.
+- Alle aktiven Repositories wurden innerhalb deines SLA synchronisiert (zum Beispiel: letzter Lauf liegt < 2 Stunden zurück).
+- Das Runbook enthält Kontaktdaten, Schritte für den Rückweg und Checklisten zur Prüfung.
+
+## Passende Anleitungen
+
+- [GitHub mit deinem selbst gehosteten Gitea synchronisieren](/de/use-cases/sync-github-to-self-hosted-gitea/)
+- [Gitea Mirror mit dem Helm-Chart installieren](/de/use-cases/deploy-with-helm-chart/)
+
+## Häufige Fragen
+
+### Wie prüfe ich, ob der Mirror noch neue Repositories erfasst?
+
+Sieh unter **Konfiguration → Connections** nach dem Zeitstempel `Last imported` und stell sicher, dass der Scheduler unter **Automation** aktiviert ist. Die automatische Erkennung läuft bei jeder geplanten Synchronisierung.
+
+### Welches Intervall sollte ich vor einem möglichen Umstieg nutzen?
+
+Lass `Automatic syncing` bei aktiven Organisationen auf 15–30 Minuten. Dann liegt der Rückstand deutlich unter einer Stunde, falls du plötzlich wechseln musst.
+
+### Kann ich den Umstieg skripten?
+
+Ja. Nutze das Konfigurations-JSON von `/api/export` und den CSV-Export der Repositories, um Runbooks zu erzeugen, und kombiniere sie mit Infrastructure as Code (DNS, Reverse Proxy, CI), damit das Umstellen der Endpunkte wiederholbar wird.
+
+## Weitere Anleitungen
+
+- [Die vollständige Migrationsanleitung](/de/use-cases/migrate-github-to-gitea/) für den Fall, dass der Notausgang gebraucht wird
+- [Backup-Werkzeuge vergleichen](/comparison/github-backup-tools/), um diesen Ansatz mit den Alternativen abzugleichen

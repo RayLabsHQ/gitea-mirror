@@ -1,0 +1,98 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: de
+title: "Repositories von Codeberg, Forgejo und Gitea sichern"
+description: "Nutze eine Gitea- oder Forgejo-Instanz, Codeberg eingeschlossen, als Quelle für Gitea Mirror und Forgejo als Ziel für die Gegenrichtung."
+canonical: "https://gitea-mirror.raylabs.io/de/use-cases/backup-codeberg-forgejo-repositories/"
+---
+
+# Repositories von Codeberg, Forgejo und Gitea sichern
+
+## Gitea nach Gitea ist ein echter Anwendungsfall
+
+Viele Projekte liegen auf Codeberg oder auf dem Forgejo von jemand anderem. Viele Homelabs betreiben zwei Gitea-Instanzen, eine, auf die gepusht wird, und eine, die nur als Kopie existiert. Seit Version 3.30 deckt Gitea Mirror beides ab: Das Dropdown **Source** hat eine Option **Gitea / Forgejo**, und das Dropdown **Destination** bietet **Forgejo** neben Gitea.
+
+Beides startete als Beta und wird inzwischen offiziell unterstützt. Forgejo und Gitea teilen sich dieselbe API, deshalb funktioniert alles, was der Weg über Gitea unterstützt.
+
+## Voraussetzungen
+
+- Gitea Mirror 3.30 oder neuer
+- Die URL der Quellinstanz, zum Beispiel `https://codeberg.org` oder `http://gitea.local:3000`
+- Ein Zugriffstoken auf der Quelle mit `read:repository`, `read:user` und `read:organization`
+- Ein Gitea oder Forgejo als Ziel mit API-Token, wie in der [Docker-Anleitung](/de/use-cases/backup-github-repositories/)
+
+## Schritt für Schritt
+
+### 1. Die Quelle auswählen
+
+Öffne **Konfiguration → Connections** und stell **Source** auf **Gitea / Forgejo**. **Instance URL** steht standardmäßig auf Codeberg; ersetze sie durch die Basis-URL deiner eigenen Instanz, wenn die Repositories dort liegen. Läuft die Instanz unter einem Pfad, gib ihn mit an, zum Beispiel `http://gitea.local:3000/gitea`. Trag den Benutzernamen auf dieser Instanz ein.
+
+### 2. Das Token erstellen
+
+Öffne auf der Quellinstanz **Settings → Applications** und erzeuge ein Token mit Lesezugriff auf Repositories, Benutzer und Organisation. Füg es ein und klicke auf **Test**. Für öffentliche Repositories ist das Token optional: Ohne Token sieht Gitea Mirror die öffentlichen Repositories des eingetragenen Benutzers und seine Sterne, und ein öffentliches Repository per URL hinzuzufügen funktioniert ebenfalls.
+
+### 3. Importieren und spiegeln
+
+Nutze **Import repositories** auf der Karte Sources, um die Repositories zu finden, die das Token sehen kann, oder füg die URL eines einzelnen Repositorys unter **Repositories → Add Repository** ein. Ein Codeberg-Link wie `https://codeberg.org/forgejo/forgejo` füllt Besitzer und Name aus.
+
+Spiegle auf der Seite Repositories und schalte dann im Tab **Automation** die Option **Automatic Syncing** ein. Organisationen auf der Quelle werden mit der Strategie **Preserve Structure** auf Gitea-Organisationen im Ziel abgebildet oder mit **Single Organization** in eine einzige Organisation, genau wie bei GitHub.
+
+### 4. Entscheiden, was für dich die „Quelle“ ist
+
+Weil Quelle und Ziel dieselbe Art Software sind, richtet man die App leicht auf die falsche Instanz. Die Quelle ist die Instanz, auf die gepusht wird. Das Ziel ist die Instanz, auf der Gitea Mirror schreibgeschützte Pull-Mirrors anlegt. Richtest du die Quelle auf dein Backup, spiegelst du leere Repositories.
+
+## Was gespiegelt wird
+
+Bei Quellen auf Gitea und Forgejo ist die Git-Seite vollständig: Code, Branches, Tags, das Wiki (wenn aktiviert), LFS-Objekte, Synchronisierung nach Zeitplan, automatischer Import neuer Repositories, Bereinigung upstream gelöschter Repositories, Repositories mit Stern und private Repositories sowie das Hinzufügen per URL.
+
+Releases und ihre Assets werden ebenfalls gespiegelt. Sie werden mit dem Token von der Quellinstanz gelesen, bei einem öffentlichen Repository auch ohne Token.
+
+Issues, Pull Requests, Labels und Meilensteine werden weiterhin nur über die GitHub-API gelesen, deshalb sind diese Schalter bei einer Quelle auf Gitea oder Forgejo deaktiviert. Auch die Erkennung von Force-Pushes gibt es nur bei GitHub. Wenn dir die Issue-Historie wichtig ist, denk daran, wenn du die Richtung des Spiegelns wählst.
+
+## Forgejo als Ziel
+
+Das Dropdown **Destination** auf der Zielkarte bietet **Forgejo** als eigene Art an. Technisch ist es derselbe Pull-Mirror-Weg wie bei Gitea, weil Forgejo die API von Gitea beibehalten hat. Die eigene Bezeichnung erlaubt es der App aber, das richtige Symbol und die richtige Beschriftung zu zeigen, und sie hält in jeder Repository-Zeile fest, auf welchen Host gespiegelt wurde.
+
+Dieser Eintrag ist wichtig, wenn du das Ziel wechselst. Sobald etwas gespiegelt ist, wird das Ziel gesperrt, und eine Änderung läuft über einen Bestätigungsdialog. Zeilen merken sich, wohin sie gespiegelt wurden, und eine Zeile, die auf einen Host gespiegelt wurde, wird auf einem anderen abgelehnt, bis sie entfernt und neu gespiegelt wurde. So landet ein Token nie auf dem falschen Server. Bestehende Mirrors bleiben auf dem alten Server und werden nicht verschoben; neue Mirrors gehen nur auf den neuen Server.
+
+`DESTINATION_PROVIDER=forgejo` setzt das über die Umgebung. Die Namen `GITEA_URL`, `GITEA_USERNAME` und `GITEA_TOKEN` bleiben für jede Art von Ziel gleich.
+
+## Zwei Richtungen, zwei Konten
+
+Jedes Konto in Gitea Mirror hat genau eine Quelle und ein Ziel, und gespiegelt wird in eine Richtung. Willst du Codeberg in dein Gitea sichern und dein Gitea nach GitHub pushen, sind das zwei Konten in Gitea Mirror: eins mit einer Quelle auf Gitea / Forgejo und einem Gitea als Ziel, eins mit einem Gitea als Quelle und GitHub als Ziel. Das zweite nutzt die Push-Engine, die in [Nach GitHub oder GitLab spiegeln](/de/use-cases/mirror-to-github-or-gitlab/) beschrieben ist.
+
+Spiegeln in beide Richtungen ist bewusst nicht vorgesehen. Ein Backup-Werkzeug, das in die Quelle zurückschreibt, kann auf zu viele Arten schiefgehen.
+
+## Umgebungsvariablen
+
+```env
+SOURCE_PROVIDER=gitea
+SOURCE_URL=https://codeberg.org
+GITHUB_USERNAME=your-codeberg-username
+GITHUB_TOKEN=your-codeberg-token
+
+DESTINATION_PROVIDER=forgejo      # or gitea
+GITEA_URL=https://forgejo.lab.local
+GITEA_USERNAME=mirror-bot
+GITEA_TOKEN=your-destination-token
+```
+
+## Häufige Fragen
+
+### Können Quelle und Ziel dieselbe Instanz sein?
+
+Technisch ja, mit unterschiedlichen Besitzern, aber Bereinigung und Reconcile gehen davon aus, dass das Ziel unter den Besitzern, die sie durchsuchen, nur Mirrors enthält. Nimm zwei Instanzen, wenn du kannst.
+
+### Braucht Forgejo etwas Besonderes?
+
+Nein. Die Migrate-API, der Endpunkt für die Mirror-Synchronisierung und die Repository-API sind dieselben Aufrufe, die Gitea Mirror schon gegen Gitea macht. Weicht ein künftiges Forgejo-Release ab, wird der Unterschied in der eigenen Art behandelt.
+
+### Was ist mit den Ratenlimits von Codeberg?
+
+Codeberg ist eine geteilte Instanz. Halte das Intervall vernünftig, eine Stunde oder mehr bei einem großen Konto, und nutze ein Token, damit deine Anfragen dir zugeordnet werden.
+
+## Weitere Anleitungen
+
+- [Referenz zu den Quellen](/docs/sources/)
+- [Referenz zu den Zielen](/docs/destinations/)
+- [GitLab-Projekte nach Gitea spiegeln](/de/use-cases/mirror-gitlab-to-gitea/)

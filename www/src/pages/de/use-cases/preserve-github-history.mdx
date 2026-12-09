@@ -1,0 +1,109 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: de
+title: "GitHub-Historie dauerhaft bewahren"
+description: "Archiviere Commits, Issues, Releases und LFS-Dateien in Gitea, damit Hobbyprojekte gelöschte Konten oder Repositories überstehen."
+canonical: "https://gitea-mirror.raylabs.io/de/use-cases/preserve-github-history/"
+---
+
+# GitHub-Historie dauerhaft bewahren
+
+## Die ganze Geschichte bewahren, nicht nur den Code
+
+GitHub-Konten werden gesperrt, Repositories werden privat, und Besitzer löschen im Ärger ihre Historie. Wenn dir der vollständige Verlauf wichtig ist, also Issues, Releases und Wiki, sichert Gitea Mirror alles nach Zeitplan, damit die Geschichte in deinem Homelab erhalten bleibt.
+
+## Voraussetzungen
+
+- Ein laufendes Gitea Mirror (siehe die [Backup-Anleitung](/de/use-cases/backup-github-repositories/))
+- Ein GitHub-PAT mit `repo` (zusätzlich das Häkchen `read:org` unter `admin:org`, wenn du Repositories von Organisationen archivierst; Schreib- und Adminrechte bleiben leer)
+- Ein Gitea als Ziel mit genug Speicherplatz für geklonte Repositories und Anhänge
+- Optional: Object Storage oder Snapshots, um das Volume des Mirrors langfristig zu archivieren
+
+## Schritt für Schritt
+
+### 1. Archivtaugliche Standardwerte setzen
+
+Öffne unter **Konfiguration → Mirroring** die Karte **Mirror Content**:
+
+- Aktiviere **Repository metadata** und wähle die Komponenten, die dir wichtig sind (Issues, Pull Requests, Labels, Meilensteine, Wiki). Sieh dir an, [wie jeder Teil übertragen wird](/de/use-cases/mirror-github-issues-pull-requests/), auch in welcher Form Pull Requests ankommen.
+- Aktiviere **Mirror releases** und erhöhe das Limit **Latest releases**, wenn du die Release-Assets weiter zurück brauchst.
+- Schalte **Git LFS objects** ein, damit Binärdateien dem Repository folgen, sofern LFS in deiner Gitea-Instanz aktiviert ist. Alte Repositories haben manchmal [kaputte LFS-Speicher, an denen die ganze Migration scheitert](/de/use-cases/mirror-git-lfs-repositories/); schalte LFS in dem Fall für das betroffene Repository aus.
+
+### 2. Eine Archiv-Organisation in Gitea anlegen
+
+1. Leg in Gitea eine Organisation wie `github-archive` an und gib allen Lesezugriff, die die Historie brauchen.
+2. Wähle danach in Gitea Mirror unter **Konfiguration → Connections** die Strategie **Preserve Structure** (oder leg eine Zielorganisation fest), damit die Repositories in dieser Archiv-Organisation landen.
+3. Schränke die Rechte in Gitea ein: Sperr Pushes für normale Benutzer, damit das Archiv unverändert bleibt, während der Dienst es über sein Token aktualisiert.
+
+<figure class="mt-8 flex flex-col items-center">
+  <img
+    src="/assets/repositories.png"
+    alt="Die Seite Repositories in Gitea Mirror mit GitHub-Projekten, ihrer Zielorganisation, dem Zeitpunkt des letzten Mirrors und dem Status."
+    class="w-full max-w-5xl rounded-xl border border-muted shadow-sm dark:hidden"
+    loading="lazy"
+  />
+  <img
+    src="/assets/repositories_dark.png"
+    alt="Die Seite Repositories in Gitea Mirror mit GitHub-Projekten, ihrer Zielorganisation, dem Zeitpunkt des letzten Mirrors und dem Status."
+    class="w-full max-w-5xl rounded-xl border border-muted shadow-sm hidden dark:block"
+    loading="lazy"
+  />
+  <figcaption class="mt-3 text-sm text-muted-foreground text-center">
+    Alle GitHub-Projekte bleiben in der Übersicht der Repositories sichtbar, während die Mirrors in einer eigenen Archiv-Organisation landen.
+  </figcaption>
+</figure>
+
+### 3. Aufbewahrung und Takt wählen
+
+- Aktiviere unter **Konfiguration → Automation** die Option **Automatic syncing** und setz das Intervall (`1h` hält schnelllebige Repositories aktuell, `12h` reicht für Archive meist aus).
+- Schalte die Karte **Repository Cleanup** ein und lass die Aktion auf **Archive**, damit alles, was upstream gelöscht wird, lokal erhalten bleibt, aber als schreibgeschützt markiert ist.
+- Erhöhe das Limit **Latest releases** oder starte ab und zu eine manuelle Synchronisierung in der Tabelle **Repositories**, wenn du ältere Release-Assets brauchst.
+
+### 4. Herkunft festhalten
+
+- Leg in der Archiv-Organisation ein README oder ein Label an, das die Upstream-URL, das Datum des ersten Mirrors und den Besitzer des Tokens festhält.
+- Exportiere vierteljährlich das **Aktivitätsprotokoll** als CSV oder ruf `/api/events` ab, damit du ein gut lesbares Änderungsprotokoll behältst.
+- Sichere das Verzeichnis `data/` (die SQLite-Datenbank enthält deine Konfiguration) zusammen mit deiner Notfalldokumentation, falls du den Dienst neu aufbauen musst.
+
+### 5. Das Backup sichern
+
+- Snapshots: Nutze ZFS/BTRFS oder Proxmox-Backups für das Daten-Volume des Mirrors.
+- Offsite: Kopiere das Verzeichnis `data/` mit `restic`/`rclone` auf ein NAS oder in einen Object Store.
+- Test: Stell alle paar Monate auf eine Test-Instanz von Gitea wieder her und prüfe stichprobenartig die Historie.
+
+## Das Archiv prüfen
+
+1. Lösch ein Test-Issue auf GitHub.
+2. Warte auf die nächste Synchronisierung und öffne das Issue in Gitea. Der ursprüngliche Inhalt sollte noch da sein.
+3. Vergleiche `git tag -l` in beiden Remotes, um sicherzugehen, dass die Releases übereinstimmen.
+4. Prüfe mit `git lfs ls-files`, ob die großen Dateien mit übertragen wurden.
+
+## Checkliste für die Wartung
+
+- Tausche die Tokens jährlich aus und notiere das Datum im README des Repositories.
+- Behalte das Wachstum des Speichers im Blick; setz `persistence.size`, wenn du das Helm-Chart nutzt.
+- Notiere Auffälligkeiten wie fehlgeschlagene Läufe oder Konflikte im Logbuch deines Homelabs, um Trends zu erkennen.
+
+## Passende Anleitungen
+
+- [GitHub-Backups automatisieren](/de/use-cases/github-backup-automation/)
+- [Eine Sammlung von Repositories mit Stern aufbauen](/de/use-cases/starred-repos-collection/)
+
+## Häufige Fragen
+
+### Bleiben dabei Issues, Pull Requests und Releases erhalten?
+
+Ja. Aktiviere **Repository metadata** und **Releases & tags** unter **Konfiguration → Mirroring → Mirror Content**. Pull Requests werden als angereicherte Issues kopiert, Diskussion und Labels bleiben erhalten.
+
+### Was passiert, wenn ein GitHub-Repository gelöscht oder privat wird?
+
+Schalte im Tab **Automation** die Karte **Repository Cleanup** ein und wähle **Archive**, um lokal eine schreibgeschützte Kopie zu behalten. **Delete** setzt einen strikten Mirror durch und entfernt das Repository.
+
+### Wie viel Speicher brauche ich langfristig?
+
+Plane die Größe der Repositories plus Anhänge und LFS ein. Behalte das Wachstum des `data/`-Volumes des Mirrors im Blick und denk an ZFS/BTRFS-Snapshots oder Object Storage für ältere Archive.
+
+## Weitere Anleitungen
+
+- [GitHub-Repositories sichern](/de/use-cases/backup-github-repositories/) für die alltägliche Variante davon
+- [Eine Sammlung von Repositories mit Stern aufbauen](/de/use-cases/starred-repos-collection/), um auch die Arbeit anderer zu archivieren
