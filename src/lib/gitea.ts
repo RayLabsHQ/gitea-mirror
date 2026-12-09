@@ -93,6 +93,13 @@ import {
   type MetadataSyncCursor,
 } from "./metadata-state";
 import {
+  capRetryWaits,
+  describeRetryWait,
+  isRetryDue,
+  noteRetryFailure,
+  type RetryWaits,
+} from "./retry-wait";
+import {
   compileReleaseTagPattern,
   compileReleaseTagPatterns,
   normalizePrereleaseAssetLimit,
@@ -3534,6 +3541,14 @@ export const mirrorGitRepoIssuesToGitea = async ({
   }
   // GitHub numbers this pass has finished, kept if it does not complete.
   const completedNumbers = new Set<number>();
+  // Issues that failed wait longer between tries each time (#701). Kept with
+  // the unfinished pass: a pass that completes has nothing left to retry.
+  const runStartedAt = new Date();
+  const retryWaits: RetryWaits = { ...(resume?.retryWaits ?? {}) };
+  const triedNumbers = new Set<number>();
+  const waitingNumbers = new Set<number>();
+  const waitsFor = (issue: { number: number; updated_at?: string | null }) =>
+    !isRetryDue(retryWaits[String(issue.number)], runStartedAt, issue.updated_at);
   // Issues an earlier state filter left out have not changed since, so an
   // incremental listing would never return them. A pass under a different
   // filter lists everything once.
@@ -3549,7 +3564,11 @@ export const mirrorGitRepoIssuesToGitea = async ({
     return issueState === "all" ? cursor : { ...cursor, issueState };
   };
   const keepPassProgress = async () => {
-    await onPassProgress?.(buildPassProgress(plan, passStartedAt, completedNumbers, resume));
+    const waits = capRetryWaits(retryWaits);
+    await onPassProgress?.({
+      ...buildPassProgress(plan, passStartedAt, completedNumbers, resume),
+      ...(waits ? { retryWaits: waits } : {}),
+    });
   };
 
   const listGitHubIssues = async (since?: string) => {
@@ -3738,6 +3757,7 @@ export const mirrorGitRepoIssuesToGitea = async ({
                 resume,
                 existsInDestination: giteaIssueByGitHubNumber.has(issue.number),
               }) === "sync" &&
+              !waitsFor(issue) &&
               (issueState === "all" || issue.state === issueState || giteaIssueByGitHubNumber.has(issue.number))
           )
           .map((issue) => issue.number),
@@ -3776,6 +3796,13 @@ export const mirrorGitRepoIssuesToGitea = async ({
         filteredOutIssueCount++;
         return issue;
       }
+
+      // Failed recently and unchanged since: left for a later sync (#701).
+      if (itemClass === "sync" && waitsFor(issue)) {
+        waitingNumbers.add(issue.number);
+        return issue;
+      }
+      if (itemClass === "sync") triedNumbers.add(issue.number);
 
       const giteaLabelIds: number[] = [];
 
@@ -4180,12 +4207,27 @@ export const mirrorGitRepoIssuesToGitea = async ({
   );
 
   // processWithRetry logs and drops items that still fail after their
-  // retries. Keep the old watermark so the next pass lists them again.
-  const failedIssueCount = filteredIssues.length - mirroredIssues.length;
-  if (failedIssueCount > 0) {
-    console.warn(
-      `[Issues] ${failedIssueCount} issue(s) failed for ${repository.fullName}; keeping the previous watermark so they are retried next run`
-    );
+  // retries. Keep the old watermark so the pass lists them again; one still
+  // waiting for its next try holds it too.
+  const returned = new Set<unknown>(mirroredIssues);
+  const failedNumbers = filteredIssues.filter((issue) => !returned.has(issue)).map((issue) => issue.number);
+  const failedSet = new Set(failedNumbers);
+  for (const number of failedNumbers) noteRetryFailure(retryWaits, number, runStartedAt);
+  for (const number of triedNumbers) if (!failedSet.has(number)) delete retryWaits[String(number)];
+  for (const key of Object.keys(retryWaits)) {
+    if (!failedSet.has(Number(key)) && !waitingNumbers.has(Number(key))) delete retryWaits[key];
+  }
+  if (failedNumbers.length + waitingNumbers.size > 0) {
+    if (failedNumbers.length > 0) {
+      const attempts = Math.min(...failedNumbers.map((number) => retryWaits[String(number)]?.attempts ?? 1));
+      console.warn(
+        `[Issues] ${failedNumbers.length} issue(s) failed for ${repository.fullName}; keeping the previous watermark, the next try in ${describeRetryWait(attempts)}`
+      );
+    } else {
+      console.debug(
+        `[Issues] ${waitingNumbers.size} failed issue(s) of ${repository.fullName} wait for their next try; keeping the previous watermark`
+      );
+    }
     await keepPassProgress();
     return undefined;
   }
@@ -5796,16 +5838,27 @@ export async function mirrorGitRepoPullRequestsToGitea({
     );
   }
   const completedNumbers = new Set<number>();
+  // Pull requests that failed, or whose issue GitHub did not give everything
+  // for, wait longer between tries each time (#701).
+  const runStartedAt = new Date();
+  const retryWaits: RetryWaits = { ...(resume?.retryWaits ?? syncCursor?.retryWaits ?? {}) };
+  const triedNumbers = new Set<number>();
+  const troubledNumbers = new Set<number>();
+  const waitingNumbers = new Set<number>();
   const finishPass = async (foundItems?: boolean) => {
     if (resume) await onPassProgress?.(undefined);
     const next = advanceMetadataSyncCursor(syncCursor, plan.mode, passStartedAt, foundItems);
     if (includeComments && (plan.mode === "full" || syncCursor?.comments)) next.comments = true;
+    const waits = capRetryWaits(retryWaits);
+    if (waits) next.retryWaits = waits;
     return next;
   };
   const keepPassProgress = async () => {
+    const waits = capRetryWaits(retryWaits);
     await onPassProgress?.({
       ...buildPassProgress(plan, passStartedAt, completedNumbers, resume),
       ...(includeComments ? { comments: true as const } : {}),
+      ...(waits ? { retryWaits: waits } : {}),
     });
   };
   type ListedPullRequest = Awaited<
@@ -6049,10 +6102,11 @@ export async function mirrorGitRepoPullRequestsToGitea({
     } catch (error) {
       if (isRateLimitError(error)) throw error;
       commentFailedCount++;
+      troubledNumbers.add(args.number);
       console.warn(
         `[Pull Requests] Could not copy all comments of PR #${args.number}: ${
           error instanceof Error ? error.message : String(error)
-        }; the next sync tries again`
+        }; tried again later`
       );
       return false;
     }
@@ -6161,7 +6215,7 @@ export async function mirrorGitRepoPullRequestsToGitea({
   const classifyWorkItem = (item: PullRequestWorkItem) => {
     const retryOnly = item.retryOnly === true;
     const wasIncomplete = incompleteNumbers.has(item.number);
-    let itemClass = retryOnly
+    let itemClass: ReturnType<typeof classifyPassItem> | "waiting" = retryOnly
       ? "sync"
       : classifyPassItem({
           number: item.number,
@@ -6172,6 +6226,12 @@ export async function mirrorGitRepoPullRequestsToGitea({
           existsInDestination: existingPrIssuesByNumber.has(item.number),
         });
     if (itemClass === "unchanged" && wasIncomplete) itemClass = "sync";
+    if (
+      itemClass === "sync" &&
+      !isRetryDue(retryWaits[String(item.number)], runStartedAt, (item as { updated_at?: string | null }).updated_at)
+    ) {
+      itemClass = "waiting";
+    }
     return { retryOnly, wasIncomplete, itemClass };
   };
   // The pull requests this pass reads from GitHub, read 20 to a GraphQL
@@ -6200,6 +6260,11 @@ export async function mirrorGitRepoPullRequestsToGitea({
       let pr: ListedPullRequest = listedPr;
       const { retryOnly, wasIncomplete, itemClass } = classifyWorkItem(listedPr);
       if (wasIncomplete && itemClass === "sync") retriedCount++;
+      // Failed recently and unchanged since: left for a later sync (#701).
+      if (itemClass === "waiting") {
+        waitingNumbers.add(listedPr.number);
+        return;
+      }
       if (itemClass !== "sync") {
         if (itemClass === "unchanged") {
           unchangedCount++;
@@ -6258,6 +6323,7 @@ export async function mirrorGitRepoPullRequestsToGitea({
         completedNumbers.add(listedPr.number);
         return;
       }
+      triedNumbers.add(listedPr.number);
       let wantedMilestoneId = retryOnly
         ? undefined
         : resolveGiteaMilestoneId(milestoneIds, listedPr.milestone);
@@ -6307,9 +6373,10 @@ export async function mirrorGitRepoPullRequestsToGitea({
           files: filesResult.status === "fulfilled" ? filesResult.value.data : filesUnavailable ? "unavailable" : null,
         });
         if (missing.length > 0) {
-          console.warn(
+          // Said once; the retries of an issue that stays incomplete are counted in the summary.
+          (wasIncomplete ? console.debug : console.warn)(
             `[Pull Requests] GitHub did not return the ${missing.join(" or the ")} for PR #${pr.number}; ` +
-              `wrote the rest, the next sync tries again`
+              `wrote the rest, tried again later`
           );
         }
 
@@ -6431,6 +6498,7 @@ export async function mirrorGitRepoPullRequestsToGitea({
 
         successCount++;
         if (wasIncomplete && bodyKind === "full") completedRetryCount++;
+        if (bodyKind !== "full") troubledNumbers.add(pr.number);
         const giteaIssue = existingPrIssuesByNumber.get(pr.number);
         const commentsCopied =
           !includeComments ||
@@ -6451,6 +6519,7 @@ export async function mirrorGitRepoPullRequestsToGitea({
         // A retry has nothing better to write than what Gitea holds; leave
         // it for the next sync (#629).
         if (retryOnly) {
+          troubledNumbers.add(pr.number);
           console.debug(
             `[Pull Requests] PR #${pr.number} is still incomplete: ${apiError instanceof Error ? apiError.message : String(apiError)}`
           );
@@ -6578,6 +6647,7 @@ export async function mirrorGitRepoPullRequestsToGitea({
 
           successCount++;
           completedNumbers.add(pr.number);
+          if (!keepFullBody) troubledNumbers.add(pr.number);
           console.debug(
             keepFullBody
               ? `[Pull Requests] ✅ Kept the full issue for PR #${pr.number}`
@@ -6585,6 +6655,7 @@ export async function mirrorGitRepoPullRequestsToGitea({
           );
         } catch (error) {
           failedCount++;
+          troubledNumbers.add(pr.number);
           console.error(
             `[Pull Requests] ❌ Failed to mirror PR #${pr.number}: ${error instanceof Error ? error.message : String(error)}`
           );
@@ -6618,24 +6689,56 @@ export async function mirrorGitRepoPullRequestsToGitea({
   if (commentsPosted > 0) {
     console.log(`[Pull Requests] ${repository.fullName}: copied ${commentsPosted} comment(s) and review(s)`);
   }
+  // One more failure in a row for what failed or stayed incomplete, a clean
+  // slate for what worked, and nothing kept for what is neither any more.
+  for (const number of triedNumbers) {
+    if (troubledNumbers.has(number)) noteRetryFailure(retryWaits, number, runStartedAt);
+    else delete retryWaits[String(number)];
+  }
+  for (const key of Object.keys(retryWaits)) {
+    const number = Number(key);
+    if (!troubledNumbers.has(number) && !waitingNumbers.has(number) && !incompleteNumbers.has(number)) {
+      delete retryWaits[key];
+    }
+  }
+  const nextTry = (numbers: Iterable<number>) => {
+    const attempts = [...numbers].map((number) => retryWaits[String(number)]?.attempts ?? 1);
+    return attempts.length > 0 ? describeRetryWait(Math.min(...attempts)) : describeRetryWait(1);
+  };
+  const stillIncompleteNumbers = [...triedNumbers].filter(
+    (number) => troubledNumbers.has(number) && incompleteNumbers.has(number)
+  );
   if (retriedCount > 0) {
     const stillIncomplete = retriedCount - completedRetryCount;
     console.log(
       `[Pull Requests] ${repository.fullName}: ${completedRetryCount} of ${retriedCount} incomplete pull request issue(s) now complete` +
-        (stillIncomplete > 0 ? `, ${stillIncomplete} still incomplete and tried again next sync` : "")
+        (stillIncomplete > 0
+          ? `, ${stillIncomplete} still incomplete, the next try in ${nextTry(stillIncompleteNumbers)}`
+          : "")
+    );
+  }
+  const waitingIncomplete = [...waitingNumbers].filter((number) => incompleteNumbers.has(number)).length;
+  if (waitingIncomplete > 0) {
+    console.debug(
+      `[Pull Requests] ${repository.fullName}: ${waitingIncomplete} incomplete pull request issue(s) wait for their next try`
     );
   }
 
-  // Keep the old watermark when any pull request failed so the next
-  // pass lists it again.
-  const unfinishedPullRequests = Math.max(
-    failedCount + commentFailedCount,
-    workItems.length - processedPullRequests.length
-  );
-  if (unfinishedPullRequests > 0) {
-    console.warn(
-      `[Pull Requests] ${unfinishedPullRequests} pull request(s) failed for ${repository.fullName}; keeping the previous watermark so they are retried next run`
-    );
+  // Keep the old watermark when any pull request failed so the pass lists
+  // it again; one still waiting for its next try holds it too.
+  const failedNow = Math.max(failedCount + commentFailedCount, workItems.length - processedPullRequests.length);
+  const failedWaiting = [...waitingNumbers].filter((number) => !incompleteNumbers.has(number)).length;
+  if (failedNow + failedWaiting > 0) {
+    const failedNumbers = [...troubledNumbers].filter((number) => !incompleteNumbers.has(number));
+    if (failedNow > 0) {
+      console.warn(
+        `[Pull Requests] ${failedNow} pull request(s) failed for ${repository.fullName}; keeping the previous watermark, the next try in ${nextTry(failedNumbers)}`
+      );
+    } else {
+      console.debug(
+        `[Pull Requests] ${failedWaiting} failed pull request(s) of ${repository.fullName} wait for their next try; keeping the previous watermark`
+      );
+    }
     await keepPassProgress();
     return undefined;
   }

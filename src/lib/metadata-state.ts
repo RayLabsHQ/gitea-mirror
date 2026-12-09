@@ -1,3 +1,5 @@
+import { parseRetryWaits, type RetryWaits } from "@/lib/retry-wait";
+
 interface MetadataComponentsState {
   releases: boolean;
   issues: boolean;
@@ -51,6 +53,11 @@ export interface MetadataSyncCursor {
    * mirrors made before comments were copied, or while they were off, catch up.
    */
   comments?: true;
+  /**
+   * Pull requests only: issues GitHub did not give everything for, and when
+   * each may be tried again (#701).
+   */
+  retryWaits?: RetryWaits;
 }
 
 export interface MetadataSyncCursors {
@@ -82,6 +89,8 @@ export interface MetadataPassProgress {
   done: Array<[number, number]>;
   /** Pull requests only: the pass copies comments too (#630). */
   comments?: true;
+  /** Items that failed, and when each may be tried again (#701). */
+  retryWaits?: RetryWaits;
 }
 
 export interface MetadataPassProgressByKind {
@@ -124,8 +133,12 @@ export interface RepositoryMetadataState {
    * margin. Absent means everything is looked at.
    */
   uploadsCheckedAt?: string;
-  /** Issues and comments where copying an upload failed, looked at again by the next sweep. */
-  uploadsRetry?: { issues: number[]; comments: number[] };
+  /**
+   * Issues and comments where copying an upload failed, looked at again by a
+   * later sweep. `waits` holds when each may be tried again, by `i<number>`
+   * for an issue and `c<id>` for a comment (#701).
+   */
+  uploadsRetry?: { issues: number[]; comments: number[]; waits?: RetryWaits };
 }
 
 /**
@@ -196,12 +209,13 @@ function isValidTimestamp(value: unknown): value is string {
 
 function parseSyncCursor(raw: unknown): MetadataSyncCursor | undefined {
   if (!raw || typeof raw !== "object") return undefined;
-  const { lastPassStartedAt, lastFullPassStartedAt, issueState, emptyAtLastFullPass, comments } = raw as {
+  const { lastPassStartedAt, lastFullPassStartedAt, issueState, emptyAtLastFullPass, comments, retryWaits } = raw as {
     lastPassStartedAt?: unknown;
     lastFullPassStartedAt?: unknown;
     issueState?: unknown;
     emptyAtLastFullPass?: unknown;
     comments?: unknown;
+    retryWaits?: unknown;
   };
   if (!isValidTimestamp(lastPassStartedAt) || !isValidTimestamp(lastFullPassStartedAt)) {
     return undefined;
@@ -212,7 +226,13 @@ function parseSyncCursor(raw: unknown): MetadataSyncCursor | undefined {
     ...(typeof issueState === "string" ? { issueState } : {}),
     ...(emptyAtLastFullPass === true ? { emptyAtLastFullPass: true as const } : {}),
     ...(comments === true ? { comments: true as const } : {}),
+    ...withRetryWaits(retryWaits),
   };
+}
+
+function withRetryWaits(raw: unknown): { retryWaits?: RetryWaits } {
+  const retryWaits = parseRetryWaits(raw);
+  return retryWaits ? { retryWaits } : {};
 }
 
 function parseMirrorSyncRequest(raw: unknown): MirrorSyncRequestState | undefined {
@@ -286,12 +306,13 @@ export function numberInRanges(n: number, ranges: Array<[number, number]>): bool
 
 function parsePassProgress(raw: unknown): MetadataPassProgress | undefined {
   if (!raw || typeof raw !== "object") return undefined;
-  const { mode, since, startedAt, done, comments } = raw as {
+  const { mode, since, startedAt, done, comments, retryWaits } = raw as {
     mode?: unknown;
     since?: unknown;
     startedAt?: unknown;
     done?: unknown;
     comments?: unknown;
+    retryWaits?: unknown;
   };
   if (mode !== "full" && mode !== "incremental") return undefined;
   if (!isValidTimestamp(startedAt)) return undefined;
@@ -305,7 +326,7 @@ function parsePassProgress(raw: unknown): MetadataPassProgress | undefined {
       Number.isInteger(entry[1]) &&
       entry[0] <= entry[1]
   );
-  const flags = comments === true ? { comments: true as const } : {};
+  const flags = { ...(comments === true ? { comments: true as const } : {}), ...withRetryWaits(retryWaits) };
   return mode === "incremental"
     ? { mode, since: since as string, startedAt, done: ranges, ...flags }
     : { mode, startedAt, done: ranges, ...flags };
@@ -512,7 +533,10 @@ export function parseRepositoryMetadataState(
       Array.isArray(value) ? value.filter((id): id is number => Number.isInteger(id) && id > 0) : [];
     const issues = ids(parsed.uploadsRetry.issues);
     const comments = ids(parsed.uploadsRetry.comments);
-    if (issues.length > 0 || comments.length > 0) base.uploadsRetry = { issues, comments };
+    if (issues.length > 0 || comments.length > 0) {
+      const waits = parseRetryWaits(parsed.uploadsRetry.waits);
+      base.uploadsRetry = { issues, comments, ...(waits ? { waits } : {}) };
+    }
   }
 
   return base;
