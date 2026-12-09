@@ -1,5 +1,5 @@
 /**
- * 08 – Read only API keys and the MCP endpoint.
+ * 06 – Read only API keys and the MCP endpoint.
  *
  * Creates a full access key and a read only key, checks that the read only
  * key can read but every change is refused, then calls the tools at
@@ -124,6 +124,8 @@ class McpSession {
 }
 
 test.describe("E2E: read only keys and the MCP server", () => {
+  test.describe.configure({ mode: "serial" });
+
   let cookies = "";
   let fullKey = { id: "", key: "" };
   let readKey = { id: "", key: "" };
@@ -160,11 +162,11 @@ test.describe("E2E: read only keys and the MCP server", () => {
     const sources = await request.get(`${APP_URL}/api/sources`, { headers: { [KEY_HEADER]: readKey.key } });
     expect(sources.status()).toBe(200);
     const primarySourceId = ((await sources.json()).sources ?? [])[0]?.id as string | undefined;
-    expect(primarySourceId, "spec 02 connects a source").toBeTruthy();
+    expect(primarySourceId, "spec 01 connects a source").toBeTruthy();
     const found = tracked.find(
       (repo) => (repo.status === "mirrored" || repo.status === "synced") && repo.sourceId === primarySourceId
     );
-    expect(found, "spec 02 leaves at least one mirrored repository from the primary source").toBeTruthy();
+    expect(found, "spec 01 leaves at least one mirrored repository from the primary source").toBeTruthy();
     mirrored = { id: found!.id, fullName: found!.fullName };
 
     const session = await request.get(`${APP_URL}/api/auth/get-session`, {

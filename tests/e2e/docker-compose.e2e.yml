@@ -1,15 +1,21 @@
-# E2E testing environment
-# Spins up a Gitea instance and a git HTTP server for integration testing.
+# E2E testing environment: the destination (Gitea or Forgejo) and a git
+# server that serves the bare repositories create-test-repos.ts builds.
 #
-# The git-server container serves bare git repositories created by
-# create-test-repos.ts via the "dumb HTTP" protocol so that Gitea can
-# actually clone them during mirror operations.
+# The destination image comes from E2E_DESTINATION_IMAGE, Gitea 1.27 by
+# default. Forgejo reads the same GITEA__ settings, and its image also has a
+# `gitea` command, so one service definition covers both.
 #
-# Usage: podman-compose -f tests/e2e/docker-compose.e2e.yml up -d
+# The git server is Caddy serving the files ("dumb HTTP"). Forgejo refuses to
+# mirror from plain http:// addresses, so the destination clones from
+# https://git-server with a certificate Caddy makes itself (SKIP_TLS_VERIFY
+# accepts it). Port 80 serves the same files over http for checks from the
+# host.
+#
+# Usage: docker compose -f tests/e2e/docker-compose.e2e.yml up -d
 
 services:
   gitea-e2e:
-    image: docker.io/gitea/gitea:1.22
+    image: ${E2E_DESTINATION_IMAGE:-docker.io/gitea/gitea:1.27}
     container_name: gitea-e2e
     environment:
       - USER_UID=1000
@@ -30,9 +36,9 @@ services:
       - GITEA__mirror__ENABLED=true
       - GITEA__mirror__DEFAULT_INTERVAL=1m
       - GITEA__mirror__MIN_INTERVAL=1m
-      # Allow migrations from any domain including the git-server container
+      # Allow migrations from the git-server container
       - GITEA__migrations__ALLOWED_DOMAINS=*
-      - GITEA__migrations__ALLOW_LOCAL_NETWORKS=true
+      - GITEA__migrations__ALLOW_LOCALNETWORKS=true
       - GITEA__migrations__SKIP_TLS_VERIFY=true
     ports:
       - "3333:3000"
@@ -40,59 +46,47 @@ services:
       - e2e-gitea-data:/data
     depends_on:
       git-server:
-        condition: service_started
+        condition: service_healthy
     healthcheck:
-      test:
-        [
-          "CMD",
-          "wget",
-          "--no-verbose",
-          "--tries=1",
-          "--spider",
-          "http://localhost:3000/",
-        ]
-      interval: 5s
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3000/api/healthz"]
+      interval: 3s
       timeout: 5s
-      retries: 30
-      start_period: 10s
+      retries: 40
+      start_period: 5s
     tmpfs:
       - /tmp
     networks:
       - e2e-net
 
-  # Lightweight HTTP server that serves bare git repositories.
-  # Repos are created on the host by create-test-repos.ts and bind-mounted
-  # into this container. Gitea clones from http://git-server/<owner>/<name>.git
-  # using the "dumb HTTP" protocol (repos have git update-server-info run).
   git-server:
-    image: docker.io/alpine:3.19
+    image: docker.io/caddy:2-alpine
     container_name: git-server
     command:
       - sh
       - -c
       - |
-        apk add --no-cache darkhttpd >/dev/null 2>&1
-        echo "[git-server] Serving repos from /repos on port 80"
-        ls -la /repos/ 2>/dev/null || echo "[git-server] WARNING: /repos is empty"
-        exec darkhttpd /repos --port 80 --no-listing --log /dev/stdout
+        cat > /etc/caddy/Caddyfile <<'EOF'
+        {
+          auto_https disable_redirects
+          skip_install_trust
+        }
+        http://:80, https://git-server {
+          tls internal
+          root * /repos
+          file_server
+        }
+        EOF
+        exec caddy run --config /etc/caddy/Caddyfile
     volumes:
       - ./git-repos:/repos:ro
     ports:
       - "4590:80"
     healthcheck:
-      test:
-        [
-          "CMD",
-          "wget",
-          "--no-verbose",
-          "--tries=1",
-          "--spider",
-          "http://localhost:80/manifest.json",
-        ]
-      interval: 3s
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:80/manifest.json"]
+      interval: 2s
       timeout: 3s
-      retries: 15
-      start_period: 5s
+      retries: 30
+      start_period: 2s
     networks:
       - e2e-net
 
