@@ -1,0 +1,67 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: de
+title: "Ratenlimits der GitHub-API und das Spiegeln von Repositories"
+description: "Was die 5.000 Anfragen pro Stunde bei GitHub fürs Spiegeln wirklich bedeuten, wie bedingte Anfragen mit ETags 304-Antworten kostenlos machen und wie du Intervalle einstellst, die nie an die Grenze stoßen."
+canonical: "https://gitea-mirror.raylabs.io/de/use-cases/github-api-rate-limits/"
+---
+
+# Ratenlimits der GitHub-API und das Spiegeln von Repositories
+
+## Das Kontingent: 5.000 Anfragen pro Stunde
+
+Jedes authentifizierte GitHub-Token bekommt 5.000 Anfragen an die REST-API pro Stunde. Das klingt nach viel, bis man fürs Spiegeln nachrechnet. Einen Mirror aktuell zu halten heißt, GitHub immer wieder zu fragen, was sich geändert hat: Repositories auflisten, Issues lesen, Kommentare holen, Releases prüfen. Ein Durchlauf über ein Konto mit ein paar hundert Repositories und aktiven Issue-Trackern kann Tausende Anfragen verbrauchen, und ein kurzes Intervall vervielfacht das mit jedem Durchlauf.
+
+Ist das Limit erreicht, antwortet GitHub mit `403`, bis das Zeitfenster zurückgesetzt wird. Ein naives Mirror-Werkzeug lässt dann entweder seine Synchronisierung scheitern oder, schlimmer, versucht es in einer Schleife immer wieder und hält das Token dauerhaft bei null.
+
+## Was tatsächlich Anfragen verbraucht
+
+Beim Spiegeln verteilt sich der Verbrauch ungefähr so:
+
+- **Erkennung**: Repositories, Organisationen und Repositories mit Stern auflisten. Günstig, seitenweise, eine Handvoll Anfragen pro Synchronisierung.
+- **Metadaten**: Issues, Kommentare, Pull Requests, Labels, Meilensteine, Releases. Hier liegt die Masse. Ein Repository mit vielen Issues kann Dutzende Anfragen kosten, wenn man es gründlich prüft.
+- **Git-Daten**: praktisch kostenlos. Der eigentliche `git fetch`-Verkehr läuft über das Git-Protokoll, das vom Limit der REST-API gar nicht erfasst wird. Dasselbe gilt für [LFS-Übertragungen](/de/use-cases/mirror-git-lfs-repositories/).
+
+Das Problem mit dem Ratenlimit ist also eigentlich ein Metadaten-Problem. Die Repositories selbst würden sich endlos problemlos synchronisieren; teuer wird die Frage „Hat sich in einem von 400 Issue-Trackern etwas geändert?“.
+
+## Bedingte Anfragen: wie 304-Antworten kostenlos werden
+
+Die API von GitHub unterstützt bedingte Anfragen. Jede Antwort trägt einen `ETag`-Header, einen Fingerabdruck des Antwortinhalts. Schickst du ihn bei der nächsten Anfrage als `If-None-Match` zurück und hat sich nichts geändert, antwortet GitHub mit `304 Not Modified` und leerem Inhalt.
+
+Der Teil, der fürs Spiegeln zählt: **Bei authentifizierten Anfragen zählt eine 304 nicht gegen dein Ratenlimit.**
+
+Gitea Mirror nutzt das bei jedem GET. Der ETag jeder Antwort wird zwischengespeichert, und jede folgende Synchronisierung schickt ihn wieder mit. Bei einem ruhigen Konto kostet ein vollständiger Durchgang durch die Metadaten fast nichts, weil fast jede Antwort eine 304 ist. Den vollen Preis zahlst du nur für das, was sich tatsächlich geändert hat, und genau diese Daten wolltest du ja ohnehin.
+
+In der Praxis spielt die Häufigkeit der Synchronisierung damit kaum noch eine Rolle. Ein Intervall von `30m` kostet bei einem stabilen Konto kaum mehr als eines von `24h`, weil 47 der 48 täglichen Durchgänge fast nur Cache-Treffer sind. Die verbrauchten Anfragen hängen davon ab, wie viel sich geändert hat, nicht davon, wie oft du nachsiehst.
+
+Bei Issues und Pull Requests geht es noch einen Schritt weiter. Nach dem ersten vollständigen Durchgang fragt eine geplante Synchronisierung GitHub nur nach den Issues und Pull Requests, die seit der vorherigen aktualisiert wurden, und holt Kommentare, Commits und geänderte Dateien nur für diese. Ein Tracker mit Tausenden Issues und einer Handvoll Änderungen kostet eine Handvoll Anfragen. Einmal pro Woche läuft trotzdem ein vollständiger Durchgang, um alles zu erfassen, was die inkrementelle Liste nicht sieht, und auch er holt Details nur für fehlende oder geänderte Einträge. Ein Durchgang, dem das Kontingent ausgeht, macht nach dem Zurücksetzen dort weiter, wo er aufgehört hat.
+
+Wird das Limit trotzdem erreicht, wird nichts weiter gesendet. Jeder GitHub-Client pausiert bis zu dem Zeitpunkt, den GitHub für das Zurücksetzen gemeldet hat: Liegt er innerhalb von zwei Minuten, wird in der Anfrage gewartet; liegt er weiter weg, scheitert die Anfrage sofort, ohne GitHub zu kontaktieren, und der Lauf endet, sodass der nächste geplante Lauf eine Minute nach dem Zurücksetzen startet. Ein Repository, an dem der Lauf beim Abbruch gerade arbeitete, kehrt zu seinem vorherigen Status zurück, und das Aktivitätsprotokoll zeigt dafür eine Warnung statt eines Fehlers, egal ob der Lauf geplant war, mit **Mirror** oder **Sync** gestartet oder nach einem Neustart fortgesetzt wurde. Der nächste geplante Lauf übernimmt es nach dem Zurücksetzen. Das ist wichtig, weil GitHub Anfragen, die trotz erreichtem Limit gestellt werden, in seine Missbrauchserkennung einrechnet, und die kann das Konto sperren.
+
+## Einstellungen, die im Kontingent bleiben
+
+Ein paar Einstellungen zählen bei großen oder aktiven Konten trotzdem:
+
+- **Intervall**: `8h` ist der Standard und passt für Backups. Soll der Mirror ganz aktuell sein, sind `30m` oder `1h` dank bedingter Anfragen bei den meisten Konten unbedenklich. Die Syntax für Intervalle steht in der [Anleitung zur Zeitplanung](/de/use-cases/github-backup-automation/).
+- **Parallelität**: Wie viele Issues und Pull Requests gleichzeitig gespiegelt werden, lässt sich einstellen. Die Standardwerte (3 Issues, 5 PRs gleichzeitig) wägen Tempo gegen kurzfristigen Verbrauch ab. Höhere Werte beschleunigen den ersten Import, machen das Erreichen des Ratenlimits bei sehr großen Konten aber wahrscheinlicher.
+- **Auswahl der Metadaten**: Aktiviere nur, was du brauchst. Wenn du [Repositories mit Stern spiegelst](/de/use-cases/starred-repos-collection/), lässt die Option „starred code only“ deren Metadaten komplett weg, was bei Repositories, die dir nicht gehören, meist richtig ist.
+
+Der erste Import ist die eine Stelle, an der du das Limit noch spüren kannst, weil noch nichts zwischengespeichert ist und jedes Issue neu ist. Der Großteil dieser Arbeit, also Details, Commits, geänderte Dateien, Kommentare und Reviews jedes Pull Requests und die Kommentare jedes Issues, wird über die GraphQL-API von GitHub gelesen, die ein eigenes Kontingent von 5.000 Punkten pro Stunde hat. Eine Abfrage liest 20 Pull Requests für etwa 7 Punkte, wo REST für jeden vier oder fünf Anfragen braucht. Ein Tracker mit Tausenden Pull Requests passt also ins GraphQL-Kontingent und lässt REST frei für den Rest. Siehe [Details von Pull Requests und Issue-Kommentare über GraphQL](/docs/architecture/#pull-request-details-and-issue-comments-through-graphql). Gitea Mirror verfolgt das verbleibende Kontingent anhand der Ratenlimit-Header von GitHub und drosselt, statt zu scheitern. Ein großer erster Import zieht sich also über längere Zeit, statt bei Anfrage 5.001 mit einem Fehler abzubrechen. Das zählt vor allem bei einer [vollständigen Migration](/de/use-cases/migrate-github-to-gitea/), bei der der erste Durchgang mit Abstand der größte ist.
+
+## Häufige Fragen
+
+### Wie sehe ich meinen aktuellen Stand beim Ratenlimit?
+
+`curl -H "Authorization: Bearer <token>" https://api.github.com/rate_limit` zeigt das verbleibende Kontingent und den Zeitpunkt des Zurücksetzens pro Kategorie. Das Spiegeln verbraucht aus dem Topf `core` und für Discussions, Details von Pull Requests und Issue-Kommentare aus `graphql`.
+
+### Helfen mehrere Tokens?
+
+Bei Personal Access Tokens gelten Ratenlimits pro Token, getrennte Tokens für getrennte Benutzer in Gitea Mirror bekommen also jeweils eigene 5.000. Innerhalb eines Benutzers ist ein Token die ehrliche Lösung; Tokens zu wechseln, um Limits zu umgehen, verstößt gegen die Nutzungsbedingungen von GitHub.
+
+### Zählen git clone und fetch mit?
+
+Nein. Verkehr über das Git-Protokoll und LFS-Übertragungen sind keine Anfragen an die REST-API. Nur die Arbeit an den Metadaten (Issues, Releases, Erkennung) verbraucht vom stündlichen Kontingent.
+
+### Was passiert, wenn das Limit trotzdem erreicht wird?
+
+Synchronisierungen pausieren und laufen nach dem Zurücksetzen des Zeitfensters weiter. Mirror-Jobs verfolgen ihren Fortschritt, ein unterbrochener Durchgang durch die Metadaten macht also dort weiter, wo er aufgehört hat, statt von vorn anzufangen.

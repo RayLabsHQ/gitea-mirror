@@ -1,0 +1,100 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: de
+title: "Eine Sammlung deiner Repositories mit Stern aufbauen"
+description: "Spiegle deine mit Stern markierten GitHub-Projekte in eine eigene Gitea-Bibliothek, damit deine Favoriten auch offline verfügbar bleiben."
+canonical: "https://gitea-mirror.raylabs.io/de/use-cases/starred-repos-collection/"
+---
+
+# Eine Sammlung deiner Repositories mit Stern aufbauen
+
+## Sammeln, ohne Projekte zu verlieren
+
+Sterne sind eine persönliche Bibliothek, aber sie verschwinden, wenn die Autoren ihre Repositories löschen oder dein Konto an ein Ratenlimit stößt. Gitea Mirror kann jedes Repository mit Stern automatisch in eine eigene Gitea-Organisation übernehmen, samt Issues und Releases, damit deine Inspirationsquellen erhalten bleiben.
+
+## Voraussetzungen
+
+- Ein laufendes Gitea Mirror (Docker, LXC oder Helm)
+- Ein GitHub-PAT für das Konto, dessen Sterne gespiegelt werden sollen
+- Ein Gitea als Ziel mit einer vorbereiteten persönlichen Organisation (z. B. `stars`)
+- Optional: ein DNS-Eintrag für den Mirror, damit Freunde die Sammlung durchsuchen können
+
+## Schritt für Schritt
+
+### 1. Das Spiegeln der Sterne aktivieren
+
+1. Füge unter **Konfiguration → Connections** dein GitHub-Konto unter **Sources** hinzu, falls es noch nicht da ist.
+2. Aktiviere **Mirror starred repositories** und setz **Starred repos organization** auf einen eigenen Bereich wie `stars-jamie`.
+3. Wähle mit der Inhaltsauswahl für Sterne, ob du die vollständigen Metadaten (Issues, Releases, PRs, Wiki) willst oder den schlanken Modus nur mit Code. Nur Code passt für Sterne meistens: [Eine private Kopie des Issue-Trackers anderer Leute brauchst du selten](/de/use-cases/mirror-github-issues-pull-requests/), und es spart eine Menge [API-Kontingent](/de/use-cases/github-api-rate-limits/).
+
+### 2. Die Sammlung ordnen
+
+- Leg in Gitea Unterorganisationen an (z. B. `stars-iot`, `stars-ai`), wenn du getrennte Bereiche willst, die du von Hand pflegst.
+- Mirrors von Repositories mit Stern landen immer in der dafür festgelegten Organisation. Nutze also Labels oder Gitea-Teams, um die Sammlung nach Sprache, Thema oder Priorität aufzuteilen.
+- Versieh Repositories in Gitea mit Labels wie `language:rust` oder `topic:homelab`, um schnell filtern zu können.
+
+<figure class="mt-8 flex flex-col items-center">
+  <img
+    src="/assets/organisation.png"
+    alt="Die Seite Organisationen in Gitea Mirror mit jeder GitHub-Organisation, ihren Repositories, der Quelle und dem Mirror-Status."
+    class="w-full max-w-5xl rounded-xl border border-muted shadow-sm dark:hidden"
+    loading="lazy"
+  />
+  <img
+    src="/assets/organisation_dark.png"
+    alt="Die Seite Organisationen in Gitea Mirror mit jeder GitHub-Organisation, ihren Repositories, der Quelle und dem Mirror-Status."
+    class="w-full max-w-5xl rounded-xl border border-muted shadow-sm hidden dark:block"
+    loading="lazy"
+  />
+  <figcaption class="mt-3 text-sm text-muted-foreground text-center">
+    Fasse GitHub-Repositories mit Stern in gepflegten Gitea-Organisationen zusammen, damit sie leichter zu durchsuchen sind und langfristig erhalten bleiben.
+  </figcaption>
+</figure>
+
+### 3. Die Sammlung aktuell halten
+
+- Aktiviere **Automatic syncing** unter **Konfiguration → Automation** und wähle ein Intervall um `1h`, damit neue Sterne schnell auftauchen.
+- Lass den Scheduler laufen. Die automatische Erkennung übernimmt bei jedem Durchlauf neue Sterne, ohne weitere Einstellungen.
+- Wenn Projekte, denen du den Stern entzogen hast, archiviert oder entfernt werden sollen, schalte die Karte **Repository Cleanup** ein und wähle **Archive** (empfohlen) oder **Delete** für einen strikten Mirror.
+
+### 4. Die Bibliothek zeigen
+
+- Gib einem Gitea-Benutzer mit reinem Lesezugriff Zugang zur Organisation, damit Freunde stöbern können, ohne Schreibrechte zu haben.
+- Betreib die Gitea-Instanz hinter einem Reverse Proxy mit HTTPS und verlinke sie in deinem Blog.
+- Exportiere die Liste der Repositories wöchentlich und teile sie als kuratierten Newsletter.
+
+## Prüfen, ob die Sammlung funktioniert
+
+1. Gib einem neuen Repository auf GitHub einen Stern.
+2. Warte auf das Intervall oder starte im Dashboard **Sync Repository**, um sofort zu aktualisieren.
+3. Prüfe, ob das Repository in deiner Organisation `stars` erscheint, mit Issues und Releases.
+4. Entferne den Stern auf GitHub wieder. Steht die Bereinigung auf **Archive**, prüfe, ob der Mirror mit dem Präfix `archived-` umbenannt und als schreibgeschützt markiert wird. Hast du **Delete** gewählt, prüfe, ob er bei der nächsten Synchronisierung verschwindet.
+
+## Was sonst noch hilft
+
+- Leg auf der Startseite der Gitea-Organisation eine `README.md` an, die deine Regeln für Labels erklärt.
+- Kombiniere das mit [GitHub-Historie dauerhaft bewahren](/de/use-cases/preserve-github-history/), damit du Metadaten behältst und nicht nur Code.
+- Nutze die [Installation mit Helm](/de/use-cases/deploy-with-helm-chart/), wenn die Sammlung in deinem Cluster verfügbar sein soll.
+
+## Passende Anleitungen
+
+- [GitHub-Repositories sichern](/de/use-cases/backup-github-repositories/)
+- [GitHub-Backups automatisieren](/de/use-cases/github-backup-automation/)
+
+## Häufige Fragen
+
+### Kann ich nur den Code spiegeln oder auch Metadaten?
+
+Beides geht. Wähle mit der Inhaltsauswahl für Sterne, ob nur Code gespiegelt wird oder auch Issues, Releases, Pull Requests und Wikis.
+
+### Was passiert, wenn ich einen Stern entferne?
+
+Schalte im Tab **Automation** die Karte **Repository Cleanup** ein und wähle **Archive** (empfohlen), um die Historie schreibgeschützt zu bewahren, oder **Delete** für einen strikten Mirror.
+
+### Können andere meine Sammlung gefahrlos durchsuchen?
+
+Leg einen Gitea-Benutzer mit reinem Lesezugriff an oder nimm Organisationsmitglieder ohne Schreibrechte und teile dann die URL der Organisation über HTTPS.
+
+## Weitere Anleitungen
+
+- [GitHub-Historie bewahren](/de/use-cases/preserve-github-history/) für die Archiv-Variante dieses Ablaufs
