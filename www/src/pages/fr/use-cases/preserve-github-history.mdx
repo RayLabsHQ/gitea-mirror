@@ -23,16 +23,16 @@ Des comptes GitHub sont bannis, des dépôts passent en privé, des propriétair
 
 ### 1. Choisir des valeurs par défaut adaptées à l’archivage
 
-Dans **Configuration → Mirroring**, ouvrez **Mirror Content** :
+Dans **Configuration → Mise en miroir**, ouvrez **Contenu du miroir** :
 
-- Activez **Repository metadata** et choisissez les éléments qui vous intéressent (tickets, pull requests, labels, jalons, wiki). Voyez [comment chaque élément est transféré](/fr/use-cases/mirror-github-issues-pull-requests/), y compris la forme sous laquelle arrivent les pull requests.
-- Activez **Mirror releases** et augmentez la limite **Latest releases** si vous avez besoin d’un historique plus profond de fichiers de publication.
-- Activez **Git LFS objects** pour que les binaires suivent le dépôt, à condition que LFS soit activé sur votre instance Gitea. Les vieux dépôts ont parfois des [stockages LFS cassés qui font échouer toute la migration](/fr/use-cases/mirror-git-lfs-repositories/) ; désactivez LFS pour le dépôt concerné quand cela arrive.
+- Activez **Métadonnées du dépôt** et choisissez les éléments qui vous intéressent (tickets, pull requests, labels, jalons, wiki). Voyez [comment chaque élément est transféré](/fr/use-cases/mirror-github-issues-pull-requests/), y compris la forme sous laquelle arrivent les pull requests.
+- Activez **Publications et tags** et augmentez la valeur **Derniers à garder** si vous avez besoin d’un historique plus profond de fichiers de publication.
+- Activez **Objets Git LFS** pour que les binaires suivent le dépôt, à condition que LFS soit activé sur votre instance Gitea. Les vieux dépôts ont parfois des [stockages LFS cassés qui font échouer toute la migration](/fr/use-cases/mirror-git-lfs-repositories/) ; désactivez LFS pour le dépôt concerné quand cela arrive.
 
 ### 2. Créer une organisation « Archive » dans Gitea
 
 1. Dans Gitea, créez une organisation comme `github-archive` et donnez un accès en lecture seule à tous ceux qui ont besoin de l’historique.
-2. De retour dans Gitea Mirror, sous **Configuration → Connections**, choisissez la stratégie **Preserve Structure** (ou définissez une organisation de destination) pour que les dépôts atterrissent dans cette organisation d’archive.
+2. De retour dans Gitea Mirror, sous **Configuration → Connexions**, choisissez la stratégie **Conserver la structure** (ou définissez une organisation de destination) pour que les dépôts atterrissent dans cette organisation d’archive.
 3. Resserrez les permissions dans Gitea : interdisez les push aux utilisateurs ordinaires pour que l’archive reste immuable pendant que le service la met à jour avec son jeton.
 
 <figure class="mt-8 flex flex-col items-center">
@@ -55,9 +55,9 @@ Dans **Configuration → Mirroring**, ouvrez **Mirror Content** :
 
 ### 3. Choisir la rétention et la cadence
 
-- Dans **Configuration → Automation**, activez **Automatic syncing** et réglez l’intervalle (`1h` garde à jour les dépôts qui bougent vite ; `12h` suffit généralement pour des archives).
-- Activez la carte **Repository Cleanup** et laissez l’action sur **Archive** pour que tout ce qui est supprimé en amont soit conservé localement, mais marqué en lecture seule.
-- Augmentez la limite **Latest releases** ou lancez de temps en temps une synchronisation manuelle depuis le tableau **Dépôts** quand vous avez besoin de fichiers de publication plus anciens.
+- Dans **Configuration → Automatisation**, activez **Synchronisation automatique** et réglez l’intervalle (`1h` garde à jour les dépôts qui bougent vite ; `12h` suffit généralement pour des archives).
+- Activez la carte **Nettoyage des dépôts** et laissez l’action sur **Archiver** pour que tout ce qui est supprimé en amont soit conservé localement, mais marqué en lecture seule.
+- Augmentez la valeur **Derniers à garder** ou lancez de temps en temps une synchronisation manuelle depuis le tableau **Dépôts** quand vous avez besoin de fichiers de publication plus anciens.
 
 ### 4. Consigner la provenance
 
@@ -93,11 +93,11 @@ Dans **Configuration → Mirroring**, ouvrez **Mirror Content** :
 
 ### Est-ce que cela préserve les tickets, les pull requests et les publications ?
 
-Oui. Activez Repository metadata et Releases & tags dans **Configuration → Mirroring → Mirror Content**. Les pull requests sont copiées sous forme de tickets enrichis, avec la discussion et les labels.
+Oui. Activez **Métadonnées du dépôt** et **Publications et tags** dans **Configuration → Mise en miroir → Contenu du miroir**. Les pull requests sont copiées sous forme de tickets enrichis, avec la discussion et les labels.
 
 ### Que se passe-t-il si un dépôt GitHub est supprimé ou passe en privé ?
 
-Activez la carte Repository Cleanup dans l’onglet Automation et utilisez Archive pour garder une copie locale en lecture seule. Delete impose un miroir strict et supprime le dépôt.
+Activez la carte **Nettoyage des dépôts** dans l’onglet **Automatisation** et utilisez **Archiver** pour garder une copie locale en lecture seule. **Supprimer** impose un miroir strict et supprime le dépôt.
 
 ### De combien de stockage aurai-je besoin sur le long terme ?
 

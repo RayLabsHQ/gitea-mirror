@@ -50,7 +50,7 @@ Laissez aussi **Public URL** (`BETTER_AUTH_URL`) vide si vous ouvrez l’applica
 
 ### 3. Première connexion
 
-Ouvrez `http://<unraid-ip>:4321`. Le premier compte créé devient administrateur. Cliquez sur **Configure GitHub** dans le tableau de bord, ajoutez votre jeton GitHub sous **Sources**, et renseignez l’URL et le jeton de votre Gitea.
+Ouvrez `http://<unraid-ip>:4321`. Le premier compte créé devient administrateur. Cliquez sur **Configurer GitHub** dans le tableau de bord, ajoutez votre jeton GitHub sous **Sources**, et renseignez l’URL et le jeton de votre Gitea.
 
 Une remarque propre à Unraid : si Gitea tourne sur la même machine, utilisez l’adresse sur le réseau local (`http://<unraid-ip>:3000`) plutôt que `localhost`, car `localhost` dans le conteneur Gitea Mirror désigne le conteneur lui-même, pas votre Gitea.
 
@@ -71,7 +71,7 @@ Sélectionnez les propriétaires et les organisations à mettre en miroir, lance
 - **Le conteneur s’arrête avec `Read-only file system` sur `/app/certs`** : vous utilisez la 3.61.0 ou une version antérieure avec des certificats dans le dossier Custom CA. Réglez le mode d’accès de ce dossier en lecture/écriture, ou mettez l’image à jour.
 - **Boucles de connexion ou erreurs 403** : si vous avez défini **Public URL**, ouvrez l’application exactement à cette adresse. Une Public URL en `https` rend le cookie de session https uniquement : une connexion sur `http://<unraid-ip>:4321` ne tient donc pas.
 - **Connexion à Gitea refusée** : utilisez l’IP sur le réseau local, pas `localhost`, et vérifiez que le conteneur Gitea est sur un réseau que le conteneur Gitea Mirror peut atteindre (le mode bridge sur le même hôte convient).
-- **Un dépôt échoue sans cesse à l’étape LFS** : désactivez LFS pour ce dépôt dans ses Mirror Options. Le [guide LFS](/fr/use-cases/mirror-git-lfs-repositories/) explique pourquoi cela arrive.
+- **Un dépôt échoue sans cesse à l’étape LFS** : désactivez LFS pour ce dépôt dans ses **Options de miroir**. Le [guide LFS](/fr/use-cases/mirror-git-lfs-repositories/) explique pourquoi cela arrive.
 
 ## FAQ
 

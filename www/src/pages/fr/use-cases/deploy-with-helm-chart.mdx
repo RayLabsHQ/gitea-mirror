@@ -101,9 +101,9 @@ kubectl -n gitea-mirror get pods,svc,pvc
 kubectl -n gitea-mirror logs deploy/gitea-mirror --tail=100
 ```
 
-Guettez la ligne `Runtime server listening` dans les logs. Une fois prêt, ouvrez l’hôte de l’ingress (ou faites un port-forward depuis votre poste avec `kubectl port-forward svc/gitea-mirror 4321:4321`). Créez le premier compte, puis cliquez sur **Configure GitHub** et connectez GitHub et Gitea comme dans le [démarrage rapide](/docs/quickstart/).
+Guettez la ligne `Runtime server listening` dans les logs. Une fois prêt, ouvrez l’hôte de l’ingress (ou faites un port-forward depuis votre poste avec `kubectl port-forward svc/gitea-mirror 4321:4321`). Créez le premier compte, puis cliquez sur **Configurer GitHub** et connectez GitHub et Gitea comme dans le [démarrage rapide](/docs/quickstart/).
 
-Une fois le pod en bonne santé, ouvrez **Configuration → Connections** dans l’interface pour ajouter des propriétaires GitHub, choisir une stratégie de destination et activer la mise en miroir des métadonnées et de LFS.
+Une fois le pod en bonne santé, ouvrez **Configuration → Connexions** dans l’interface pour ajouter des propriétaires GitHub, choisir une stratégie de destination et activer la mise en miroir des métadonnées et de LFS.
 
 ### 4. Le garder à jour
 
@@ -138,7 +138,7 @@ Vous préférez tourner sur du bare metal ? Passez au [guide Proxmox LXC](/fr/u
 
 ### Où définir les propriétaires et les organisations GitHub ?
 
-Ajoutez les propriétaires depuis l’écran **Configuration → Connections** une fois la release en marche. Le chart fournit les identifiants et les valeurs par défaut, mais la découverte des propriétaires se fait dans l’interface.
+Ajoutez les propriétaires depuis l’écran **Configuration → Connexions** une fois la release en marche. Le chart fournit les identifiants et les valeurs par défaut, mais la découverte des propriétaires se fait dans l’interface.
 
 ### Puis-je gérer les secrets en dehors de Kubernetes ?
 
@@ -146,7 +146,7 @@ Oui. Laissez `existingSecret` vide et le chart créera un secret avec les valeur
 
 ### Comment espacer les synchronisations pour respecter mon quota ?
 
-Ajustez `gitea-mirror.automation.schedule_interval` dans votre fichier de valeurs (par défaut : 3600 secondes = 1 heure). Une valeur plus basse donne des synchronisations plus fréquentes ; une valeur plus haute, une planification plus calme. Vous pouvez aussi changer l’intervalle plus tard depuis **Configuration → Automation** dans l’interface web.
+Ajustez `gitea-mirror.automation.schedule_interval` dans votre fichier de valeurs (par défaut : 3600 secondes = 1 heure). Une valeur plus basse donne des synchronisations plus fréquentes ; une valeur plus haute, une planification plus calme. Vous pouvez aussi changer l’intervalle plus tard depuis **Configuration → Automatisation** dans l’interface web.
 
 ## Guides associés
 

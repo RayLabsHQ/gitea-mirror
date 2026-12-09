@@ -23,8 +23,8 @@ Les étoiles forment une bibliothèque personnelle, mais elles disparaissent qua
 
 ### 1. Activer le suivi des dépôts étoilés
 
-1. Sous **Configuration → Connections**, ajoutez votre compte GitHub sous **Sources** s’il n’y est pas encore.
-2. Activez **Mirror starred repositories** et réglez **Starred repos organization** sur un espace dédié comme `stars-jamie`.
+1. Sous **Configuration → Connexions**, ajoutez votre compte GitHub sous **Sources** s’il n’y est pas encore.
+2. Activez **Dépôts étoilés** et réglez **Organisation des dépôts étoilés** sur un espace dédié comme `stars-jamie`.
 3. Utilisez le sélecteur de contenu des dépôts étoilés pour choisir entre toutes les métadonnées (tickets, publications, PR, wiki) et le mode léger, code seulement. Le code seul est généralement le bon choix pour des étoiles : [vous avez rarement besoin d’une copie privée du gestionnaire de tickets de quelqu’un d’autre](/fr/use-cases/mirror-github-issues-pull-requests/), et cela économise beaucoup de [budget d’API](/fr/use-cases/github-api-rate-limits/).
 
 ### 2. Classer la collection
@@ -53,9 +53,9 @@ Les étoiles forment une bibliothèque personnelle, mais elles disparaissent qua
 
 ### 3. Garder la collection à jour
 
-- Activez **Automatic syncing** dans **Configuration → Automation** et choisissez un intervalle d’environ `1h` pour que les nouvelles étoiles apparaissent vite.
+- Activez **Synchronisation automatique** dans **Configuration → Automatisation** et choisissez un intervalle d’environ `1h` pour que les nouvelles étoiles apparaissent vite.
 - Laissez tourner le planificateur : la découverte automatique récupère les nouvelles étoiles à chaque passage, sans configuration supplémentaire.
-- Si vous voulez que les projets retirés de vos étoiles soient archivés ou supprimés, activez la carte **Repository Cleanup** et choisissez **Archive** (recommandé) ou **Delete** pour un miroir strict.
+- Si vous voulez que les projets retirés de vos étoiles soient archivés ou supprimés, activez la carte **Nettoyage des dépôts** et choisissez **Archiver** (recommandé) ou **Supprimer** pour un miroir strict.
 
 ### 4. Mettre la bibliothèque en valeur
 
@@ -66,9 +66,9 @@ Les étoiles forment une bibliothèque personnelle, mais elles disparaissent qua
 ## Vérifier que la collection fonctionne
 
 1. Étoilez un nouveau dépôt sur GitHub.
-2. Attendez l’intervalle prévu ou lancez **Sync Repository** depuis le tableau de bord pour un rafraîchissement immédiat.
+2. Attendez l’intervalle prévu ou lancez **Synchroniser le dépôt** depuis le tableau de bord pour un rafraîchissement immédiat.
 3. Vérifiez que le dépôt apparaît dans votre organisation `stars` avec ses tickets et ses publications intacts.
-4. Retirez l’étoile sur GitHub ; si le nettoyage est réglé sur **Archive**, vérifiez que le miroir est renommé avec un préfixe `archived-` et marqué en lecture seule. Si vous avez choisi **Delete**, vérifiez qu’il disparaît à la synchronisation suivante.
+4. Retirez l’étoile sur GitHub ; si le nettoyage est réglé sur **Archiver**, vérifiez que le miroir est renommé avec un préfixe `archived-` et marqué en lecture seule. Si vous avez choisi **Supprimer**, vérifiez qu’il disparaît à la synchronisation suivante.
 
 ## En bonus
 
@@ -89,7 +89,7 @@ Les deux. Utilisez le sélecteur de contenu des dépôts étoilés pour choisir 
 
 ### Que se passe-t-il quand je retire l’étoile d’un dépôt ?
 
-Activez la carte Repository Cleanup dans l’onglet Automation et choisissez Archive (recommandé) pour préserver l’historique en lecture seule, ou Delete pour un miroir strict.
+Activez la carte **Nettoyage des dépôts** dans l’onglet **Automatisation** et choisissez **Archiver** (recommandé) pour préserver l’historique en lecture seule, ou **Supprimer** pour un miroir strict.
 
 ### D’autres personnes peuvent-elles parcourir ma collection sans risque ?
 

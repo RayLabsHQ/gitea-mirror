@@ -25,29 +25,29 @@ Le fonctionnement est le même que pour GitHub. C’est Gitea qui fait réelleme
 
 ### 1. Choisir GitLab comme source
 
-Ouvrez **Configuration → Connections**. En haut de la carte de la source, passez la liste déroulante **Source** de GitHub à **GitLab**. Un champ **Instance URL** apparaît. Laissez-le vide pour gitlab.com, ou saisissez l’URL de base de votre propre instance, par exemple `https://gitlab.example.com`. Le champ du nom d’utilisateur attend votre nom d’utilisateur GitLab.
+Ouvrez **Configuration → Connexions**. En haut de la carte de la source, passez la liste déroulante **Source** de GitHub à **GitLab**. Un champ **URL de l’instance** apparaît. Laissez-le vide pour gitlab.com, ou saisissez l’URL de base de votre propre instance, par exemple `https://gitlab.example.com`. Le champ du nom d’utilisateur attend votre nom d’utilisateur GitLab.
 
-Si vous avez déjà importé des dépôts depuis GitHub, la liste déroulante affiche à la place une note de verrouillage et un bouton **Change**. Changer de source est permis, mais seulement après une boîte de dialogue de confirmation, et les dépôts importés auparavant restent liés à GitHub. Plus de détails ci-dessous.
+Si vous avez déjà importé des dépôts depuis GitHub, la liste déroulante affiche à la place une note de verrouillage et un bouton **Changer de source**. Changer de source est permis, mais seulement après une boîte de dialogue de confirmation, et les dépôts importés auparavant restent liés à GitHub. Plus de détails ci-dessous.
 
 ### 2. Créer le jeton
 
-Dans GitLab, allez dans **Preferences → Access tokens** et ajoutez un jeton avec `read_api` et `read_repository`. Collez-le dans le champ du jeton et cliquez sur **Test**. Le test appelle l’instance sélectionnée avec ce jeton et vous dit s’il peut voir votre compte.
+Dans GitLab, allez dans **Préférences → Jetons d’accès** et ajoutez un jeton avec `read_api` et `read_repository`. Collez-le dans le champ du jeton et cliquez sur **Tester**. Le test appelle l’instance sélectionnée avec ce jeton et vous dit s’il peut voir votre compte.
 
 Vous pouvez vous passer du jeton pour des projets publics. Sans jeton, Gitea Mirror ne voit que les projets publics de l’utilisateur configuré, plus ses projets étoilés, et l’ajout d’un projet public unique par URL fonctionne toujours.
 
 ### 3. Importer les projets
 
-Cliquez sur **Import repositories** sur la carte Sources de la page Configuration, ou attendez le planificateur si vous avez activé l’import automatique. La découverte liste les projets que le jeton peut voir, y compris les projets privés et ceux des groupes dont vous êtes membre.
+Cliquez sur **Importer les dépôts** sur la carte **Sources** de la page Configuration, ou attendez le planificateur si vous avez activé l’import automatique. La découverte liste les projets que le jeton peut voir, y compris les projets privés et ceux des groupes dont vous êtes membre.
 
-Pour ajouter un seul projet sans tout importer, ouvrez **Dépôts → Add Repository** et collez l’URL du projet. Les chemins imbriqués ne posent pas de problème : `https://gitlab.com/group/subgroup/project` remplit les champs propriétaire et nom à partir de l’URL, et un lien profond vers une merge request ou une arborescence de fichiers est raccourci automatiquement.
+Pour ajouter un seul projet sans tout importer, ouvrez **Dépôts → Ajouter un dépôt** et collez l’URL du projet. Les chemins imbriqués ne posent pas de problème : `https://gitlab.com/group/subgroup/project` remplit les champs propriétaire et nom à partir de l’URL, et un lien profond vers une merge request ou une arborescence de fichiers est raccourci automatiquement.
 
 ### 4. Mettre en miroir et planifier
 
-Mettez les projets en miroir depuis la page Dépôts comme vous le feriez pour GitHub. Dans l’onglet **Automation**, activez **Automatic Syncing** et choisissez un intervalle. L’intervalle de miroir pull propre à Gitea n’est pas utilisé ; Gitea Mirror déclenche lui-même la synchronisation, donc la planification que vous réglez est celle que vous obtenez. Activez **Auto-mirror new repositories** si les nouveaux projets doivent être pris en compte sans import manuel.
+Mettez les projets en miroir depuis la page Dépôts comme vous le feriez pour GitHub. Dans l’onglet **Automatisation**, activez **Synchronisation automatique** et choisissez un intervalle. L’intervalle de miroir pull propre à Gitea n’est pas utilisé ; Gitea Mirror déclenche lui-même la synchronisation, donc la planification que vous réglez est celle que vous obtenez. Activez **Mettre en miroir automatiquement les nouveaux dépôts** si les nouveaux projets doivent être pris en compte sans import manuel.
 
 ## Comment les groupes GitLab arrivent dans Gitea
 
-GitLab imbrique les groupes, Gitea non. Un projet situé à `group/subgroup/project` est mis en miroir dans l’organisation Gitea `group` quand la stratégie est **Preserve Structure**, et le dépôt garde `group/subgroup/project` comme nom complet dans le tableau de Gitea Mirror pour que vous puissiez toujours distinguer les sous-groupes. Le filtre d’organisation des paramètres de miroir porte sur le groupe de premier niveau.
+GitLab imbrique les groupes, Gitea non. Un projet situé à `group/subgroup/project` est mis en miroir dans l’organisation Gitea `group` quand la stratégie est **Conserver la structure**, et le dépôt garde `group/subgroup/project` comme nom complet dans le tableau de Gitea Mirror pour que vous puissiez toujours distinguer les sous-groupes. Le filtre d’organisation des paramètres de miroir porte sur le groupe de premier niveau.
 
 Deux détails plus mineurs :
 
@@ -87,7 +87,7 @@ Oui, si Gitea Mirror et Gitea font tous deux confiance à cette autorité. Gitea
 
 ### Puis-je mettre GitHub et GitLab en miroir dans le même Gitea ?
 
-Pas depuis un seul compte. Chaque utilisateur de Gitea Mirror a une source : créez un second utilisateur pour la seconde source. Les deux peuvent pointer vers le même serveur Gitea.
+Oui. Un compte peut connecter plusieurs sources : ajoutez GitLab à côté de GitHub dans la carte **Sources** de la page **Configuration**. Les dépôts des deux sont mis en miroir dans le même Gitea.
 
 ### L’import depuis mon GitLab est lent ou expire
 

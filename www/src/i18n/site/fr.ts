@@ -92,7 +92,7 @@ const fr: SiteText = {
       repositories: {
         label: 'Dépôts',
         short: 'Dépôts',
-        alt: 'La page Dépôts : chaque dépôt avec son propriétaire, son organisation, sa dernière mise en miroir et son statut, et un bouton Sync sur chaque ligne',
+        alt: 'La page Dépôts : chaque dépôt avec son propriétaire, son organisation, sa dernière mise en miroir et son statut, et un bouton Synchroniser sur chaque ligne',
       },
       organizations: {
         label: 'Organisations',
@@ -102,7 +102,7 @@ const fr: SiteText = {
       configuration: {
         label: 'Configuration',
         short: 'Config',
-        alt: 'La page Configuration sur son onglet Connections : les sources depuis lesquelles les dépôts sont importés et la connexion à Gitea',
+        alt: 'La page Configuration sur son onglet Connexions : les sources depuis lesquelles les dépôts sont importés et la connexion à Gitea',
       },
       activity: {
         label: 'Journal d’activité',
@@ -144,16 +144,16 @@ const fr: SiteText = {
     title: 'Repérer l’historique réécrit avant la synchronisation',
     lede: 'Un force-push sur GitHub peut faire disparaître des commits. Un simple miroir suit le mouvement et l’ancien historique est perdu. Avant chaque synchronisation qu’il lance, Gitea Mirror compare les têtes de branche avec GitHub. Quand une branche a reculé, divergé ou disparu, il applique ce que vous avez choisi.',
     modes: {
-      smart: { name: 'Smart', note: 'Par défaut', body: 'Enregistre le miroir actuel sous forme de bundle git, puis synchronise.' },
-      block: { name: 'Block & Approve', note: '', body: 'Bloque la synchronisation jusqu’à ce que vous l’approuviez ou la rejetiez.' },
-      always: { name: 'Always Backup', note: '', body: 'Prend un instantané avant chaque synchronisation, réécriture ou non. Utilise le plus d’espace disque.' },
+      smart: { name: 'Intelligent', note: 'Par défaut', body: 'Enregistre le miroir actuel sous forme de bundle git, puis synchronise.' },
+      block: { name: 'Bloquer et approuver', note: '', body: 'Bloque la synchronisation jusqu’à ce que vous l’approuviez ou la rejetiez.' },
+      always: { name: 'Toujours sauvegarder', note: '', body: 'Prend un instantané avant chaque synchronisation, réécriture ou non. Utilise le plus d’espace disque.' },
     },
     scope:
       'Cela couvre les sources GitHub et les synchronisations lancées par Gitea Mirror. Gitea et Forgejo récupèrent aussi chaque miroir selon leur propre planification, que Gitea Mirror ne peut pas suspendre : une réécriture qu’ils récupèrent en premier n’est donc pas détectée.',
     unchecked:
       'Si la vérification ne peut pas aboutir, à cause d’une limite de débit ou d’une erreur réseau, la synchronisation a quand même lieu. [Fonctionnement de la détection](/docs/force-push-protection/)',
-    alt: 'La carte Destructive Update Protection de l’application, avec quatre choix pour les force-push sur GitHub : Disabled, Always Backup, Smart et Block & Approve. Smart est sélectionné.',
-    caption: 'Le réglage dans l’application, sous Configuration, Automation.',
+    alt: 'La carte Protection contre les mises à jour destructives de l’application, avec quatre choix pour les force-push sur GitHub : Désactivé, Toujours sauvegarder, Intelligent et Bloquer et approuver. Intelligent est sélectionné.',
+    caption: 'Le réglage dans l’application, sous Configuration, Automatisation.',
   },
 
   automation: {
@@ -177,8 +177,8 @@ const fr: SiteText = {
         body: 'Les synchronisations échouées, et les miroirs que Gitea a cessé de mettre à jour, peuvent déclencher une alerte vers ntfy, Apprise, Gotify ou votre propre webhook.',
       },
     },
-    alt: 'La carte Automatic Syncing de l’application : une planification quotidienne à 22 h, avec l’import et la mise en miroir automatiques des nouveaux dépôts activés',
-    caption: 'La synchronisation automatique, sous Configuration, Automation.',
+    alt: 'La carte Synchronisation automatique de l’application : une planification quotidienne à 22 h, avec l’import et la mise en miroir automatiques des nouveaux dépôts activés',
+    caption: 'La synchronisation automatique, sous Configuration, Automatisation.',
   },
 
   cron: {

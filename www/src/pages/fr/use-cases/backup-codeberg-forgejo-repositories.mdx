@@ -25,17 +25,17 @@ Les deux ont commencé en bêta et sont désormais pris en charge. Forgejo et Gi
 
 ### 1. Choisir la source
 
-Ouvrez **Configuration → Connections** et réglez **Source** sur **Gitea / Forgejo**. Le champ **Instance URL** vaut Codeberg par défaut ; remplacez-le par l’URL de base de votre propre instance si c’est là que se trouvent les dépôts. Si l’instance est servie sous un chemin, incluez-le, par exemple `http://gitea.local:3000/gitea`. Saisissez le nom d’utilisateur sur cette instance.
+Ouvrez **Configuration → Connexions** et réglez **Source** sur **Gitea / Forgejo**. Le champ **URL de l’instance** vaut Codeberg par défaut ; remplacez-le par l’URL de base de votre propre instance si c’est là que se trouvent les dépôts. Si l’instance est servie sous un chemin, incluez-le, par exemple `http://gitea.local:3000/gitea`. Saisissez le nom d’utilisateur sur cette instance.
 
 ### 2. Créer le jeton
 
-Sur l’instance source, ouvrez **Settings → Applications** et générez un jeton avec un accès en lecture aux dépôts, à l’utilisateur et aux organisations. Collez-le et cliquez sur **Test**. Pour des dépôts publics, le jeton est facultatif : sans lui, Gitea Mirror voit les dépôts publics de l’utilisateur configuré et ses étoiles, et l’ajout d’un dépôt public par URL fonctionne aussi.
+Sur l’instance source, ouvrez **Paramètres → Applications** et générez un jeton avec un accès en lecture aux dépôts, à l’utilisateur et aux organisations. Collez-le et cliquez sur **Tester**. Pour des dépôts publics, le jeton est facultatif : sans lui, Gitea Mirror voit les dépôts publics de l’utilisateur configuré et ses étoiles, et l’ajout d’un dépôt public par URL fonctionne aussi.
 
 ### 3. Importer et mettre en miroir
 
-Utilisez **Import repositories** sur la carte Sources pour découvrir les dépôts que le jeton peut voir, ou collez l’URL d’un dépôt dans **Dépôts → Add Repository**. Un lien Codeberg comme `https://codeberg.org/forgejo/forgejo` remplit le propriétaire et le nom.
+Utilisez **Importer les dépôts** sur la carte **Sources** pour découvrir les dépôts que le jeton peut voir, ou collez l’URL d’un dépôt dans **Dépôts → Ajouter un dépôt**. Un lien Codeberg comme `https://codeberg.org/forgejo/forgejo` remplit le propriétaire et le nom.
 
-Lancez la mise en miroir depuis la page Dépôts, puis activez **Automatic Syncing** dans l’onglet **Automation**. Les organisations de la source deviennent des organisations Gitea sur la destination avec la stratégie **Preserve Structure**, ou sont regroupées dans une seule organisation avec **Single Organization**, comme pour GitHub.
+Lancez la mise en miroir depuis la page Dépôts, puis activez **Synchronisation automatique** dans l’onglet **Automatisation**. Les organisations de la source deviennent des organisations Gitea sur la destination avec la stratégie **Conserver la structure**, ou sont regroupées dans une seule organisation avec **Organisation unique**, comme pour GitHub.
 
 ### 4. Décider ce qu’est la « source » pour vous
 
@@ -59,7 +59,7 @@ Cet enregistrement compte quand vous changez de destination. Dès que quelque ch
 
 ## Deux sens, deux comptes
 
-Chaque compte Gitea Mirror a exactement une source et une destination, et la mise en miroir va dans un seul sens. Si vous voulez sauvegarder Codeberg dans votre Gitea et pousser votre Gitea vers GitHub, cela fait deux comptes dans Gitea Mirror : l’un avec une source Gitea / Forgejo et une destination Gitea, l’autre avec une source Gitea et une destination GitHub. Le second utilise le moteur de push décrit dans [Mettre en miroir vers GitHub ou GitLab](/fr/use-cases/mirror-to-github-or-gitlab/).
+Chaque compte Gitea Mirror a une seule destination, et la mise en miroir va dans un seul sens. Si vous voulez sauvegarder Codeberg dans votre Gitea et pousser votre Gitea vers GitHub, cela fait deux comptes dans Gitea Mirror : l’un avec une source Gitea / Forgejo et une destination Gitea, l’autre avec une source Gitea et une destination GitHub. Le second utilise le moteur de push décrit dans [Mettre en miroir vers GitHub ou GitLab](/fr/use-cases/mirror-to-github-or-gitlab/).
 
 La mise en miroir bidirectionnelle est volontairement hors du périmètre. Un outil de sauvegarde qui réécrit dans la source a trop de façons de mal tourner.
 
