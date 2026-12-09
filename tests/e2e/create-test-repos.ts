@@ -7,7 +7,7 @@
  *
  * Repos are created under <outputDir>/<owner>/<name>.git as bare repositories.
  * After creation, `git update-server-info` is run on each so they can be served
- * via the "dumb HTTP" protocol by any static file server (nginx, darkhttpd, etc.).
+ * via the "dumb HTTP" protocol by any static file server (the E2E setup uses Caddy).
  *
  * Usage:
  *   bun run tests/e2e/create-test-repos.ts [--output-dir tests/e2e/git-repos]

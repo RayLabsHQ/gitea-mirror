@@ -44,9 +44,19 @@ env:
 
 jobs:
   e2e-tests:
-    name: E2E Integration Tests
+    name: E2E (${{ matrix.destination }})
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - destination: gitea
+            image: docker.io/gitea/gitea:1.27
+          - destination: forgejo
+            image: codeberg.org/forgejo/forgejo:17
+    env:
+      E2E_DESTINATION_IMAGE: ${{ matrix.image }}
 
     steps:
       - name: Checkout repository
@@ -102,7 +112,7 @@ jobs:
           echo "✓ Test repos created:"
           cat tests/e2e/git-repos/manifest.json | jq -r '.repos[] | "  • \(.owner)/\(.name) — \(.description)"'
 
-      - name: Start Gitea and git-server containers
+      - name: Start ${{ matrix.destination }} and the git server
         run: |
           # Retry pulls before `up` — Docker Hub occasionally returns
           # "context deadline exceeded" on the first attempt. Pulling
@@ -125,36 +135,28 @@ jobs:
           echo "Starting containers via docker compose..."
           docker compose -f tests/e2e/docker-compose.e2e.yml up -d
 
-          # Wait for git-server
-          echo "Waiting for git HTTP server..."
-          for i in $(seq 1 30); do
-            if curl -sf http://localhost:${{ env.GIT_SERVER_PORT }}/manifest.json > /dev/null 2>&1; then
-              echo "✓ Git HTTP server is ready"
-              break
-            fi
-            if [ $i -eq 30 ]; then
-              echo "ERROR: Git HTTP server did not start"
-              docker compose -f tests/e2e/docker-compose.e2e.yml logs git-server
-              exit 1
-            fi
-            sleep 1
-          done
-
-          # Wait for Gitea
-          echo "Waiting for Gitea to be ready..."
+          # Compose waits for the git server's health check before it
+          # starts the destination; wait for the destination here.
+          echo "Waiting for ${{ matrix.destination }}..."
           for i in $(seq 1 60); do
-            if curl -sf http://localhost:${{ env.GITEA_PORT }}/api/v1/version > /dev/null 2>&1; then
+            if curl -sf http://localhost:${{ env.GITEA_PORT }}/api/healthz > /dev/null 2>&1; then
               version=$(curl -sf http://localhost:${{ env.GITEA_PORT }}/api/v1/version | jq -r '.version // "unknown"')
-              echo "✓ Gitea is ready (version: $version)"
+              echo "✓ ${{ matrix.destination }} is ready (version: $version)"
               break
             fi
             if [ $i -eq 60 ]; then
-              echo "ERROR: Gitea did not become healthy within 120s"
-              docker compose -f tests/e2e/docker-compose.e2e.yml logs gitea-e2e --tail=30
+              echo "ERROR: ${{ matrix.destination }} did not become healthy within 120s"
+              docker compose -f tests/e2e/docker-compose.e2e.yml logs --tail=30
               exit 1
             fi
             sleep 2
           done
+
+          # The admin account the specs use. Forgejo's image has the same
+          # gitea command.
+          docker compose -f tests/e2e/docker-compose.e2e.yml exec -T -u git gitea-e2e \
+            gitea admin user create --admin --username e2e_admin --password 'e2eAdminPass123!' \
+            --email admin@e2e-test.local --must-change-password=false
 
       - name: Initialize database
         run: |
@@ -178,9 +180,9 @@ jobs:
 
       - name: Start fake GitHub API server
         run: |
-          # Start with GIT_SERVER_URL pointing to the git-server container name
-          # (Gitea will resolve it via Docker networking)
-          PORT=${{ env.FAKE_GITHUB_PORT }} GIT_SERVER_URL="http://git-server" \
+          # Clone URLs point at the git server's name on the compose network,
+          # over https because Forgejo refuses http.
+          PORT=${{ env.FAKE_GITHUB_PORT }} GIT_SERVER_URL="https://git-server" \
             npx tsx tests/e2e/fake-github-server.ts &
           echo $! > /tmp/fake-github.pid
 
@@ -196,12 +198,6 @@ jobs:
             fi
             sleep 1
           done
-
-          # Ensure clone URLs are set for the git-server container
-          curl -sf -X POST http://localhost:${{ env.FAKE_GITHUB_PORT }}/___mgmt/set-clone-url \
-            -H "Content-Type: application/json" \
-            -d '{"url": "http://git-server"}' || true
-          echo "✓ Clone URLs configured for git-server container"
 
       - name: Start gitea-mirror application
         env:
@@ -264,7 +260,7 @@ jobs:
           curl -sf http://localhost:${{ env.GIT_SERVER_PORT }}/manifest.json 2>/dev/null | jq . || echo "(unreachable)"
 
           echo ""
-          echo "── Gitea status ──"
+          echo "── ${{ matrix.destination }} status ──"
           curl -sf http://localhost:${{ env.GITEA_PORT }}/api/v1/version 2>/dev/null || echo "(unreachable)"
 
           echo ""
@@ -280,7 +276,7 @@ jobs:
           docker compose -f tests/e2e/docker-compose.e2e.yml ps 2>/dev/null || true
 
           echo ""
-          echo "── Gitea container logs (last 50 lines) ──"
+          echo "── ${{ matrix.destination }} container logs (last 50 lines) ──"
           docker compose -f tests/e2e/docker-compose.e2e.yml logs gitea-e2e --tail=50 2>/dev/null || echo "(no container)"
 
           echo ""
@@ -295,7 +291,7 @@ jobs:
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: e2e-playwright-report
+          name: e2e-playwright-report-${{ matrix.destination }}
           path: tests/e2e/playwright-report/
           retention-days: 14
 
@@ -303,7 +299,7 @@ jobs:
         uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: e2e-test-results
+          name: e2e-test-results-${{ matrix.destination }}
           path: tests/e2e/test-results/
           retention-days: 14
 

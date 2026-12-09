@@ -1,5 +1,5 @@
 /**
- * 07 – Reconcile with the destination (issue #284).
+ * 05 – Reconcile with the destination (issue #284).
  *
  * Forgets a mirrored repository in the app database, checks that reconcile
  * reports the Gitea mirror as untracked and adopts it back, then deletes a
@@ -33,6 +33,8 @@ async function reconcile(request: any, cookies: string, body: Record<string, unk
 }
 
 test.describe("E2E: reconcile with the destination", () => {
+  test.describe.configure({ mode: "serial" });
+
   let cookies = "";
   let giteaApi: GiteaAPI;
   let forgotten: any = null;
@@ -65,7 +67,7 @@ test.describe("E2E: reconcile with the destination", () => {
     const mirrored = (await listTracked(request, cookies)).filter(
       (r: any) => ["mirrored", "synced"].includes(r.status) && r.mirroredLocation,
     );
-    expect(mirrored.length, "spec 02 must have mirrored repositories").toBeGreaterThanOrEqual(2);
+    expect(mirrored.length, "spec 01 must have mirrored repositories").toBeGreaterThanOrEqual(2);
     forgotten = mirrored[0];
     removed = mirrored[1];
 

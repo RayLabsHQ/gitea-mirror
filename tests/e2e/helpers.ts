@@ -380,6 +380,46 @@ export class GiteaAPI {
   getTokenValue(): string {
     return this.token;
   }
+
+  /** One API call with the admin token; null on 404. */
+  async getJson(path: string): Promise<any | null> {
+    const ctx = await this.getCtx();
+    const token = await this.createToken();
+    const resp = await ctx.get(`/api/v1${path}`, {
+      headers: { Authorization: `token ${token}` },
+      failOnStatusCode: false,
+    });
+    if (resp.status() === 404) return null;
+    expect(resp.ok(), `GET ${path}: ${resp.status()} ${await resp.text()}`).toBeTruthy();
+    return resp.json();
+  }
+
+  /**
+   * Every item of a paged listing. Gitea pages with `limit`, at most 50 a
+   * page, and an unpaged call stops at 30 on some versions (#670).
+   */
+  async listAll(path: string): Promise<any[]> {
+    const items: any[] = [];
+    const joiner = path.includes("?") ? "&" : "?";
+    for (let page = 1; page <= 100; page++) {
+      const batch = (await this.getJson(`${path}${joiner}limit=50&page=${page}`)) ?? [];
+      items.push(...batch);
+      if (batch.length < 50) return items;
+    }
+    throw new Error(`${path} has more than 100 pages`);
+  }
+
+  /** Download a file from Gitea with the admin token. */
+  async download(url: string): Promise<Buffer> {
+    const ctx = await this.getCtx();
+    const token = await this.createToken();
+    const resp = await ctx.get(url, {
+      headers: { Authorization: `token ${token}` },
+      failOnStatusCode: false,
+    });
+    expect(resp.ok(), `GET ${url}: ${resp.status()}`).toBeTruthy();
+    return resp.body();
+  }
 }
 
 // ─── App auth helpers ────────────────────────────────────────────────────────
@@ -562,12 +602,14 @@ export async function saveConfig(
       mirrorReleases: false,
       mirrorLFS: false,
       mirrorMetadata: false,
+      ...(overrides.mirrorOptions || {}),
       metadataComponents: {
         issues: false,
         pullRequests: false,
         labels: false,
         milestones: false,
         wiki: false,
+        ...(overrides.mirrorOptions?.metadataComponents || {}),
       },
     },
     advancedOptions: {
@@ -585,17 +627,8 @@ export async function saveConfig(
     failOnStatusCode: false,
   });
 
-  const status = resp.status();
-  console.log(`[App] Save config response: ${status}`);
-
-  if (status >= 400) {
-    const body = await resp.text();
-    console.log(`[App] Config error body: ${body}`);
-  }
-
-  expect(status, "Config save should not return server error").toBeLessThan(
-    500,
-  );
+  // 201 when the first save creates the configuration, 200 after.
+  expect([200, 201], `Config save: ${resp.status()} ${await resp.text()}`).toContain(resp.status());
 }
 
 // ─── Dashboard / repo helpers ────────────────────────────────────────────────
@@ -678,4 +711,90 @@ export async function triggerSyncRepo(
     await new Promise((r) => setTimeout(r, waitMs));
   }
   return status;
+}
+
+// ─── Waiting for one repository's job ───────────────────────────────────────
+
+/** The app's row for one repository. */
+export async function getRepository(
+  request: APIRequestContext,
+  cookies: string,
+  id: string,
+): Promise<any> {
+  const resp = await request.get(`${APP_URL}/api/repositories/${id}`, {
+    headers: { Cookie: cookies },
+    failOnStatusCode: false,
+  });
+  expect(resp.status(), await resp.text()).toBe(200);
+  return (await resp.json()).repository;
+}
+
+/** The app's row for a source repository, by owner/name. */
+export async function findRepository(
+  request: APIRequestContext,
+  cookies: string,
+  fullName: string,
+): Promise<any | undefined> {
+  const { repos } = await getRepositoryIds(request, cookies);
+  return repos.find((r: any) => r.fullName?.toLowerCase() === fullName.toLowerCase());
+}
+
+const FINISHED = ["mirrored", "synced", "failed", "pending-approval"];
+
+/**
+ * Start a mirror, sync or approval for one repository and wait until its
+ * row is written with a finished status. Rows keep updatedAt in whole
+ * seconds, so the call waits a moment first: any write after it lands in a
+ * later second than the row it started from.
+ */
+export async function runRepoJob(
+  request: APIRequestContext,
+  cookies: string,
+  id: string,
+  job: "mirror-repo" | "sync-repo" | { approve: "approve" | "dismiss" },
+  { timeout = 120_000 }: { timeout?: number } = {},
+): Promise<any> {
+  const before = await getRepository(request, cookies, id);
+  await new Promise((r) => setTimeout(r, 1_100));
+  const [path, data] =
+    typeof job === "string"
+      ? [`/api/job/${job}`, { repositoryIds: [id] }]
+      : ["/api/job/approve-sync", { repositoryIds: [id], action: job.approve }];
+  const resp = await request.post(`${APP_URL}${path}`, {
+    headers: { "Content-Type": "application/json", Cookie: cookies },
+    data,
+    failOnStatusCode: false,
+  });
+  expect(resp.status(), `${path}: ${await resp.text()}`).toBe(200);
+  if (typeof job !== "string" && job.approve === "dismiss") {
+    return getRepository(request, cookies, id);
+  }
+
+  let row: any;
+  await waitFor(
+    async () => {
+      row = await getRepository(request, cookies, id);
+      return FINISHED.includes(row.status) && row.updatedAt !== before.updatedAt;
+    },
+    { timeout, interval: 1_000, label: `${before.fullName} ${typeof job === "string" ? job : "approval"}` },
+  );
+  return row;
+}
+
+// ─── Fake GitHub management ─────────────────────────────────────────────────
+
+export async function fakeGitHub(
+  request: APIRequestContext,
+  method: "POST" | "PATCH",
+  path: string,
+  data: unknown,
+): Promise<any> {
+  const resp = await request.fetch(`${FAKE_GITHUB_URL}/___mgmt${path}`, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    data,
+    failOnStatusCode: false,
+  });
+  expect(resp.ok(), `${method} ${path}: ${resp.status()} ${await resp.text()}`).toBeTruthy();
+  return resp.json();
 }
