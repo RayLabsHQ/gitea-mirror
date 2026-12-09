@@ -10,7 +10,7 @@ canonical: "https://gitea-mirror.raylabs.io/es/use-cases/backup-codeberg-forgejo
 
 ## De Gitea a Gitea es un caso de uso real
 
-Muchos proyectos viven en Codeberg o en el Forgejo de otra persona. Muchos homelabs tienen dos instancias de Gitea, una a la que la gente hace push y otra que solo existe como copia. Desde la versión 3.30, Gitea Mirror cubre ambos casos: el desplegable **Source** tiene la opción **Gitea / Forgejo**, y el desplegable **Destination** tiene **Forgejo** junto a Gitea.
+Muchos proyectos viven en Codeberg o en el Forgejo de otra persona. Muchos homelabs tienen dos instancias de Gitea, una a la que la gente hace push y otra que solo existe como copia. Desde la versión 3.30, Gitea Mirror cubre ambos casos: el desplegable **Origen** tiene la opción **Gitea / Forgejo**, y el desplegable **Destino** tiene **Forgejo** junto a Gitea.
 
 Los dos empezaron como beta y ahora tienen soporte completo. Forgejo y Gitea comparten la misma API, así que todo lo que admite el camino de Gitea funciona.
 
@@ -25,17 +25,17 @@ Los dos empezaron como beta y ahora tienen soporte completo. Forgejo y Gitea com
 
 ### 1. Elige el origen
 
-Abre **Configuración → Connections** y pon **Source** en **Gitea / Forgejo**. **Instance URL** apunta a Codeberg de forma predeterminada; sustitúyela por la URL base de tu propia instancia si los repositorios están ahí. Si la instancia se sirve bajo una ruta, inclúyela, por ejemplo `http://gitea.local:3000/gitea`. Escribe el nombre de usuario en esa instancia.
+Abre **Configuración → Conexiones** y pon **Origen** en **Gitea / Forgejo**. **URL de la instancia** apunta a Codeberg de forma predeterminada; sustitúyela por la URL base de tu propia instancia si los repositorios están ahí. Si la instancia se sirve bajo una ruta, inclúyela, por ejemplo `http://gitea.local:3000/gitea`. Escribe el nombre de usuario en esa instancia.
 
 ### 2. Crea el token
 
-En la instancia de origen, abre **Settings → Applications** y genera un token con acceso de lectura a repositorios, usuario y organización. Pégalo y haz clic en **Test**. Para repositorios públicos el token es opcional: sin él, Gitea Mirror ve los repositorios públicos del usuario configurado y sus estrellas, y añadir un repositorio público por URL también funciona.
+En la instancia de origen, abre **Configuración → Aplicaciones** y genera un token con acceso de lectura a repositorios, usuario y organización. Pégalo y haz clic en **Probar**. Para repositorios públicos el token es opcional: sin él, Gitea Mirror ve los repositorios públicos del usuario configurado y sus estrellas, y añadir un repositorio público por URL también funciona.
 
 ### 3. Importa y replica
 
-Usa **Import repositories** en la tarjeta Sources para descubrir los repositorios que el token puede ver, o pega la URL de un solo repositorio en **Repositorios → Add Repository**. Un enlace de Codeberg como `https://codeberg.org/forgejo/forgejo` rellena el propietario y el nombre.
+Usa **Importar repositorios** en la tarjeta Orígenes para descubrir los repositorios que el token puede ver, o pega la URL de un solo repositorio en **Repositorios → Añadir repositorio**. Un enlace de Codeberg como `https://codeberg.org/forgejo/forgejo` rellena el propietario y el nombre.
 
-Replica desde la página de repositorios y después activa **Automatic Syncing** en la pestaña **Automation**. Las organizaciones del origen se corresponden con organizaciones de Gitea en el destino con la estrategia **Preserve Structure**, o van a una sola organización con **Single Organization**, igual que con GitHub.
+Replica desde la página de repositorios y después activa **Sincronización automática** en la pestaña **Automatización**. Las organizaciones del origen se corresponden con organizaciones de Gitea en el destino con la estrategia **Conservar estructura**, o van a una sola organización con **Organización única**, igual que con GitHub.
 
 ### 4. Decide qué es para ti el origen
 
@@ -51,7 +51,7 @@ Las incidencias, los pull requests, las etiquetas y los hitos se siguen leyendo 
 
 ## Forgejo como destino
 
-El desplegable **Destination** de la tarjeta del destino ofrece **Forgejo** como tipo propio. Por dentro es el mismo camino de réplica pull de Gitea, porque Forgejo mantuvo la API de Gitea, pero darle nombre permite a la aplicación mostrar el icono y la etiqueta correctos, y registra en cada fila de repositorio en qué host se replicó.
+El desplegable **Destino** de la tarjeta del destino ofrece **Forgejo** como tipo propio. Por dentro es el mismo camino de réplica pull de Gitea, porque Forgejo mantuvo la API de Gitea, pero darle nombre permite a la aplicación mostrar el icono y la etiqueta correctos, y registra en cada fila de repositorio en qué host se replicó.
 
 Ese registro importa cuando cambias de destino. En cuanto hay algo replicado, el destino se bloquea y un cambio pasa por un diálogo de confirmación. Las filas recuerdan dónde se replicaron, y una fila replicada en un host se rechaza en otro hasta que se elimina y se replica de nuevo, para que un token nunca vaya al servidor equivocado. Las réplicas existentes se quedan en el servidor anterior y no se mueven; solo las réplicas nuevas van al servidor nuevo.
 
@@ -59,7 +59,7 @@ Ese registro importa cuando cambias de destino. En cuanto hay algo replicado, el
 
 ## Dos direcciones, dos cuentas
 
-Cada cuenta de Gitea Mirror tiene exactamente un origen y un destino, y la replicación va en un solo sentido. Si quieres una copia de seguridad de Codeberg en tu Gitea y que tu Gitea se envíe a GitHub, eso son dos cuentas en Gitea Mirror: una con origen Gitea / Forgejo y destino Gitea, y otra con origen Gitea y destino GitHub. La segunda usa el motor de push descrito en [Replicar en GitHub o GitLab](/es/use-cases/mirror-to-github-or-gitlab/).
+Cada cuenta de Gitea Mirror tiene un destino, y la replicación va en un solo sentido. Si quieres una copia de seguridad de Codeberg en tu Gitea y que tu Gitea se envíe a GitHub, eso son dos cuentas en Gitea Mirror: una con origen Gitea / Forgejo y destino Gitea, y otra con origen Gitea y destino GitHub. La segunda usa el motor de push descrito en [Replicar en GitHub o GitLab](/es/use-cases/mirror-to-github-or-gitlab/).
 
 La replicación bidireccional queda fuera del alcance a propósito. Una herramienta de copias de seguridad que escribe de vuelta en el origen tiene demasiadas formas de salir mal.
 
@@ -81,7 +81,7 @@ GITEA_TOKEN=your-destination-token
 
 ### ¿Pueden el origen y el destino ser la misma instancia?
 
-Técnicamente sí, con propietarios distintos, pero la limpieza y la reconciliación dan por hecho que el destino solo contiene réplicas bajo los propietarios que revisan. Usa dos instancias si puedes.
+Técnicamente sí, con propietarios distintos, pero la limpieza y la conciliación dan por hecho que el destino solo contiene réplicas bajo los propietarios que revisan. Usa dos instancias si puedes.
 
 ### ¿Forgejo necesita algo especial?
 

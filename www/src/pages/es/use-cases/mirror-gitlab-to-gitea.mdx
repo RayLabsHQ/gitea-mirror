@@ -10,7 +10,7 @@ canonical: "https://gitea-mirror.raylabs.io/es/use-cases/mirror-gitlab-to-gitea/
 
 ## GitLab ya es un origen
 
-Gitea Mirror nació como una herramienta de GitHub a Gitea, y ese sigue siendo el camino predeterminado y el más probado. Desde la versión 3.30, la tarjeta de conexión tiene un desplegable **Source**, y GitLab es una de las opciones. Empezó como beta y ahora tiene soporte completo, tras meses de uso y correcciones contra gitlab.com e instancias autoalojadas.
+Gitea Mirror nació como una herramienta de GitHub a Gitea, y ese sigue siendo el camino predeterminado y el más probado. Desde la versión 3.30, la tarjeta de conexión tiene un desplegable **Origen**, y GitLab es una de las opciones. Empezó como beta y ahora tiene soporte completo, tras meses de uso y correcciones contra gitlab.com e instancias autoalojadas.
 
 El funcionamiento es el mismo que con GitHub. Gitea hace la replicación en sí con su función de réplica pull, que trata a GitLab como un remoto git cualquiera. El trabajo de Gitea Mirror es encontrar tus proyectos a través de la API de GitLab, crear las réplicas en el lugar correcto, mantenerlas según una programación y darse cuenta cuando un proyecto desaparece en el original.
 
@@ -25,29 +25,29 @@ El funcionamiento es el mismo que con GitHub. Gitea hace la replicación en sí 
 
 ### 1. Elige GitLab como origen
 
-Abre **Configuración → Connections**. En la parte superior de la tarjeta del origen, cambia el desplegable **Source** de GitHub a **GitLab**. Aparece un campo **Instance URL**. Déjalo vacío para gitlab.com, o escribe la URL base de tu propia instancia, por ejemplo `https://gitlab.example.com`. El campo de nombre de usuario recibe tu usuario de GitLab.
+Abre **Configuración → Conexiones**. En la parte superior de la tarjeta del origen, cambia el desplegable **Origen** de GitHub a **GitLab**. Aparece un campo **URL de la instancia**. Déjalo vacío para gitlab.com, o escribe la URL base de tu propia instancia, por ejemplo `https://gitlab.example.com`. El campo de nombre de usuario recibe tu usuario de GitLab.
 
-Si ya importaste repositorios desde GitHub, el desplegable muestra un aviso de bloqueo y un botón **Change** en su lugar. Puedes cambiar el origen, pero solo después de un diálogo de confirmación, y los repositorios que importaste antes siguen vinculados a GitHub. Más sobre esto abajo.
+Si ya importaste repositorios desde GitHub, el desplegable muestra un aviso de bloqueo y un botón **Cambiar origen** en su lugar. Puedes cambiar el origen, pero solo después de un diálogo de confirmación, y los repositorios que importaste antes siguen vinculados a GitHub. Más sobre esto abajo.
 
 ### 2. Crea el token
 
-En GitLab, ve a **Preferences → Access tokens** y añade un token con `read_api` y `read_repository`. Pégalo en el campo del token y haz clic en **Test**. La prueba llama a la instancia elegida con ese token y te dice si puede ver tu cuenta.
+En GitLab, ve a **Preferencias → Tokens de acceso** y añade un token con `read_api` y `read_repository`. Pégalo en el campo del token y haz clic en **Probar**. La prueba llama a la instancia elegida con ese token y te dice si puede ver tu cuenta.
 
 Para proyectos públicos puedes prescindir del token. Sin él, Gitea Mirror solo ve los proyectos públicos del usuario configurado, más sus proyectos con estrella, y añadir un único proyecto público por URL sigue funcionando.
 
 ### 3. Importa los proyectos
 
-Haz clic en **Import repositories** en la tarjeta Sources de la página de configuración, o espera al programador si activaste la importación automática. El descubrimiento lista los proyectos que el token puede ver, incluidos los privados y los de los grupos a los que perteneces.
+Haz clic en **Importar repositorios** en la tarjeta Orígenes de la página de configuración, o espera al programador si activaste la importación automática. El descubrimiento lista los proyectos que el token puede ver, incluidos los privados y los de los grupos a los que perteneces.
 
-Para añadir un proyecto sin importar todo, abre **Repositorios → Add Repository** y pega la URL del proyecto. Las rutas anidadas funcionan: `https://gitlab.com/group/subgroup/project` rellena los campos de propietario y nombre a partir de la URL, y un enlace profundo a un merge request o a un árbol de archivos se recorta automáticamente.
+Para añadir un proyecto sin importar todo, abre **Repositorios → Añadir repositorio** y pega la URL del proyecto. Las rutas anidadas funcionan: `https://gitlab.com/group/subgroup/project` rellena los campos de propietario y nombre a partir de la URL, y un enlace profundo a un merge request o a un árbol de archivos se recorta automáticamente.
 
 ### 4. Replica y programa
 
-Replica los proyectos desde la página de repositorios igual que con GitHub. En la pestaña **Automation**, activa **Automatic Syncing** y elige un intervalo. No se usa el intervalo propio de las réplicas pull de Gitea; Gitea Mirror lanza la sincronización por su cuenta, así que la programación que configuras es la que obtienes. Activa **Auto-mirror new repositories** si los proyectos nuevos deben incorporarse sin una importación manual.
+Replica los proyectos desde la página de repositorios igual que con GitHub. En la pestaña **Automatización**, activa **Sincronización automática** y elige un intervalo. No se usa el intervalo propio de las réplicas pull de Gitea; Gitea Mirror lanza la sincronización por su cuenta, así que la programación que configuras es la que obtienes. Activa **Replicar automáticamente repositorios nuevos** si los proyectos nuevos deben incorporarse sin una importación manual.
 
 ## Cómo quedan los grupos de GitLab en Gitea
 
-GitLab anida grupos, Gitea no. Un proyecto en `group/subgroup/project` se replica en la organización de Gitea `group` cuando la estrategia es **Preserve Structure**, y el repositorio conserva `group/subgroup/project` como nombre completo en la tabla de Gitea Mirror, para que puedas seguir distinguiendo los subgrupos. El filtro de organizaciones de los ajustes de réplica compara con el grupo de nivel superior.
+GitLab anida grupos, Gitea no. Un proyecto en `group/subgroup/project` se replica en la organización de Gitea `group` cuando la estrategia es **Conservar estructura**, y el repositorio conserva `group/subgroup/project` como nombre completo en la tabla de Gitea Mirror, para que puedas seguir distinguiendo los subgrupos. El filtro de organizaciones de los ajustes de réplica compara con el grupo de nivel superior.
 
 Dos detalles menores:
 
@@ -87,7 +87,7 @@ Sí, si tanto Gitea Mirror como Gitea confían en esa CA. Gitea Mirror habla con
 
 ### ¿Puedo replicar GitHub y GitLab en el mismo Gitea?
 
-No desde una sola cuenta. Cada usuario de Gitea Mirror tiene un origen, así que crea un segundo usuario para el segundo origen. Ambos pueden apuntar al mismo servidor Gitea.
+Sí. Una cuenta puede conectar varios orígenes, así que añade GitLab junto a GitHub en la tarjeta Orígenes de la página Configuración. Los repositorios de ambos se replican en el mismo Gitea.
 
 ### Importar desde mi GitLab es lento o se agota el tiempo de espera
 

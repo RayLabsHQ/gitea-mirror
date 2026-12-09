@@ -28,7 +28,7 @@ La réplica es idempotente: cada incidencia replicada lleva una marca que la vin
 
 ### El orden importa más que la velocidad
 
-Las incidencias se replican de forma secuencial, una a una, en lugar de enviarse todas en paralelo. Es una decisión deliberada. Crear incidencias a la vez hace que lleguen desordenadas, y Gitea numera las incidencias por orden de llegada. El procesamiento secuencial mantiene el orden de las incidencias de la réplica coherente con el origen, a costa de una primera importación más lenta. Junto con las [solicitudes condicionales basadas en ETag](/es/use-cases/github-api-rate-limits/), las sincronizaciones posteriores solo tocan lo que cambió, así que la parte lenta ocurre una sola vez.
+Las incidencias y los pull requests se copian unos pocos a la vez: 3 incidencias y 5 pull requests en paralelo de forma predeterminada. Gitea numera las incidencias por orden de llegada, así que los elementos creados en paralelo pueden llegar fuera del orden del origen. Poner `MIRROR_ISSUE_CONCURRENCY` y `MIRROR_PULL_REQUEST_CONCURRENCY` a `1` mantiene el orden del origen, a costa de una primera importación más lenta. Junto con las [solicitudes condicionales basadas en ETag](/es/use-cases/github-api-rate-limits/), las sincronizaciones posteriores solo tocan lo que cambió, así que la parte lenta ocurre una sola vez.
 
 ## Pull requests: una conversión honesta, no una imitación
 
@@ -54,7 +54,7 @@ Otras dos partes del estado del proyecto que no están en git se copian cuando l
 
 Todo esto es opcional, opción por opción: incidencias, pull requests, etiquetas, hitos, lanzamientos y wiki tienen cada uno su propio interruptor. Desde la v3.27.0 esos interruptores también existen por repositorio y por organización, y se resuelven primero por repositorio, luego por organización y luego por tu valor global por defecto. Eso permite las combinaciones prácticas: metadatos en todas partes salvo en la organización con 40 000 incidencias, lanzamientos solo para los repositorios desde cuyos archivos despliegas, [LFS desactivado para el único repositorio cuyo almacenamiento LFS está roto](/es/use-cases/mirror-git-lfs-repositories/).
 
-Para los repositorios con estrella hay un interruptor más general y muy útil: "starred code only", que replica el código de [todo lo que has marcado con estrella](/es/use-cases/starred-repos-collection/) y omite los metadatos, ya que rara vez necesitas una copia privada del gestor de incidencias de otra persona.
+Para los repositorios con estrella hay un interruptor más general y muy útil: "Solo código", que replica el código de [todo lo que has marcado con estrella](/es/use-cases/starred-repos-collection/) y omite los metadatos, ya que rara vez necesitas una copia privada del gestor de incidencias de otra persona.
 
 ## Preguntas frecuentes
 
@@ -64,7 +64,7 @@ Son incidencias normales de Gitea, así que nada te lo impide, pero las edicione
 
 ### ¿Coinciden los números de las incidencias entre GitHub y Gitea?
 
-El procesamiento secuencial mantiene el orden coherente, y cada incidencia replicada registra su número en el origen. En una réplica nueva de un repositorio cuyas incidencias se podían replicar todas, los números suelen coincidir; en cualquier caso, la marca registrada es el vínculo fiable.
+Cada incidencia replicada registra su número en el origen. Con los dos ajustes de concurrencia a `1`, los elementos se crean en el orden del origen, así que en una réplica nueva de un repositorio cuyas incidencias se podían replicar todas, los números suelen coincidir. Con los valores predeterminados, algunos pueden quedar fuera de orden. En cualquier caso, la marca registrada es el vínculo fiable.
 
 ### ¿Cuánto tardan los comentarios nuevos en aparecer en la réplica?
 

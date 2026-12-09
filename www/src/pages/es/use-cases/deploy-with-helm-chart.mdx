@@ -101,9 +101,9 @@ kubectl -n gitea-mirror get pods,svc,pvc
 kubectl -n gitea-mirror logs deploy/gitea-mirror --tail=100
 ```
 
-Espera a que aparezca la línea `Runtime server listening` en los registros. Cuando esté listo, abre el host del ingress en el navegador (o haz un port-forward local con `kubectl port-forward svc/gitea-mirror 4321:4321`). Crea la primera cuenta, haz clic en **Configure GitHub** y conecta GitHub y Gitea como en el [inicio rápido](/docs/quickstart/).
+Espera a que aparezca la línea `Runtime server listening` en los registros. Cuando esté listo, abre el host del ingress en el navegador (o haz un port-forward local con `kubectl port-forward svc/gitea-mirror 4321:4321`). Crea la primera cuenta, haz clic en **Configurar GitHub** y conecta GitHub y Gitea como en el [inicio rápido](/docs/quickstart/).
 
-Cuando el pod esté sano, abre **Configuración → Connections** en la interfaz para añadir propietarios de GitHub, elegir una estrategia de destino y activar la replicación de metadatos y LFS.
+Cuando el pod esté sano, abre **Configuración → Conexiones** en la interfaz para añadir propietarios de GitHub, elegir una estrategia de destino y activar la replicación de metadatos y LFS.
 
 ### 4. Mantenlo actualizado
 
@@ -138,7 +138,7 @@ Borra el PVC a mano si quieres empezar de cero: `kubectl delete pvc gitea-mirror
 
 ### ¿Dónde defino los propietarios y las organizaciones de GitHub?
 
-Añade los propietarios desde la pantalla **Configuración → Connections** cuando el release esté en marcha. El chart carga las credenciales y los valores predeterminados, pero el descubrimiento de propietarios se hace en la interfaz.
+Añade los propietarios desde la pantalla **Configuración → Conexiones** cuando el release esté en marcha. El chart carga las credenciales y los valores predeterminados, pero el descubrimiento de propietarios se hace en la interfaz.
 
 ### ¿Puedo gestionar los secretos fuera de Kubernetes?
 
@@ -146,7 +146,7 @@ Sí. Deja `existingSecret` vacío y el chart creará un secreto con los valores 
 
 ### ¿Cómo limito las sincronizaciones para que quepan en mi cuota?
 
-Ajusta `gitea-mirror.automation.schedule_interval` en tu archivo de valores (predeterminado: 3600 segundos = 1 hora). Los valores más bajos significan sincronizaciones más frecuentes; los más altos dan una programación más tranquila. También puedes cambiar el intervalo más tarde desde **Configuración → Automation** en la interfaz web.
+Ajusta `gitea-mirror.automation.schedule_interval` en tu archivo de valores (predeterminado: 3600 segundos = 1 hora). Los valores más bajos significan sincronizaciones más frecuentes; los más altos dan una programación más tranquila. También puedes cambiar el intervalo más tarde desde **Configuración → Automatización** en la interfaz web.
 
 ## Guías relacionadas
 

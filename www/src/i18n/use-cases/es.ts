@@ -184,12 +184,12 @@ const translations: UseCaseTranslations = {
     "adopt-existing-gitea-mirrors": {
       title: "Adoptar réplicas de Gitea existentes",
       summary:
-        "Reconcile compara Gitea con la base de datos, adopta las réplicas creadas a mano o con una herramienta anterior y restablece las filas cuya réplica ya no existe.",
+        "Conciliar con el destino compara Gitea con la base de datos, adopta las réplicas creadas a mano o con una herramienta anterior y restablece las filas cuya réplica ya no existe.",
       painPoint:
         "Una réplica sin fila en la base de datos es invisible para la sincronización y la limpieza, y una base de datos restaurada lista repositorios que ya están ahí.",
       outcome:
         "Una simulación reparte el destino en cuatro grupos, y las dos correcciones opcionales vuelven a alinear filas y réplicas sin eliminar nada.",
-      tags: ["Reconciliación", "Recuperación", "Mantenimiento"],
+      tags: ["Conciliación", "Recuperación", "Mantenimiento"],
     },
     "control-release-asset-storage": {
       title: "Controlar el espacio de los archivos de lanzamiento",

@@ -47,44 +47,44 @@ Espera a que aparezca la línea `Runtime server listening` en los logs antes de 
 1. Crea un token de acceso personal (classic) de GitHub con `repo` activado y, dentro de la sección `admin:org`, marca `read:org` para que la réplica pueda listar los repositorios de las organizaciones. Deja sin marcar `write:org` y `admin:org`.
 2. Inicia sesión en Gitea y crea un token de acceso para una cuenta de administrador o propietario con `write:repository` y `write:organization` (el segundo permiso deja que la réplica cree las organizaciones de destino).
 3. Entra en `http://<host>:4321` y crea una cuenta: el primer usuario es el administrador.
-4. Haz clic en **Configure GitHub** en el panel, o abre **Configuración** desde la barra lateral:
-   - En la pestaña **Connections**, añade tu cuenta de GitHub en **Sources** con **Add source** y luego rellena la URL y el token de Gitea.
+4. Haz clic en **Configurar GitHub** en el panel, o abre **Configuración** desde la barra lateral:
+   - En la pestaña **Conexiones**, añade tu cuenta de GitHub en **Orígenes** con **Añadir origen** y luego rellena la URL y el token de Gitea.
    - Elige la estructura de organizaciones para el destino.
-   - En la pestaña **Automation**, activa **Automatic Syncing**. Se ejecuta a diario a las 22:00, salvo que elijas otra hora.
+   - En la pestaña **Automatización**, activa **Sincronización automática**. Se ejecuta a diario a las 22:00, salvo que elijas otra hora.
 
 ### 3. Prepara tu primera copia de seguridad
 
 En el panel:
 
-1. Haz clic en **Mirror Repository** para un proyecto pequeño de prueba.
+1. Haz clic en **Replicar repositorio** para un proyecto pequeño de prueba.
 2. Abre Gitea y confirma que la réplica aparece con el propietario u organización correctos.
-3. En **Configuración → Mirroring**, abre la tarjeta **Mirror Content** para activar **Repository metadata** y **Git LFS** si dependes de incidencias, wikis o archivos grandes. Los metadatos traen consigo las [incidencias y los pull requests](/es/use-cases/mirror-github-issues-pull-requests/); LFS tiene [su propia guía](/es/use-cases/mirror-git-lfs-repositories/), que conviene leer antes de activarlo para toda la cuenta.
+3. En **Configuración → Réplica**, abre la tarjeta **Contenido de la réplica** para activar **Metadatos del repositorio** y **Objetos de Git LFS** si dependes de incidencias, wikis o archivos grandes. Los metadatos traen consigo las [incidencias y los pull requests](/es/use-cases/mirror-github-issues-pull-requests/); LFS tiene [su propia guía](/es/use-cases/mirror-git-lfs-repositories/), que conviene leer antes de activarlo para toda la cuenta.
 
-Para cubrir más, cambia la estrategia de organizaciones a **Preserve Structure** para que Gitea reproduzca automáticamente la estructura de organizaciones de GitHub.
+Para cubrir más, cambia la estrategia de organizaciones a **Conservar estructura** para que Gitea reproduzca automáticamente la estructura de organizaciones de GitHub.
 
 ### 4. Activa las sincronizaciones automáticas y la limpieza
 
-Abre **Configuración → Automation** en la interfaz web.
+Abre **Configuración → Automatización** en la interfaz web.
 
-- Activa **Automatic syncing** y elige un intervalo acorde a lo actualizada que quieras la réplica (**Every hour** para repositorios activos; **Daily** basta para archivos históricos).
+- Activa **Sincronización automática** y elige un intervalo acorde a lo actualizada que quieras la réplica (**Cada hora** para repositorios activos; **Cada día** basta para archivos históricos).
 - Deja el programador activado: el descubrimiento automático viene con él, así que los repositorios y las estrellas nuevas de GitHub se incorporan en la siguiente pasada.
-- Si quieres que la réplica haga limpieza cuando desaparezcan repositorios de GitHub, activa la tarjeta **Repository Cleanup** y deja la acción en **Archive** para que el historial se conserve.
+- Si quieres que la réplica haga limpieza cuando desaparezcan repositorios de GitHub, activa la tarjeta **Limpieza de repositorios** y deja la acción en **Archivar** para que el historial se conserve.
 
 <figure class="mt-8 flex flex-col items-center">
   <img
     src="/assets/automation.png"
-    alt="La pestaña Automation de Gitea Mirror con Automatic Syncing, Database Maintenance y Destructive Update Protection."
+    alt="La pestaña Automatización de Gitea Mirror con Sincronización automática, Mantenimiento de la base de datos y Protección contra actualizaciones destructivas."
     class="w-full max-w-5xl rounded-xl border border-muted shadow-sm dark:hidden"
     loading="lazy"
   />
   <img
     src="/assets/automation_dark.png"
-    alt="La pestaña Automation de Gitea Mirror con Automatic Syncing, Database Maintenance y Destructive Update Protection."
+    alt="La pestaña Automatización de Gitea Mirror con Sincronización automática, Mantenimiento de la base de datos y Protección contra actualizaciones destructivas."
     class="w-full max-w-5xl rounded-xl border border-muted shadow-sm hidden dark:block"
     loading="lazy"
   />
   <figcaption class="mt-3 text-sm text-muted-foreground text-center">
-    Configura el programador y las reglas de limpieza desde la pestaña Automation para que las réplicas de GitHub se mantengan al día sin tareas cron manuales.
+    Configura el programador y las reglas de limpieza desde la pestaña Automatización para que las réplicas de GitHub se mantengan al día sin tareas cron manuales.
   </figcaption>
 </figure>
 
@@ -118,7 +118,7 @@ Trata la réplica como cualquier otro recurso de recuperación ante desastres:
 
 ### ¿Gitea Mirror copia incidencias, pull requests, lanzamientos y LFS?
 
-Sí. Activa Repository metadata, Releases & tags y Git LFS objects en **Configuración → Mirroring → Mirror Content**. Los pull requests se replican como incidencias enriquecidas, con las ramas enlazadas y sus metadatos.
+Sí. Activa **Metadatos del repositorio**, **Lanzamientos y tags** y **Objetos de Git LFS** en **Configuración → Réplica → Contenido de la réplica**. Los pull requests se replican como incidencias enriquecidas, con las ramas enlazadas y sus metadatos.
 
 ### ¿Cada cuánto debería sincronizar las copias de seguridad de GitHub?
 

@@ -22,7 +22,7 @@ Motivos habituales para hacerlo:
 
 ### 1. Crea una clave
 
-Inicia sesión, abre **Configuración → Access** y busca la tarjeta **API Keys**. Haz clic en **Create API key**, ponle un nombre y elige una caducidad: nunca, 30 días, 90 días o un año. La clave se muestra una sola vez. Cópiala; después solo se ven sus primeros caracteres en la lista.
+Inicia sesión, abre **Configuración → Acceso** y busca la tarjeta **Claves de API**. Haz clic en **Crear clave**, ponle un nombre y elige una caducidad: nunca, 30 días, 90 días o un año. La clave se muestra una sola vez. Cópiala; después solo se ven sus primeros caracteres en la lista.
 
 Las claves empiezan por `gm_`, pertenecen al usuario que las creó y tienen los mismos permisos que la sesión de ese usuario. Se guardan con hash. Revoca una clave desde la misma lista cuando retires un script o se filtre un secreto.
 
@@ -120,7 +120,7 @@ Gitea Mirror tiene que ser accesible desde el runner. En un homelab detrás de N
 
 ## Organizaciones y mantenimiento
 
-`POST /api/sync/organization` con `{"org": "my-org", "role": "member"}` añade una organización, y `POST /api/job/mirror-org` con `{"organizationIds": [...]}` la replica. `POST /api/cleanup/reconcile` compara un destino Gitea o Forgejo con la base de datos y, con `dryRun: false`, adopta las réplicas sin seguimiento o restablece las filas desaparecidas; la [guía de reconciliación](/es/use-cases/adopt-existing-gitea-mirrors/) explica qué toca.
+`POST /api/sync/organization` con `{"org": "my-org", "role": "member"}` añade una organización, y `POST /api/job/mirror-org` con `{"organizationIds": [...]}` la replica. `POST /api/cleanup/reconcile` compara un destino Gitea o Forgejo con la base de datos y, con `dryRun: false`, adopta las réplicas sin seguimiento o restablece las filas desaparecidas; la [guía de conciliación](/es/use-cases/adopt-existing-gitea-mirrors/) explica qué toca.
 
 ## Lo que una clave no puede hacer
 

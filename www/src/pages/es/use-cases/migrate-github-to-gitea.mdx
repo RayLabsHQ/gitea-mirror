@@ -33,14 +33,14 @@ Instala Gitea Mirror junto a tu instancia de Gitea ([Docker](/docs/quickstart/),
 
 1. Crea un token de acceso personal de GitHub con el permiso `repo` (acceso de lectura a todo lo que vas a migrar).
 2. Crea un token de acceso de Gitea con permiso para crear repositorios y organizaciones.
-3. Introduce ambos en la pestaña **Connections** de la página **Configuración**: GitHub en **Sources** y Gitea en el formulario del destino. Los tokens se guardan cifrados con AES-256-GCM.
+3. Introduce ambos en la pestaña **Conexiones** de la página **Configuración**: GitHub en **Orígenes** y Gitea en el formulario del destino. Los tokens se guardan cifrados con AES-256-GCM.
 
 Elige una estrategia de réplica antes de importar nada, porque decide cómo se organizan los espacios de nombres en Gitea:
 
-- **Preserve**: las organizaciones de GitHub pasan a ser organizaciones de Gitea con los mismos nombres. Es la opción adecuada para una migración completa.
-- **Single org**: todo va a una sola organización de Gitea.
-- **Flat user**: todos los repositorios bajo tu cuenta de usuario.
-- **Mixed**: los repositorios personales en una organización, y los de organizaciones conservan su estructura.
+- **Conservar estructura**: las organizaciones de GitHub pasan a ser organizaciones de Gitea con los mismos nombres. Es la opción adecuada para una migración completa.
+- **Organización única**: todo va a una sola organización de Gitea.
+- **Repositorios de usuario**: todos los repositorios bajo tu cuenta de usuario.
+- **Modo mixto**: los repositorios personales en una organización, y los de organizaciones conservan su estructura.
 
 ## Paso 2: importa y replica todo
 
@@ -80,7 +80,7 @@ Los equipos que dejan GitHub a veces necesitan mantener allí una presencia púb
 
 Ninguna de las dos trae nada de vuelta. La replicación bidireccional queda fuera del alcance a propósito.
 
-Si ya creaste algunas réplicas a mano en Gitea antes de configurar la aplicación, ejecuta una vez **Reconcile with destination** desde la tarjeta Repository Cleanup. Adopta esas réplicas en la base de datos para que la sincronización programada y la limpieza las cubran, sin mover ni eliminar nada. Consulta [Adoptar réplicas de Gitea existentes](/es/use-cases/adopt-existing-gitea-mirrors/).
+Si ya creaste algunas réplicas a mano en Gitea antes de configurar la aplicación, ejecuta una vez **Conciliar con el destino** desde la tarjeta Limpieza de repositorios. Adopta esas réplicas en la base de datos para que la sincronización programada y la limpieza las cubran, sin mover ni eliminar nada. Consulta [Adoptar réplicas de Gitea existentes](/es/use-cases/adopt-existing-gitea-mirrors/).
 
 ## Preguntas frecuentes
 
@@ -94,7 +94,7 @@ No, pero cambia de forma. Las discusiones de los pull requests se conservan como
 
 ### ¿Cuánto tarda la primera importación?
 
-Depende del número de repositorios y del volumen de metadatos. Los datos de git van rápido; los repositorios con muchas incidencias tardan más porque las incidencias se replican de una en una para mantener su orden y su numeración. Para una organización típica, cuenta con horas, no con días. Los [límites de solicitudes de la API](/es/use-cases/github-api-rate-limits/) de GitHub se respetan automáticamente, así que una primera importación grande se frena sola en lugar de fallar.
+Depende del número de repositorios y del volumen de metadatos. Los datos de git van rápido; los repositorios con muchas incidencias tardan más porque cada incidencia y cada comentario se copian mediante la API, unos pocos a la vez. Para una organización típica, cuenta con horas, no con días. Los [límites de solicitudes de la API](/es/use-cases/github-api-rate-limits/) de GitHub se respetan automáticamente, así que una primera importación grande se frena sola en lugar de fallar.
 
 ### ¿Y si solo quiero algunos repositorios?
 
