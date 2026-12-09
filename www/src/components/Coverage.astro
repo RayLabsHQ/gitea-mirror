@@ -1,6 +1,16 @@
 ---
 import { Check, Minus } from 'lucide-react';
 import BrandIcon from './BrandIcon.astro';
+import { DEFAULT_LANG, type Lang } from '../i18n/locales';
+import { inlineHtml } from '../i18n/inline';
+import { siteText } from '../i18n/site';
+
+interface Props {
+  lang?: Lang;
+}
+
+const { lang = DEFAULT_LANG } = Astro.props;
+const t = siteText(lang).coverage;
 
 // Source of truth: www/src/pages/docs/sources.mdx, "What each source can mirror"
 const columns = [
@@ -11,42 +21,33 @@ const columns = [
 ] as const;
 
 type Cell = boolean | 'beta';
-const rows: { label: string; detail?: string; values: [Cell, Cell, Cell, Cell] }[] = [
-  { label: 'Code, branches and tags', values: [true, true, true, true] },
-  { label: 'Wiki', values: [true, true, true, false] },
-  { label: 'LFS objects', values: [true, true, true, 'beta'] },
-  { label: 'Releases and their files', values: [true, false, true, false] },
-  { label: 'Issues, labels and milestones', values: [true, false, false, false] },
-  { label: 'Pull requests', detail: 'copied as issues', values: [true, false, false, false] },
-  { label: 'Organizations and starred repos', values: [true, true, true, false] },
-  { label: 'New repositories found on each sync', values: [true, true, true, false] },
-  { label: 'Force-push detection', values: [true, false, false, false] },
-];
+const values: Record<keyof typeof t.rows, [Cell, Cell, Cell, Cell]> = {
+  code: [true, true, true, true],
+  wiki: [true, true, true, false],
+  lfs: [true, true, true, 'beta'],
+  releases: [true, false, true, false],
+  issues: [true, false, false, false],
+  pullRequests: [true, false, false, false],
+  organizations: [true, true, true, false],
+  discovery: [true, true, true, false],
+  forcePush: [true, false, false, false],
+};
+const rows = (Object.keys(values) as (keyof typeof values)[]).map((id) => ({ ...t.rows[id], values: values[id] }));
+const strong = { strong: 'font-medium text-foreground' };
 ---
 
 <section id="coverage" class="border-t border-border">
   <div class="site-container py-20 sm:py-24">
     <div class="grid gap-x-12 gap-y-10 lg:grid-cols-12">
       <div class="min-w-0 lg:col-span-5">
-        <h2 class="section-title">What gets mirrored</h2>
-        <p class="section-lede mt-4">
-          The code always comes across. Everything else depends on what the source's API offers, so here it is per
-          source.
-        </p>
+        <h2 class="section-title">{t.title}</h2>
+        <p class="section-lede mt-4">{t.lede}</p>
         <div class="mt-8 space-y-5 text-[0.9375rem] leading-relaxed text-muted-foreground">
-          <p>
-            <strong class="font-medium text-foreground">Pull requests arrive as issues.</strong> Gitea's API can't import
-            existing pull requests, so each one becomes an issue that lists its author, branches, commits and changed
-            files.
-          </p>
-          <p>
-            <strong class="font-medium text-foreground">Destinations.</strong> Gitea and Forgejo get pull mirrors with
-            everything in the table. GitHub and GitLab, in beta, receive branches and tags only, overwritten on every
-            sync.
-          </p>
+          <p set:html={inlineHtml(t.pullRequests, strong)} />
+          <p set:html={inlineHtml(t.destinations, strong)} />
           <p class="flex flex-wrap gap-x-5 gap-y-1">
-            <a href="/docs/sources/#what-each-source-can-mirror" class="text-link">Details for each source</a>
-            <a href="/docs/destinations/" class="text-link">Destinations</a>
+            <a href="/docs/sources/#what-each-source-can-mirror" class="text-link">{t.sourcesLink}</a>
+            <a href="/docs/destinations/" class="text-link">{t.destinationsLink}</a>
           </p>
         </div>
       </div>
@@ -54,11 +55,11 @@ const rows: { label: string; detail?: string; values: [Cell, Cell, Cell, Cell] }
       <div class="min-w-0 lg:col-span-7">
         <div class="panel overflow-hidden">
           <table class="w-full border-collapse text-[0.9375rem]">
-            <caption class="sr-only">What each source can mirror</caption>
+            <caption class="sr-only">{t.caption}</caption>
             <thead>
               <tr class="border-b border-border">
                 <th scope="col" class="py-3.5 pl-4 text-left align-middle text-sm font-medium text-muted-foreground max-[22rem]:pl-3 sm:pl-5">
-                  Mirrored from
+                  {t.mirroredFrom}
                 </th>
                 {columns.map((col) => (
                   <th scope="col" class="w-[3.1rem] py-3.5 align-middle font-medium last:pr-2 max-sm:last:w-[3.75rem] sm:w-[5.75rem] lg:w-[4.75rem] xl:w-[6.25rem]">
@@ -82,17 +83,17 @@ const rows: { label: string; detail?: string; values: [Cell, Cell, Cell, Cell] }
                       {yes === 'beta' ? (
                         // the pill the app puts on beta options
                         <span class="inline-block rounded-full bg-muted px-1.5 py-0.5 text-[0.625rem] leading-none font-semibold tracking-wider text-muted-foreground sm:px-2 sm:text-[0.6875rem]">
-                          BETA
+                          {t.beta}
                         </span>
                       ) : yes ? (
                         <>
                           <Check className="mx-auto h-[1.1rem] w-[1.1rem] text-success" strokeWidth={2.5} aria-hidden="true" />
-                          <span class="sr-only">Yes</span>
+                          <span class="sr-only">{t.yes}</span>
                         </>
                       ) : (
                         <>
                           <Minus className="mx-auto h-4 w-4 text-muted-foreground/70" aria-hidden="true" />
-                          <span class="sr-only">No</span>
+                          <span class="sr-only">{t.no}</span>
                         </>
                       )}
                     </td>
@@ -102,9 +103,7 @@ const rows: { label: string; detail?: string; values: [Cell, Cell, Cell, Cell] }
             </tbody>
           </table>
         </div>
-        <p class="mt-4 text-[0.8125rem] text-muted-foreground">
-          The Gitea, Forgejo column also covers Codeberg. Git URL means any host you can clone over http(s), in beta.
-        </p>
+        <p class="mt-4 text-[0.8125rem] text-muted-foreground">{t.note}</p>
       </div>
     </div>
   </div>

@@ -1,0 +1,161 @@
+---
+/*
+ * The home page in one language. src/pages/index.astro renders it in English,
+ * src/pages/<prefix>/index.astro in the others.
+ */
+import "../styles/global.css";
+import SiteHeader from "../components/SiteHeader.astro";
+import Alternates from "../components/Alternates.astro";
+import Hero from "../components/Hero.astro";
+import Coverage from "../components/Coverage.astro";
+import CronCompare from "../components/CronCompare.astro";
+import Protection from "../components/Protection.astro";
+import Automation from "../components/Automation.astro";
+import AlsoIncluded from "../components/AlsoIncluded.astro";
+import InstallSection from "../components/InstallSection.astro";
+import Problems from "../components/Problems.astro";
+import HomeFAQ from "../components/HomeFAQ.astro";
+import Closing from "../components/Closing.astro";
+import Footer from "../components/Footer.astro";
+import { DEFAULT_LANG, LANG_INFO, SITE_URL, pathIn, type Lang } from "../i18n/locales";
+import { siteText } from "../i18n/site";
+
+interface Props {
+  lang?: Lang;
+}
+
+const { lang = DEFAULT_LANG } = Astro.props;
+const { meta } = siteText(lang);
+const siteUrl = SITE_URL;
+// English keeps the address it always had, without the slash
+const pageUrl = lang === DEFAULT_LANG ? siteUrl : `${siteUrl}${pathIn(lang, "/")}`;
+const { title, description, keywords } = meta;
+
+const structuredData = {
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  name: "Gitea Mirror",
+  applicationCategory: "DeveloperApplication",
+  operatingSystem: "Linux, macOS, Windows",
+  offers: {
+    "@type": "Offer",
+    price: "0",
+    priceCurrency: "USD",
+  },
+  description,
+  url: pageUrl,
+  license: "https://www.gnu.org/licenses/agpl-3.0.html",
+  author: {
+    "@type": "Organization",
+    name: "RayLabs",
+    url: "https://github.com/RayLabsHQ",
+  },
+  screenshot: [
+    `${siteUrl}/assets/dashboard.png`,
+    `${siteUrl}/assets/repositories.png`,
+    `${siteUrl}/assets/automation.png`,
+  ],
+  featureList: meta.featureList,
+  softwareRequirements: "Docker, Kubernetes, Nix or Bun",
+};
+---
+
+<!doctype html>
+<html lang={lang}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" type="image/x-icon" href="/favicon.ico" />
+    <link rel="icon" type="image/png" href="/assets/logo.png" />
+    <meta name="generator" content={Astro.generator} />
+
+    <!-- Primary Meta Tags -->
+    <title>{title}</title>
+    <meta name="title" content={title} />
+    <meta name="description" content={description} />
+    <meta name="keywords" content={keywords} />
+    <meta
+      name="robots"
+      content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1"
+    />
+    <meta name="author" content="RayLabs" />
+
+    <!-- Open Graph / Facebook -->
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content={pageUrl} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:image" content={`${siteUrl}/og-image.png`} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={meta.ogImageAlt} />
+    <meta property="og:site_name" content="Gitea Mirror" />
+    <meta property="og:locale" content={LANG_INFO[lang].ogLocale} />
+
+    <!-- Twitter -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:url" content={pageUrl} />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={`${siteUrl}/og-image.png`} />
+    <meta name="twitter:creator" content="@RayLabsHQ" />
+
+    <!-- Canonical URL -->
+    <link rel="canonical" href={pageUrl} />
+    <Alternates />
+
+    <!-- Additional Meta Tags -->
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Gitea Mirror" />
+
+    <!-- Structured Data -->
+    <script
+      type="application/ld+json"
+      is:inline
+      set:html={JSON.stringify(structuredData)}
+    />
+
+    <link rel="preconnect" href="https://api.github.com" crossorigin />
+
+    <!-- Theme detection script (prevent flash) -->
+    <script is:inline>
+      (function () {
+        var theme = null;
+        try {
+          theme = localStorage.getItem("theme");
+        } catch (e) {}
+        if (!theme) theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+        document.documentElement.classList.toggle("dark", theme === "dark");
+      })();
+    </script>
+
+    <!-- 100% privacy-first analytics -->
+    <script
+      async
+      src="https://scripts.simpleanalyticscdn.com/latest.js"
+      is:inline></script>
+  </head>
+
+  <body class="min-h-screen bg-background text-foreground antialiased">
+    <SiteHeader lang={lang} />
+
+    <main>
+      <Hero lang={lang} />
+      <Coverage lang={lang} />
+      <Protection lang={lang} />
+      <Automation lang={lang} />
+      <CronCompare lang={lang} />
+      <AlsoIncluded lang={lang} />
+      <InstallSection lang={lang} />
+      <Problems lang={lang} />
+      <HomeFAQ lang={lang} />
+      <Closing lang={lang} />
+    </main>
+
+    <Footer lang={lang} />
+  </body>
+</html>

@@ -1,37 +1,31 @@
 ---
 import { ArrowRight } from 'lucide-react';
+import { DEFAULT_LANG, type Lang } from '../i18n/locales';
+import { localizeHref } from '../i18n/pages';
+import { siteText } from '../i18n/site';
 
+interface Props {
+  lang?: Lang;
+}
+
+const { lang = DEFAULT_LANG } = Astro.props;
+const t = siteText(lang).problems;
 const problems = [
-  {
-    title: 'In case you lose access to GitHub',
-    body: 'Accounts get locked, tokens leak, organizations get deleted. A copy on your own server keeps the code, issues and releases you would otherwise lose with them.',
-    href: '/use-cases/backup-github-repositories/',
-    link: 'GitHub backup guide',
-  },
-  {
-    title: 'To keep the projects you depend on',
-    body: 'Repositories you build on get archived, taken down or rewritten. Mirror the organizations and starred projects you rely on, and keep working if they vanish.',
-    href: '/use-cases/starred-repos-collection/',
-    link: 'Starred repositories guide',
-  },
-  {
-    title: 'To move to your own Gitea',
-    body: 'Mirror everything first, keep it in sync while you check it, and switch over when you are ready. Nothing changes on the source.',
-    href: '/use-cases/migrate-github-to-gitea/',
-    link: 'Migration guide',
-  },
+  { ...t.items.access, href: '/use-cases/backup-github-repositories/' },
+  { ...t.items.depend, href: '/use-cases/starred-repos-collection/' },
+  { ...t.items.move, href: '/use-cases/migrate-github-to-gitea/' },
 ];
 ---
 
 <section class="border-t border-border">
   <div class="site-container py-16 sm:py-20">
     <div class="flex flex-wrap items-end justify-between gap-4">
-      <h2 class="section-title">Why people run it</h2>
-      <a href="/use-cases/" class="text-link text-[0.9375rem]">All guides</a>
+      <h2 class="section-title">{t.title}</h2>
+      <a href={localizeHref(lang, '/use-cases/')} class="text-link text-[0.9375rem]">{t.all}</a>
     </div>
     <div class="mt-10 grid gap-4 md:grid-cols-3">
       {problems.map((p) => (
-        <a href={p.href} class="panel flex min-w-0 flex-col p-5 transition-colors hover:border-border-strong hover:bg-muted/40 focus-visible:border-border-strong sm:p-6">
+        <a href={localizeHref(lang, p.href)} class="panel flex min-w-0 flex-col p-5 transition-colors hover:border-border-strong hover:bg-muted/40 focus-visible:border-border-strong sm:p-6">
           <h3 class="text-[1.0625rem] font-medium tracking-[-0.01em]">{p.title}</h3>
           <p class="mt-2 text-[0.9375rem] leading-relaxed text-muted-foreground">{p.body}</p>
           <span class="mt-auto flex items-center gap-1.5 self-start pt-5 text-sm font-medium">

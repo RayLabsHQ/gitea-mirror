@@ -5,44 +5,23 @@
  * fetched when its tab is hovered or focused, and fades in over the last.
  * On phones each one is a full phone screen.
  */
-const screens = [
-  {
-    id: 'dashboard',
-    label: 'Dashboard',
-    short: 'Dashboard',
-    alt: 'The dashboard: how many repositories are mirrored, when the last sync ran, the repositories with their status, and recent activity',
-  },
-  {
-    id: 'repositories',
-    label: 'Repositories',
-    short: 'Repos',
-    alt: 'The Repositories page: every repository with its owner, organization, last mirrored time and status, and a Sync button on each row',
-  },
-  {
-    id: 'organizations',
-    label: 'Organizations',
-    short: 'Orgs',
-    alt: 'The Organizations page: one card per organization with its role, source, repository counts and mirror status',
-  },
-  {
-    id: 'configuration',
-    label: 'Configuration',
-    short: 'Config',
-    alt: 'The Configuration page on its Connections tab: the sources that repositories are imported from and the Gitea connection',
-  },
-  {
-    id: 'activity',
-    label: 'Activity Log',
-    short: 'Activity',
-    alt: 'The Activity Log: one entry for each sync or mirror with its result and time',
-  },
-];
+import { DEFAULT_LANG, type Lang } from '../i18n/locales';
+import { siteText } from '../i18n/site';
+
+interface Props {
+  lang?: Lang;
+}
+
+const { lang = DEFAULT_LANG } = Astro.props;
+const t = siteText(lang).screens;
+const ids = ['dashboard', 'repositories', 'organizations', 'configuration', 'activity'] as const;
+const screens = ids.map((id) => ({ id, ...t.tabs[id] }));
 const themes = ['light', 'dark'] as const;
 ---
 
 <div class="rise mt-8 sm:mt-10" style="--i:6" data-screens>
   <div class="flex justify-center">
-    <div role="tablist" aria-label="Pages of the app" class="tabs overflow-x-auto">
+    <div role="tablist" aria-label={t.label} class="tabs overflow-x-auto">
       {screens.map((s, i) => (
         <button
           type="button"
