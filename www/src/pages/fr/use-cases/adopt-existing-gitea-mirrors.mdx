@@ -1,12 +1,12 @@
 ---
 layout: ../../../layouts/UseCaseLayout.astro
 lang: fr
-title: "Reprendre des miroirs Gitea existants avec Reconcile"
+title: "Reprendre des miroirs Gitea existants avec la réconciliation"
 description: "Placez sous la gestion de Gitea Mirror les miroirs créés à la main ou avec un ancien outil, et réparez la base de données après une restauration, sans rien supprimer d’un côté ni de l’autre."
 canonical: "https://gitea-mirror.raylabs.io/fr/use-cases/adopt-existing-gitea-mirrors/"
 ---
 
-# Reprendre des miroirs Gitea existants avec Reconcile
+# Reprendre des miroirs Gitea existants avec la réconciliation
 
 ## La base de données est la seule chose que l’application regarde
 
@@ -19,7 +19,7 @@ Cela arrive plus souvent qu’on ne le croit :
 - Vous avez restauré une ancienne sauvegarde de `gitea-mirror.db`, ou démarré avec une base neuve sur une nouvelle machine, alors que Gitea avait tout gardé.
 - Quelqu’un a supprimé un miroir dans Gitea pour libérer de la place, et l’application l’affiche toujours comme en miroir.
 
-Depuis la version 3.31, l’action **Reconcile with destination** compare ce que contient Gitea avec ce que contient la base de données et propose deux corrections facultatives. Elle fonctionne avec les destinations Gitea et Forgejo.
+Depuis la version 3.31, l’action **Rapprocher avec la destination** compare ce que contient Gitea avec ce que contient la base de données et propose deux corrections facultatives. Elle fonctionne avec les destinations Gitea et Forgejo.
 
 ## Prérequis
 
@@ -31,16 +31,16 @@ Depuis la version 3.31, l’action **Reconcile with destination** compare ce que
 
 ### 1. Lancer la simulation
 
-Ouvrez **Configuration → Automation** et trouvez la carte **Repository Cleanup**. Cliquez sur **Reconcile with destination**. La boîte de dialogue lance une simulation dès son ouverture et liste chaque dépôt présent sous les propriétaires de destination de ce compte : l’utilisateur et l’organisation configurés, l’organisation des dépôts étoilés, les organisations définies par des surcharges, et chaque propriétaire vers lequel la base pointe déjà.
+Ouvrez **Configuration → Automatisation** et trouvez la carte **Nettoyage des dépôts**. Cliquez sur **Rapprocher avec la destination**. La boîte de dialogue lance une simulation dès son ouverture et liste chaque dépôt présent sous les propriétaires de destination de ce compte : l’utilisateur et l’organisation configurés, l’organisation des dépôts étoilés, les organisations définies par des surcharges, et chaque propriétaire vers lequel la base pointe déjà.
 
 Le résultat est réparti en quatre groupes.
 
 | Groupe | Ce que cela signifie | Correction proposée |
 |---|---|---|
-| Sur la destination, absent de la base | Des miroirs de votre source que l’application ne connaît pas | Adopter |
-| Dans la base, disparu de la destination | Des lignes marquées en miroir dont le dépôt n’existe plus | Réinitialiser |
+| Sur la destination, pas dans la base de données | Des miroirs de votre source que l’application ne connaît pas | Adopter |
+| Dans la base de données, absents de la destination | Des lignes marquées en miroir dont le dépôt n’existe plus | Réinitialiser |
 | Non géré par gitea-mirror | Des dépôts natifs et des miroirs d’autres hôtes | Aucune, listé pour information |
-| Impossible à vérifier | La vérification de présence elle-même a échoué | Aucune, laissé tel quel |
+| Vérification impossible | La vérification de présence elle-même a échoué | Aucune, laissé tel quel |
 
 Un compteur de lignes saines indique combien de lignes correspondent. Si certaines lignes ont été mises en miroir vers une destination précédente, la boîte de dialogue indique combien ont été exclues de la comparaison ; leur absence ici est normale et elles ne sont pas considérées comme manquantes.
 
@@ -52,13 +52,13 @@ Tout le reste tombe dans le groupe non géré : les dépôts qui ne sont pas du
 
 ### 3. Adopter
 
-Cochez **Adopt** et appliquez. Pour chaque miroir non suivi, l’application crée une ligne à partir de l’URL source du miroir, en privilégiant les métadonnées de la source elle-même et en se rabattant sur ce que Gitea indique si la recherche sur la source ne renvoie rien (un dépôt privé sans jeton, par exemple, prend son attribut privé depuis Gitea).
+Cochez **Adopter N miroirs non suivis** (N est leur nombre) et appliquez. Pour chaque miroir non suivi, l’application crée une ligne à partir de l’URL source du miroir, en privilégiant les métadonnées de la source elle-même et en se rabattant sur ce que Gitea indique si la recherche sur la source ne renvoie rien (un dépôt privé sans jeton, par exemple, prend son attribut privé depuis Gitea).
 
 La nouvelle ligne enregistre l’emplacement actuel du miroir et l’y épingle, même si votre stratégie de miroir placerait un nouveau miroir ailleurs. C’est voulu : la synchronisation suivante met à jour le miroir existant au lieu de créer une seconde copie dans la « bonne » organisation. L’adoption insère les lignes en respectant l’index unique existant sur l’utilisateur et le nom complet, elle ne peut donc pas créer de doublons.
 
 ### 4. Réinitialiser
 
-Cochez **Reset** et appliquez. Chaque ligne manquante repasse à `imported` avec une note dans son champ d’erreur, et la prochaine mise en miroir recrée le miroir sur Gitea. Une ligne n’est déclarée manquante qu’après qu’une recherche directe à l’emplacement attendu a renvoyé 404. Une vérification qui échoue laisse la ligne intacte et la range sous « impossible à vérifier ».
+Cochez **Réinitialiser N lignes manquantes** et appliquez. Chaque ligne manquante repasse à `imported` avec une note dans son champ d’erreur, et la prochaine mise en miroir recrée le miroir sur Gitea. Une ligne n’est déclarée manquante qu’après qu’une recherche directe à l’emplacement attendu a renvoyé 404. Une vérification qui échoue laisse la ligne intacte et la range sous « Vérification impossible ».
 
 ### 5. Relancer
 

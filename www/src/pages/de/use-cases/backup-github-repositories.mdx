@@ -47,44 +47,44 @@ Warte, bis die Zeile `Runtime server listening` im Log erscheint, bevor du weite
 1. Erstelle ein GitHub Personal Access Token (classic) mit `repo` und setze im Abschnitt `admin:org` das Häkchen bei `read:org`, damit der Mirror die Repositories von Organisationen auflisten kann. `write:org` und `admin:org` bleiben leer.
 2. Melde dich bei Gitea an und erstelle für ein Admin- oder Besitzerkonto ein Zugriffstoken mit `write:repository` und `write:organization` (mit dem zweiten Scope kann der Mirror Zielorganisationen anlegen).
 3. Öffne `http://<host>:4321` und registriere dich. Der erste Benutzer wird Admin.
-4. Klicke im Dashboard auf **Configure GitHub** oder öffne **Konfiguration** in der Seitenleiste:
-   - Füge im Tab **Connections** unter **Sources** mit **Add source** dein GitHub-Konto hinzu und trag dann Gitea-URL und Token ein.
+4. Klicke im Dashboard auf **GitHub konfigurieren** oder öffne **Konfiguration** in der Seitenleiste:
+   - Füge im Tab **Verbindungen** unter **Quellen** mit **Quelle hinzufügen** dein GitHub-Konto hinzu und trag dann Gitea-URL und Token ein.
    - Wähle die Organisationsstruktur für das Ziel.
-   - Schalte im Tab **Automation** die Option **Automatic Syncing** ein. Die Synchronisierung läuft dann täglich um 22:00 Uhr, wenn du keine andere Uhrzeit wählst.
+   - Schalte im Tab **Automatisierung** die Option **Automatische Synchronisierung** ein. Die Synchronisierung läuft dann täglich um 22:00 Uhr, wenn du keine andere Uhrzeit wählst.
 
 ### 3. Den ersten Backup-Job ausprobieren
 
 Im Dashboard:
 
-1. Klicke bei einem kleinen Testprojekt auf **Mirror Repository**.
+1. Klicke bei einem kleinen Testprojekt auf **Repository spiegeln**.
 2. Öffne Gitea und prüfe, ob der Mirror beim richtigen Besitzer bzw. in der richtigen Organisation erscheint.
-3. Öffne unter **Konfiguration → Mirroring** die Karte **Mirror Content** und aktiviere **Repository metadata** und **Git LFS**, wenn du auf Issues, Wikis oder große Dateien angewiesen bist. Mit den Metadaten kommen [Issues und Pull Requests](/de/use-cases/mirror-github-issues-pull-requests/) mit; für LFS gibt es [eine eigene Anleitung](/de/use-cases/mirror-git-lfs-repositories/), die du lesen solltest, bevor du es für das ganze Konto einschaltest.
+3. Öffne unter **Konfiguration → Spiegelung** die Karte **Mirror-Inhalt** und aktiviere **Repository-Metadaten** und **Git-LFS-Objekte**, wenn du auf Issues, Wikis oder große Dateien angewiesen bist. Mit den Metadaten kommen [Issues und Pull Requests](/de/use-cases/mirror-github-issues-pull-requests/) mit; für LFS gibt es [eine eigene Anleitung](/de/use-cases/mirror-git-lfs-repositories/), die du lesen solltest, bevor du es für das ganze Konto einschaltest.
 
-Damit mehr abgedeckt ist, stellst du die Organisationsstrategie auf **Preserve Structure**. Dann bildet Gitea die Organisationsstruktur von GitHub automatisch nach.
+Damit mehr abgedeckt ist, stellst du die Organisationsstrategie auf **Struktur beibehalten**. Dann bildet Gitea die Organisationsstruktur von GitHub automatisch nach.
 
 ### 4. Automatische Synchronisierung und Bereinigung einschalten
 
-Öffne in der Weboberfläche **Konfiguration → Automation**.
+Öffne in der Weboberfläche **Konfiguration → Automatisierung**.
 
-- Aktiviere **Automatic syncing** und wähle ein Intervall, das zu der gewünschten Aktualität passt (**Every hour** für aktive Repositories, **Daily** reicht für Archive).
+- Aktiviere **Automatische Synchronisierung** und wähle ein Intervall, das zu der gewünschten Aktualität passt (**Stündlich** für aktive Repositories, **Täglich** reicht für Archive).
 - Lass den Scheduler eingeschaltet. Die automatische Erkennung gehört dazu, neue GitHub-Repositories und Sterne werden also beim nächsten Durchlauf übernommen.
-- Wenn der Mirror aufräumen soll, sobald Repositories auf GitHub verschwinden, schalte die Karte **Repository Cleanup** ein und lass die Aktion auf **Archive**, damit die Historie erhalten bleibt.
+- Wenn der Mirror aufräumen soll, sobald Repositories auf GitHub verschwinden, schalte die Karte **Repository-Bereinigung** ein und lass die Aktion auf **Archivieren**, damit die Historie erhalten bleibt.
 
 <figure class="mt-8 flex flex-col items-center">
   <img
     src="/assets/automation.png"
-    alt="Der Tab Automation in Gitea Mirror mit Automatic Syncing, Database Maintenance und Destructive Update Protection."
+    alt="Der Tab Automatisierung in Gitea Mirror mit Automatische Synchronisierung, Datenbankwartung und Schutz vor destruktiven Updates."
     class="w-full max-w-5xl rounded-xl border border-muted shadow-sm dark:hidden"
     loading="lazy"
   />
   <img
     src="/assets/automation_dark.png"
-    alt="Der Tab Automation in Gitea Mirror mit Automatic Syncing, Database Maintenance und Destructive Update Protection."
+    alt="Der Tab Automatisierung in Gitea Mirror mit Automatische Synchronisierung, Datenbankwartung und Schutz vor destruktiven Updates."
     class="w-full max-w-5xl rounded-xl border border-muted shadow-sm hidden dark:block"
     loading="lazy"
   />
   <figcaption class="mt-3 text-sm text-muted-foreground text-center">
-    Im Tab Automation stellst du Scheduler und Bereinigungsregeln ein, damit die GitHub-Mirrors ohne eigene Cron-Jobs aktuell bleiben.
+    Im Tab Automatisierung stellst du Scheduler und Bereinigungsregeln ein, damit die GitHub-Mirrors ohne eigene Cron-Jobs aktuell bleiben.
   </figcaption>
 </figure>
 
@@ -118,7 +118,7 @@ Behandle den Mirror wie jeden anderen Baustein deiner Notfallwiederherstellung:
 
 ### Kopiert Gitea Mirror Issues, Pull Requests, Releases und LFS?
 
-Ja. Aktiviere **Repository metadata**, **Releases & tags** und **Git LFS objects** unter **Konfiguration → Mirroring → Mirror Content**. Pull Requests werden als angereicherte Issues mit verknüpften Branches und Metadaten gespiegelt.
+Ja. Aktiviere **Repository-Metadaten**, **Releases & Tags** und **Git-LFS-Objekte** unter **Konfiguration → Spiegelung → Mirror-Inhalt**. Pull Requests werden als angereicherte Issues mit verknüpften Branches und Metadaten gespiegelt.
 
 ### Wie oft sollte ich GitHub-Backups synchronisieren?
 

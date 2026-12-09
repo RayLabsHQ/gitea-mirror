@@ -22,21 +22,21 @@ Shell-Skripte und `git clone --mirror`-Jobs funktionieren, bis sie es nicht mehr
 
 ### 1. Automatische Synchronisierung aktivieren
 
-1. Geh zu **Konfiguration → Automation**.
-2. Schalte **Automatic syncing** ein und wähle ein Intervall passend zu deinem Recovery Point Objective (fang bei aktiven Teams mit **Every hour** an und geh bei Archiven bis **Every 12 hours**). Häufige Prüfungen sind günstig: [Repositories ohne Änderungen kosten fast kein API-Kontingent](/de/use-cases/github-api-rate-limits/).
-3. Prüfe anhand der Zeitstempel **Last sync** und **Next sync** auf der Karte Automation, ob der Scheduler läuft.
+1. Geh zu **Konfiguration → Automatisierung**.
+2. Schalte **Automatische Synchronisierung** ein und wähle ein Intervall passend zu deinem Recovery Point Objective (fang bei aktiven Teams mit **Stündlich** an und geh bei Archiven bis **Alle 12 Stunden**). Häufige Prüfungen sind günstig: [Repositories ohne Änderungen kosten fast kein API-Kontingent](/de/use-cases/github-api-rate-limits/).
+3. Prüfe anhand der Zeitstempel **Letzte Synchronisierung** und **Nächste Synchronisierung** auf der Karte **Automatische Synchronisierung**, ob der Scheduler läuft.
 
 ### 2. Die Liste der Repositories aktuell halten
 
-- Klicke unter **Konfiguration → Connections** auf der Karte Sources auf **Import repositories**, damit das Dashboard alle ausgewählten Repositories, Organisationen und Sterne kennt.
-- Aktiviere **Mirror starred repositories**, wenn deine persönlichen Favoriten gesichert werden sollen, und setz **Starred repos organization**, damit sie in Gitea ordentlich abgelegt werden.
+- Klicke unter **Konfiguration → Verbindungen** auf der Karte **Quellen** auf **Repositories importieren**, damit das Dashboard alle ausgewählten Repositories, Organisationen und Sterne kennt.
+- Aktiviere **Repositories mit Stern**, wenn deine persönlichen Favoriten gesichert werden sollen, und setz **Organisation für Repositories mit Stern**, damit sie in Gitea ordentlich abgelegt werden.
 - Nutze auf der Seite **Repositories** die Zielauswahl direkt in der Tabelle, wenn ein Repository in einer anderen Gitea-Organisation landen soll.
 
 ### 3. Repository-Bereinigung einrichten (optional)
 
-- Schalte, ebenfalls unter **Konfiguration → Automation**, die Karte **Repository Cleanup** ein.
-- Lass die Aktion auf **Archive**, um eine schreibgeschützte Sicherung zu behalten, wenn ein GitHub-Repository verschwindet, oder wechsle zu **Delete**, wenn du einen strikten Mirror brauchst.
-- Schalte **Dry run** nach dem ersten Test aus, damit der Bereinigungsdienst auf seine Funde reagieren kann.
+- Schalte, ebenfalls unter **Konfiguration → Automatisierung**, die Karte **Repository-Bereinigung** ein.
+- Lass die Aktion auf **Archivieren**, um eine schreibgeschützte Sicherung zu behalten, wenn ein GitHub-Repository verschwindet, oder wechsle zu **Löschen**, wenn du einen strikten Mirror brauchst.
+- Schalte **Probelauf** nach dem ersten Test aus, damit der Bereinigungsdienst auf seine Funde reagieren kann.
 
 ### 4. Den Scheduler überwachen
 
@@ -70,14 +70,14 @@ Shell-Skripte und `git clone --mirror`-Jobs funktionieren, bis sie es nicht mehr
 
 ## Die Automatisierung prüfen
 
-- Erzwinge einen Fehler, indem du ein PAT vorübergehend widerrufst; beim nächsten Lauf des Schedulers sollte das Repository im Aktivitätsprotokoll markiert werden. Stell das Token wieder her und bestätige mit **Sync Repository**, dass es wieder läuft.
+- Erzwinge einen Fehler, indem du ein PAT vorübergehend widerrufst; beim nächsten Lauf des Schedulers sollte das Repository im Aktivitätsprotokoll markiert werden. Stell das Token wieder her und bestätige mit **Repository synchronisieren**, dass es wieder läuft.
 - Führe `bun run manage-db check` aus (oder den Health-Check in der Oberfläche), um sicherzugehen, dass Migrationen und Aufgaben sauber sind.
 - Sieh stichprobenartig in die Tabelle **Repositories** oder exportiere die CSV des Aktivitätsprotokolls, um zu prüfen, ob die Zeitstempel bei `Last mirrored` zu deinem Intervall passen.
 
 ## Empfehlungen
 
 - Stimm das Intervall so ab, dass Aktualität und GitHub-Ratenlimits im Gleichgewicht bleiben; die meisten Homelabs liegen zwischen 30 und 120 Minuten.
-- Lass die Bereinigung anfangs auf **Archive**, bis du sicher bist, dass du nichts entfernst, was du noch brauchst.
+- Lass die Bereinigung anfangs auf **Archivieren**, bis du sicher bist, dass du nichts entfernst, was du noch brauchst.
 - Kombiniere die Automatisierung mit der Anleitung [GitHub-Historie dauerhaft bewahren](/de/use-cases/preserve-github-history/), damit du den Kontext behältst und nicht nur den Code.
 
 ## Passende Anleitungen

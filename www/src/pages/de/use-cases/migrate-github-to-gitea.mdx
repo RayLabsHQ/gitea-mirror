@@ -33,14 +33,14 @@ Installiere Gitea Mirror neben deiner Gitea-Instanz ([Docker](/docs/quickstart/)
 
 1. Erstelle ein GitHub Personal Access Token mit dem Scope `repo` (Lesezugriff auf alles, was du migrierst).
 2. Erstelle ein Gitea-Zugriffstoken mit dem Recht, Repositories und Organisationen anzulegen.
-3. Trag beide im Tab **Connections** der Seite **Konfiguration** ein: GitHub unter **Sources**, Gitea im Formular für das Ziel. Tokens werden mit AES-256-GCM verschlüsselt gespeichert.
+3. Trag beide im Tab **Verbindungen** der Seite **Konfiguration** ein: GitHub unter **Quellen**, Gitea im Formular für das Ziel. Tokens werden mit AES-256-GCM verschlüsselt gespeichert.
 
 Wähle eine Mirror-Strategie, bevor du etwas importierst, denn sie bestimmt die Aufteilung der Namensräume in Gitea:
 
-- **Preserve**: GitHub-Organisationen werden zu Gitea-Organisationen mit denselben Namen. Der richtige Standard für eine vollständige Migration.
-- **Single org**: Alles landet in einer einzigen Gitea-Organisation.
-- **Flat user**: Alle Repositories liegen unter deinem Benutzerkonto.
-- **Mixed**: Persönliche Repositories kommen in eine Organisation, Repositories von Organisationen behalten ihre Struktur.
+- **Struktur beibehalten**: GitHub-Organisationen werden zu Gitea-Organisationen mit denselben Namen. Der richtige Standard für eine vollständige Migration.
+- **Eine Organisation**: Alles landet in einer einzigen Gitea-Organisation.
+- **Benutzer-Repositories**: Alle Repositories liegen unter deinem Benutzerkonto.
+- **Gemischter Modus**: Persönliche Repositories kommen in eine Organisation, Repositories von Organisationen behalten ihre Struktur.
 
 ## Schritt 2: Alles importieren und spiegeln
 
@@ -80,7 +80,7 @@ Teams, die von GitHub weggehen, brauchen dort manchmal weiter eine öffentliche 
 
 Keine der beiden holt etwas zurück. Spiegeln in beide Richtungen ist bewusst nicht vorgesehen.
 
-Hast du schon vor dem Einrichten der App einige Mirrors von Hand in Gitea angelegt, führ einmal **Reconcile with destination** auf der Karte **Repository Cleanup** aus. Damit werden diese Mirrors in die Datenbank übernommen, sodass geplante Synchronisierung und Bereinigung sie abdecken, ohne dass etwas verschoben oder gelöscht wird. Siehe [Vorhandene Gitea-Mirrors übernehmen](/de/use-cases/adopt-existing-gitea-mirrors/).
+Hast du schon vor dem Einrichten der App einige Mirrors von Hand in Gitea angelegt, führ einmal **Mit dem Ziel abgleichen** auf der Karte **Repository-Bereinigung** aus. Damit werden diese Mirrors in die Datenbank übernommen, sodass geplante Synchronisierung und Bereinigung sie abdecken, ohne dass etwas verschoben oder gelöscht wird. Siehe [Vorhandene Gitea-Mirrors übernehmen](/de/use-cases/adopt-existing-gitea-mirrors/).
 
 ## Häufige Fragen
 
@@ -94,7 +94,7 @@ Nein, aber sie ändert ihre Form. PR-Diskussionen bleiben als durchsuchbare Gite
 
 ### Wie lange dauert der erste Import?
 
-Das hängt von der Zahl der Repositories und der Menge an Metadaten ab. Git-Daten gehen schnell; Repositories mit vielen Issues dauern länger, weil Issues einzeln gespiegelt werden, damit Reihenfolge und Nummerierung stimmen. Rechne bei einer typischen Organisation mit Stunden, nicht Tagen. Die [API-Ratenlimits](/de/use-cases/github-api-rate-limits/) von GitHub werden automatisch eingehalten, ein großer erster Import bremst sich also selbst, statt zu scheitern.
+Das hängt von der Zahl der Repositories und der Menge an Metadaten ab. Git-Daten gehen schnell; Repositories mit vielen Issues dauern länger, weil jedes Issue und jeder Kommentar über die API kopiert wird, ein paar gleichzeitig. Rechne bei einer typischen Organisation mit Stunden, nicht Tagen. Die [API-Ratenlimits](/de/use-cases/github-api-rate-limits/) von GitHub werden automatisch eingehalten, ein großer erster Import bremst sich also selbst, statt zu scheitern.
 
 ### Was, wenn ich nur einige Repositories will?
 

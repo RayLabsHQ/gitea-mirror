@@ -178,7 +178,7 @@ const translations: UseCaseTranslations = {
       painPoint:
         "Neue Repositories warteten auf den nächsten geplanten Import, und Pipelines konnten den Mirror nicht bitten, aufzuholen.",
       outcome:
-        "Ein Schlüssel im Header x-api-key steuert jeden Endpunkt, den auch die Oberfläche nutzt, mit Ablaufdatum und Widerruf auf der Einstellungsseite.",
+        "Ein Schlüssel im Header x-api-key steuert jeden Endpunkt, den auch die Oberfläche nutzt, mit Ablaufdatum und Widerruf auf der Seite Konfiguration.",
       tags: ["API", "CI/CD", "Automatisierung"],
     },
     "adopt-existing-gitea-mirrors": {

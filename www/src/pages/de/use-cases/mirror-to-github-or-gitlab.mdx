@@ -12,7 +12,7 @@ canonical: "https://gitea-mirror.raylabs.io/de/use-cases/mirror-to-github-or-git
 
 Das übliche Setup von Gitea Mirror kopiert GitHub in ein Gitea, das du betreibst. Manchmal ist die Richtung umgekehrt: Die Repositories liegen auf deinem eigenen Gitea oder Forgejo, und du willst eine Kopie auf GitHub, damit andere sie finden, oder dein Team arbeitet auf GitHub, und du willst sicherheitshalber eine zweite Kopie in einer GitLab-Gruppe.
 
-Seit Version 3.31 bietet das Dropdown **Destination** die Optionen **GitHub** und **GitLab** an, beide als **beta** markiert. Keiner der beiden Hosts hat eine Pull-Mirror-API, die die App nutzen kann (GitHub hat keine, GitLab behält sie kostenpflichtigen Tarifen vor). Deshalb betreibt die App für diese beiden eine Push-Engine, statt das Ziel zum Abrufen aufzufordern.
+Seit Version 3.31 bietet das Dropdown **Ziel** die Optionen **GitHub** und **GitLab** an, beide als **beta** markiert. Keiner der beiden Hosts hat eine Pull-Mirror-API, die die App nutzen kann (GitHub hat keine, GitLab behält sie kostenpflichtigen Tarifen vor). Deshalb betreibt die App für diese beiden eine Push-Engine, statt das Ziel zum Abrufen aufzufordern.
 
 ## Was die Push-Engine tut
 
@@ -60,7 +60,7 @@ Tokens tauchen nie in einer URL auf und werden nie auf die Platte geschrieben. J
 
 ### 1. Das Ziel einrichten
 
-Öffne **Konfiguration → Connections**. Stell auf der Zielkarte **Destination** auf **GitHub** oder **GitLab**. Die Instanz-URL ist mit github.com bzw. gitlab.com vorausgefüllt; ändere sie für GitHub Enterprise Server oder ein selbst gehostetes GitLab. Trag das Konto ein, dem das Token gehört, dann das Token, und klicke auf **Test**.
+Öffne **Konfiguration → Verbindungen**. Stell auf der Zielkarte **Ziel** auf **GitHub** oder **GitLab**. Die Instanz-URL ist mit github.com bzw. gitlab.com vorausgefüllt; ändere sie für GitHub Enterprise Server oder ein selbst gehostetes GitLab. Trag das Konto ein, dem das Token gehört, dann das Token, und klicke auf **Testen**.
 
 Für die Strategie mit einer einzigen Organisation trägst du den Namen der Organisation oder Gruppe ein. GitHub-Organisationen lassen sich nicht über die API anlegen. Leg die Organisation also vorher an und mach den Benutzer des Tokens zum Mitglied mit dem Recht, Repositories anzulegen. Auf GitLab wird eine fehlende Gruppe auf oberster Ebene für dich angelegt.
 
@@ -74,11 +74,11 @@ Füge Repositories wie gewohnt hinzu und spiegle sie. Der erste Lauf für ein Re
 
 ### 4. Zeitplan
 
-Schalte im Tab **Automation** die Option **Automatic Syncing** ein. Jede geplante Synchronisierung holt und pusht erneut. Beide Schritte sind idempotent, ein unterbrochener Lauf läuft also einfach noch einmal.
+Schalte im Tab **Automatisierung** die Option **Automatische Synchronisierung** ein. Jede geplante Synchronisierung holt und pusht erneut. Beide Schritte sind idempotent, ein unterbrochener Lauf läuft also einfach noch einmal.
 
 ## Vorsicht beim automatischen Spiegeln
 
-Bei einem Push-Ziel legt **Auto-mirror new repositories** für alles, was der Import findet, ein Repository auf dem Ziel an. Kann das Token der Quelle ein paar hundert Repositories sehen, sind das ein paar hundert neue Repositories auf GitHub oder in deiner GitLab-Gruppe. Importiere zuerst, sieh dir die Liste an und schalte das automatische Spiegeln erst dann ein.
+Bei einem Push-Ziel legt **Neue Repositories automatisch spiegeln** für alles, was der Import findet, ein Repository auf dem Ziel an. Kann das Token der Quelle ein paar hundert Repositories sehen, sind das ein paar hundert neue Repositories auf GitHub oder in deiner GitLab-Gruppe. Importiere zuerst, sieh dir die Liste an und schalte das automatische Spiegeln erst dann ein.
 
 ## Bereinigung und Wechsel
 
@@ -86,7 +86,7 @@ Löscht die Quelle ein Repository, führt der Bereinigungsdienst die eingestellt
 
 Sobald etwas gespiegelt wurde, wird das Ziel gesperrt, und eine Änderung verlangt eine Bestätigung. Zeilen merken sich, auf welches Ziel sie gespiegelt wurden, und eine Zeile, die auf einen Host gespiegelt wurde, wird auf einem anderen abgelehnt, bis sie entfernt und neu gespiegelt wurde.
 
-Die Aktion **Reconcile with destination** ist für Gitea und Forgejo gedacht. Push-Ziele haben keinen serverseitigen Mirror-Zustand, mit dem sich vergleichen ließe, deshalb wird die Schaltfläche für sie nicht angeboten.
+Die Aktion **Mit dem Ziel abgleichen** ist für Gitea und Forgejo gedacht. Push-Ziele haben keinen serverseitigen Mirror-Zustand, mit dem sich vergleichen ließe, deshalb wird die Schaltfläche für sie nicht angeboten.
 
 ## Feinabstimmung
 

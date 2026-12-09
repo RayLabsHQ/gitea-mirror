@@ -50,7 +50,7 @@ Lass auch **Public URL** (`BETTER_AUTH_URL`) leer, wenn du die App unter `http:/
 
 ### 3. Erste Anmeldung
 
-Öffne `http://<unraid-ip>:4321` im Browser. Das erste angelegte Konto wird Admin. Klicke im Dashboard auf **Configure GitHub**, füge dein GitHub-Token unter **Sources** hinzu und trag Gitea-URL und Token ein.
+Öffne `http://<unraid-ip>:4321` im Browser. Das erste angelegte Konto wird Admin. Klicke im Dashboard auf **GitHub konfigurieren**, füge dein GitHub-Token unter **Quellen** hinzu und trag Gitea-URL und Token ein.
 
 Ein Hinweis speziell für Unraid: Läuft Gitea auf derselben Maschine, nimm die LAN-Adresse (`http://<unraid-ip>:3000`) statt `localhost`, denn `localhost` ist im Container von Gitea Mirror der Container selbst, nicht dein Gitea.
 
@@ -71,7 +71,7 @@ Wähle die Besitzer und Organisationen, die gespiegelt werden sollen, starte die
 - **Container stoppt mit `Read-only file system` auf `/app/certs`**: Du nutzt 3.61.0 oder älter mit Zertifikaten im Ordner für Custom CA. Stell den Zugriffsmodus dieses Ordners auf Lesen/Schreiben oder aktualisiere das Image.
 - **Anmeldeschleifen oder 403-Fehler**: Wenn du **Public URL** gesetzt hast, öffne die App genau unter dieser Adresse. Eine `https`-Public-URL macht das Session-Cookie https-only, eine Anmeldung unter `http://<unraid-ip>:4321` hält also nicht.
 - **Gitea-Verbindung abgelehnt**: Nimm die LAN-IP statt `localhost` und prüfe, ob der Gitea-Container in einem Netzwerk liegt, das der Container von Gitea Mirror erreicht (Bridge-Modus auf demselben Host ist in Ordnung).
-- **Ein Repository scheitert beim Spiegeln immer wieder an der LFS-Stufe**: Schalte LFS für dieses Repository in seinen **Mirror Options** aus. Die [LFS-Anleitung](/de/use-cases/mirror-git-lfs-repositories/) erklärt, warum das passiert.
+- **Ein Repository scheitert beim Spiegeln immer wieder an der LFS-Stufe**: Schalte LFS für dieses Repository in seinen **Mirror-Optionen** aus. Die [LFS-Anleitung](/de/use-cases/mirror-git-lfs-repositories/) erklärt, warum das passiert.
 
 ## Häufige Fragen
 

@@ -10,7 +10,7 @@ canonical: "https://gitea-mirror.raylabs.io/de/use-cases/mirror-gitlab-to-gitea/
 
 ## GitLab ist jetzt eine Quelle
 
-Gitea Mirror hat als Werkzeug für GitHub nach Gitea angefangen, und das ist immer noch der Standardweg und am besten getestet. Seit Version 3.30 hat die Verbindungskarte ein Dropdown **Source**, und GitLab ist eine der Optionen. GitLab startete als Beta und wird inzwischen offiziell unterstützt, nach Monaten im Einsatz und mit Korrekturen gegen gitlab.com und selbst gehostete Instanzen.
+Gitea Mirror hat als Werkzeug für GitHub nach Gitea angefangen, und das ist immer noch der Standardweg und am besten getestet. Seit Version 3.30 hat die Verbindungskarte ein Dropdown **Quelle**, und GitLab ist eine der Optionen. GitLab startete als Beta und wird inzwischen offiziell unterstützt, nach Monaten im Einsatz und mit Korrekturen gegen gitlab.com und selbst gehostete Instanzen.
 
 Die Mechanik ist dieselbe wie bei GitHub. Das eigentliche Spiegeln übernimmt Gitea mit seiner Pull-Mirror-Funktion, die GitLab als ganz normales Git-Remote behandelt. Die Aufgabe von Gitea Mirror ist es, deine Projekte über die GitLab-API zu finden, die Mirrors an der richtigen Stelle anzulegen, sie nach Zeitplan zu synchronisieren und zu bemerken, wenn ein Projekt upstream verschwindet.
 
@@ -25,29 +25,29 @@ Die Mechanik ist dieselbe wie bei GitHub. Das eigentliche Spiegeln übernimmt Gi
 
 ### 1. GitLab als Quelle wählen
 
-Öffne **Konfiguration → Connections**. Stell oben auf der Quellkarte das Dropdown **Source** von GitHub auf **GitLab** um. Es erscheint ein Feld **Instance URL**. Lass es für gitlab.com leer oder trag die Basis-URL deiner eigenen Instanz ein, zum Beispiel `https://gitlab.example.com`. Ins Feld für den Benutzernamen kommt dein GitLab-Benutzername.
+Öffne **Konfiguration → Verbindungen**. Stell oben auf der Quellkarte das Dropdown **Quelle** von GitHub auf **GitLab** um. Es erscheint ein Feld **Instanz-URL**. Lass es für gitlab.com leer oder trag die Basis-URL deiner eigenen Instanz ein, zum Beispiel `https://gitlab.example.com`. Ins Feld für den Benutzernamen kommt dein GitLab-Benutzername.
 
-Hast du schon Repositories von GitHub importiert, zeigt das Dropdown stattdessen einen Sperrhinweis und eine Schaltfläche **Change**. Die Quelle zu wechseln ist erlaubt, aber erst nach einem Bestätigungsdialog, und die vorher importierten Repositories bleiben an GitHub gebunden. Mehr dazu weiter unten.
+Hast du schon Repositories von GitHub importiert, zeigt das Dropdown stattdessen einen Sperrhinweis und eine Schaltfläche **Quelle ändern**. Die Quelle zu wechseln ist erlaubt, aber erst nach einem Bestätigungsdialog, und die vorher importierten Repositories bleiben an GitHub gebunden. Mehr dazu weiter unten.
 
 ### 2. Das Token erstellen
 
-Geh in GitLab zu **Preferences → Access tokens** und leg ein Token mit `read_api` und `read_repository` an. Füg es ins Token-Feld ein und klicke auf **Test**. Der Test ruft die gewählte Instanz mit diesem Token auf und sagt dir, ob es dein Konto sehen kann.
+Geh in GitLab zu **Einstellungen → Zugriffstoken** und leg ein Token mit `read_api` und `read_repository` an. Füg es ins Token-Feld ein und klicke auf **Testen**. Der Test ruft die gewählte Instanz mit diesem Token auf und sagt dir, ob es dein Konto sehen kann.
 
 Für öffentliche Projekte kannst du das Token weglassen. Ohne Token sieht Gitea Mirror nur die öffentlichen Projekte des eingetragenen Benutzers und die Projekte, die er mit Stern markiert hat. Ein einzelnes öffentliches Projekt per URL hinzuzufügen funktioniert trotzdem.
 
 ### 3. Projekte importieren
 
-Klicke auf der Seite Konfiguration auf der Karte Sources auf **Import repositories** oder warte auf den Scheduler, falls du den automatischen Import eingeschaltet hast. Die Erkennung listet die Projekte, die das Token sehen kann, auch private und Projekte in Gruppen, in denen du Mitglied bist.
+Klicke auf der Seite Konfiguration auf der Karte **Quellen** auf **Repositories importieren** oder warte auf den Scheduler, falls du den automatischen Import eingeschaltet hast. Die Erkennung listet die Projekte, die das Token sehen kann, auch private und Projekte in Gruppen, in denen du Mitglied bist.
 
-Um ein einzelnes Projekt hinzuzufügen, ohne alles zu importieren, öffne **Repositories → Add Repository** und füg die URL des Projekts ein. Verschachtelte Pfade sind kein Problem: `https://gitlab.com/group/subgroup/project` füllt die Felder für Besitzer und Name aus der URL, und ein Deep Link in einen Merge Request oder einen Dateibaum wird automatisch gekürzt.
+Um ein einzelnes Projekt hinzuzufügen, ohne alles zu importieren, öffne **Repositories → Repository hinzufügen** und füg die URL des Projekts ein. Verschachtelte Pfade sind kein Problem: `https://gitlab.com/group/subgroup/project` füllt die Felder für Besitzer und Name aus der URL, und ein Deep Link in einen Merge Request oder einen Dateibaum wird automatisch gekürzt.
 
 ### 4. Spiegeln und Zeitplan festlegen
 
-Spiegle die Projekte auf der Seite Repositories wie bei GitHub. Aktiviere im Tab **Automation** die Option **Automatic Syncing** und wähle ein Intervall. Das eigene Pull-Mirror-Intervall von Gitea wird nicht genutzt; Gitea Mirror stößt die Synchronisierung selbst an, damit genau der Zeitplan gilt, den du einstellst. Schalte **Auto-mirror new repositories** ein, wenn neue Projekte ohne manuellen Import übernommen werden sollen.
+Spiegle die Projekte auf der Seite Repositories wie bei GitHub. Aktiviere im Tab **Automatisierung** die Option **Automatische Synchronisierung** und wähle ein Intervall. Das eigene Pull-Mirror-Intervall von Gitea wird nicht genutzt; Gitea Mirror stößt die Synchronisierung selbst an, damit genau der Zeitplan gilt, den du einstellst. Schalte **Neue Repositories automatisch spiegeln** ein, wenn neue Projekte ohne manuellen Import übernommen werden sollen.
 
 ## Wie GitLab-Gruppen in Gitea landen
 
-GitLab verschachtelt Gruppen, Gitea nicht. Ein Projekt unter `group/subgroup/project` wird mit der Strategie **Preserve Structure** in die Gitea-Organisation `group` gespiegelt, und das Repository behält in der Tabelle von Gitea Mirror `group/subgroup/project` als vollständigen Namen, damit du Untergruppen weiterhin auseinanderhalten kannst. Der Organisationsfilter in den Mirror-Einstellungen bezieht sich auf die oberste Gruppe.
+GitLab verschachtelt Gruppen, Gitea nicht. Ein Projekt unter `group/subgroup/project` wird mit der Strategie **Struktur beibehalten** in die Gitea-Organisation `group` gespiegelt, und das Repository behält in der Tabelle von Gitea Mirror `group/subgroup/project` als vollständigen Namen, damit du Untergruppen weiterhin auseinanderhalten kannst. Der Organisationsfilter in den Mirror-Einstellungen bezieht sich auf die oberste Gruppe.
 
 Zwei kleinere Details:
 
@@ -87,7 +87,7 @@ Ja, wenn sowohl Gitea Mirror als auch Gitea der CA vertrauen. Gitea Mirror spric
 
 ### Kann ich GitHub und GitLab in dasselbe Gitea spiegeln?
 
-Nicht aus einem Konto. Jeder Benutzer in Gitea Mirror hat eine Quelle, leg also für die zweite Quelle einen zweiten Benutzer an. Beide können auf denselben Gitea-Server zeigen.
+Ja. Ein Konto kann mehrere Quellen verbinden, füg GitLab also auf der Seite Konfiguration in der Karte Quellen neben GitHub hinzu. Repositories aus beiden landen im selben Gitea.
 
 ### Der Import aus meinem GitLab ist langsam oder läuft in Timeouts
 

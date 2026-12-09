@@ -184,7 +184,7 @@ const translations: UseCaseTranslations = {
     "adopt-existing-gitea-mirrors": {
       title: "Reprendre des miroirs Gitea existants",
       summary:
-        "Reconcile compare Gitea avec la base de données, adopte les miroirs créés à la main ou par un ancien outil, et réinitialise les lignes dont le miroir a disparu.",
+        "La réconciliation compare Gitea avec la base de données, adopte les miroirs créés à la main ou par un ancien outil, et réinitialise les lignes dont le miroir a disparu.",
       painPoint:
         "Un miroir sans ligne dans la base est invisible pour la synchronisation et le nettoyage, et une base restaurée liste des dépôts qui existent déjà.",
       outcome:

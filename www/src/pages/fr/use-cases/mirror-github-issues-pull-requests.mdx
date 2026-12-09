@@ -28,7 +28,7 @@ La mise en miroir est idempotente : chaque ticket en miroir porte un marqueur q
 
 ### L’ordre compte plus que la vitesse
 
-Les tickets sont mis en miroir séquentiellement, un par un, plutôt qu’envoyés en masse en parallèle. Ce choix est délibéré. Créer des tickets en parallèle signifie qu’ils arrivent dans le désordre, et Gitea numérote les tickets dans leur ordre d’arrivée. Le traitement séquentiel garde l’ordre des tickets du miroir cohérent avec la source, au prix d’un premier import plus lent. Combiné aux [requêtes conditionnelles basées sur les ETag](/fr/use-cases/github-api-rate-limits/), les synchronisations suivantes ne touchent qu’à ce qui a changé, si bien que la partie lente n’a lieu qu’une seule fois.
+Les tickets et les pull requests sont copiés quelques-uns à la fois : par défaut, 3 tickets et 5 pull requests en parallèle. Gitea numérote les tickets dans leur ordre d’arrivée, donc des éléments créés en parallèle peuvent arriver dans un autre ordre que sur la source. Régler `MIRROR_ISSUE_CONCURRENCY` et `MIRROR_PULL_REQUEST_CONCURRENCY` à `1` conserve l’ordre de la source, au prix d’un premier import plus lent. Combiné aux [requêtes conditionnelles basées sur les ETag](/fr/use-cases/github-api-rate-limits/), les synchronisations suivantes ne touchent qu’à ce qui a changé, si bien que la partie lente n’a lieu qu’une seule fois.
 
 ## Pull requests : une conversion honnête, pas une imitation
 
@@ -54,7 +54,7 @@ Deux autres éléments de l’état du projet hors de git suivent quand ils sont
 
 Tout cela s’active option par option : tickets, pull requests, labels, jalons, publications et wiki ont chacun leur propre interrupteur. Depuis la v3.27.0, ces interrupteurs existent aussi par dépôt et par organisation, avec la résolution suivante : d’abord le dépôt, puis l’organisation, puis votre valeur globale par défaut. Cela permet les combinaisons utiles en pratique : les métadonnées partout sauf pour l’organisation aux 40 000 tickets, les publications uniquement pour les dépôts dont vous déployez les fichiers, [LFS désactivé pour le seul dépôt dont le stockage LFS est cassé](/fr/use-cases/mirror-git-lfs-repositories/).
 
-Pour les dépôts étoilés, il existe un interrupteur plus large et très utile : « starred code only », qui met en miroir le code de [tout ce que vous avez étoilé](/fr/use-cases/starred-repos-collection/) et ignore les métadonnées, puisque vous avez rarement besoin d’une copie privée du gestionnaire de tickets de quelqu’un d’autre.
+Pour les dépôts étoilés, il existe un interrupteur plus large et très utile : « Mode léger », qui met en miroir le code de [tout ce que vous avez étoilé](/fr/use-cases/starred-repos-collection/) et ignore les métadonnées, puisque vous avez rarement besoin d’une copie privée du gestionnaire de tickets de quelqu’un d’autre.
 
 ## FAQ
 
@@ -64,7 +64,7 @@ Ce sont des tickets Gitea normaux, rien ne vous en empêche donc, mais vos modif
 
 ### Les numéros de tickets correspondent-ils entre GitHub et Gitea ?
 
-Le traitement séquentiel garde un ordre cohérent, et chaque ticket en miroir enregistre son numéro d’origine. Sur un nouveau miroir d’un dépôt dont tous les tickets ont pu être mis en miroir, les numéros correspondent généralement ; dans tous les cas, le marqueur enregistré est le lien fiable.
+Chaque ticket en miroir enregistre son numéro d’origine. Avec les deux réglages de concurrence à `1`, les éléments sont créés dans l’ordre de la source, donc sur un nouveau miroir d’un dépôt dont tous les tickets ont pu être mis en miroir, les numéros correspondent généralement. Avec les valeurs par défaut, certains peuvent arriver dans le désordre. Dans tous les cas, le marqueur enregistré est le lien fiable.
 
 ### À quelle vitesse les nouveaux commentaires apparaissent-ils sur le miroir ?
 

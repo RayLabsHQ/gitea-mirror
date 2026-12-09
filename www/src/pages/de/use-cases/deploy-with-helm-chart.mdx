@@ -101,9 +101,9 @@ kubectl -n gitea-mirror get pods,svc,pvc
 kubectl -n gitea-mirror logs deploy/gitea-mirror --tail=100
 ```
 
-Achte im Log auf die Zeile `Runtime server listening`. Sobald alles bereit ist, öffne den Ingress-Host im Browser (oder leite den Port lokal weiter mit `kubectl port-forward svc/gitea-mirror 4321:4321`). Leg das erste Konto an, klicke dann auf **Configure GitHub** und verbinde GitHub und Gitea wie im [Schnellstart](/docs/quickstart/).
+Achte im Log auf die Zeile `Runtime server listening`. Sobald alles bereit ist, öffne den Ingress-Host im Browser (oder leite den Port lokal weiter mit `kubectl port-forward svc/gitea-mirror 4321:4321`). Leg das erste Konto an, klicke dann auf **GitHub konfigurieren** und verbinde GitHub und Gitea wie im [Schnellstart](/docs/quickstart/).
 
-Wenn der Pod läuft, öffne in der Oberfläche **Konfiguration → Connections**, um GitHub-Besitzer hinzuzufügen, eine Zielstrategie zu wählen und das Spiegeln von Metadaten und LFS zu aktivieren.
+Wenn der Pod läuft, öffne in der Oberfläche **Konfiguration → Verbindungen**, um GitHub-Besitzer hinzuzufügen, eine Zielstrategie zu wählen und das Spiegeln von Metadaten und LFS zu aktivieren.
 
 ### 4. Aktuell halten
 
@@ -138,7 +138,7 @@ Lieber direkt auf eigener Hardware? Dann geht es mit der [Anleitung für Proxmox
 
 ### Wo lege ich GitHub-Besitzer und -Organisationen fest?
 
-Füge Besitzer unter **Konfiguration → Connections** hinzu, sobald das Release läuft. Das Chart setzt Zugangsdaten und Standardwerte, aber die Erkennung der Besitzer passiert in der Oberfläche.
+Füge Besitzer unter **Konfiguration → Verbindungen** hinzu, sobald das Release läuft. Das Chart setzt Zugangsdaten und Standardwerte, aber die Erkennung der Besitzer passiert in der Oberfläche.
 
 ### Kann ich Secrets außerhalb von Kubernetes verwalten?
 
@@ -146,7 +146,7 @@ Ja. Lass `existingSecret` leer, dann legt das Chart ein Secret mit den Werten au
 
 ### Wie drossle ich die Synchronisierungen, damit sie in mein Kontingent passen?
 
-Passe `gitea-mirror.automation.schedule_interval` in deiner Values-Datei an (Standard: 3600 Sekunden = 1 Stunde). Niedrigere Werte bedeuten häufigere Synchronisierungen, höhere einen ruhigeren Zeitplan. Du kannst das Intervall auch später in der Weboberfläche unter **Konfiguration → Automation** ändern.
+Passe `gitea-mirror.automation.schedule_interval` in deiner Values-Datei an (Standard: 3600 Sekunden = 1 Stunde). Niedrigere Werte bedeuten häufigere Synchronisierungen, höhere einen ruhigeren Zeitplan. Du kannst das Intervall auch später in der Weboberfläche unter **Konfiguration → Automatisierung** ändern.
 
 ## Weitere Anleitungen
 

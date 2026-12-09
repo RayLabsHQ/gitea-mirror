@@ -34,9 +34,9 @@ Vous pouvez vérifier si un dépôt est concerné en le migrant manuellement dan
 
 Jusqu’à la v3.27.0, l’option LFS était globale. Cela imposait un mauvais compromis : désactiver LFS partout et perdre le contenu LFS des dépôts où il compte, ou le garder activé et perdre pour de bon les dépôts dont la récupération LFS échoue.
 
-Désormais, l’option se règle par dépôt. Ouvrez le menu à trois points sur la ligne d’un dépôt, choisissez **Mirror Options**, et réglez Git LFS sur **Off** pour le dépôt qui échoue sans cesse. Votre valeur globale par défaut reste activée, chaque autre dépôt garde ses objets LFS, et le dépôt problématique est mis en miroir avec tout son historique git, avec des fichiers pointeurs à la place du contenu impossible à récupérer.
+Désormais, l’option se règle par dépôt. Ouvrez le menu à trois points sur la ligne d’un dépôt, choisissez **Options de miroir**, et réglez **Fichiers Git LFS** sur **Désactivé** pour le dépôt qui échoue sans cesse. Votre valeur globale par défaut reste activée, chaque autre dépôt garde ses objets LFS, et le dépôt problématique est mis en miroir avec tout son historique git, avec des fichiers pointeurs à la place du contenu impossible à récupérer.
 
-La même surcharge existe au niveau de l’organisation : « tout ce qui est sous cette organisation ignore LFS » tient en un seul réglage au lieu de cinquante. Les surcharges se résolvent option par option : d’abord le dépôt, puis l’organisation, puis votre valeur globale par défaut. Tout ce qui reste sur « Inherit » passe au niveau suivant.
+La même surcharge existe au niveau de l’organisation : « tout ce qui est sous cette organisation ignore LFS » tient en un seul réglage au lieu de cinquante. Les surcharges se résolvent option par option : d’abord le dépôt, puis l’organisation, puis votre valeur globale par défaut. Tout ce qui reste sur « Hériter » passe au niveau suivant.
 
 Les autres options de miroir (tickets, pull requests, publications, wiki) peuvent être surchargées de la même façon, ce qui sert bien au-delà de LFS : un dépôt avec d’énormes fichiers de publication peut ignorer les publications, un dépôt dont [l’historique des tickets compte plus que les binaires](/fr/use-cases/mirror-github-issues-pull-requests/) peut ne mettre en miroir que les métadonnées.
 
@@ -56,7 +56,7 @@ Le tableau des dépôts de Gitea Mirror le suit. Les dépôts dans lesquels du c
 
 ### Un dépôt échoue à se mettre en miroir avec LFS activé. Quelle est la solution la plus rapide ?
 
-Réglez Git LFS sur Off dans les Mirror Options de ce dépôt et réessayez. La migration se terminera sans le contenu LFS. Si vous corrigez plus tard le problème côté source, repassez l’option sur Inherit et relancez la mise en miroir.
+Réglez **Fichiers Git LFS** sur **Désactivé** dans les **Options de miroir** de ce dépôt et réessayez. La migration se terminera sans le contenu LFS. Si vous corrigez plus tard le problème côté source, repassez l’option sur **Hériter** et relancez la mise en miroir.
 
 ### Les objets LFS se synchronisent-ils en continu comme les commits ?
 

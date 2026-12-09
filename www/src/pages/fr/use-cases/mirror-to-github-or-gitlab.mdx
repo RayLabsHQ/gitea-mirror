@@ -60,7 +60,7 @@ Les jetons n’apparaissent jamais dans une URL et ne sont jamais écrits sur le
 
 ### 1. Configurer la destination
 
-Ouvrez **Configuration → Connections**. Dans la carte de destination, réglez **Destination** sur **GitHub** ou **GitLab**. L’URL de l’instance est préremplie avec github.com ou gitlab.com ; changez-la pour GitHub Enterprise Server ou un GitLab auto-hébergé. Saisissez le compte auquel appartient le jeton, le jeton, et cliquez sur **Test**.
+Ouvrez **Configuration → Connexions**. Dans la carte de destination, réglez **Destination** sur **GitHub** ou **GitLab**. L’URL de l’instance est préremplie avec github.com ou gitlab.com ; changez-la pour GitHub Enterprise Server ou un GitLab auto-hébergé. Saisissez le compte auquel appartient le jeton, le jeton, et cliquez sur **Tester**.
 
 Pour la stratégie à organisation unique, saisissez le nom de l’organisation ou du groupe. Les organisations GitHub ne peuvent pas être créées via l’API : créez d’abord l’organisation et faites de l’utilisateur du jeton un membre autorisé à créer des dépôts. Sur GitLab, un groupe de premier niveau manquant est créé pour vous.
 
@@ -74,11 +74,11 @@ Ouvrez le dépôt cible depuis le lien du tableau des dépôts et comparez les b
 
 ### 4. Planifier
 
-Activez **Automatic Syncing** dans l’onglet **Automation**. Chaque synchronisation planifiée refait un fetch puis un push. Les deux étapes sont idempotentes : une exécution interrompue est simplement relancée.
+Activez **Synchronisation automatique** dans l’onglet **Automatisation**. Chaque synchronisation planifiée refait un fetch puis un push. Les deux étapes sont idempotentes : une exécution interrompue est simplement relancée.
 
 ## Attention à la mise en miroir automatique
 
-Avec une destination push, **Auto-mirror new repositories** crée un dépôt sur la cible pour tout ce que l’import trouve. Si le jeton de la source voit quelques centaines de dépôts, cela fait quelques centaines de nouveaux dépôts sur GitHub ou dans votre groupe GitLab. Importez d’abord, regardez la liste, et seulement ensuite activez la mise en miroir automatique.
+Avec une destination push, **Mettre en miroir automatiquement les nouveaux dépôts** crée un dépôt sur la cible pour tout ce que l’import trouve. Si le jeton de la source voit quelques centaines de dépôts, cela fait quelques centaines de nouveaux dépôts sur GitHub ou dans votre groupe GitLab. Importez d’abord, regardez la liste, et seulement ensuite activez la mise en miroir automatique.
 
 ## Nettoyage et changement de destination
 
@@ -86,7 +86,7 @@ Quand la source supprime un dépôt, le service de nettoyage applique l’action
 
 Dès que quelque chose a été mis en miroir, la destination est verrouillée, et la changer demande une confirmation. Les lignes se souviennent de la destination vers laquelle elles ont été mises en miroir, et une ligne mise en miroir vers un hôte est refusée sur un autre tant qu’elle n’a pas été retirée puis remise en miroir.
 
-L’action **Reconcile with destination** concerne Gitea et Forgejo. Les cibles push n’ont pas d’état de miroir côté serveur à comparer, le bouton n’est donc pas proposé pour elles.
+L’action **Rapprocher avec la destination** concerne Gitea et Forgejo. Les cibles push n’ont pas d’état de miroir côté serveur à comparer, le bouton n’est donc pas proposé pour elles.
 
 ## Réglages
 

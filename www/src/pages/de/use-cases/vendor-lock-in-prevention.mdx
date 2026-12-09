@@ -23,9 +23,9 @@ GitHub kann Preise, Anmelderegeln oder Nutzungsbedingungen ohne Vorwarnung ände
 
 ### 1. Alles laufend spiegeln
 
-- Füge unter **Konfiguration → Connections** jede GitHub-Organisation, die dir wichtig ist, als Besitzer hinzu. Die automatische Erkennung übernimmt neue Repositories beim nächsten Lauf des Schedulers.
-- Stell die Organisationsstrategie auf **Preserve Structure**, damit Gitea die Organisationsstruktur von GitHub abbildet.
-- Öffne **Mirror Content** und aktiviere Metadaten, Releases und Git LFS, damit [Issues, Pull Requests](/de/use-cases/mirror-github-issues-pull-requests/) und [Binärdateien](/de/use-cases/mirror-git-lfs-repositories/) den Umstieg überstehen.
+- Füge unter **Konfiguration → Verbindungen** jede GitHub-Organisation, die dir wichtig ist, als Besitzer hinzu. Die automatische Erkennung übernimmt neue Repositories beim nächsten Lauf des Schedulers.
+- Stell die Organisationsstrategie auf **Struktur beibehalten**, damit Gitea die Organisationsstruktur von GitHub abbildet.
+- Öffne **Mirror-Inhalt** und aktiviere Metadaten, Releases und Git LFS, damit [Issues, Pull Requests](/de/use-cases/mirror-github-issues-pull-requests/) und [Binärdateien](/de/use-cases/mirror-git-lfs-repositories/) den Umstieg überstehen.
 
 ### 2. Einen Umstieg proben
 
@@ -47,14 +47,14 @@ GitHub kann Preise, Anmelderegeln oder Nutzungsbedingungen ohne Vorwarnung ände
 
 ### 5. Eine zweite Kopie bei einem anderen Anbieter halten
 
-Seit 3.31 muss das Ziel nicht Gitea sein. **Forgejo** ist ein eigenes Ziel, und **GitHub** und **GitLab** sind Push-Ziele (diese beiden als Beta). Ein zweites Konto in Gitea Mirror mit einer GitLab-Gruppe als Ziel gibt dir ohne Mehrkosten eine Kopie auf der Infrastruktur einer anderen Firma, und die Push-Engine hält sie bei jeder Synchronisierung identisch mit der Quelle. Jedes Konto hat eine Quelle und ein Ziel, nutze also ein Konto pro Richtung. Siehe [Nach GitHub oder GitLab spiegeln](/de/use-cases/mirror-to-github-or-gitlab/).
+Seit 3.31 muss das Ziel nicht Gitea sein. **Forgejo** ist ein eigenes Ziel, und **GitHub** und **GitLab** sind Push-Ziele (diese beiden als Beta). Ein zweites Konto in Gitea Mirror mit einer GitLab-Gruppe als Ziel gibt dir ohne Mehrkosten eine Kopie auf der Infrastruktur einer anderen Firma, und die Push-Engine hält sie bei jeder Synchronisierung identisch mit der Quelle. Jedes Konto hat ein Ziel, nutze also ein Konto pro Ziel. Siehe [Nach GitHub oder GitLab spiegeln](/de/use-cases/mirror-to-github-or-gitlab/).
 
 ### 6. Auf Abweichungen achten
 
 - Sieh dir wöchentlich die Übersicht der Repositories an, ob es neue Projekte, Teams oder abweichende Berechtigungen gibt.
-- Prüfe den Tab **Automation**: Ist der Scheduler aktiv, hält die automatische Erkennung die Besitzer aktuell.
+- Prüfe den Tab **Automatisierung**: Ist der Scheduler aktiv, hält die automatische Erkennung die Besitzer aktuell.
 - Nutze das Aktivitätsprotokoll und den Export über `/api/events`, um bei Fehlern zu alarmieren, bevor dein Recovery Point Objective verletzt wird.
-- Führ ab und zu **Reconcile with destination** auf der Karte **Repository Cleanup** aus. Es listet Mirrors auf Gitea, die die Datenbank nicht kennt, und Zeilen, deren Mirror verschwunden ist, und korrigiert beides auf Wunsch, ohne etwas zu löschen. Siehe [Vorhandene Gitea-Mirrors übernehmen](/de/use-cases/adopt-existing-gitea-mirrors/).
+- Führ ab und zu **Mit dem Ziel abgleichen** auf der Karte **Repository-Bereinigung** aus. Es listet Mirrors auf Gitea, die die Datenbank nicht kennt, und Zeilen, deren Mirror verschwunden ist, und korrigiert beides auf Wunsch, ohne etwas zu löschen. Siehe [Vorhandene Gitea-Mirrors übernehmen](/de/use-cases/adopt-existing-gitea-mirrors/).
 
 ## Erfolgskriterien
 
@@ -72,7 +72,7 @@ Seit 3.31 muss das Ziel nicht Gitea sein. **Forgejo** ist ein eigenes Ziel, und 
 
 ### Wie prüfe ich, ob der Mirror noch neue Repositories erfasst?
 
-Sieh unter **Konfiguration → Connections** nach dem Zeitstempel `Last imported` und stell sicher, dass der Scheduler unter **Automation** aktiviert ist. Die automatische Erkennung läuft bei jeder geplanten Synchronisierung.
+Sieh unter **Konfiguration → Verbindungen** nach dem Zeitstempel `Last imported` und stell sicher, dass der Scheduler unter **Automatisierung** aktiviert ist. Die automatische Erkennung läuft bei jeder geplanten Synchronisierung.
 
 ### Welches Intervall sollte ich vor einem möglichen Umstieg nutzen?
 

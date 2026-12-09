@@ -23,8 +23,8 @@ Sterne sind eine persönliche Bibliothek, aber sie verschwinden, wenn die Autore
 
 ### 1. Das Spiegeln der Sterne aktivieren
 
-1. Füge unter **Konfiguration → Connections** dein GitHub-Konto unter **Sources** hinzu, falls es noch nicht da ist.
-2. Aktiviere **Mirror starred repositories** und setz **Starred repos organization** auf einen eigenen Bereich wie `stars-jamie`.
+1. Füge unter **Konfiguration → Verbindungen** dein GitHub-Konto unter **Quellen** hinzu, falls es noch nicht da ist.
+2. Aktiviere **Repositories mit Stern** und setz **Organisation für Repositories mit Stern** auf einen eigenen Bereich wie `stars-jamie`.
 3. Wähle mit der Inhaltsauswahl für Sterne, ob du die vollständigen Metadaten (Issues, Releases, PRs, Wiki) willst oder den schlanken Modus nur mit Code. Nur Code passt für Sterne meistens: [Eine private Kopie des Issue-Trackers anderer Leute brauchst du selten](/de/use-cases/mirror-github-issues-pull-requests/), und es spart eine Menge [API-Kontingent](/de/use-cases/github-api-rate-limits/).
 
 ### 2. Die Sammlung ordnen
@@ -53,9 +53,9 @@ Sterne sind eine persönliche Bibliothek, aber sie verschwinden, wenn die Autore
 
 ### 3. Die Sammlung aktuell halten
 
-- Aktiviere **Automatic syncing** unter **Konfiguration → Automation** und wähle ein Intervall um `1h`, damit neue Sterne schnell auftauchen.
+- Aktiviere **Automatische Synchronisierung** unter **Konfiguration → Automatisierung** und wähle ein Intervall um `1h`, damit neue Sterne schnell auftauchen.
 - Lass den Scheduler laufen. Die automatische Erkennung übernimmt bei jedem Durchlauf neue Sterne, ohne weitere Einstellungen.
-- Wenn Projekte, denen du den Stern entzogen hast, archiviert oder entfernt werden sollen, schalte die Karte **Repository Cleanup** ein und wähle **Archive** (empfohlen) oder **Delete** für einen strikten Mirror.
+- Wenn Projekte, denen du den Stern entzogen hast, archiviert oder entfernt werden sollen, schalte die Karte **Repository-Bereinigung** ein und wähle **Archivieren** (empfohlen) oder **Löschen** für einen strikten Mirror.
 
 ### 4. Die Bibliothek zeigen
 
@@ -66,9 +66,9 @@ Sterne sind eine persönliche Bibliothek, aber sie verschwinden, wenn die Autore
 ## Prüfen, ob die Sammlung funktioniert
 
 1. Gib einem neuen Repository auf GitHub einen Stern.
-2. Warte auf das Intervall oder starte im Dashboard **Sync Repository**, um sofort zu aktualisieren.
+2. Warte auf das Intervall oder starte im Dashboard **Repository synchronisieren**, um sofort zu aktualisieren.
 3. Prüfe, ob das Repository in deiner Organisation `stars` erscheint, mit Issues und Releases.
-4. Entferne den Stern auf GitHub wieder. Steht die Bereinigung auf **Archive**, prüfe, ob der Mirror mit dem Präfix `archived-` umbenannt und als schreibgeschützt markiert wird. Hast du **Delete** gewählt, prüfe, ob er bei der nächsten Synchronisierung verschwindet.
+4. Entferne den Stern auf GitHub wieder. Steht die Bereinigung auf **Archivieren**, prüfe, ob der Mirror mit dem Präfix `archived-` umbenannt und als schreibgeschützt markiert wird. Hast du **Löschen** gewählt, prüfe, ob er bei der nächsten Synchronisierung verschwindet.
 
 ## Was sonst noch hilft
 
@@ -89,7 +89,7 @@ Beides geht. Wähle mit der Inhaltsauswahl für Sterne, ob nur Code gespiegelt w
 
 ### Was passiert, wenn ich einen Stern entferne?
 
-Schalte im Tab **Automation** die Karte **Repository Cleanup** ein und wähle **Archive** (empfohlen), um die Historie schreibgeschützt zu bewahren, oder **Delete** für einen strikten Mirror.
+Schalte im Tab **Automatisierung** die Karte **Repository-Bereinigung** ein und wähle **Archivieren** (empfohlen), um die Historie schreibgeschützt zu bewahren, oder **Löschen** für einen strikten Mirror.
 
 ### Können andere meine Sammlung gefahrlos durchsuchen?
 

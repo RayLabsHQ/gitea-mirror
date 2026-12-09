@@ -47,44 +47,44 @@ Attendez la ligne `Runtime server listening` dans les logs avant de continuer.
 1. Créez un jeton d’accès personnel GitHub (classic) avec `repo` activé et, dans la section `admin:org`, cochez `read:org` pour que le miroir puisse lister les dépôts des organisations. Laissez `write:org` et `admin:org` décochés.
 2. Connectez-vous à Gitea et créez un jeton d’accès pour un compte administrateur ou propriétaire avec `write:repository` et `write:organization` (la seconde portée permet au miroir de créer les organisations de destination).
 3. Ouvrez `http://<host>:4321` et créez un compte : le premier utilisateur devient administrateur.
-4. Cliquez sur **Configure GitHub** dans le tableau de bord, ou ouvrez **Configuration** depuis la barre latérale :
-   - Dans l’onglet **Connections**, ajoutez votre compte GitHub sous **Sources** avec **Add source**, puis renseignez l’URL et le jeton Gitea.
+4. Cliquez sur **Configurer GitHub** dans le tableau de bord, ou ouvrez **Configuration** depuis la barre latérale :
+   - Dans l’onglet **Connexions**, ajoutez votre compte GitHub sous **Sources** avec **Ajouter une source**, puis renseignez l’URL et le jeton Gitea.
    - Choisissez la structure des organisations pour la destination.
-   - Dans l’onglet **Automation**, activez **Automatic Syncing**. La synchronisation tourne tous les jours à 22:00, sauf si vous choisissez une autre heure.
+   - Dans l’onglet **Automatisation**, activez **Synchronisation automatique**. La synchronisation tourne tous les jours à 22:00, sauf si vous choisissez une autre heure.
 
 ### 3. Préparer votre première sauvegarde
 
 Dans le tableau de bord :
 
-1. Cliquez sur **Mirror Repository** pour un petit projet de test.
+1. Cliquez sur **Mettre le dépôt en miroir** pour un petit projet de test.
 2. Ouvrez Gitea et vérifiez que le miroir apparaît sous le bon propriétaire ou la bonne organisation.
-3. Dans **Configuration → Mirroring**, ouvrez la carte **Mirror Content** pour activer **Repository metadata** et **Git LFS** si vous avez besoin des tickets, des wikis ou de gros fichiers. Les métadonnées amènent les [tickets et les pull requests](/fr/use-cases/mirror-github-issues-pull-requests/) ; LFS a [son propre guide](/fr/use-cases/mirror-git-lfs-repositories/), à lire avant de l’activer pour tout le compte.
+3. Dans **Configuration → Mise en miroir**, ouvrez la carte **Contenu du miroir** pour activer **Métadonnées du dépôt** et **Objets Git LFS** si vous avez besoin des tickets, des wikis ou de gros fichiers. Les métadonnées amènent les [tickets et les pull requests](/fr/use-cases/mirror-github-issues-pull-requests/) ; LFS a [son propre guide](/fr/use-cases/mirror-git-lfs-repositories/), à lire avant de l’activer pour tout le compte.
 
-Pour une couverture plus large, passez la stratégie d’organisation sur **Preserve Structure** : Gitea reproduira alors automatiquement la structure de vos organisations GitHub.
+Pour une couverture plus large, passez la stratégie d’organisation sur **Conserver la structure** : Gitea reproduira alors automatiquement la structure de vos organisations GitHub.
 
 ### 4. Activer les synchronisations automatiques et le nettoyage
 
-Ouvrez **Configuration → Automation** dans l’interface web.
+Ouvrez **Configuration → Automatisation** dans l’interface web.
 
-- Activez **Automatic syncing** et choisissez un intervalle selon la fraîcheur voulue pour le miroir (**Every hour** pour les dépôts actifs, **Daily** suffit pour des archives).
+- Activez **Synchronisation automatique** et choisissez un intervalle selon la fraîcheur voulue pour le miroir (**Toutes les heures** pour les dépôts actifs, **Tous les jours** suffit pour des archives).
 - Laissez le planificateur activé : la découverte automatique en fait partie, donc les nouveaux dépôts GitHub et les nouvelles étoiles sont récupérés au passage suivant.
-- Si vous voulez que le miroir fasse le ménage quand des dépôts GitHub disparaissent, activez la carte **Repository Cleanup** et laissez l’action sur **Archive** pour garder l’historique intact.
+- Si vous voulez que le miroir fasse le ménage quand des dépôts GitHub disparaissent, activez la carte **Nettoyage des dépôts** et laissez l’action sur **Archiver** pour garder l’historique intact.
 
 <figure class="mt-8 flex flex-col items-center">
   <img
     src="/assets/automation.png"
-    alt="L’onglet Automation de Gitea Mirror avec Automatic Syncing, Database Maintenance et Destructive Update Protection."
+    alt="L’onglet Automatisation de Gitea Mirror avec Synchronisation automatique, Maintenance de la base de données et Protection contre les mises à jour destructives."
     class="w-full max-w-5xl rounded-xl border border-muted shadow-sm dark:hidden"
     loading="lazy"
   />
   <img
     src="/assets/automation_dark.png"
-    alt="L’onglet Automation de Gitea Mirror avec Automatic Syncing, Database Maintenance et Destructive Update Protection."
+    alt="L’onglet Automatisation de Gitea Mirror avec Synchronisation automatique, Maintenance de la base de données et Protection contre les mises à jour destructives."
     class="w-full max-w-5xl rounded-xl border border-muted shadow-sm hidden dark:block"
     loading="lazy"
   />
   <figcaption class="mt-3 text-sm text-muted-foreground text-center">
-    Configurez le planificateur et les règles de nettoyage depuis l’onglet Automation pour que les miroirs GitHub restent à jour sans tâches cron manuelles.
+    Configurez le planificateur et les règles de nettoyage depuis l’onglet Automatisation pour que les miroirs GitHub restent à jour sans tâches cron manuelles.
   </figcaption>
 </figure>
 
@@ -118,7 +118,7 @@ Traitez le miroir comme n’importe quel autre élément de votre plan de repris
 
 ### Gitea Mirror copie-t-il les tickets, les pull requests, les publications et LFS ?
 
-Oui. Activez Repository metadata, Releases & tags et Git LFS objects dans **Configuration → Mirroring → Mirror Content**. Les pull requests sont mises en miroir sous forme de tickets enrichis, avec les branches liées et les métadonnées.
+Oui. Activez **Métadonnées du dépôt**, **Publications et tags** et **Objets Git LFS** dans **Configuration → Mise en miroir → Contenu du miroir**. Les pull requests sont mises en miroir sous forme de tickets enrichis, avec les branches liées et les métadonnées.
 
 ### À quelle fréquence synchroniser les sauvegardes GitHub ?
 

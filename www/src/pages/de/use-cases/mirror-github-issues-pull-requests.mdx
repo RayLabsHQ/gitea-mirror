@@ -28,7 +28,7 @@ Das Spiegeln ist idempotent: Jedes gespiegelte Issue trägt eine Markierung, die
 
 ### Reihenfolge ist wichtiger als Tempo
 
-Issues werden nacheinander gespiegelt, eins nach dem anderen, statt alle gleichzeitig. Das ist Absicht. Legt man Issues parallel an, kommen sie in falscher Reihenfolge an, und Gitea nummeriert Issues in der Reihenfolge ihres Eintreffens. Die sequenzielle Verarbeitung hält die Reihenfolge der Issues im Mirror im Einklang mit der Quelle, um den Preis eines langsameren ersten Imports. Zusammen mit [bedingten Anfragen auf Basis von ETags](/de/use-cases/github-api-rate-limits/) fassen spätere Synchronisierungen nur an, was sich geändert hat. Der langsame Teil passiert also genau einmal.
+Issues und Pull Requests werden in kleinen Gruppen kopiert: standardmäßig 3 Issues und 5 Pull Requests gleichzeitig. Gitea nummeriert Issues in der Reihenfolge ihres Eintreffens, parallel angelegte Einträge können also von der Reihenfolge der Quelle abweichen. Setzt du `MIRROR_ISSUE_CONCURRENCY` und `MIRROR_PULL_REQUEST_CONCURRENCY` auf `1`, bleibt die Reihenfolge der Quelle erhalten, um den Preis eines langsameren ersten Imports. Zusammen mit [bedingten Anfragen auf Basis von ETags](/de/use-cases/github-api-rate-limits/) fassen spätere Synchronisierungen nur an, was sich geändert hat. Der langsame Teil passiert also genau einmal.
 
 ## Pull Requests: ehrlich umgewandelt statt nachgeahmt
 
@@ -54,7 +54,7 @@ Zwei weitere Teile des Projekts, die nicht in Git liegen, kommen mit, wenn du si
 
 All das schaltest du pro Option ein: Issues, Pull Requests, Labels, Meilensteine, Releases und Wiki haben jeweils einen eigenen Schalter. Seit v3.27.0 gibt es diese Schalter auch pro Repository und pro Organisation. Es gilt zuerst die Einstellung des Repositorys, dann die der Organisation, dann dein globaler Standard. Damit gehen praktische Mischungen: Metadaten überall außer in der Organisation mit 40.000 Issues, Releases nur für die Repositories, aus deren Assets du deployst, [LFS aus für das eine Repository, dessen LFS-Speicher kaputt ist](/de/use-cases/mirror-git-lfs-repositories/).
 
-Für Repositories mit Stern gibt es einen gröberen und sehr nützlichen Schalter: „starred code only“. Er spiegelt den Code von [allem, was du mit einem Stern markiert hast](/de/use-cases/starred-repos-collection/), und lässt die Metadaten weg, denn eine private Kopie des Issue-Trackers anderer Leute brauchst du selten.
+Für Repositories mit Stern gibt es einen gröberen und sehr nützlichen Schalter: „Schlanker Modus“. Er spiegelt den Code von [allem, was du mit einem Stern markiert hast](/de/use-cases/starred-repos-collection/), und lässt die Metadaten weg, denn eine private Kopie des Issue-Trackers anderer Leute brauchst du selten.
 
 ## Häufige Fragen
 
@@ -64,7 +64,7 @@ Es sind normale Gitea-Issues, nichts hält dich also davon ab, aber deine Änder
 
 ### Stimmen die Issue-Nummern zwischen GitHub und Gitea überein?
 
-Die sequenzielle Verarbeitung hält die Reihenfolge stimmig, und jedes gespiegelte Issue speichert seine Nummer in der Quelle. Bei einem frischen Mirror eines Repositorys, dessen Issues sich alle spiegeln ließen, stimmen die Nummern meist überein; die gespeicherte Markierung ist in jedem Fall die verlässliche Verbindung.
+Jedes gespiegelte Issue speichert seine Nummer in der Quelle. Stehen beide Einstellungen für die Parallelität auf `1`, werden die Einträge in der Reihenfolge der Quelle angelegt, und bei einem frischen Mirror eines Repositorys, dessen Issues sich alle spiegeln ließen, stimmen die Nummern meist überein. Mit den Standardwerten können einige aus der Reihe fallen. Die gespeicherte Markierung ist in jedem Fall die verlässliche Verbindung.
 
 ### Wie schnell erscheinen neue Kommentare im Mirror?
 

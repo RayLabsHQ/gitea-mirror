@@ -22,21 +22,21 @@ Les scripts shell et les tâches `git clone --mirror` fonctionnent jusqu’au jo
 
 ### 1. Activer la synchronisation automatique
 
-1. Allez dans **Configuration → Automation**.
-2. Activez **Automatic syncing** et choisissez un intervalle adapté à votre objectif de point de reprise (commencez par **Every hour** pour des équipes actives, allez jusqu’à **Every 12 hours** pour des archives). Des vérifications fréquentes coûtent peu : [les dépôts inchangés ne consomment presque rien du budget d’API](/fr/use-cases/github-api-rate-limits/).
-3. Vérifiez que le planificateur tourne en regardant les horodatages **Last sync** et **Next sync** dans la carte Automation.
+1. Allez dans **Configuration → Automatisation**.
+2. Activez **Synchronisation automatique** et choisissez un intervalle adapté à votre objectif de point de reprise (commencez par **Toutes les heures** pour des équipes actives, allez jusqu’à **Toutes les 12 heures** pour des archives). Des vérifications fréquentes coûtent peu : [les dépôts inchangés ne consomment presque rien du budget d’API](/fr/use-cases/github-api-rate-limits/).
+3. Vérifiez que le planificateur tourne en regardant les horodatages **Dernière synchronisation** et **Prochaine synchronisation** dans la carte **Synchronisation automatique**.
 
 ### 2. Garder la liste des dépôts à jour
 
-- Dans **Configuration → Connections**, cliquez sur **Import repositories** sur la carte Sources pour que le tableau de bord connaisse chaque dépôt, organisation et étoile que vous avez sélectionnés.
-- Activez **Mirror starred repositories** si vous voulez sauvegarder vos favoris personnels, et réglez **Starred repos organization** pour les ranger proprement dans Gitea.
+- Dans **Configuration → Connexions**, cliquez sur **Importer les dépôts** sur la carte **Sources** pour que le tableau de bord connaisse chaque dépôt, organisation et étoile que vous avez sélectionnés.
+- Activez **Dépôts étoilés** si vous voulez sauvegarder vos favoris personnels, et réglez **Organisation des dépôts étoilés** pour les ranger proprement dans Gitea.
 - Utilisez l’éditeur de destination en ligne sur la page **Dépôts** quand un dépôt doit atterrir dans une autre organisation Gitea.
 
 ### 3. Configurer le nettoyage des dépôts (facultatif)
 
-- Toujours dans **Configuration → Automation**, activez la carte **Repository Cleanup**.
-- Laissez l’action sur **Archive** pour garder une sauvegarde en lecture seule quand un dépôt GitHub disparaît, ou passez à **Delete** si vous avez besoin d’un miroir strict.
-- Désactivez **Dry run** après votre premier test pour que le service de nettoyage puisse agir sur ce qu’il trouve.
+- Toujours dans **Configuration → Automatisation**, activez la carte **Nettoyage des dépôts**.
+- Laissez l’action sur **Archiver** pour garder une sauvegarde en lecture seule quand un dépôt GitHub disparaît, ou passez à **Supprimer** si vous avez besoin d’un miroir strict.
+- Désactivez **Simulation** après votre premier test pour que le service de nettoyage puisse agir sur ce qu’il trouve.
 
 ### 4. Surveiller la santé du planificateur
 
@@ -70,14 +70,14 @@ Les scripts shell et les tâches `git clone --mirror` fonctionnent jusqu’au jo
 
 ## Valider l’automatisation
 
-- Provoquez un échec en révoquant temporairement un PAT ; la prochaine exécution du planificateur devrait signaler le dépôt dans le Journal d’activité. Rétablissez le jeton et utilisez **Sync Repository** pour confirmer le retour à la normale.
+- Provoquez un échec en révoquant temporairement un PAT ; la prochaine exécution du planificateur devrait signaler le dépôt dans le Journal d’activité. Rétablissez le jeton et utilisez **Synchroniser le dépôt** pour confirmer le retour à la normale.
 - Lancez `bun run manage-db check` (ou le contrôle de santé de l’interface) pour vous assurer que les migrations et les tâches sont propres.
 - Contrôlez quelques lignes du tableau **Dépôts** ou exportez le CSV du Journal d’activité pour vérifier que les horodatages `Last mirrored` correspondent à l’intervalle configuré.
 
 ## Bonnes pratiques
 
 - Ajustez l’intervalle de synchronisation pour concilier fraîcheur et limites de débit de GitHub ; la plupart des homelabs se situent entre 30 et 120 minutes.
-- Commencez avec l’action de nettoyage sur **Archive** jusqu’à être sûr de ne rien retirer dont vous avez encore besoin.
+- Commencez avec l’action de nettoyage sur **Archiver** jusqu’à être sûr de ne rien retirer dont vous avez encore besoin.
 - Associez l’automatisation au guide [Préserver l’historique GitHub](/fr/use-cases/preserve-github-history/) pour garder le contexte, pas seulement le code.
 
 ## Guides liés
@@ -89,7 +89,7 @@ Les scripts shell et les tâches `git clone --mirror` fonctionnent jusqu’au jo
 
 ### Qu’est-ce qui remplace mes scripts cron ?
 
-Le planificateur intégré gère les intervalles, les nouvelles tentatives et la découverte. Une fois activé, il pilote aussi le nettoyage des dépôts supprimés en amont (Archive/Delete).
+Le planificateur intégré gère les intervalles, les nouvelles tentatives et la découverte. Une fois activé, il pilote aussi le nettoyage des dépôts supprimés en amont (Archiver/Supprimer).
 
 ### Comment être alerté si des sauvegardes échouent ?
 
