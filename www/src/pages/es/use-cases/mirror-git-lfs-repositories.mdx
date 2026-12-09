@@ -34,9 +34,9 @@ Puedes comprobar si un repositorio está afectado migrándolo a mano en la inter
 
 Hasta la v3.27.0, el interruptor de LFS era global. Eso obligaba a un mal compromiso: desactivar LFS en todas partes y perder el contenido LFS de los repositorios donde importa, o mantenerlo activado y perder para siempre los repositorios cuya descarga de LFS falla.
 
-Ahora la opción es por repositorio. Abre el menú de tres puntos en la fila de cualquier repositorio, elige **Mirror Options** y pon Git LFS en **Off** para el repositorio que sigue fallando. Tu valor global por defecto sigue activado, todos los demás repositorios conservan sus objetos LFS, y el repositorio problemático replica todo su historial de git con archivos puntero en lugar del contenido que no se puede descargar.
+Ahora la opción es por repositorio. Abre el menú de tres puntos en la fila de cualquier repositorio, elige **Opciones de réplica** y pon **Archivos de Git LFS** en **Desactivado** para el repositorio que sigue fallando. Tu valor global por defecto sigue activado, todos los demás repositorios conservan sus objetos LFS, y el repositorio problemático replica todo su historial de git con archivos puntero en lugar del contenido que no se puede descargar.
 
-El mismo ajuste existe a nivel de organización, así que "todo lo de esta organización omite LFS" es un solo ajuste y no cincuenta. Los ajustes se resuelven opción por opción: primero el repositorio, luego la organización y luego tu valor global por defecto. Todo lo que se deja en "Inherit" pasa al nivel siguiente.
+El mismo ajuste existe a nivel de organización, así que "todo lo de esta organización omite LFS" es un solo ajuste y no cincuenta. Los ajustes se resuelven opción por opción: primero el repositorio, luego la organización y luego tu valor global por defecto. Todo lo que se deja en "Heredar" pasa al nivel siguiente.
 
 Las demás opciones de réplica (incidencias, pull requests, lanzamientos, wiki) se pueden ajustar de la misma forma, lo que resulta útil más allá de LFS: un repositorio con archivos de lanzamiento enormes puede omitir los lanzamientos, y un repositorio cuyo [historial de incidencias importa más que sus binarios](/es/use-cases/mirror-github-issues-pull-requests/) puede replicar solo los metadatos.
 
@@ -56,7 +56,7 @@ La tabla de repositorios de Gitea Mirror lo registra. Los repositorios en los qu
 
 ### Un repositorio no se replica con LFS activado. ¿Cuál es la solución más rápida?
 
-Pon Git LFS en Off en las Mirror Options de ese repositorio y vuelve a intentarlo. La migración se completará sin el contenido LFS. Si más adelante se resuelve el problema en el origen, vuelve a ponerlo en Inherit y replícalo de nuevo.
+Pon **Archivos de Git LFS** en **Desactivado** en las **Opciones de réplica** de ese repositorio y vuelve a intentarlo. La migración se completará sin el contenido LFS. Si más adelante se resuelve el problema en el origen, vuelve a ponerlo en **Heredar** y replícalo de nuevo.
 
 ### ¿Los objetos LFS se sincronizan continuamente como los commits?
 

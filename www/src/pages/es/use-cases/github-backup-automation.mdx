@@ -22,21 +22,21 @@ Los scripts de shell y las tareas con `git clone --mirror` funcionan hasta que d
 
 ### 1. Activa la sincronización automática
 
-1. Ve a **Configuración → Automation**.
-2. Activa **Automatic syncing** y elige un intervalo acorde a tu objetivo de punto de recuperación (empieza con **Every hour** para equipos activos y alárgalo a **Every 12 hours** para archivos). Comprobar a menudo sale barato: [los repositorios sin cambios casi no gastan presupuesto de la API](/es/use-cases/github-api-rate-limits/).
-3. Confirma que el programador está en marcha mirando las marcas de tiempo **Last sync** y **Next sync** en la tarjeta de Automation.
+1. Ve a **Configuración → Automatización**.
+2. Activa **Sincronización automática** y elige un intervalo acorde a tu objetivo de punto de recuperación (empieza con **Cada hora** para equipos activos y alárgalo a **Cada 12 horas** para archivos). Comprobar a menudo sale barato: [los repositorios sin cambios casi no gastan presupuesto de la API](/es/use-cases/github-api-rate-limits/).
+3. Confirma que el programador está en marcha mirando las marcas de tiempo **Última sincronización** y **Próxima sincronización** en la tarjeta Sincronización automática.
 
 ### 2. Mantén al día la lista de repositorios
 
-- En **Configuración → Connections**, haz clic en **Import repositories** en la tarjeta Sources para que el panel conozca todos los repositorios, organizaciones y estrellas que seleccionaste.
-- Activa **Mirror starred repositories** si quieres copias de seguridad de tus favoritos personales, y define la **Starred repos organization** para tenerlos ordenados en Gitea.
+- En **Configuración → Conexiones**, haz clic en **Importar repositorios** en la tarjeta Orígenes para que el panel conozca todos los repositorios, organizaciones y estrellas que seleccionaste.
+- Activa **Repositorios con estrella** si quieres copias de seguridad de tus favoritos personales, y define la **Organización de repositorios con estrella** para tenerlos ordenados en Gitea.
 - Usa el editor de destino en línea de la página **Repositorios** cuando necesites que un repositorio vaya a otra organización de Gitea.
 
 ### 3. Configura la limpieza de repositorios (opcional)
 
-- Sin salir de **Configuración → Automation**, activa la tarjeta **Repository Cleanup**.
-- Deja la acción en **Archive** para conservar una copia de solo lectura cuando desaparezca un repositorio de GitHub, o cámbiala a **Delete** si necesitas una réplica estricta.
-- Desactiva **Dry run** después de tu primera prueba para que el servicio de limpieza pueda actuar sobre lo que encuentre.
+- Sin salir de **Configuración → Automatización**, activa la tarjeta **Limpieza de repositorios**.
+- Deja la acción en **Archivar** para conservar una copia de solo lectura cuando desaparezca un repositorio de GitHub, o cámbiala a **Eliminar** si necesitas una réplica estricta.
+- Desactiva **Simulación** después de tu primera prueba para que el servicio de limpieza pueda actuar sobre lo que encuentre.
 
 ### 4. Vigila el estado del programador
 
@@ -70,14 +70,14 @@ Los scripts de shell y las tareas con `git clone --mirror` funcionan hasta que d
 
 ## Comprueba la automatización
 
-- Provoca un fallo revocando temporalmente un PAT; la siguiente ejecución del programador debería marcar el repositorio en el registro de actividad. Restaura el token y usa **Sync Repository** para confirmar que se recupera.
+- Provoca un fallo revocando temporalmente un PAT; la siguiente ejecución del programador debería marcar el repositorio en el registro de actividad. Restaura el token y usa **Sincronizar repositorio** para confirmar que se recupera.
 - Ejecuta `bun run manage-db check` (o la comprobación de estado de la interfaz) para asegurarte de que las migraciones y las tareas están limpias.
 - Revisa por muestreo la tabla de **Repositorios** o exporta el CSV del registro de actividad para confirmar que las marcas de tiempo `Last mirrored` coinciden con el intervalo configurado.
 
 ## Buenas prácticas
 
 - Ajusta el intervalo de sincronización para equilibrar frescura y límites de solicitudes de GitHub; la mayoría de los homelabs se mueven entre 30 y 120 minutos.
-- Empieza con la acción de limpieza en **Archive** hasta que estés seguro de que no vas a eliminar algo que todavía necesitas.
+- Empieza con la acción de limpieza en **Archivar** hasta que estés seguro de que no vas a eliminar algo que todavía necesitas.
 - Combina la automatización con la guía [Conservar el historial de GitHub para siempre](/es/use-cases/preserve-github-history/) para mantener el contexto, no solo el código.
 
 ## Otras guías
@@ -89,7 +89,7 @@ Los scripts de shell y las tareas con `git clone --mirror` funcionan hasta que d
 
 ### ¿Qué sustituye a mis scripts de cron?
 
-El programador integrado se encarga de los intervalos, los reintentos y el descubrimiento. Una vez activada, también se encarga de la limpieza de los repositorios borrados en el original (Archive/Delete).
+El programador integrado se encarga de los intervalos, los reintentos y el descubrimiento. Una vez activada, también se encarga de la limpieza de los repositorios borrados en el original (Archivar/Eliminar).
 
 ### ¿Cómo recibo avisos si fallan las copias de seguridad?
 

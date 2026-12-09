@@ -23,16 +23,16 @@ Las cuentas de GitHub se bloquean, los repositorios pasan a privados y hay propi
 
 ### 1. Elige ajustes pensados para archivar
 
-En **Configuración → Mirroring**, abre **Mirror Content**:
+En **Configuración → Réplica**, abre **Contenido de la réplica**:
 
-- Activa **Repository metadata** y elige los componentes que te interesan (incidencias, pull requests, etiquetas, hitos, wiki). Consulta [cómo se traslada cada parte](/es/use-cases/mirror-github-issues-pull-requests/), incluida la forma en que llegan los pull requests.
-- Activa **Mirror releases** y sube el límite de **Latest releases** si necesitas un historial más largo de archivos de lanzamientos.
-- Activa **Git LFS objects** para que los binarios acompañen al repositorio, siempre que LFS esté activado en tu instancia de Gitea. Los repositorios antiguos a veces tienen [almacenes LFS rotos que hacen fallar toda la migración](/es/use-cases/mirror-git-lfs-repositories/); cuando pase, desactiva LFS para ese repositorio.
+- Activa **Metadatos del repositorio** y elige los componentes que te interesan (incidencias, pull requests, etiquetas, hitos, wiki). Consulta [cómo se traslada cada parte](/es/use-cases/mirror-github-issues-pull-requests/), incluida la forma en que llegan los pull requests.
+- Activa **Lanzamientos y tags** y sube el valor de **Conservar últimos** si necesitas un historial más largo de archivos de lanzamientos.
+- Activa **Objetos de Git LFS** para que los binarios acompañen al repositorio, siempre que LFS esté activado en tu instancia de Gitea. Los repositorios antiguos a veces tienen [almacenes LFS rotos que hacen fallar toda la migración](/es/use-cases/mirror-git-lfs-repositories/); cuando pase, desactiva LFS para ese repositorio.
 
 ### 2. Crea una organización de archivo en Gitea
 
 1. En Gitea, crea una organización como `github-archive` y da acceso de solo lectura a quien necesite el historial.
-2. De vuelta en Gitea Mirror, en **Configuración → Connections**, elige la estrategia **Preserve Structure** (o define una organización de destino) para que los repositorios acaben en esa organización de archivo.
+2. De vuelta en Gitea Mirror, en **Configuración → Conexiones**, elige la estrategia **Conservar estructura** (o define una organización de destino) para que los repositorios acaben en esa organización de archivo.
 3. Restringe los permisos en Gitea: desactiva los push para los usuarios normales, de modo que el archivo no cambie salvo cuando el servicio lo actualiza con su token.
 
 <figure class="mt-8 flex flex-col items-center">
@@ -55,9 +55,9 @@ En **Configuración → Mirroring**, abre **Mirror Content**:
 
 ### 3. Elige la retención y el ritmo
 
-- En **Configuración → Automation**, activa **Automatic syncing** y define el intervalo (`1h` mantiene al día los repositorios con mucho movimiento; `12h` suele bastar para archivos).
-- Activa la tarjeta **Repository Cleanup** y deja la acción en **Archive** para que lo que se borre en el original se conserve en local, marcado como de solo lectura.
-- Sube el límite de **Latest releases** o lanza de vez en cuando una sincronización manual desde la tabla de **Repositorios** cuando necesites archivos de lanzamientos más antiguos.
+- En **Configuración → Automatización**, activa **Sincronización automática** y define el intervalo (`1h` mantiene al día los repositorios con mucho movimiento; `12h` suele bastar para archivos).
+- Activa la tarjeta **Limpieza de repositorios** y deja la acción en **Archivar** para que lo que se borre en el original se conserve en local, marcado como de solo lectura.
+- Sube el valor de **Conservar últimos** o lanza de vez en cuando una sincronización manual desde la tabla de **Repositorios** cuando necesites archivos de lanzamientos más antiguos.
 
 ### 4. Deja constancia de la procedencia
 
@@ -93,11 +93,11 @@ En **Configuración → Mirroring**, abre **Mirror Content**:
 
 ### ¿Esto conserva incidencias, pull requests y lanzamientos?
 
-Sí. Activa Repository metadata y Releases & tags en **Configuración → Mirroring → Mirror Content**. Los pull requests se copian como incidencias enriquecidas, con su conversación y sus etiquetas.
+Sí. Activa **Metadatos del repositorio** y **Lanzamientos y tags** en **Configuración → Réplica → Contenido de la réplica**. Los pull requests se copian como incidencias enriquecidas, con su conversación y sus etiquetas.
 
 ### ¿Qué pasa si un repositorio de GitHub se borra o pasa a privado?
 
-Activa la tarjeta Repository Cleanup en la pestaña Automation y usa Archive para conservar una copia de solo lectura en local. Delete aplica una réplica estricta y elimina el repositorio.
+Activa la tarjeta Limpieza de repositorios en la pestaña Automatización y usa Archivar para conservar una copia de solo lectura en local. La opción Eliminar aplica una réplica estricta y elimina el repositorio.
 
 ### ¿Cuánto almacenamiento necesitaré a largo plazo?
 

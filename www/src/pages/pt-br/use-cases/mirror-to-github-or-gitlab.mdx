@@ -12,7 +12,7 @@ canonical: "https://gitea-mirror.raylabs.io/pt-br/use-cases/mirror-to-github-or-
 
 A configuração mais comum do Gitea Mirror copia o GitHub para um Gitea que você mantém. Às vezes a direção é a contrária: os repositórios vivem no seu próprio Gitea ou Forgejo e você quer uma cópia no GitHub para as pessoas encontrarem, ou a sua equipe vive no GitHub e você quer uma segunda cópia em um grupo do GitLab, por garantia.
 
-Desde a versão 3.31, a lista **Destination** oferece **GitHub** e **GitLab**, ambos marcados como **beta**. Nenhum dos dois hosts tem uma API de pull mirror que o aplicativo possa usar (o GitHub não tem nenhuma, o GitLab reserva a dele para os planos pagos), então, para esses dois, o aplicativo roda um push engine em vez de pedir ao destino que busque os dados.
+Desde a versão 3.31, a lista **Destino** oferece **GitHub** e **GitLab**, ambos marcados como **beta**. Nenhum dos dois hosts tem uma API de pull mirror que o aplicativo possa usar (o GitHub não tem nenhuma, o GitLab reserva a dele para os planos pagos), então, para esses dois, o aplicativo roda um push engine em vez de pedir ao destino que busque os dados.
 
 ## O que o push engine faz
 
@@ -60,7 +60,7 @@ Os tokens nunca aparecem em uma URL e nunca são gravados em disco. Cada process
 
 ### 1. Configure o destino
 
-Abra **Configuração → Connections**. No cartão de destino, defina **Destination** como **GitHub** ou **GitLab**. A URL da instância já vem preenchida com github.com ou gitlab.com; troque-a para o GitHub Enterprise Server ou um GitLab auto-hospedado. Informe a conta dona do token, o token, e clique em **Test**.
+Abra **Configuração → Conexões**. No cartão de destino, defina **Destino** como **GitHub** ou **GitLab**. A URL da instância já vem preenchida com github.com ou gitlab.com; troque-a para o GitHub Enterprise Server ou um GitLab auto-hospedado. Informe a conta dona do token, o token, e clique em **Testar**.
 
 Para a estratégia de organização única, informe o nome da organização ou do grupo. Organizações do GitHub não podem ser criadas pela API, então crie a organização antes e torne o usuário do token membro dela com permissão para criar repositórios. No GitLab, um grupo de nível mais alto que não exista é criado para você.
 
@@ -74,11 +74,11 @@ Abra o repositório no destino pelo link na tabela de repositórios e compare os
 
 ### 4. Agende
 
-Ative **Automatic Syncing** na aba **Automation**. Cada sincronização agendada faz fetch e push de novo. As duas etapas são idempotentes, então uma execução interrompida simplesmente roda de novo.
+Ative **Sincronização automática** na aba **Automação**. Cada sincronização agendada faz fetch e push de novo. As duas etapas são idempotentes, então uma execução interrompida simplesmente roda de novo.
 
 ## Cuidado com o espelhamento automático
 
-Com um destino push, **Auto-mirror new repositories** cria um repositório no destino para tudo o que a importação encontrar. Se o token da origem enxerga algumas centenas de repositórios, são algumas centenas de repositórios novos no GitHub ou no seu grupo do GitLab. Importe primeiro, olhe a lista e só depois ative o espelhamento automático.
+Com um destino push, **Espelhar novos repositórios automaticamente** cria um repositório no destino para tudo o que a importação encontrar. Se o token da origem enxerga algumas centenas de repositórios, são algumas centenas de repositórios novos no GitHub ou no seu grupo do GitLab. Importe primeiro, olhe a lista e só depois ative o espelhamento automático.
 
 ## Limpeza e troca de destino
 
@@ -86,7 +86,7 @@ Quando a origem exclui um repositório, o serviço de limpeza aplica a ação co
 
 Depois que qualquer coisa foi espelhada, o destino fica bloqueado, e mudá-lo pede confirmação. As linhas lembram para qual destino foram espelhadas, e uma linha espelhada em um host é recusada em outro até ser removida e espelhada de novo.
 
-A ação **Reconcile with destination** é para o Gitea e o Forgejo. Destinos push não têm estado de espelho no servidor para comparar, então o botão não aparece para eles.
+A ação **Reconciliar com o destino** é para o Gitea e o Forgejo. Destinos push não têm estado de espelho no servidor para comparar, então o botão não aparece para eles.
 
 ## Ajustes
 

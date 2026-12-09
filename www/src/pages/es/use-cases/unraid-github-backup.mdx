@@ -50,7 +50,7 @@ Deja también vacío **Public URL** (`BETTER_AUTH_URL`) si abres la aplicación 
 
 ### 3. Primer inicio de sesión
 
-Abre `http://<unraid-ip>:4321` en el navegador. La primera cuenta que se crea es la de administrador. Haz clic en **Configure GitHub** en el panel, añade tu token de GitHub en **Sources** y rellena la URL y el token de tu Gitea.
+Abre `http://<unraid-ip>:4321` en el navegador. La primera cuenta que se crea es la de administrador. Haz clic en **Configurar GitHub** en el panel, añade tu token de GitHub en **Orígenes** y rellena la URL y el token de tu Gitea.
 
 Una nota propia de Unraid: si Gitea se ejecuta en la misma máquina, usa la dirección de la red local (`http://<unraid-ip>:3000`) en lugar de `localhost`, porque `localhost` dentro del contenedor de Gitea Mirror es el propio contenedor, no tu Gitea.
 
@@ -71,7 +71,7 @@ Selecciona los propietarios y las organizaciones que quieres replicar, ejecuta l
 - **El contenedor se detiene con `Read-only file system` en `/app/certs`**: usas la 3.61.0 o anterior con certificados en la carpeta de CA personalizada. Pon el modo de acceso de esa carpeta en lectura/escritura o actualiza la imagen.
 - **Bucles al iniciar sesión o errores 403**: si definiste **Public URL**, abre la aplicación exactamente en esa dirección. Una Public URL con `https` hace que la cookie de sesión sea solo https, así que iniciar sesión en `http://<unraid-ip>:4321` no se mantiene.
 - **Gitea rechaza la conexión**: usa la IP de la red local, no `localhost`, y comprueba que el contenedor de Gitea está en una red a la que llega el contenedor de Gitea Mirror (el modo bridge en el mismo servidor sirve).
-- **Un repositorio falla una y otra vez en la fase de LFS**: desactiva LFS para ese repositorio en sus **Mirror Options**. La [guía de LFS](/es/use-cases/mirror-git-lfs-repositories/) explica por qué pasa.
+- **Un repositorio falla una y otra vez en la fase de LFS**: desactiva LFS para ese repositorio en sus **Opciones de réplica**. La [guía de LFS](/es/use-cases/mirror-git-lfs-repositories/) explica por qué pasa.
 
 ## Preguntas frecuentes
 

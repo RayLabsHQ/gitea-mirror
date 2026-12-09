@@ -23,9 +23,9 @@ GitHub puede cambiar sus precios, sus reglas de autenticación o sus condiciones
 
 ### 1. Replica todo de forma continua
 
-- En **Configuración → Connections**, añade como propietario cada organización de GitHub que te importe. El descubrimiento automático incorpora los repositorios nuevos en la siguiente ejecución del programador.
-- Pon la estrategia de organización en **Preserve Structure** para que Gitea reproduzca la estructura de organizaciones de GitHub.
-- Abre **Mirror Content** para activar los metadatos, los lanzamientos y Git LFS, de modo que [las incidencias, los pull requests](/es/use-cases/mirror-github-issues-pull-requests/) y [los binarios](/es/use-cases/mirror-git-lfs-repositories/) sobrevivan al cambio.
+- En **Configuración → Conexiones**, añade como propietario cada organización de GitHub que te importe. El descubrimiento automático incorpora los repositorios nuevos en la siguiente ejecución del programador.
+- Pon la estrategia de organización en **Conservar estructura** para que Gitea reproduzca la estructura de organizaciones de GitHub.
+- Abre **Contenido de la réplica** para activar los metadatos, los lanzamientos y Git LFS, de modo que [las incidencias, los pull requests](/es/use-cases/mirror-github-issues-pull-requests/) y [los binarios](/es/use-cases/mirror-git-lfs-repositories/) sobrevivan al cambio.
 
 ### 2. Simula un cambio
 
@@ -47,14 +47,14 @@ GitHub puede cambiar sus precios, sus reglas de autenticación o sus condiciones
 
 ### 5. Guarda una segunda copia en otro proveedor
 
-Desde la 3.31, el destino no tiene por qué ser Gitea. **Forgejo** es un destino con nombre propio, y **GitHub** y **GitLab** son destinos push (estos dos en beta). Una segunda cuenta de Gitea Mirror con un grupo de GitLab como destino te da una copia en la infraestructura de otra empresa sin coste adicional, y el motor de push la mantiene idéntica al origen en cada sincronización. Cada cuenta tiene un origen y un destino, así que usa una cuenta por dirección. Consulta [Replicar en GitHub o GitLab](/es/use-cases/mirror-to-github-or-gitlab/).
+Desde la 3.31, el destino no tiene por qué ser Gitea. **Forgejo** es un destino con nombre propio, y **GitHub** y **GitLab** son destinos push (estos dos en beta). Una segunda cuenta de Gitea Mirror con un grupo de GitLab como destino te da una copia en la infraestructura de otra empresa sin coste adicional, y el motor de push la mantiene idéntica al origen en cada sincronización. Cada cuenta tiene un destino, así que usa una cuenta por destino. Consulta [Replicar en GitHub o GitLab](/es/use-cases/mirror-to-github-or-gitlab/).
 
 ### 6. Vigila las desviaciones
 
 - Revisa cada semana el panel de repositorios en busca de proyectos nuevos, equipos nuevos o permisos que no coinciden.
-- Comprueba la pestaña **Automation**: si el programador está activado, el descubrimiento automático mantiene los propietarios al día.
+- Comprueba la pestaña **Automatización**: si el programador está activado, el descubrimiento automático mantiene los propietarios al día.
 - Usa el registro de actividad y la exportación de `/api/events` para avisar de los fallos antes de superar tu objetivo de punto de recuperación.
-- Ejecuta de vez en cuando **Reconcile with destination** desde la tarjeta Repository Cleanup. Lista las réplicas en Gitea que la base de datos no conoce y las filas cuya réplica ya no existe, y corrige ambas cosas cuando lo pides, sin eliminar nada. Consulta [Adoptar réplicas de Gitea existentes](/es/use-cases/adopt-existing-gitea-mirrors/).
+- Ejecuta de vez en cuando **Conciliar con el destino** desde la tarjeta Limpieza de repositorios. Lista las réplicas en Gitea que la base de datos no conoce y las filas cuya réplica ya no existe, y corrige ambas cosas cuando lo pides, sin eliminar nada. Consulta [Adoptar réplicas de Gitea existentes](/es/use-cases/adopt-existing-gitea-mirrors/).
 
 ## Criterios de éxito
 
@@ -72,7 +72,7 @@ Desde la 3.31, el destino no tiene por qué ser Gitea. **Forgejo** es un destino
 
 ### ¿Cómo confirmo que la réplica sigue detectando repositorios nuevos?
 
-Busca la marca de tiempo `Last imported` en la pantalla **Configuración → Connections** y comprueba que el programador está activado en **Automation**. El descubrimiento automático se ejecuta con cada sincronización programada.
+Busca la marca de tiempo `Last imported` en la pantalla **Configuración → Conexiones** y comprueba que el programador está activado en **Automatización**. El descubrimiento automático se ejecuta con cada sincronización programada.
 
 ### ¿Qué intervalo debo usar antes de un posible cambio?
 

@@ -34,9 +34,9 @@ Você pode verificar se um repositório é afetado migrando-o manualmente pela i
 
 Até a v3.27.0, a opção de LFS era global. Isso obrigava a uma escolha ruim: desativar o LFS em tudo e perder o conteúdo LFS dos repositórios em que ele importa, ou mantê-lo ativado e perder de vez os repositórios cujo download de LFS falha.
 
-Agora a opção é por repositório. Abra o menu de três pontos em qualquer linha de repositório, escolha **Mirror Options** e defina Git LFS como **Off** no repositório que continua falhando. Seu padrão global continua ligado, todos os outros repositórios mantêm seus objetos LFS e o repositório problemático é espelhado com o histórico Git completo, com arquivos ponteiro no lugar do conteúdo que não pôde ser baixado.
+Agora a opção é por repositório. Abra o menu de três pontos em qualquer linha de repositório, escolha **Opções de espelho** e defina Arquivos do Git LFS como **Desligado** no repositório que continua falhando. Seu padrão global continua ligado, todos os outros repositórios mantêm seus objetos LFS e o repositório problemático é espelhado com o histórico Git completo, com arquivos ponteiro no lugar do conteúdo que não pôde ser baixado.
 
-A mesma opção existe no nível da organização, então "tudo nesta organização pula o LFS" é uma configuração só, e não cinquenta. As opções são resolvidas uma a uma: primeiro o repositório, depois a organização, depois o seu padrão global. O que ficar em "Inherit" passa para o nível seguinte.
+A mesma opção existe no nível da organização, então "tudo nesta organização pula o LFS" é uma configuração só, e não cinquenta. As opções são resolvidas uma a uma: primeiro o repositório, depois a organização, depois o seu padrão global. O que ficar em "Herdar" passa para o nível seguinte.
 
 As outras opções de espelhamento (issues, pull requests, releases, wiki) podem ser sobrepostas do mesmo jeito, o que é útil além do LFS: um repositório com arquivos de release enormes pode pular as releases, e um repositório cujo [histórico de issues importa mais do que os binários](/pt-br/use-cases/mirror-github-issues-pull-requests/) pode espelhar só os metadados.
 
@@ -56,7 +56,7 @@ A tabela de repositórios do Gitea Mirror acompanha isso. Os repositórios em qu
 
 ### Um repositório falha ao espelhar com o LFS ativado. Qual é a solução mais rápida?
 
-Defina Git LFS como Off nas Mirror Options desse repositório e tente de novo. A migração vai terminar sem o conteúdo LFS. Se depois você corrigir o problema na origem, volte para Inherit e espelhe de novo.
+Defina Arquivos do Git LFS como Desligado nas Opções de espelho desse repositório e tente de novo. A migração vai terminar sem o conteúdo LFS. Se depois você corrigir o problema na origem, volte para Herdar e espelhe de novo.
 
 ### Os objetos LFS são sincronizados continuamente, como os commits?
 

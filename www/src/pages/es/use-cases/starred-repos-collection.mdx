@@ -23,8 +23,8 @@ Las estrellas son una biblioteca personal, pero desaparecen cuando los autores b
 
 ### 1. Activa el seguimiento de las estrellas
 
-1. En **Configuración → Connections**, añade tu cuenta de GitHub en **Sources** si todavía no está.
-2. Activa **Mirror starred repositories** y define la **Starred repos organization** como un espacio dedicado, por ejemplo `stars-jamie`.
+1. En **Configuración → Conexiones**, añade tu cuenta de GitHub en **Orígenes** si todavía no está.
+2. Activa **Repositorios con estrella** y define la **Organización de repositorios con estrella** como un espacio dedicado, por ejemplo `stars-jamie`.
 3. Usa el selector de contenido de los repositorios con estrella para elegir si quieres todos los metadatos (incidencias, lanzamientos, pull requests, wiki) o el modo ligero de solo código. El modo de solo código suele ser lo adecuado para las estrellas: [rara vez necesitas una copia privada del gestor de incidencias de otra persona](/es/use-cases/mirror-github-issues-pull-requests/), y te ahorra mucho [presupuesto de la API](/es/use-cases/github-api-rate-limits/).
 
 ### 2. Clasifica la colección
@@ -53,9 +53,9 @@ Las estrellas son una biblioteca personal, pero desaparecen cuando los autores b
 
 ### 3. Mantén la colección al día
 
-- Activa **Automatic syncing** en **Configuración → Automation** y elige un intervalo de alrededor de `1h` para que las estrellas nuevas aparezcan pronto.
+- Activa **Sincronización automática** en **Configuración → Automatización** y elige un intervalo de alrededor de `1h` para que las estrellas nuevas aparezcan pronto.
 - Deja el programador en marcha: el descubrimiento automático incorpora las estrellas nuevas en cada pasada sin más configuración.
-- Si quieres que los proyectos a los que quitas la estrella se archiven o eliminen, activa la tarjeta **Repository Cleanup** y elige **Archive** (recomendado) o **Delete** para una réplica estricta.
+- Si quieres que los proyectos a los que quitas la estrella se archiven o eliminen, activa la tarjeta **Limpieza de repositorios** y elige **Archivar** (recomendado) o **Eliminar** para una réplica estricta.
 
 ### 4. Enseña la biblioteca
 
@@ -66,9 +66,9 @@ Las estrellas son una biblioteca personal, pero desaparecen cuando los autores b
 ## Comprueba que la colección funciona
 
 1. Marca con estrella un repositorio nuevo en GitHub.
-2. Espera al intervalo de las estrellas o ejecuta **Sync Repository** desde el panel para actualizar al momento.
+2. Espera al intervalo de las estrellas o ejecuta **Sincronizar repositorio** desde el panel para actualizar al momento.
 3. Confirma que el repositorio aparece en tu organización `stars` con sus incidencias y lanzamientos.
-4. Quítale la estrella en GitHub; si la limpieza está en **Archive**, comprueba que la réplica se renombra con el prefijo `archived-` y queda marcada como de solo lectura. Si elegiste **Delete**, confirma que desaparece en la siguiente sincronización.
+4. Quítale la estrella en GitHub; si la limpieza está en **Archivar**, comprueba que la réplica se renombra con el prefijo `archived-` y queda marcada como de solo lectura. Si elegiste **Eliminar**, confirma que desaparece en la siguiente sincronización.
 
 ## Extras recomendables
 
@@ -89,7 +89,7 @@ Sí. Usa el selector de contenido de los repositorios con estrella para elegir s
 
 ### ¿Qué pasa cuando le quito la estrella a un repositorio?
 
-Activa la tarjeta Repository Cleanup en la pestaña Automation y elige Archive (recomendado) para conservar el historial en solo lectura, o Delete para una réplica estricta.
+Activa la tarjeta Limpieza de repositorios en la pestaña Automatización y elige Archivar (recomendado) para conservar el historial en solo lectura, o Eliminar para una réplica estricta.
 
 ### ¿Pueden otras personas explorar mi colección de forma segura?
 

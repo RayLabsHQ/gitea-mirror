@@ -33,14 +33,14 @@ Instale o Gitea Mirror ao lado da sua instância do Gitea ([Docker](/docs/quicks
 
 1. Crie um personal access token do GitHub com o escopo `repo` (acesso de leitura a tudo o que você vai migrar).
 2. Crie um token de acesso do Gitea com permissão para criar repositórios e organizações.
-3. Informe os dois na aba **Connections** da página **Configuração**: o GitHub em **Sources** e o Gitea no formulário de destino. Os tokens são criptografados em repouso com AES-256-GCM.
+3. Informe os dois na aba **Conexões** da página **Configuração**: o GitHub em **Origens** e o Gitea no formulário de destino. Os tokens são criptografados em repouso com AES-256-GCM.
 
 Escolha uma estratégia de espelhamento antes de importar qualquer coisa, porque ela define a organização dos namespaces no Gitea:
 
-- **Preserve**: as organizações do GitHub viram organizações do Gitea com os mesmos nomes. O padrão certo para uma migração completa.
-- **Single org**: tudo cai em uma única organização do Gitea.
-- **Flat user**: todos os repositórios ficam na sua conta de usuário.
-- **Mixed**: repositórios pessoais em uma organização; os repositórios das organizações mantêm a estrutura.
+- **Preservar estrutura**: as organizações do GitHub viram organizações do Gitea com os mesmos nomes. O padrão certo para uma migração completa.
+- **Organização única**: tudo cai em uma única organização do Gitea.
+- **Repositórios do usuário**: todos os repositórios ficam na sua conta de usuário.
+- **Modo misto**: repositórios pessoais em uma organização; os repositórios das organizações mantêm a estrutura.
 
 ## Passo 2: Importe e espelhe tudo
 
@@ -80,7 +80,7 @@ Equipes que saem do GitHub às vezes precisam manter uma presença pública por 
 
 Nenhuma das duas traz nada de volta. O espelhamento bidirecional está fora do escopo de propósito.
 
-Se você já criou alguns espelhos à mão no Gitea antes de configurar o aplicativo, rode **Reconcile with destination** no cartão Repository Cleanup uma vez. Ele adota esses espelhos no banco de dados para que a sincronização agendada e a limpeza passem a cobri-los, sem mover nem excluir nada. Veja [Adote espelhos existentes do Gitea](/pt-br/use-cases/adopt-existing-gitea-mirrors/).
+Se você já criou alguns espelhos à mão no Gitea antes de configurar o aplicativo, rode **Reconciliar com o destino** no cartão Limpeza de repositórios uma vez. Ele adota esses espelhos no banco de dados para que a sincronização agendada e a limpeza passem a cobri-los, sem mover nem excluir nada. Veja [Adote espelhos existentes do Gitea](/pt-br/use-cases/adopt-existing-gitea-mirrors/).
 
 ## Perguntas frequentes
 
@@ -94,7 +94,7 @@ Não, mas ele muda de formato. As discussões dos PRs são preservadas como issu
 
 ### Quanto tempo leva a primeira importação?
 
-Depende da quantidade de repositórios e do volume de metadados. Os dados do Git são rápidos; repositórios com muitas issues demoram mais porque as issues são espelhadas uma de cada vez para manter a ordem e a numeração coerentes. Conte com horas, não dias, para uma organização típica. Os [limites de requisições da API](/pt-br/use-cases/github-api-rate-limits/) do GitHub são respeitados automaticamente, então uma primeira importação grande diminui o ritmo sozinha em vez de falhar.
+Depende da quantidade de repositórios e do volume de metadados. Os dados do Git são rápidos; repositórios com muitas issues demoram mais porque cada issue e cada comentário é copiado pela API, alguns de cada vez. Conte com horas, não dias, para uma organização típica. Os [limites de requisições da API](/pt-br/use-cases/github-api-rate-limits/) do GitHub são respeitados automaticamente, então uma primeira importação grande diminui o ritmo sozinha em vez de falhar.
 
 ### E se eu quiser só alguns repositórios?
 

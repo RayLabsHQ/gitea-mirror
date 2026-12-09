@@ -101,9 +101,9 @@ kubectl -n gitea-mirror get pods,svc,pvc
 kubectl -n gitea-mirror logs deploy/gitea-mirror --tail=100
 ```
 
-Espere a linha `Runtime server listening` nos logs. Quando estiver pronto, abra o host do ingress no navegador (ou faça um port-forward local com `kubectl port-forward svc/gitea-mirror 4321:4321`). Crie a primeira conta, clique em **Configure GitHub** e conecte o GitHub e o Gitea como no [início rápido](/docs/quickstart/).
+Espere a linha `Runtime server listening` nos logs. Quando estiver pronto, abra o host do ingress no navegador (ou faça um port-forward local com `kubectl port-forward svc/gitea-mirror 4321:4321`). Crie a primeira conta, clique em **Configurar GitHub** e conecte o GitHub e o Gitea como no [início rápido](/docs/quickstart/).
 
-Com o pod saudável, abra **Configuração → Connections** na interface para adicionar proprietários do GitHub, escolher uma estratégia de destino e ativar o espelhamento de metadados e LFS.
+Com o pod saudável, abra **Configuração → Conexões** na interface para adicionar proprietários do GitHub, escolher uma estratégia de destino e ativar o espelhamento de metadados e LFS.
 
 ### 4. Mantenha atualizado
 
@@ -138,7 +138,7 @@ Prefere rodar em bare metal? Veja o [roteiro de Proxmox LXC](/pt-br/use-cases/pr
 
 ### Onde eu defino os proprietários e as organizações do GitHub?
 
-Adicione os proprietários na tela **Configuração → Connections** depois que a release estiver rodando. O chart preenche as credenciais e os padrões, mas a descoberta de proprietários acontece na interface.
+Adicione os proprietários na tela **Configuração → Conexões** depois que a release estiver rodando. O chart preenche as credenciais e os padrões, mas a descoberta de proprietários acontece na interface.
 
 ### Posso gerenciar os secrets fora do Kubernetes?
 
@@ -146,7 +146,7 @@ Sim. Deixe `existingSecret` vazio e o chart cria um secret com os valores do arq
 
 ### Como eu reduzo as sincronizações para caber na minha cota?
 
-Ajuste `gitea-mirror.automation.schedule_interval` no seu arquivo de values (padrão: 3600 segundos = 1 hora). Valores menores significam sincronizações mais frequentes; valores maiores deixam o agendamento mais tranquilo. Você também pode mudar o intervalo depois em **Configuração → Automation** na interface web.
+Ajuste `gitea-mirror.automation.schedule_interval` no seu arquivo de values (padrão: 3600 segundos = 1 hora). Valores menores significam sincronizações mais frequentes; valores maiores deixam o agendamento mais tranquilo. Você também pode mudar o intervalo depois em **Configuração → Automação** na interface web.
 
 ## Guias relacionados
 

@@ -19,7 +19,7 @@ Isso acontece mais do que você imagina:
 - Você restaurou um backup antigo de `gitea-mirror.db`, ou começou com um banco de dados novo em outro host, enquanto o Gitea manteve tudo.
 - Alguém excluiu um espelho no Gitea para liberar espaço, e o aplicativo ainda o lista como espelhado.
 
-Desde a versão 3.31, a ação **Reconcile with destination** compara o que o Gitea tem com o que o banco de dados tem e oferece duas correções opcionais. Ela funciona com destinos Gitea e Forgejo.
+Desde a versão 3.31, a ação **Reconciliar com o destino** compara o que o Gitea tem com o que o banco de dados tem e oferece duas correções opcionais. Ela funciona com destinos Gitea e Forgejo.
 
 ## Requisitos
 
@@ -31,16 +31,16 @@ Desde a versão 3.31, a ação **Reconcile with destination** compara o que o Gi
 
 ### 1. Rode a simulação
 
-Abra **Configuração → Automation** e encontre o cartão **Repository Cleanup**. Clique em **Reconcile with destination**. A caixa de diálogo roda uma simulação assim que abre e lista todos os repositórios dos proprietários de destino em que esta conta espelha: o usuário e a organização configurados, a organização dos repositórios com estrela, as substituições por organização e todos os proprietários para os quais o banco de dados já aponta.
+Abra **Configuração → Automação** e encontre o cartão **Limpeza de repositórios**. Clique em **Reconciliar com o destino**. A caixa de diálogo roda uma simulação assim que abre e lista todos os repositórios dos proprietários de destino em que esta conta espelha: o usuário e a organização configurados, a organização dos repositórios com estrela, as substituições por organização e todos os proprietários para os quais o banco de dados já aponta.
 
 O resultado é dividido em quatro grupos.
 
 | Grupo | O que significa | Correção oferecida |
 |---|---|---|
-| **On the destination, not in the database** | Espelhos da sua origem que o aplicativo não conhece | Adopt |
-| **In the database, gone from the destination** | Linhas marcadas como espelhadas cujo repositório não está mais lá | Reset |
-| **Not managed by gitea-mirror** | Repositórios nativos e espelhos de outros hosts | Nenhuma, listados só para informação |
-| **Could not be verified** | A própria verificação de presença falhou | Nenhuma, ficam como estão |
+| **No destino, não no banco de dados** | Espelhos da sua origem que o aplicativo não conhece | Adotar |
+| **No banco de dados, sumiram do destino** | Linhas marcadas como espelhadas cujo repositório não está mais lá | Redefinir |
+| **Não gerenciado pelo gitea-mirror** | Repositórios nativos e espelhos de outros hosts | Nenhuma, listados só para informação |
+| **Não foi possível verificar** | A própria verificação de presença falhou | Nenhuma, ficam como estão |
 
 Uma contagem de saudáveis mostra quantas linhas bateram. Se algumas linhas foram espelhadas em um destino anterior, a caixa de diálogo diz quantas ficaram fora da comparação; espera-se que elas não estejam aqui, e elas não são tratadas como ausentes.
 
@@ -48,17 +48,17 @@ Uma contagem de saudáveis mostra quantas linhas bateram. Se algumas linhas fora
 
 Só contam como deste aplicativo os espelhos cuja URL original aponta para a origem configurada. Os hosts conhecidos são a própria origem, o host da API pelo qual ela é acessada e o host de cada URL de clone já guardada, o que cobre o GitHub Enterprise e as configurações em que o host de clone é diferente da origem nominal.
 
-Todo o resto cai no grupo **Not managed by gitea-mirror**: repositórios que nem são espelhos e espelhos de hosts dos quais você não espelha. A reconciliação nunca mexe neles, e o serviço de limpeza também não sabe que eles existem.
+Todo o resto cai no grupo **Não gerenciado pelo gitea-mirror**: repositórios que nem são espelhos e espelhos de hosts dos quais você não espelha. A reconciliação nunca mexe neles, e o serviço de limpeza também não sabe que eles existem.
 
 ### 3. Adote
 
-Marque **Adopt** e aplique. Para cada espelho não acompanhado, o aplicativo cria uma linha a partir da URL de origem do espelho, dando preferência aos metadados da própria origem e recorrendo ao que o Gitea informa se a consulta à origem não retornar nada (um repositório privado sem token, por exemplo, pega do Gitea a marcação de privado).
+Marque **Adotar** e aplique. Para cada espelho não acompanhado, o aplicativo cria uma linha a partir da URL de origem do espelho, dando preferência aos metadados da própria origem e recorrendo ao que o Gitea informa se a consulta à origem não retornar nada (um repositório privado sem token, por exemplo, pega do Gitea a marcação de privado).
 
 A nova linha registra onde o espelho já está e o fixa ali, mesmo quando a sua estratégia de espelhamento colocaria um espelho novo em outro lugar. Isso é proposital: a próxima sincronização atualiza o espelho existente em vez de criar uma segunda cópia na organização "certa". A adoção insere usando o índice único que já existe sobre usuário e nome completo, então não consegue criar duplicatas.
 
 ### 4. Redefina
 
-Marque **Reset** e aplique. Cada linha ausente volta para `imported` com uma nota no campo de erro, e a próxima execução de espelhamento recria o espelho no Gitea. Uma linha só é considerada ausente depois que uma consulta direta ao local esperado retornou 404. Uma verificação que falhou deixa a linha como está e a lista em **Could not be verified**.
+Marque **Redefinir** e aplique. Cada linha ausente volta para `imported` com uma nota no campo de erro, e a próxima execução de espelhamento recria o espelho no Gitea. Uma linha só é considerada ausente depois que uma consulta direta ao local esperado retornou 404. Uma verificação que falhou deixa a linha como está e a lista em **Não foi possível verificar**.
 
 ### 5. Rode de novo
 

@@ -22,21 +22,21 @@ Scripts de shell e jobs com `git clone --mirror` funcionam até o dia em que dei
 
 ### 1. Ative a sincronização automática
 
-1. Vá para **Configuração → Automation**.
-2. Ligue **Automatic syncing** e escolha um intervalo que combine com o seu objetivo de ponto de recuperação (comece com **Every hour** para equipes ativas e estique para **Every 12 hours** em arquivos). Verificações frequentes são baratas: [repositórios sem mudança quase não gastam cota da API](/pt-br/use-cases/github-api-rate-limits/).
-3. Confirme que o agendador está rodando conferindo os horários **Last sync** e **Next sync** no cartão Automation.
+1. Vá para **Configuração → Automação**.
+2. Ligue **Sincronização automática** e escolha um intervalo que combine com o seu objetivo de ponto de recuperação (comece com **A cada hora** para equipes ativas e estique para **A cada 12 horas** em arquivos). Verificações frequentes são baratas: [repositórios sem mudança quase não gastam cota da API](/pt-br/use-cases/github-api-rate-limits/).
+3. Confirme que o agendador está rodando conferindo os horários **Última sincronização** e **Próxima sincronização** no cartão Automação.
 
 ### 2. Mantenha a lista de repositórios atualizada
 
-- Em **Configuração → Connections**, clique em **Import repositories** no cartão Sources para que o painel conheça todos os repositórios, organizações e estrelas que você selecionou.
-- Ative **Mirror starred repositories** se quiser backup dos seus favoritos pessoais, e defina a **Starred repos organization** para manter tudo organizado no Gitea.
+- Em **Configuração → Conexões**, clique em **Importar repositórios** no cartão Origens para que o painel conheça todos os repositórios, organizações e estrelas que você selecionou.
+- Ative **Repositórios com estrela** se quiser backup dos seus favoritos pessoais, e defina a **Organização dos repositórios com estrela** para manter tudo organizado no Gitea.
 - Use o editor de destino na própria linha da página **Repositórios** quando precisar que um repositório vá para outra organização do Gitea.
 
 ### 3. Configure a limpeza de repositórios (opcional)
 
-- Ainda em **Configuração → Automation**, ative o cartão **Repository Cleanup**.
-- Deixe a ação em **Archive** para manter um backup somente leitura quando um repositório some do GitHub, ou mude para **Delete** se você precisa de um espelho estrito.
-- Desative **Dry run** depois do primeiro teste para que o serviço de limpeza possa agir sobre o que encontrar.
+- Ainda em **Configuração → Automação**, ative o cartão **Limpeza de repositórios**.
+- Deixe a ação em **Arquivar** para manter um backup somente leitura quando um repositório some do GitHub, ou mude para **Excluir** se você precisa de um espelho estrito.
+- Desative **Simulação** depois do primeiro teste para que o serviço de limpeza possa agir sobre o que encontrar.
 
 ### 4. Monitore a saúde do agendador
 
@@ -70,14 +70,14 @@ Scripts de shell e jobs com `git clone --mirror` funcionam até o dia em que dei
 
 ## Valide a automação
 
-- Force uma falha revogando temporariamente um PAT; a próxima execução do agendador deve marcar o repositório no Registro de atividades. Restaure o token e use **Sync Repository** para confirmar a recuperação.
+- Force uma falha revogando temporariamente um PAT; a próxima execução do agendador deve marcar o repositório no Registro de atividades. Restaure o token e use **Sincronizar repositório** para confirmar a recuperação.
 - Rode `bun run manage-db check` (ou a verificação de saúde da interface) para garantir que as migrações e as tarefas estão em ordem.
 - Confira por amostragem a tabela **Repositórios** ou exporte o CSV do Registro de atividades para confirmar que os horários de `Last mirrored` batem com o intervalo configurado.
 
 ## Boas práticas
 
 - Ajuste o intervalo de sincronização para equilibrar atualização e os limites de requisições do GitHub; a maioria dos homelabs fica entre 30 e 120 minutos.
-- Comece com a ação de limpeza em **Archive** até ter certeza de que não vai remover algo de que ainda precisa.
+- Comece com a ação de limpeza em **Arquivar** até ter certeza de que não vai remover algo de que ainda precisa.
 - Combine a automação com o roteiro [Preserve o histórico do GitHub](/pt-br/use-cases/preserve-github-history/) para manter o contexto, não só o código.
 
 ## Roteiros relacionados
@@ -89,7 +89,7 @@ Scripts de shell e jobs com `git clone --mirror` funcionam até o dia em que dei
 
 ### O que substitui meus scripts de cron?
 
-O agendador embutido cuida dos intervalos, das novas tentativas e da descoberta. Depois de ativado, ele também faz a limpeza de repositórios excluídos na origem (Archive/Delete).
+O agendador embutido cuida dos intervalos, das novas tentativas e da descoberta. Depois de ativado, ele também faz a limpeza de repositórios excluídos na origem (Arquivar/Excluir).
 
 ### Como recebo alertas se os backups falharem?
 

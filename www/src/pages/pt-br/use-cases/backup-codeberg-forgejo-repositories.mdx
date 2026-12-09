@@ -10,7 +10,7 @@ canonical: "https://gitea-mirror.raylabs.io/pt-br/use-cases/backup-codeberg-forg
 
 ## Do Gitea para o Gitea é um caso de uso real
 
-Muitos projetos vivem no Codeberg ou no Forgejo de outra pessoa. Muitos homelabs rodam duas instâncias do Gitea, uma em que as pessoas fazem push e outra que só existe como cópia. Desde a versão 3.30 o Gitea Mirror cobre os dois casos: a lista **Source** tem a opção **Gitea / Forgejo**, e a lista **Destination** tem **Forgejo** ao lado do Gitea.
+Muitos projetos vivem no Codeberg ou no Forgejo de outra pessoa. Muitos homelabs rodam duas instâncias do Gitea, uma em que as pessoas fazem push e outra que só existe como cópia. Desde a versão 3.30 o Gitea Mirror cobre os dois casos: a lista **Origem** tem a opção **Gitea / Forgejo**, e a lista **Destino** tem **Forgejo** ao lado do Gitea.
 
 Os dois começaram como beta e agora são suportados. O Forgejo e o Gitea compartilham a mesma API, então tudo o que o caminho do Gitea suporta funciona.
 
@@ -25,17 +25,17 @@ Os dois começaram como beta e agora são suportados. O Forgejo e o Gitea compar
 
 ### 1. Selecione a origem
 
-Abra **Configuração → Connections** e defina **Source** como **Gitea / Forgejo**. A **Instance URL** vem com o Codeberg por padrão; troque pela URL base da sua instância se é lá que estão os repositórios. Se a instância é servida em um subcaminho, inclua-o, por exemplo `http://gitea.local:3000/gitea`. Informe o nome de usuário nessa instância.
+Abra **Configuração → Conexões** e defina **Origem** como **Gitea / Forgejo**. A **URL da instância** vem com o Codeberg por padrão; troque pela URL base da sua instância se é lá que estão os repositórios. Se a instância é servida em um subcaminho, inclua-o, por exemplo `http://gitea.local:3000/gitea`. Informe o nome de usuário nessa instância.
 
 ### 2. Crie o token
 
-Na instância de origem, abra **Settings → Applications** e gere um token com acesso de leitura a repositórios, usuário e organização. Cole-o e clique em **Test**. Para repositórios públicos o token é opcional: sem ele, o Gitea Mirror vê os repositórios públicos do usuário configurado e as estrelas dele, e adicionar um repositório público pela URL também funciona.
+Na instância de origem, abra **Configurações → Aplicativos** e gere um token com acesso de leitura a repositórios, usuário e organização. Cole-o e clique em **Testar**. Para repositórios públicos o token é opcional: sem ele, o Gitea Mirror vê os repositórios públicos do usuário configurado e as estrelas dele, e adicionar um repositório público pela URL também funciona.
 
 ### 3. Importe e espelhe
 
-Use **Import repositories** no cartão Sources para descobrir os repositórios que o token consegue ver, ou cole a URL de um único repositório em **Repositórios → Add Repository**. Um link do Codeberg como `https://codeberg.org/forgejo/forgejo` preenche o proprietário e o nome.
+Use **Importar repositórios** no cartão Origens para descobrir os repositórios que o token consegue ver, ou cole a URL de um único repositório em **Repositórios → Adicionar repositório**. Um link do Codeberg como `https://codeberg.org/forgejo/forgejo` preenche o proprietário e o nome.
 
-Espelhe na página de repositórios e depois ative **Automatic Syncing** na aba **Automation**. As organizações da origem viram organizações do Gitea no destino com a estratégia **Preserve Structure**, ou vão todas para uma organização com **Single Organization**, igual ao GitHub.
+Espelhe na página de repositórios e depois ative **Sincronização automática** na aba **Automação**. As organizações da origem viram organizações do Gitea no destino com a estratégia **Preservar estrutura**, ou vão todas para uma organização com **Organização única**, igual ao GitHub.
 
 ### 4. Decida o que é a "origem" para você
 
@@ -51,7 +51,7 @@ Issues, pull requests, etiquetas e marcos ainda são lidos só da API do GitHub,
 
 ## O Forgejo como destino
 
-A lista **Destination** do cartão de destino oferece o **Forgejo** como um tipo próprio. Por baixo, é o caminho de pull mirror do Gitea, porque o Forgejo manteve a API do Gitea, mas dar um nome a ele permite que o aplicativo mostre o ícone e o rótulo certos, e registra em cada linha de repositório para qual host ele foi espelhado.
+A lista **Destino** do cartão de destino oferece o **Forgejo** como um tipo próprio. Por baixo, é o caminho de pull mirror do Gitea, porque o Forgejo manteve a API do Gitea, mas dar um nome a ele permite que o aplicativo mostre o ícone e o rótulo certos, e registra em cada linha de repositório para qual host ele foi espelhado.
 
 Esse registro importa quando você troca de destino. Depois que qualquer coisa é espelhada, o destino fica bloqueado e uma mudança passa por uma caixa de confirmação. As linhas lembram para onde foram espelhadas, e uma linha espelhada em um host é recusada em outro até ser removida e espelhada de novo, para que um token nunca vá para o servidor errado. Os espelhos existentes ficam no servidor antigo e não são movidos; só os novos espelhos vão para o servidor novo.
 
@@ -59,7 +59,7 @@ Esse registro importa quando você troca de destino. Depois que qualquer coisa �
 
 ## Duas direções, duas contas
 
-Cada conta do Gitea Mirror tem exatamente uma origem e um destino, e o espelhamento é de mão única. Se você quer o Codeberg com backup no seu Gitea e o seu Gitea enviado para o GitHub, são duas contas no Gitea Mirror: uma com origem Gitea / Forgejo e destino Gitea, e outra com origem Gitea e destino GitHub. A segunda usa o push engine descrito em [Espelhe para o GitHub ou o GitLab](/pt-br/use-cases/mirror-to-github-or-gitlab/).
+Cada conta do Gitea Mirror tem um destino, e o espelhamento é de mão única. Se você quer o Codeberg com backup no seu Gitea e o seu Gitea enviado para o GitHub, são duas contas no Gitea Mirror: uma com origem Gitea / Forgejo e destino Gitea, e outra com origem Gitea e destino GitHub. A segunda usa o push engine descrito em [Espelhe para o GitHub ou o GitLab](/pt-br/use-cases/mirror-to-github-or-gitlab/).
 
 O espelhamento bidirecional está fora do escopo de propósito. Uma ferramenta de backup que escreve de volta na origem tem jeitos demais de dar errado.
 
