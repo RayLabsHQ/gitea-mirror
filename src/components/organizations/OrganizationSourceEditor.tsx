@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { toast } from "sonner";
+import { useTranslations } from "use-intl";
 import { Layers } from "lucide-react";
 import type { SourceApiRecord } from "@/types/config";
 import { SOURCE_PROVIDER_ICONS } from "@/lib/source-providers/icons";
@@ -40,6 +41,7 @@ export function OrganizationSourceEditor({
   compact = false,
   className,
 }: OrganizationSourceEditorProps) {
+  const t = useTranslations("organizations");
   const [isUpdating, setIsUpdating] = useState(false);
 
   const handleValueChange = async (next: string) => {
@@ -47,7 +49,7 @@ export function OrganizationSourceEditor({
     try {
       await onUpdateSource(next === EVERY_SOURCE_VALUE ? null : next);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Failed to update source");
+      toast.error(error instanceof Error ? error.message : t("sourceEditor.updateFailed"));
     } finally {
       setIsUpdating(false);
     }
@@ -58,7 +60,7 @@ export function OrganizationSourceEditor({
       {!compact && (
         <span className="flex items-center gap-1.5 text-xs text-muted-foreground shrink-0">
           <Layers className="h-3 w-3" />
-          Source
+          {t("sourceEditor.label")}
         </span>
       )}
       <Select
@@ -66,11 +68,11 @@ export function OrganizationSourceEditor({
         onValueChange={(next) => void handleValueChange(next)}
         disabled={disabled || isUpdating}
       >
-        <SelectTrigger className="h-8 min-w-0 flex-1 text-xs" aria-label="Source">
-          <SelectValue placeholder="Source" />
+        <SelectTrigger className="h-8 min-w-0 flex-1 text-xs" aria-label={t("sourceEditor.label")}>
+          <SelectValue placeholder={t("sourceEditor.label")} />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value={EVERY_SOURCE_VALUE}>Every source</SelectItem>
+          <SelectItem value={EVERY_SOURCE_VALUE}>{t("everySource")}</SelectItem>
           {sources
             // A plain git host has no organizations, so it cannot own one.
             .filter((source) => sourceKindListsRepositories(source.provider))

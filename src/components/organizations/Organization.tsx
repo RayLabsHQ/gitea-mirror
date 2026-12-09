@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useTranslations } from "use-intl";
 import { Button } from "@/components/ui/button";
 import { Search, RefreshCw, FlipHorizontal, Filter, LoaderCircle, Trash2, Download, LayoutGrid, List } from "lucide-react";
 import type { MirrorJob, Organization } from "@/lib/db/schema";
@@ -53,7 +54,40 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 
+/** Statuses with a shared label in status.*; any other value from the URL shows as it is. */
+const STATUS_KEYS = [
+  "imported",
+  "mirroring",
+  "mirrored",
+  "failed",
+  "skipped",
+  "ignored",
+  "deleting",
+  "deleted",
+  "syncing",
+  "synced",
+] as const;
+
+function isStatusKey(value: string): value is (typeof STATUS_KEYS)[number] {
+  return (STATUS_KEYS as readonly string[]).includes(value);
+}
+
+function isMembershipRole(value: string): value is MembershipRole {
+  return (membershipRoleEnum.options as readonly string[]).includes(value);
+}
+
+/** The muted "By" in front of each filter label of the phone drawer. */
+const filterLabelPrefix = (chunks: ReactNode) => (
+  <span className="text-muted-foreground">{chunks}</span>
+);
+
 export function Organization() {
+  const t = useTranslations("organizations");
+  const tCommon = useTranslations("common");
+  const tStatus = useTranslations("status");
+  const tRoles = useTranslations("organizations.roles");
+  const roleLabel = (role: string) => (isMembershipRole(role) ? tRoles(role) : role);
+  const statusLabel = (status: string) => (isStatusKey(status) ? tStatus(status) : status);
   const { user } = useAuth();
   // What this page showed last time in this tab, shown again while it refreshes.
   const [cached] = useState(() => readPageCache<Organization[]>(user?.id, "organizations"));
@@ -128,14 +162,14 @@ export function Organization() {
         return true;
       } else {
         if (!isLiveRefresh) {
-          toast.error(response.error || "Error fetching organizations");
+          toast.error(response.error || t("page.fetchFailed"));
         }
         return false;
       }
     } catch (error) {
       if (!isLiveRefresh) {
         toast.error(
-          error instanceof Error ? error.message : "Error fetching organizations"
+          error instanceof Error ? error.message : t("page.fetchFailed")
         );
       }
       return false;
@@ -170,7 +204,7 @@ export function Organization() {
   const handleRefresh = async () => {
     const success = await fetchOrganizations(false);
     if (success) {
-      toast.success("Organizations refreshed successfully.");
+      toast.success(t("page.refreshed"));
     }
   };
 
@@ -193,7 +227,7 @@ export function Organization() {
       });
 
       if (response.success) {
-        toast.success(`Mirroring started for organization ID: ${orgId}`);
+        toast.success(t("page.mirrorStarted", { id: orgId }));
 
         setOrganizations((prevOrgs) =>
           prevOrgs.map((org) => {
@@ -208,11 +242,11 @@ export function Organization() {
           fetchOrganizations(true);
         }, 1000);
       } else {
-        toast.error(response.error || "Error starting mirror job");
+        toast.error(response.error || t("page.mirrorFailed"));
       }
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : "Error starting mirror job"
+        error instanceof Error ? error.message : t("page.mirrorFailed")
       );
     } finally {
       setLoadingOrgIds((prev) => {
@@ -241,14 +275,16 @@ export function Organization() {
       });
 
       if (response.success) {
-        const queued = response.queued;
-        const parts: string[] = [];
-        if (queued?.mirror) parts.push(`${queued.mirror} to mirror`);
-        if (queued?.sync) parts.push(`${queued.sync} to sync`);
+        const mirror = response.queued?.mirror ?? 0;
+        const sync = response.queued?.sync ?? 0;
         toast.success(
-          parts.length > 0
-            ? `Sync started: ${parts.join(", ")}`
-            : "Sync started: checking for new repositories"
+          mirror && sync
+            ? t("page.syncStartedBoth", { mirror, sync })
+            : mirror
+              ? t("page.syncStartedMirror", { mirror })
+              : sync
+                ? t("page.syncStartedSync", { sync })
+                : t("page.syncStartedChecking")
         );
 
         // Show the spinner right away; the card settles once the run reports back.
@@ -264,11 +300,11 @@ export function Organization() {
           fetchOrganizations(true);
         }, 1000);
       } else {
-        toast.error(response.error || "Error starting sync job");
+        toast.error(response.error || t("page.syncFailed"));
       }
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : "Error starting sync job"
+        error instanceof Error ? error.message : t("page.syncFailed")
       );
     } finally {
       setLoadingOrgIds((prev) => {
@@ -289,7 +325,7 @@ export function Organization() {
       
       // Check if organization is currently being processed
       if (ignore && org && (org.status === "mirroring")) {
-        toast.warning("Cannot ignore organization while it's being processed");
+        toast.warning(t("page.cannotIgnoreWhileMirroring"));
         return;
       }
 
@@ -318,13 +354,15 @@ export function Organization() {
 
       if (response.success) {
         const changed = response.repositoriesChanged ?? 0;
-        const repoNote = changed > 0
-          ? ` (${changed} ${changed === 1 ? "repository" : "repositories"} ${ignore ? "ignored too" : "restored"})`
-          : "";
-        toast.success(ignore 
-          ? `Organization will be ignored in future operations${repoNote}`
-          : `Organization included for mirroring${repoNote}`
-        );
+        if (ignore) {
+          toast.success(
+            changed > 0 ? t("page.ignoredWithRepos", { count: changed }) : t("page.ignored")
+          );
+        } else {
+          toast.success(
+            changed > 0 ? t("page.includedWithRepos", { count: changed }) : t("page.included")
+          );
+        }
         
         // Update local state
         setOrganizations((prevOrgs) =>
@@ -333,11 +371,11 @@ export function Organization() {
           )
         );
       } else {
-        toast.error(response.error || `Failed to ${ignore ? 'ignore' : 'include'} organization`);
+        toast.error(response.error || (ignore ? t("page.ignoreFailed") : t("page.includeFailed")));
       }
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : `Error ${ignore ? 'ignoring' : 'including'} organization`
+        error instanceof Error ? error.message : ignore ? t("page.ignoreError") : t("page.includeError")
       );
     } finally {
       setLoadingOrgIds((prev) => {
@@ -371,8 +409,8 @@ export function Organization() {
     const normalizedOrg = trimmedOrg.toLowerCase();
 
     if (!trimmedOrg) {
-      toast.error("Please enter a valid organization name.");
-      throw new Error("Invalid organization name");
+      toast.error(t("page.invalidName"));
+      throw new Error(t("page.invalidNameError"));
     }
 
     if (!force) {
@@ -381,10 +419,10 @@ export function Organization() {
       );
 
       if (alreadyExists) {
-        toast.warning("Organization already exists.");
+        toast.warning(t("page.alreadyExistsToast"));
         setDuplicateOrgCandidate({ org: trimmedOrg, role, sourceId, provider, sourceUrl });
         setIsDuplicateOrgDialogOpen(true);
-        throw new Error("Organization already exists");
+        throw new Error(t("page.alreadyExistsError"));
       }
     }
 
@@ -411,10 +449,10 @@ export function Organization() {
 
       if (response.success) {
         const message = force
-          ? "Organization already exists; using existing entry."
+          ? t("page.reusedExisting")
           : response.organization?.kind === "user"
-            ? "User added successfully"
-            : "Organization added successfully";
+            ? t("page.userAdded")
+            : t("page.organizationAdded");
         toast.success(message);
 
         // Adding a public organization can create its tokenless source row;
@@ -432,7 +470,7 @@ export function Organization() {
           setDuplicateOrgCandidate(null);
         }
       } else {
-        showErrorToast(response.error || "Error adding organization", toast);
+        showErrorToast(response.error || t("page.addFailed"), toast);
       }
     } catch (error) {
       showErrorToast(error, toast);
@@ -475,7 +513,7 @@ export function Organization() {
   const handleRequestDeleteOrganization = (orgId: string) => {
     const org = organizations.find((item) => item.id === orgId);
     if (!org) {
-      toast.error("Organization not found");
+      toast.error(t("page.notFound"));
       return;
     }
 
@@ -498,10 +536,10 @@ export function Organization() {
       );
 
       if (response.success) {
-        toast.success(`Removed ${orgToDelete.name} from Gitea Mirror.`);
+        toast.success(t("page.removed", { name: orgToDelete.name }));
         await fetchOrganizations(false);
       } else {
-        showErrorToast(response.error || "Failed to delete organization", toast);
+        showErrorToast(response.error || t("page.deleteFailed"), toast);
       }
     } catch (error) {
       showErrorToast(error, toast);
@@ -525,7 +563,7 @@ export function Organization() {
       );
 
       if (eligibleOrgs.length === 0) {
-        toast.info("No eligible organizations to mirror");
+        toast.info(t("page.noEligible"));
         return;
       }
 
@@ -550,7 +588,7 @@ export function Organization() {
       });
 
       if (response.success) {
-        toast.success(`Mirroring started for ${orgIds.length} organizations`);
+        toast.success(t("page.mirrorAllStarted", { count: orgIds.length }));
         setOrganizations((prevOrgs) =>
           prevOrgs.map((org) => {
             const updated = response.organizations.find((o) => o.id === org.id);
@@ -558,7 +596,7 @@ export function Organization() {
           })
         );
       } else {
-        showErrorToast(response.error || "Error starting mirror jobs", toast);
+        showErrorToast(response.error || t("page.mirrorAllFailed"), toast);
       }
     } catch (error) {
       showErrorToast(error, toast);
@@ -592,7 +630,7 @@ export function Organization() {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <input
               type="text"
-              placeholder="Search organizations..."
+              placeholder={t("page.searchPlaceholder")}
               className="pl-10 pr-3 h-10 w-full rounded-md border border-input bg-background text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               value={filter.searchTerm}
               onChange={(e) =>
@@ -619,9 +657,9 @@ export function Organization() {
             </DrawerTrigger>
             <DrawerContent className="max-h-[85vh]">
               <DrawerHeader className="text-left">
-                <DrawerTitle className="text-lg font-semibold">Filter Organizations</DrawerTitle>
+                <DrawerTitle className="text-lg font-semibold">{t("page.filterTitle")}</DrawerTitle>
                 <DrawerDescription className="text-sm text-muted-foreground">
-                  Narrow down your organization list
+                  {t("page.filterDescription")}
                 </DrawerDescription>
               </DrawerHeader>
               
@@ -630,7 +668,7 @@ export function Organization() {
                 {hasActiveFilters && (
                   <div className="flex items-center justify-between p-3 bg-muted/50 rounded-lg">
                     <span className="text-sm font-medium">
-                      {activeFilterCount} filter{activeFilterCount > 1 ? 's' : ''} active
+                      {t("page.filtersActive", { count: activeFilterCount })}
                     </span>
                     <Button
                       variant="ghost"
@@ -638,7 +676,7 @@ export function Organization() {
                       onClick={clearFilters}
                       className="h-7 px-2 text-xs"
                     >
-                      Clear all
+                      {t("page.clearAll")}
                     </Button>
                   </div>
                 )}
@@ -646,12 +684,10 @@ export function Organization() {
                 {/* Role Filter */}
                 <div className="space-y-2">
                   <label className="text-sm font-medium flex items-center gap-2">
-                    <span className="text-muted-foreground">By</span> Role
+                    {t.rich("page.filterByRole", { muted: filterLabelPrefix })}
                     {filter.membershipRole && (
                       <span className="ml-auto text-xs text-muted-foreground">
-                        {filter.membershipRole
-                          .replace(/_/g, " ")
-                          .replace(/\b\w/g, (c) => c.toUpperCase())}
+                        {roleLabel(filter.membershipRole)}
                       </span>
                     )}
                   </label>
@@ -665,7 +701,7 @@ export function Organization() {
                     }
                   >
                     <SelectTrigger className="w-full h-10">
-                      <SelectValue placeholder="All roles" />
+                      <SelectValue placeholder={t("page.allRoles")} />
                     </SelectTrigger>
                     <SelectContent>
                       {["all", ...membershipRoleEnum.options].map((role) => (
@@ -676,11 +712,7 @@ export function Organization() {
                                 role === "admin" ? "bg-purple-500" : "bg-blue-500"
                               }`} />
                             )}
-                            {role === "all"
-                              ? "All roles"
-                              : role
-                                  .replace(/_/g, " ")
-                                  .replace(/\b\w/g, (c) => c.toUpperCase())}
+                            {role === "all" ? t("page.allRoles") : roleLabel(role)}
                           </span>
                         </SelectItem>
                       ))}
@@ -691,10 +723,10 @@ export function Organization() {
                 {/* Status Filter */}
                 <div className="space-y-2">
                   <label className="text-sm font-medium flex items-center gap-2">
-                    <span className="text-muted-foreground">By</span> Status
+                    {t.rich("page.filterByStatus", { muted: filterLabelPrefix })}
                     {filter.status && (
                       <span className="ml-auto text-xs text-muted-foreground">
-                        {filter.status.charAt(0).toUpperCase() + filter.status.slice(1)}
+                        {statusLabel(filter.status)}
                       </span>
                     )}
                   </label>
@@ -718,7 +750,7 @@ export function Organization() {
                     }
                   >
                     <SelectTrigger className="w-full h-10">
-                      <SelectValue placeholder="All statuses" />
+                      <SelectValue placeholder={t("page.allStatuses")} />
                     </SelectTrigger>
                     <SelectContent>
                       {[
@@ -740,9 +772,7 @@ export function Organization() {
                                 "bg-yellow-500"
                               }`} />
                             )}
-                            {status === "all"
-                              ? "All statuses"
-                              : status.charAt(0).toUpperCase() + status.slice(1)}
+                            {status === "all" ? t("page.allStatuses") : statusLabel(status)}
                           </span>
                         </SelectItem>
                       ))}
@@ -753,10 +783,10 @@ export function Organization() {
                 {/* Mirror Options Filter */}
                 <div className="space-y-2">
                   <label className="text-sm font-medium flex items-center gap-2">
-                    <span className="text-muted-foreground">By</span> Mirror options
+                    {t.rich("page.filterByMirrorOptions", { muted: filterLabelPrefix })}
                     {filter.hasOverrides && (
                       <span className="ml-auto text-xs text-muted-foreground">
-                        {filter.hasOverrides === "overridden" ? "Custom" : "Default"}
+                        {filter.hasOverrides === "overridden" ? t("page.custom") : tCommon("default")}
                       </span>
                     )}
                   </label>
@@ -771,12 +801,12 @@ export function Organization() {
                     }
                   >
                     <SelectTrigger className="w-full h-10">
-                      <SelectValue placeholder="All organizations" />
+                      <SelectValue placeholder={t("page.allOrganizations")} />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="all">All organizations</SelectItem>
-                      <SelectItem value="overridden">Custom options</SelectItem>
-                      <SelectItem value="default">Using defaults</SelectItem>
+                      <SelectItem value="all">{t("page.allOrganizations")}</SelectItem>
+                      <SelectItem value="overridden">{t("customOptions")}</SelectItem>
+                      <SelectItem value="default">{t("page.usingDefaults")}</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -785,12 +815,12 @@ export function Organization() {
               <DrawerFooter className="gap-2 px-4 pt-2 pb-4 border-t">
                 <DrawerClose asChild>
                   <Button className="w-full" size="sm">
-                    Apply Filters
+                    {t("page.applyFilters")}
                   </Button>
                 </DrawerClose>
                 <DrawerClose asChild>
                   <Button variant="outline" className="w-full" size="sm">
-                    Cancel
+                    {tCommon("cancel")}
                   </Button>
                 </DrawerClose>
               </DrawerFooter>
@@ -803,7 +833,7 @@ export function Organization() {
             variant="outline"
             size="icon"
             onClick={handleRefresh}
-            title="Refresh organizations"
+            title={t("page.refreshTitle")}
             className="h-10 w-10 shrink-0"
           >
             <RefreshCw className="h-4 w-4" />
@@ -813,7 +843,7 @@ export function Organization() {
             asChild
             variant="outline"
             size="icon"
-            title="Export organizations as CSV"
+            title={t("page.exportTitle")}
             className="h-10 w-10 shrink-0"
           >
             <a href={withBase("/api/organizations/export")} download>
@@ -826,7 +856,7 @@ export function Organization() {
             size="icon"
             onClick={handleMirrorAllOrgs}
             disabled={isLoading || loadingOrgIds.size > 0}
-            title="Mirror all organizations"
+            title={t("page.mirrorAllTitle")}
             className="h-10 w-10 shrink-0"
           >
             <FlipHorizontal className="h-4 w-4" />
@@ -839,7 +869,7 @@ export function Organization() {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <input
               type="text"
-              placeholder="Search organizations..."
+              placeholder={t("page.searchPlaceholder")}
               className="pl-10 pr-3 h-10 w-full rounded-md border border-input bg-background text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               value={filter.searchTerm}
               onChange={(e) =>
@@ -861,7 +891,7 @@ export function Organization() {
               }
             >
               <SelectTrigger className="w-[140px] h-10">
-                <SelectValue placeholder="All roles" />
+                <SelectValue placeholder={t("page.allRoles")} />
               </SelectTrigger>
               <SelectContent>
                 {["all", ...membershipRoleEnum.options].map((role) => (
@@ -872,11 +902,7 @@ export function Organization() {
                           role === "admin" ? "bg-purple-500" : "bg-blue-500"
                         }`} />
                       )}
-                      {role === "all"
-                        ? "All roles"
-                        : role
-                            .replace(/_/g, " ")
-                            .replace(/\b\w/g, (c) => c.toUpperCase())}
+                      {role === "all" ? t("page.allRoles") : roleLabel(role)}
                     </span>
                   </SelectItem>
                 ))}
@@ -904,7 +930,7 @@ export function Organization() {
               }
             >
               <SelectTrigger className="w-[140px] h-10">
-                <SelectValue placeholder="All statuses" />
+                <SelectValue placeholder={t("page.allStatuses")} />
               </SelectTrigger>
               <SelectContent>
                 {[
@@ -926,9 +952,7 @@ export function Organization() {
                           "bg-yellow-500"
                         }`} />
                       )}
-                      {status === "all"
-                        ? "All statuses"
-                        : status.charAt(0).toUpperCase() + status.slice(1)}
+                      {status === "all" ? t("page.allStatuses") : statusLabel(status)}
                     </span>
                   </SelectItem>
                 ))}
@@ -947,12 +971,12 @@ export function Organization() {
               }
             >
               <SelectTrigger className="w-[170px] h-10">
-                <SelectValue placeholder="All mirror options" />
+                <SelectValue placeholder={t("page.allMirrorOptions")} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All mirror options</SelectItem>
-                <SelectItem value="overridden">Custom options</SelectItem>
-                <SelectItem value="default">Using defaults</SelectItem>
+                <SelectItem value="all">{t("page.allMirrorOptions")}</SelectItem>
+                <SelectItem value="overridden">{t("customOptions")}</SelectItem>
+                <SelectItem value="default">{t("page.usingDefaults")}</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -965,7 +989,7 @@ export function Organization() {
               variant="outline"
               size="icon"
               onClick={handleRefresh}
-              title="Refresh organizations"
+              title={t("page.refreshTitle")}
               className="h-10 w-10"
             >
               <RefreshCw className="h-4 w-4" />
@@ -975,12 +999,12 @@ export function Organization() {
             <Button
               asChild
               variant="outline"
-              title="Export organizations as CSV"
+              title={t("page.exportTitle")}
               className="h-10 whitespace-nowrap"
             >
               <a href={withBase("/api/organizations/export")} download>
                 <Download className="h-4 w-4 xl:mr-2" />
-                <span className="hidden xl:inline">Export CSV</span>
+                <span className="hidden xl:inline">{t("page.exportCsv")}</span>
               </a>
             </Button>
 
@@ -991,7 +1015,7 @@ export function Organization() {
               className="h-10 px-4"
             >
               <FlipHorizontal className="h-4 w-4 mr-2" />
-              Mirror All
+              {t("page.mirrorAll")}
             </Button>
           </div>
         </div>
@@ -1033,21 +1057,22 @@ export function Organization() {
       }}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Organization already exists</DialogTitle>
+            <DialogTitle>{t("page.duplicateTitle")}</DialogTitle>
             <DialogDescription>
-              {duplicateOrgCandidate?.org ?? "This organization"} is already synced in Gitea Mirror.
-              Continuing will reuse the existing entry without creating a duplicate. You can remove it later if needed.
+              {t("page.duplicateDescription", {
+                name: duplicateOrgCandidate?.org ?? t("page.thisOrganization"),
+              })}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={handleCancelDuplicateOrganization} disabled={isProcessingDuplicateOrg}>
-              Cancel
+              {tCommon("cancel")}
             </Button>
             <Button onClick={handleConfirmDuplicateOrganization} disabled={isProcessingDuplicateOrg}>
               {isProcessingDuplicateOrg ? (
                 <LoaderCircle className="h-4 w-4 animate-spin" />
               ) : (
-                "Continue"
+                tCommon("continue")
               )}
             </Button>
           </DialogFooter>
@@ -1062,9 +1087,9 @@ export function Organization() {
       }}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Remove organization from Gitea Mirror?</DialogTitle>
+            <DialogTitle>{t("page.deleteTitle")}</DialogTitle>
             <DialogDescription>
-              {orgToDelete?.name ?? "This organization"} will be deleted from Gitea Mirror only. Nothing will be removed from Gitea; you will need to clean it up manually in Gitea if desired.
+              {t("page.deleteDescription", { name: orgToDelete?.name ?? t("page.thisOrganization") })}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -1072,7 +1097,7 @@ export function Organization() {
               setIsDeleteOrgDialogOpen(false);
               setOrgToDelete(null);
             }} disabled={isDeletingOrg}>
-              Cancel
+              {tCommon("cancel")}
             </Button>
             <Button variant="destructive" onClick={handleDeleteOrganization} disabled={isDeletingOrg}>
               {isDeletingOrg ? (
@@ -1080,7 +1105,7 @@ export function Organization() {
               ) : (
                 <span className="flex items-center gap-2">
                   <Trash2 className="h-4 w-4" />
-                  Delete
+                  {tCommon("delete")}
                 </span>
               )}
             </Button>
@@ -1106,9 +1131,10 @@ function OrganizationsViewToggle({
   onChange: (next: OrganizationsViewMode) => void;
   compact?: boolean;
 }) {
-  const options: { value: OrganizationsViewMode; label: string; Icon: typeof LayoutGrid }[] = [
-    { value: "cards", label: "Cards", Icon: LayoutGrid },
-    { value: "list", label: "List", Icon: List },
+  const t = useTranslations("organizations.page");
+  const options: { value: OrganizationsViewMode; Icon: typeof LayoutGrid }[] = [
+    { value: "cards", Icon: LayoutGrid },
+    { value: "list", Icon: List },
   ];
   if (compact) {
     const next = options.find((option) => option.value !== view) ?? options[0];
@@ -1118,8 +1144,8 @@ function OrganizationsViewToggle({
         variant="outline"
         size="icon"
         onClick={() => onChange(next.value)}
-        title={`Switch to ${next.label.toLowerCase()} view`}
-        aria-label={`Switch to ${next.label.toLowerCase()} view`}
+        title={t("switchView", { view: next.value })}
+        aria-label={t("switchView", { view: next.value })}
         className="h-10 w-10 shrink-0"
         data-testid="organizations-view-toggle"
       >
@@ -1130,11 +1156,11 @@ function OrganizationsViewToggle({
   return (
     <div
       role="radiogroup"
-      aria-label="Organizations view"
+      aria-label={t("viewGroup")}
       className="flex items-center h-10 rounded-md border border-input bg-background shrink-0"
       data-testid="organizations-view-toggle"
     >
-      {options.map(({ value, label, Icon }, index) => (
+      {options.map(({ value, Icon }, index) => (
         <Button
           key={value}
           type="button"
@@ -1142,8 +1168,8 @@ function OrganizationsViewToggle({
           size="icon"
           role="radio"
           aria-checked={view === value}
-          aria-label={`${label} view`}
-          title={`${label} view`}
+          aria-label={t("viewName", { view: value })}
+          title={t("viewName", { view: value })}
           data-state={view === value ? "on" : "off"}
           onClick={() => onChange(value)}
           className={cn(

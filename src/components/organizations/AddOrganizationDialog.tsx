@@ -1,5 +1,6 @@
 import * as React from "react";
 import { useEffect, useMemo, useState } from "react";
+import { useTranslations } from "use-intl";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -78,6 +79,8 @@ export default function AddOrganizationDialog({
   sourceUrl,
   sources: connectedSources,
 }: AddOrganizationDialogProps) {
+  const t = useTranslations("organizations");
+  const tCommon = useTranslations("common");
   // A plain git host has no organizations to import, so it is not offered.
   const sources = useMemo(
     () => connectedSources?.filter((source) => sourceKindListsRepositories(source.provider)),
@@ -115,17 +118,16 @@ export default function AddOrganizationDialog({
         : sourceUrl;
 
   const providerLabel = SOURCE_PROVIDER_LABELS[effectiveProvider];
+  // "organization" or "group"; messages select on it.
   const orgNoun = SOURCE_PROVIDER_ORG_NOUNS[effectiveProvider];
-  const orgNounCapitalized = orgNoun.charAt(0).toUpperCase() + orgNoun.slice(1);
-  // "an organization" but "a group".
-  const orgNounWithArticle = `${/^[aeiou]/i.test(orgNoun) ? "an" : "a"} ${orgNoun}`;
   const exampleInstanceUrl = (
     effectiveSourceUrl || SOURCE_PROVIDER_DEFAULT_URLS[effectiveProvider]
   ).replace(/\/+$/, "");
   const urlPlaceholder = `${exampleInstanceUrl}/your-${orgNoun}`;
   // GitHub also takes a user, whose own repositories are added (#644).
   const addsUsers = sourceKindAddsUsers(effectiveProvider);
-  const nameNoun = addsUsers ? `${orgNoun} or user` : orgNoun;
+  // What the name field takes, for the messages that name it.
+  const nameKind = addsUsers ? "orgOrUser" : orgNoun;
 
   const resetForm = () => {
     setError("");
@@ -199,8 +201,8 @@ export default function AddOrganizationDialog({
     if (!org || org.trim() === "") {
       setError(
         urlIsUnparsed
-          ? `That does not look like a ${providerLabel} ${nameNoun} URL.`
-          : `Please enter a valid ${nameNoun} name.`
+          ? t("addDialog.invalidUrl", { kind: nameKind, provider: providerLabel })
+          : t("addDialog.invalidName", { kind: nameKind })
       );
       return;
     }
@@ -226,7 +228,7 @@ export default function AddOrganizationDialog({
       resetForm();
       setIsDialogOpen(false);
     } catch (err: any) {
-      setError(err?.message || "Failed to add organization.");
+      setError(err?.message || t("addDialog.addFailed"));
     } finally {
       setIsLoading(false);
     }
@@ -242,11 +244,11 @@ export default function AddOrganizationDialog({
 
       <DialogContent className="w-[calc(100%-2rem)] sm:max-w-[425px] gap-0 gap-y-6 mx-4 sm:mx-0">
         <DialogHeader>
-          <DialogTitle>{addsUsers ? "Add Organization or User" : `Add ${orgNounCapitalized}`}</DialogTitle>
+          <DialogTitle>{addsUsers ? t("addDialog.titleOrgOrUser") : t("addDialog.addNoun", { noun: orgNoun })}</DialogTitle>
           <DialogDescription>
             {addsUsers
-              ? "Add an organization, or a user to mirror the repositories they own."
-              : `You can add public ${orgNoun}s`}
+              ? t("addDialog.descriptionOrgOrUser")
+              : t("addDialog.descriptionPublic", { noun: orgNoun })}
           </DialogDescription>
         </DialogHeader>
 
@@ -254,7 +256,7 @@ export default function AddOrganizationDialog({
           <div className="space-y-4">
             <div>
               <label className="block text-sm font-medium mb-1.5">
-                Add from
+                {t("addDialog.addFrom")}
               </label>
               <RadioGroup
                 value={mode}
@@ -268,22 +270,22 @@ export default function AddOrganizationDialog({
                     disabled={!hasSources}
                   />
                   <Label htmlFor="add-mode-connected">
-                    Connected source
+                    {t("addDialog.connectedSource")}
                     {!hasSources && (
                       <span className="ml-1.5 text-xs text-muted-foreground">
-                        (none configured)
+                        {t("addDialog.noneConfigured")}
                       </span>
                     )}
                   </Label>
                 </div>
                 <div className="flex items-center space-x-2">
                   <RadioGroupItem value="public" id="add-mode-public" />
-                  <Label htmlFor="add-mode-public">Public only</Label>
+                  <Label htmlFor="add-mode-public">{t("publicOnly")}</Label>
                 </div>
               </RadioGroup>
               {mode === "public" && (
                 <p className="mt-1.5 text-xs text-muted-foreground">
-                  {`Mirror public ${orgNoun}s without connecting an account. Private ${orgNoun}s and personal repositories are skipped.`}
+                  {t("addDialog.publicHint", { noun: orgNoun })}
                 </p>
               )}
             </div>
@@ -294,11 +296,11 @@ export default function AddOrganizationDialog({
                   htmlFor="organizationSource"
                   className="block text-sm font-medium mb-1.5"
                 >
-                  Source
+                  {t("addDialog.source")}
                 </label>
                 <Select value={sourceId} onValueChange={setSourceId}>
                   <SelectTrigger id="organizationSource" className="w-full">
-                    <SelectValue placeholder="Select source" />
+                    <SelectValue placeholder={t("addDialog.selectSource")} />
                   </SelectTrigger>
                   <SelectContent>
                     {sources.map((source) => {
@@ -325,7 +327,7 @@ export default function AddOrganizationDialog({
                     htmlFor="organizationProvider"
                     className="block text-sm font-medium mb-1.5"
                   >
-                    Provider
+                    {t("addDialog.provider")}
                   </label>
                   <Select
                     value={publicProvider}
@@ -334,7 +336,7 @@ export default function AddOrganizationDialog({
                     }
                   >
                     <SelectTrigger id="organizationProvider" className="w-full">
-                      <SelectValue placeholder="Select provider" />
+                      <SelectValue placeholder={t("addDialog.selectProvider")} />
                     </SelectTrigger>
                     <SelectContent>
                       {SOURCE_PROVIDER_KINDS.filter(sourceKindListsPublicOrganizations).map((kind) => {
@@ -362,10 +364,11 @@ export default function AddOrganizationDialog({
                     htmlFor="organizationInstanceUrl"
                     className="block text-sm font-medium mb-1.5"
                   >
-                    Instance URL{" "}
-                    <span className="font-normal text-muted-foreground">
-                      (optional)
-                    </span>
+                    {t.rich("addDialog.instanceUrl", {
+                      optional: (chunks) => (
+                        <span className="font-normal text-muted-foreground">{chunks}</span>
+                      ),
+                    })}
                   </label>
                   <input
                     id="organizationInstanceUrl"
@@ -377,7 +380,9 @@ export default function AddOrganizationDialog({
                     autoComplete="off"
                   />
                   <p className="mt-1.5 text-xs text-muted-foreground">
-                    {`Leave empty for ${SOURCE_PROVIDER_DEFAULT_URLS[publicProvider].replace(/^https?:\/\//, "")}. Only self-hosted or custom instances need a URL.`}
+                    {t("addDialog.instanceUrlHint", {
+                      host: SOURCE_PROVIDER_DEFAULT_URLS[publicProvider].replace(/^https?:\/\//, ""),
+                    })}
                   </p>
                 </div>
               </>
@@ -388,7 +393,7 @@ export default function AddOrganizationDialog({
                 htmlFor="organizationUrl"
                 className="block text-sm font-medium mb-1.5"
               >
-                {providerLabel} URL
+                {t("addDialog.urlLabel", { provider: providerLabel })}
               </label>
               <input
                 id="organizationUrl"
@@ -402,8 +407,8 @@ export default function AddOrganizationDialog({
               />
               <p className="mt-1.5 text-xs text-muted-foreground">
                 {urlIsUnparsed
-                  ? `Could not read ${addsUsers ? "an organization or user" : orgNounWithArticle} from that.`
-                  : `Paste ${addsUsers ? "an organization or user" : orgNounWithArticle} URL and the name below fills in.`}
+                  ? t("addDialog.urlUnparsed", { kind: nameKind })
+                  : t("addDialog.urlHint", { kind: nameKind })}
               </p>
             </div>
 
@@ -413,7 +418,7 @@ export default function AddOrganizationDialog({
               </div>
               <div className="relative flex justify-center">
                 <span className="bg-background px-2 text-xs uppercase tracking-wider text-muted-foreground">
-                  or
+                  {tCommon("or")}
                 </span>
               </div>
             </div>
@@ -423,7 +428,7 @@ export default function AddOrganizationDialog({
                 htmlFor="organizationName"
                 className="block text-sm font-medium mb-1.5"
               >
-                {addsUsers ? "Organization or User Name" : `${orgNounCapitalized} Name`}
+                {t("addDialog.nameLabel", { kind: nameKind })}
               </label>
               <input
                 id="organizationName"
@@ -432,7 +437,7 @@ export default function AddOrganizationDialog({
                 onChange={(e) => setOrg(e.target.value)}
                 onPaste={handleReferencePaste}
                 className={inputClassName}
-                placeholder={`e.g., your-${orgNoun}`}
+                placeholder={t("addDialog.namePlaceholder", { example: `your-${orgNoun}` })}
                 autoComplete="off"
                 required
               />
@@ -440,10 +445,10 @@ export default function AddOrganizationDialog({
 
             <div>
               <label className="block text-sm font-medium mb-1">
-                Membership Role
+                {t("addDialog.membershipRole")}
                 {addsUsers && (
                   <span className="ml-1.5 font-normal text-xs text-muted-foreground">
-                    (organizations only)
+                    {t("addDialog.organizationsOnly")}
                   </span>
                 )}
               </label>
@@ -455,16 +460,16 @@ export default function AddOrganizationDialog({
               >
                 <div className="flex items-center space-x-2">
                   <RadioGroupItem value="member" id="r1" />
-                  <Label htmlFor="r1">Member</Label>
+                  <Label htmlFor="r1">{t("roles.member")}</Label>
                 </div>
                 <div className="flex items-center space-x-2">
                   <RadioGroupItem value="admin" id="r2" />
-                  <Label htmlFor="r2">Admin</Label>
+                  <Label htmlFor="r2">{t("roles.admin")}</Label>
                 </div>
                 {effectiveProvider === "github" && (
                   <div className="flex items-center space-x-2">
                     <RadioGroupItem value="billing_manager" id="r3" />
-                    <Label htmlFor="r3">Billing Manager</Label>
+                    <Label htmlFor="r3">{t("roles.billing_manager")}</Label>
                   </div>
                 )}
               </RadioGroup>
@@ -480,15 +485,15 @@ export default function AddOrganizationDialog({
               disabled={isLoading}
               onClick={() => setIsDialogOpen(false)}
             >
-              Cancel
+              {tCommon("cancel")}
             </Button>
             <Button type="submit" disabled={isLoading}>
               {isLoading ? (
                 <LoaderCircle className="h-4 w-4 animate-spin" />
               ) : addsUsers ? (
-                "Add"
+                tCommon("add")
               ) : (
-                `Add ${orgNounCapitalized}`
+                t("addDialog.addNoun", { noun: orgNoun })
               )}
             </Button>
           </div>

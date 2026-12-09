@@ -1,4 +1,5 @@
 import { AlertCircle, Ban, Check, Clock, RefreshCw } from "lucide-react";
+import { useTranslations } from "use-intl";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,13 +17,15 @@ import { DestinationIcon, type destinationInfo } from "@/components/destination/
 import { cn, formatLastSyncTime } from "@/lib/utils";
 import { hasMirrorOverrides } from "@/lib/utils/mirror-overrides";
 import { withBase } from "@/lib/base-path";
+import { formatLocale } from "@/i18n/format-locale";
 import { MirrorDestinationEditor } from "./MirrorDestinationEditor";
 import { OrganizationSourceEditor } from "./OrganizationSourceEditor";
 import { OrganizationActionsMenu } from "./OrganizationActionsMenu";
 import {
-  describeRepositoryBreakdown,
   getOrganizationStatusBadge,
   resolveOrganizationSource,
+  useOrganizationStatusLabel,
+  useRepositoryBreakdown,
 } from "./organization-presentation";
 
 const STATUS_ICONS = {
@@ -80,6 +83,12 @@ export function OrganizationsTable({
   onDelete,
   onEditMirrorOptions,
 }: OrganizationsTableProps) {
+  const t = useTranslations("organizations");
+  const tCommon = useTranslations("common");
+  const tStatus = useTranslations("status");
+  const tRoles = useTranslations("organizations.roles");
+  const statusLabel = useOrganizationStatusLabel();
+  const describeBreakdown = useRepositoryBreakdown();
   const hasMultipleSources = !!sources && sources.length > 1;
 
   return (
@@ -88,17 +97,17 @@ export function OrganizationsTable({
         {/* Header */}
         <div className="h-[45px] flex items-center border-b bg-muted/50 text-sm font-medium">
           <div className="h-full p-3 flex items-center flex-[2.2] sticky left-0 z-10 bg-background before:absolute before:inset-0 before:-z-10 before:bg-muted/50">
-            Organization
+            {t("table.organization")}
           </div>
           {hasMultipleSources && (
-            <div className="h-full p-3 flex items-center flex-[1.1]">Source</div>
+            <div className="h-full p-3 flex items-center flex-[1.1]">{t("table.source")}</div>
           )}
-          <div className="h-full p-3 flex items-center flex-[1.6]">Destination</div>
-          <div className="h-full p-3 flex items-center flex-[1]">Repositories</div>
-          <div className="h-full p-3 flex items-center flex-[1]">Last Mirrored</div>
-          <div className="h-full p-3 flex items-center flex-[0.9]">Status</div>
-          <div className="h-full p-3 flex items-center flex-[1.3]">Actions</div>
-          <div className="h-full p-3 flex items-center justify-center flex-[0.6]">Links</div>
+          <div className="h-full p-3 flex items-center flex-[1.6]">{t("table.destination")}</div>
+          <div className="h-full p-3 flex items-center flex-[1]">{t("table.repositories")}</div>
+          <div className="h-full p-3 flex items-center flex-[1]">{t("table.lastMirrored")}</div>
+          <div className="h-full p-3 flex items-center flex-[0.9]">{tCommon("status")}</div>
+          <div className="h-full p-3 flex items-center flex-[1.3]">{tCommon("actions")}</div>
+          <div className="h-full p-3 flex items-center justify-center flex-[0.6]">{t("table.links")}</div>
         </div>
 
         {organizations.map((org) => {
@@ -108,7 +117,7 @@ export function OrganizationsTable({
           const StatusIcon = statusBadge.icon ? STATUS_ICONS[statusBadge.icon] : null;
           const source = resolveOrganizationSource(org, sources, sourceProvider, sourceUrl);
           const SourceIcon = SOURCE_PROVIDER_ICONS[source.provider];
-          const breakdown = describeRepositoryBreakdown(org, "long");
+          const breakdown = describeBreakdown(org, "long");
           const destinationUrl = getDestinationUrl(org);
           const destinationTooltip = destinationLinkTooltip(org, destinationUrl);
 
@@ -129,32 +138,32 @@ export function OrganizationsTable({
                     <a
                       href={`${withBase("/repositories")}?organization=${encodeURIComponent(org.name || "")}`}
                       className="font-medium hover:underline truncate"
-                      title={`Show the repositories of ${org.name}`}
+                      title={t("table.showRepositories", { name: org.name })}
                     >
                       {org.name}
                     </a>
                     <Badge
                       variant={org.kind === "user" || org.membershipRole === "member" ? "secondary" : "default"}
-                      className="capitalize shrink-0 px-1.5 text-[11px] font-normal"
+                      className="shrink-0 px-1.5 text-[11px] font-normal"
                     >
-                      {org.kind === "user" ? "user" : org.membershipRole.replace(/_/g, " ")}
+                      {org.kind === "user" ? t("kindUser") : tRoles(org.membershipRole)}
                     </Badge>
                     {source.isPublicOnlySource && (
                       <Badge
                         variant="secondary"
                         className="shrink-0 px-1.5 font-normal text-[11px]"
-                        title="Mirrors public repositories only; its source has no account"
+                        title={t("publicOnlyHint")}
                       >
-                        Public only
+                        {t("publicOnly")}
                       </Badge>
                     )}
                     {hasMirrorOverrides(org.mirrorOverrides) && (
                       <Badge
                         variant="outline"
                         className="shrink-0 px-1.5 text-[11px] font-normal text-amber-600 dark:text-amber-400 border-amber-500/40"
-                        title="This organization overrides the global mirror options"
+                        title={t("customOptionsHint")}
                       >
-                        Custom
+                        {t("table.custom")}
                       </Badge>
                     )}
                   </div>
@@ -205,9 +214,9 @@ export function OrganizationsTable({
               <div className="h-full px-3 py-2 flex items-center flex-[1] min-w-0">
                 <div className="min-w-0">
                   <p className="text-sm">
-                    <span className="font-semibold tabular-nums">{org.repositoryCount}</span>
+                    <span className="font-semibold tabular-nums">{org.repositoryCount.toLocaleString(formatLocale())}</span>
                     <span className="text-muted-foreground ml-1">
-                      {org.repositoryCount === 1 ? "repository" : "repositories"}
+                      {t("repositoriesNoun", { count: org.repositoryCount })}
                     </span>
                   </p>
                   {breakdown.length > 0 && (
@@ -231,7 +240,7 @@ export function OrganizationsTable({
                       <TooltipTrigger asChild>
                         <Badge variant="destructive" className="cursor-help flex items-center gap-1">
                           <AlertCircle className="h-3 w-3" />
-                          {statusBadge.label}
+                          {statusLabel(statusBadge.labelKey)}
                         </Badge>
                       </TooltipTrigger>
                       <TooltipContent className="max-w-xs">
@@ -246,7 +255,7 @@ export function OrganizationsTable({
                         className={cn("h-3 w-3", org.status === "mirroring" && "animate-pulse")}
                       />
                     )}
-                    {statusBadge.label}
+                    {statusLabel(statusBadge.labelKey)}
                   </Badge>
                 )}
               </div>
@@ -261,17 +270,17 @@ export function OrganizationsTable({
                     disabled={isLoading}
                   >
                     <Check className="h-4 w-4 mr-1.5" />
-                    Include
+                    {t("table.include")}
                   </Button>
                 ) : org.status === "imported" ? (
                   <Button size="sm" onClick={() => orgId && onMirror({ orgId })} disabled={isLoading}>
                     <RefreshCw className={cn("h-4 w-4 mr-1.5", isLoading && "animate-spin")} />
-                    {isLoading ? "Starting" : "Mirror"}
+                    {isLoading ? t("table.starting") : t("table.mirror")}
                   </Button>
                 ) : org.status === "mirroring" ? (
                   <Button size="sm" variant="outline" disabled>
                     <RefreshCw className="h-4 w-4 mr-1.5 animate-spin" />
-                    Mirroring
+                    {tStatus("mirroring")}
                   </Button>
                 ) : org.status === "failed" ? (
                   <Button
@@ -285,7 +294,7 @@ export function OrganizationsTable({
                     ) : (
                       <AlertCircle className="h-4 w-4 mr-1.5" />
                     )}
-                    {isLoading ? "Retrying" : "Retry"}
+                    {isLoading ? t("table.retrying") : t("table.retry")}
                   </Button>
                 ) : org.status === "mirrored" && onSync ? (
                   <Button
@@ -293,10 +302,10 @@ export function OrganizationsTable({
                     variant="outline"
                     onClick={() => orgId && onSync({ orgId })}
                     disabled={isLoading}
-                    title="Re-sync this organization now"
+                    title={t("table.resyncTitle")}
                   >
                     <RefreshCw className={cn("h-4 w-4 mr-1.5", isLoading && "animate-spin")} />
-                    Sync
+                    {t("table.sync")}
                   </Button>
                 ) : null}
                 <OrganizationActionsMenu
@@ -333,7 +342,7 @@ export function OrganizationsTable({
                     href={`${source.sourceUrl}/${org.name}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    title={`View on ${source.label}`}
+                    title={t("viewOn", { name: source.label })}
                   >
                     <SourceIcon className="h-4 w-4" />
                   </a>

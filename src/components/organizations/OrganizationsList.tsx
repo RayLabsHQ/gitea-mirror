@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { useTranslations } from "use-intl";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -18,6 +19,7 @@ import { hasMirrorOverrides, mirrorOptionsToFlags } from "@/lib/utils/mirror-ove
 import { useGiteaConfig } from "@/hooks/useGiteaConfig";
 import { getCachedConfig } from "@/hooks/useConfigStatus";
 import { withBase } from "@/lib/base-path";
+import { formatLocale } from "@/i18n/format-locale";
 import {
   SOURCE_PROVIDER_LABELS,
   SOURCE_PROVIDER_ORG_NOUNS,
@@ -29,7 +31,13 @@ import type { OrganizationsViewMode } from "@/lib/utils/organizations-view";
 import { OrganizationSourceEditor } from "./OrganizationSourceEditor";
 import { OrganizationActionsMenu } from "./OrganizationActionsMenu";
 import { OrganizationsTable } from "./OrganizationsTable";
-import { getOrganizationStatusBadge, organizationNoun, resolveOrganizationSource } from "./organization-presentation";
+import {
+  getOrganizationStatusBadge,
+  organizationKind,
+  resolveOrganizationSource,
+  useOrganizationStatusLabel,
+  useRepositoryBreakdown,
+} from "./organization-presentation";
 
 interface OrganizationListProps {
   organizations: Organization[];
@@ -82,6 +90,11 @@ export function OrganizationList({
   sources,
   view = "cards",
 }: OrganizationListProps) {
+  const t = useTranslations("organizations");
+  const tStatus = useTranslations("status");
+  const tRoles = useTranslations("organizations.roles");
+  const statusLabel = useOrganizationStatusLabel();
+  const describeBreakdown = useRepositoryBreakdown();
   const { giteaConfig, mirrorOptions, advancedOptions } = useGiteaConfig();
   const [overridesTarget, setOverridesTarget] = useState<Organization | null>(null);
 
@@ -102,7 +115,7 @@ export function OrganizationList({
 
     if (!response.ok) {
       const errorData = await response.json();
-      throw new Error(errorData.error || "Failed to update mirror options");
+      throw new Error(errorData.error || t("list.updateMirrorOptionsFailed"));
     }
 
     if (onRefresh) {
@@ -141,7 +154,7 @@ export function OrganizationList({
 
     if (!response.ok) {
       const errorData = await response.json();
-      throw new Error(errorData.error || "Failed to update organization");
+      throw new Error(errorData.error || t("list.updateFailed"));
     }
 
     // Refresh organizations data
@@ -163,7 +176,7 @@ export function OrganizationList({
 
     if (!response.ok) {
       const errorData = await response.json();
-      throw new Error(errorData.error || "Failed to update organization");
+      throw new Error(errorData.error || t("list.updateFailed"));
     }
 
     if (onRefresh) {
@@ -188,7 +201,7 @@ export function OrganizationList({
       error?: string;
     };
     if (!response.ok || !data.success || !data.plan) {
-      throw new Error(data.error || "Failed to move the mirrors");
+      throw new Error(data.error || t("moveMirrorsFailed"));
     }
     if (!dryRun && onRefresh) {
       await onRefresh();
@@ -202,12 +215,12 @@ export function OrganizationList({
   // Tooltip for the destination link on a card. Named after the configured
   // destination, so a Forgejo user is not told to view the org on Gitea (#430).
   const destinationLinkTooltip = (org: Organization, orgUrl: string | null): string => {
-    if (!giteaConfig?.url) return `${destination.label} not configured`;
-    if (org.status === "imported") return `Organization not yet mirrored to ${destination.label}`;
-    if (org.status === "failed") return "Organization mirroring failed";
-    if (org.status === "mirroring") return `Organization is being mirrored to ${destination.label}`;
-    if (orgUrl) return `View on ${destination.label}`;
-    return `${destination.label} organization not available`;
+    if (!giteaConfig?.url) return t("list.destinationNotConfigured", { destination: destination.label });
+    if (org.status === "imported") return t("list.notYetMirroredTo", { destination: destination.label });
+    if (org.status === "failed") return t("list.mirroringFailed");
+    if (org.status === "mirroring") return t("list.beingMirroredTo", { destination: destination.label });
+    if (orgUrl) return t("viewOn", { name: destination.label });
+    return t("list.destinationOrgUnavailable", { destination: destination.label });
   };
 
   // Where an organization's repositories land with no override, which is what
@@ -275,6 +288,7 @@ export function OrganizationList({
         ...mirrorOptionsToFlags(mirrorOptions),
         skipForks: !!advancedOptions?.skipForks,
       }}
+      // i18n-ignore: switched to inheritedScope after the dialog is translated
       inheritedLabel="global settings"
       onSave={async (overrides) => {
         if (overridesTarget?.id) {
@@ -301,11 +315,14 @@ export function OrganizationList({
   ) : filteredOrganizations.length === 0 ? (
     <div className="flex flex-col items-center justify-center py-12 text-center">
       <Building2 className="h-12 w-12 text-muted-foreground mb-4" />
-      <h3 className="text-lg font-medium">No organizations found</h3>
+      <h3 className="text-lg font-medium">{t("list.emptyTitle")}</h3>
       <p className="text-sm text-muted-foreground mt-1 mb-4 max-w-md">
         {hasAnyFilter
-          ? "Try adjusting your search or filter criteria."
-          : `Add ${SOURCE_PROVIDER_LABELS[sourceProvider]} ${SOURCE_PROVIDER_ORG_NOUNS[sourceProvider]}s to mirror their repositories.`}
+          ? t("list.emptyFiltered")
+          : t("list.emptyHint", {
+              provider: SOURCE_PROVIDER_LABELS[sourceProvider],
+              noun: SOURCE_PROVIDER_ORG_NOUNS[sourceProvider],
+            })}
       </p>
       {hasAnyFilter ? (
         <Button
@@ -317,12 +334,12 @@ export function OrganizationList({
             });
           }}
         >
-          Clear Filters
+          {t("list.clearFilters")}
         </Button>
       ) : (
         <Button onClick={onAddOrganization}>
           <Plus className="h-4 w-4 mr-2" />
-          Add Organization
+          {t("list.addOrganization")}
         </Button>
       )}
     </div>
@@ -394,62 +411,52 @@ export function OrganizationList({
                       "h-3 w-3",
                       org.status === "mirroring" && "animate-pulse"
                     )} />}
-                    {statusBadge.label}
+                    {statusLabel(statusBadge.labelKey)}
                   </Badge>
                 </div>
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     {org.kind === "user" ? (
                       <span className="text-xs px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
-                        User
+                        {t("kindUser")}
                       </span>
                     ) : (
                       <span
-                        className={`text-xs px-2 py-0.5 rounded-full capitalize ${
+                        className={`text-xs px-2 py-0.5 rounded-full ${
                           org.membershipRole === "member"
                             ? "bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200"
                             : "bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-200"
                         }`}
                       >
-                        {org.membershipRole}
+                        {tRoles(org.membershipRole)}
                       </span>
                     )}
                     {hasMultipleSources && (
                       <Badge
                         variant="outline"
                         className="gap-1 px-1.5 font-normal text-[11px]"
-                        title={`Source: ${pinnedSource?.name ?? "Every source"}`}
+                        title={t("list.sourceTitle", { name: pinnedSource?.name ?? t("everySource") })}
                       >
                         {pinnedSource ? <OrgSourceIcon className="h-3 w-3" /> : <Layers className="h-3 w-3" />}
-                        {pinnedSource?.name ?? "Every source"}
+                        {pinnedSource?.name ?? t("everySource")}
                       </Badge>
                     )}
                     {isPublicOnlySource && (
                       <Badge
                         variant="secondary"
                         className="px-1.5 font-normal text-[11px]"
-                        title="Mirrors public repositories only; its source has no account"
+                        title={t("publicOnlyHint")}
                       >
-                        Public only
+                        {t("publicOnly")}
                       </Badge>
                     )}
                   </div>
                   <div className="text-xs text-muted-foreground">
-                    <span className="font-semibold">{org.repositoryCount}</span>
-                    <span className="ml-1">repos</span>
+                    <span className="font-semibold">{org.repositoryCount.toLocaleString(formatLocale())}</span>
+                    <span className="ml-1">{t("list.reposShort", { count: org.repositoryCount })}</span>
                     {/* Repository breakdown for mobile - only show non-zero counts */}
                     {(() => {
-                      const parts = [];
-                      if (org.publicRepositoryCount && org.publicRepositoryCount > 0) {
-                        parts.push(`${org.publicRepositoryCount} pub`);
-                      }
-                      if (org.privateRepositoryCount && org.privateRepositoryCount > 0) {
-                        parts.push(`${org.privateRepositoryCount} priv`);
-                      }
-                      if (org.forkRepositoryCount && org.forkRepositoryCount > 0) {
-                        parts.push(`${org.forkRepositoryCount} fork`);
-                      }
-                      
+                      const parts = describeBreakdown(org, "short");
                       return parts.length > 0 ? (
                         <span className="ml-1">({parts.join(' | ')})</span>
                       ) : null;
@@ -508,13 +515,10 @@ export function OrganizationList({
                         {org.name}
                       </a>
                       {org.kind === "user" ? (
-                        <Badge variant="secondary">User</Badge>
+                        <Badge variant="secondary">{t("kindUser")}</Badge>
                       ) : (
-                        <Badge
-                          variant={org.membershipRole === "member" ? "secondary" : "default"}
-                          className="capitalize"
-                        >
-                          {org.membershipRole}
+                        <Badge variant={org.membershipRole === "member" ? "secondary" : "default"}>
+                          {tRoles(org.membershipRole)}
                         </Badge>
                       )}
                     </div>
@@ -527,28 +531,28 @@ export function OrganizationList({
                     <Badge
                       variant="outline"
                       className="gap-1 px-1.5 font-normal text-[11px]"
-                      title={`Source: ${pinnedSource?.name ?? "Every source"}`}
+                      title={t("list.sourceTitle", { name: pinnedSource?.name ?? t("everySource") })}
                     >
                       {pinnedSource ? <OrgSourceIcon className="h-3 w-3" /> : <Layers className="h-3 w-3" />}
-                      {pinnedSource?.name ?? "Every source"}
+                      {pinnedSource?.name ?? t("everySource")}
                     </Badge>
                   )}
                   {isPublicOnlySource && (
                     <Badge
                       variant="secondary"
                       className="px-1.5 font-normal text-[11px]"
-                      title="Mirrors public repositories only; its source has no account"
+                      title={t("publicOnlyHint")}
                     >
-                      Public only
+                      {t("publicOnly")}
                     </Badge>
                   )}
                   {hasMirrorOverrides(org.mirrorOverrides) && (
                     <Badge
                       variant="outline"
                       className="text-amber-600 dark:text-amber-400 border-amber-500/40"
-                      title="This organization overrides the global mirror options"
+                      title={t("customOptionsHint")}
                     >
-                      Custom options
+                      {t("customOptions")}
                     </Badge>
                   )}
                   <Badge variant={statusBadge.variant} className="flex items-center gap-1">
@@ -556,7 +560,7 @@ export function OrganizationList({
                       "h-3.5 w-3.5",
                       org.status === "mirroring" && "animate-pulse"
                     )} />}
-                    {statusBadge.label}
+                    {statusLabel(statusBadge.labelKey)}
                   </Badge>
                 </div>
               </div>
@@ -602,25 +606,15 @@ export function OrganizationList({
               <div className="mb-4">
                 <div className="flex items-center gap-4 text-sm">
                   <div>
-                    <span className="font-semibold text-lg">{org.repositoryCount}</span>
+                    <span className="font-semibold text-lg">{org.repositoryCount.toLocaleString(formatLocale())}</span>
                     <span className="text-muted-foreground ml-1">
-                      {org.repositoryCount === 1 ? "repository" : "repositories"}
+                      {t("repositoriesNoun", { count: org.repositoryCount })}
                     </span>
                   </div>
 
                   {/* Repository breakdown - only show non-zero counts */}
                   {(() => {
-                    const counts = [];
-                    if (org.publicRepositoryCount && org.publicRepositoryCount > 0) {
-                      counts.push(`${org.publicRepositoryCount} public`);
-                    }
-                    if (org.privateRepositoryCount && org.privateRepositoryCount > 0) {
-                      counts.push(`${org.privateRepositoryCount} private`);
-                    }
-                    if (org.forkRepositoryCount && org.forkRepositoryCount > 0) {
-                      counts.push(`${org.forkRepositoryCount} ${org.forkRepositoryCount === 1 ? 'fork' : 'forks'}`);
-                    }
-
+                    const counts = describeBreakdown(org, "long");
                     return counts.length > 0 ? (
                       <div className="flex items-center gap-3 text-xs text-muted-foreground">
                         {counts.map((count, index) => (
@@ -647,7 +641,7 @@ export function OrganizationList({
                     className="w-full h-10"
                   >
                     <Check className="h-4 w-4 mr-2" />
-                    Include {organizationNoun(org)}
+                    {t("actions.include", { kind: organizationKind(org) })}
                   </Button>
                 ) : (
                   <>
@@ -661,12 +655,12 @@ export function OrganizationList({
                         {isLoading ? (
                           <>
                             <RefreshCw className="h-4 w-4 animate-spin mr-2" />
-                            Starting...
+                            {t("list.starting")}
                           </>
                         ) : (
                           <>
                             <RefreshCw className="h-4 w-4 mr-2" />
-                            Mirror {organizationNoun(org)}
+                            {t("actions.mirror", { kind: organizationKind(org) })}
                           </>
                         )}
                       </Button>
@@ -675,14 +669,14 @@ export function OrganizationList({
                     {org.status === "mirroring" && (
                       <Button size="default" disabled variant="outline" className="w-full h-10">
                         <RefreshCw className="h-4 w-4 animate-spin mr-2" />
-                        Mirroring...
+                        {t("list.mirroring")}
                       </Button>
                     )}
                     
                     {org.status === "mirrored" && (
                       <Button size="default" disabled variant="secondary" className="w-full h-10">
                         <Check className="h-4 w-4 mr-2" />
-                        Mirrored
+                        {tStatus("mirrored")}
                       </Button>
                     )}
                     
@@ -697,12 +691,12 @@ export function OrganizationList({
                         {isLoading ? (
                           <>
                             <RefreshCw className="h-4 w-4 animate-spin mr-2" />
-                            Retrying...
+                            {t("list.retrying")}
                           </>
                         ) : (
                           <>
                             <AlertCircle className="h-4 w-4 mr-2" />
-                            Retry Mirror
+                            {t("list.retryMirror")}
                           </>
                         )}
                       </Button>
@@ -752,7 +746,7 @@ export function OrganizationList({
                     href={`${orgSourceUrl}/${org.name}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    title={`View on ${orgSourceLabel}`}
+                    title={t("viewOn", { name: orgSourceLabel })}
                     className="flex items-center justify-center gap-2"
                   >
                     <OrgSourceIcon className="h-4 w-4 flex-shrink-0" />
@@ -774,7 +768,7 @@ export function OrganizationList({
                     disabled={isLoading}
                   >
                     <Check className="h-4 w-4 mr-2" />
-                    Include {organizationNoun(org)}
+                    {t("actions.include", { kind: organizationKind(org) })}
                   </Button>
                 ) : (
                   <>
@@ -787,12 +781,12 @@ export function OrganizationList({
                         {isLoading ? (
                           <>
                             <RefreshCw className="h-4 w-4 animate-spin mr-2" />
-                            Starting mirror...
+                            {t("list.startingMirror")}
                           </>
                         ) : (
                           <>
                             <RefreshCw className="h-4 w-4 mr-2" />
-                            Mirror {organizationNoun(org)}
+                            {t("actions.mirror", { kind: organizationKind(org) })}
                           </>
                         )}
                       </Button>
@@ -801,14 +795,14 @@ export function OrganizationList({
                     {org.status === "mirroring" && (
                       <Button size="default" disabled variant="outline">
                         <RefreshCw className="h-4 w-4 animate-spin mr-2" />
-                        Mirroring in progress...
+                        {t("list.mirroringInProgress")}
                       </Button>
                     )}
                     
                     {org.status === "mirrored" && (
                       <Button size="default" disabled variant="secondary">
                         <Check className="h-4 w-4 mr-2" />
-                        Successfully mirrored
+                        {t("list.successfullyMirrored")}
                       </Button>
                     )}
                     
@@ -822,12 +816,12 @@ export function OrganizationList({
                         {isLoading ? (
                           <>
                             <RefreshCw className="h-4 w-4 animate-spin mr-2" />
-                            Retrying...
+                            {t("list.retrying")}
                           </>
                         ) : (
                           <>
                             <AlertCircle className="h-4 w-4 mr-2" />
-                            Retry Mirror
+                            {t("list.retryMirror")}
                           </>
                         )}
                       </Button>
@@ -887,7 +881,7 @@ export function OrganizationList({
                           href={`${orgSourceUrl}/${org.name}`}
                           target="_blank"
                           rel="noopener noreferrer"
-                          title={`View on ${orgSourceLabel}`}
+                          title={t("viewOn", { name: orgSourceLabel })}
                         >
                           <OrgSourceIcon className="h-4 w-4 mr-2" />
                           {orgSourceShortLabel}
