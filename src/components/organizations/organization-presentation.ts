@@ -1,3 +1,4 @@
+import { useTranslations } from "use-intl";
 import type { Organization } from "@/lib/db/schema";
 import type { SourceApiRecord } from "@/types/config";
 import {
@@ -6,9 +7,12 @@ import {
   type SourceProviderKind,
 } from "@/lib/source-providers/kinds";
 
-/** "User" for a user account added like an organization (#644), for button labels. */
-export function organizationNoun(org: Pick<Organization, "kind">): "User" | "Organization" {
-  return org.kind === "user" ? "User" : "Organization";
+/**
+ * "user" for a user account added like an organization (#644), else
+ * "organization". Button labels select on it ("Mirror User").
+ */
+export function organizationKind(org: Pick<Organization, "kind">): "user" | "organization" {
+  return org.kind === "user" ? "user" : "organization";
 }
 
 export interface OrganizationSourceInfo {
@@ -53,45 +57,92 @@ export function resolveOrganizationSource(
   };
 }
 
+/** "Not Mirrored" for imported organizations; the rest are the shared status names. */
+export type OrganizationStatusLabelKey =
+  | "notMirrored"
+  | "mirroring"
+  | "mirrored"
+  | "failed"
+  | "ignored"
+  | "unknown";
+
 export type OrganizationStatusBadge = {
   variant: "default" | "secondary" | "outline" | "destructive";
-  label: string;
+  labelKey: OrganizationStatusLabelKey;
   icon: "check" | "alert" | "clock" | "ban" | null;
 };
 
-/** Badge variant, label and icon for an organization status. */
+/** Badge variant, label key and icon for an organization status. */
 export function getOrganizationStatusBadge(status: string | null | undefined): OrganizationStatusBadge {
   switch (status) {
     case "imported":
-      return { variant: "secondary", label: "Not Mirrored", icon: null };
+      return { variant: "secondary", labelKey: "notMirrored", icon: null };
     case "mirroring":
-      return { variant: "outline", label: "Mirroring", icon: "clock" };
+      return { variant: "outline", labelKey: "mirroring", icon: "clock" };
     case "mirrored":
-      return { variant: "default", label: "Mirrored", icon: "check" };
+      return { variant: "default", labelKey: "mirrored", icon: "check" };
     case "failed":
-      return { variant: "destructive", label: "Failed", icon: "alert" };
+      return { variant: "destructive", labelKey: "failed", icon: "alert" };
     case "ignored":
-      return { variant: "outline", label: "Ignored", icon: "ban" };
+      return { variant: "outline", labelKey: "ignored", icon: "ban" };
     default:
-      return { variant: "secondary", label: "Unknown", icon: null };
+      return { variant: "secondary", labelKey: "unknown", icon: null };
   }
 }
 
-/** "3 public | 2 private | 1 fork" style breakdown, only the non-zero parts. */
-export function describeRepositoryBreakdown(
-  org: Pick<Organization, "publicRepositoryCount" | "privateRepositoryCount" | "forkRepositoryCount">,
-  style: "long" | "short" = "long"
-): string[] {
-  const parts: string[] = [];
+/** Turns a badge's label key into text in the interface language. */
+export function useOrganizationStatusLabel(): (key: OrganizationStatusLabelKey) => string {
+  const t = useTranslations("organizations");
+  const tStatus = useTranslations("status");
+  const tCommon = useTranslations("common");
+  return (key) => {
+    if (key === "notMirrored") return t("notMirrored");
+    if (key === "unknown") return tCommon("unknown");
+    return tStatus(key);
+  };
+}
+
+type RepositoryCounts = Pick<
+  Organization,
+  "publicRepositoryCount" | "privateRepositoryCount" | "forkRepositoryCount"
+>;
+
+export type RepositoryBreakdownPart = {
+  kind: "public" | "private" | "forks";
+  count: number;
+};
+
+/**
+ * The non-zero parts of a "3 public | 2 private | 1 fork" breakdown, in that
+ * order. useRepositoryBreakdown words them.
+ */
+export function describeRepositoryBreakdown(org: RepositoryCounts): RepositoryBreakdownPart[] {
+  const parts: RepositoryBreakdownPart[] = [];
   const pub = org.publicRepositoryCount ?? 0;
   const priv = org.privateRepositoryCount ?? 0;
   const forks = org.forkRepositoryCount ?? 0;
-  if (pub > 0) parts.push(style === "long" ? `${pub} public` : `${pub} pub`);
-  if (priv > 0) parts.push(style === "long" ? `${priv} private` : `${priv} priv`);
-  if (forks > 0) {
-    parts.push(
-      style === "long" ? `${forks} ${forks === 1 ? "fork" : "forks"}` : `${forks} fork`
-    );
-  }
+  if (pub > 0) parts.push({ kind: "public", count: pub });
+  if (priv > 0) parts.push({ kind: "private", count: priv });
+  if (forks > 0) parts.push({ kind: "forks", count: forks });
   return parts;
+}
+
+/**
+ * Words a repository breakdown in the interface language: "3 public" and
+ * "2 forks" in the long style, "3 pub" and "2 fork" in the short one the
+ * phone cards use.
+ */
+export function useRepositoryBreakdown(): (org: RepositoryCounts, style?: "long" | "short") => string[] {
+  const t = useTranslations("organizations.breakdown");
+  return (org, style = "long") =>
+    describeRepositoryBreakdown(org).map(({ kind, count }) => {
+      if (style === "short") {
+        if (kind === "public") return t("publicShort", { count });
+        if (kind === "private") return t("privateShort", { count });
+        return t("forksShort", { count });
+      }
+      if (kind === "public") return t("public", { count });
+      if (kind === "private") return t("private", { count });
+      return t("forks", { count });
+    });
 }
