@@ -1,0 +1,112 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: pt-BR
+title: "Sincronize o GitHub com o seu Gitea auto-hospedado"
+description: "Mantenha uma instância do Gitea no seu homelab sempre atualizada com o GitHub usando a descoberta, o agendamento e a sincronização de metadados do Gitea Mirror."
+canonical: "https://gitea-mirror.raylabs.io/pt-br/use-cases/sync-github-to-self-hosted-gitea/"
+---
+
+# Sincronize o GitHub com o seu Gitea auto-hospedado
+
+## SaaS e auto-hospedado andando juntos
+
+Talvez você ainda colabore no GitHub todos os dias, mas queira uma cópia no Gitea da sua rede local, sob o seu controle. O Gitea Mirror faz a ponte entre os dois: ele acompanha proprietários, descobre repositórios automaticamente, espelha metadados e mantém uma instância local só alguns minutos atrás da original, sem cron jobs escritos à mão.
+
+Do GitHub para o Gitea é o caminho padrão e o mais testado. Se o seu código está em outro lugar, a mesma configuração funciona com uma [origem GitLab](/pt-br/use-cases/mirror-gitlab-to-gitea/) ou uma [origem Codeberg, Forgejo ou Gitea](/pt-br/use-cases/backup-codeberg-forgejo-repositories/), com a diferença de que issues e pull requests só são lidos do GitHub, e as releases do GitHub, do Gitea e do Forgejo.
+
+## Requisitos
+
+- Gitea Mirror instalado (Docker, [Proxmox LXC](/pt-br/use-cases/proxmox-lxc-homelab/), [Unraid](/pt-br/use-cases/unraid-github-backup/) ou [Helm](/pt-br/use-cases/deploy-with-helm-chart/))
+- PAT do GitHub com `repo` ativado (marque também `read:org` dentro de `admin:org` para espelhar organizações; deixe as opções de escrita e administração desmarcadas)
+- Token de API do Gitea para a conta ou organização de destino
+- Conexão estável entre o host do espelho e o GitHub e o Gitea
+
+## Passo a passo
+
+### 1. Conecte as contas
+
+1. Entre em `http://<mirror-host>:4321`.
+2. Abra **Configuração → Connections**.
+3. Adicione sua conta e seu PAT do GitHub em **Sources** com **Add source**.
+4. Adicione a URL e o token do seu Gitea auto-hospedado; escolha a estrutura de organizações no destino (normalmente **Preserve Structure**).
+
+### 2. Importe o inventário de repositórios
+
+- Em **Configuração → Connections**, clique em **Import repositories** no cartão Sources para trazer todos os repositórios, organizações e estrelas que você selecionou.
+- Ative **Mirror starred repositories** se quiser seus favoritos pessoais espelhados junto com os projetos das organizações, e defina uma organização dedicada aos repositórios com estrela no Gitea.
+- A descoberta automática roda sempre que o agendador está ativado, então novos repositórios do GitHub aparecem sozinhos depois que você liga a sincronização automática.
+
+### 3. Defina o ritmo de sincronização
+
+- Vá para **Configuração → Automation** e ative **Automatic syncing**.
+- Escolha um intervalo que combine com o seu objetivo de ponto de recuperação; `15–30 minutes` mantém uma organização ativa do GitHub quase ao vivo, enquanto `2–4 hours` basta para repositórios mais quietos. Intervalos curtos custam menos do que você imagina, porque [as requisições condicionais deixam as verificações sem mudança quase de graça](/pt-br/use-cases/github-api-rate-limits/).
+- Deixe o agendador rodando para que a descoberta automática e a limpeza de repositórios continuem funcionando em segundo plano.
+
+<figure class="mt-8 flex flex-col items-center">
+  <img
+    src="/assets/dashboard.png"
+    alt="Painel do Gitea Mirror mostrando o status geral de sincronização das organizações e dos repositórios do GitHub."
+    class="w-full max-w-5xl rounded-xl border border-muted shadow-sm dark:hidden"
+    loading="lazy"
+  />
+  <img
+    src="/assets/dashboard_dark.png"
+    alt="Painel do Gitea Mirror mostrando o status geral de sincronização das organizações e dos repositórios do GitHub."
+    class="w-full max-w-5xl rounded-xl border border-muted shadow-sm hidden dark:block"
+    loading="lazy"
+  />
+  <figcaption class="mt-3 text-sm text-muted-foreground text-center">
+    Acompanhe a saúde da sincronização do GitHub para o Gitea pelo painel enquanto o agendador mantém os repositórios alinhados automaticamente.
+  </figcaption>
+</figure>
+
+### 4. Metadados e LFS
+
+Em **Configuração → Mirroring → Mirror Content**:
+
+- Ative **Repository metadata** para manter issues, pull requests (como issues enriquecidas), etiquetas, marcos e wikis sincronizados.
+- Ative **Mirror LFS** se os seus repositórios guardam binários; confirme que o LFS está ativado na sua instância do Gitea.
+- Se você quer que repositórios excluídos do GitHub sejam arquivados ou removidos localmente, ative o cartão **Repository Cleanup** na aba Automation e escolha a ação (Archive ou Delete) que combina com a sua política de retenção.
+
+### 5. Confira o espelho local
+
+- Selecione um repositório no painel e use a ação **Sync Repository**.
+- No Gitea, confira se o histórico de commits, as tags, as issues e as releases batem com o GitHub.
+- Faça um diff rápido: `git remote add gitea http://<gitea>/<owner>/<repo>.git && git fetch gitea` e depois `git log origin/main..gitea/main`; o resultado deve vir vazio.
+
+## Monitoramento e verificações de saúde
+
+- Acompanhe o **Registro de atividades** para ver execuções com falha e jobs repetidos; filtre por repositório quando precisar investigar um único espelho.
+- Aponte o Healthchecks.io, o Uptime Kuma ou o Prometheus para `http://<mirror-host>:4321/api/health` para confirmar que o serviço continua respondendo.
+- Exporte o endpoint `/api/events` (ou o CSV do Registro de atividades) de tempos em tempos para arquivar o histórico de sincronização junto com os próprios repositórios.
+
+## Dicas para uma sincronização tranquila
+
+- Evite rodar mais de um espelho contra o mesmo destino no Gitea; deixe o Gitea Mirror cuidar do agendamento de forma centralizada.
+- Ao reorganizar organizações, desative temporariamente a sincronização automática, mova os repositórios no Gitea e depois reative o agendador para evitar retrabalho.
+- Esbarrando em limites de requisições? Aumente o intervalo de sincronização ou corte alguns dos componentes de metadados que você espelha. Os limites autenticados do GitHub são por conta, então tokens extras do mesmo usuário não aumentam o teto.
+
+## Roteiros relacionados
+
+- [Backup de repositórios do GitHub](/pt-br/use-cases/backup-github-repositories/) para a instalação básica com Docker
+- [Rode o Gitea Mirror dentro de um Proxmox LXC](/pt-br/use-cases/proxmox-lxc-homelab/) se você quer o espelho em um appliance dedicado
+
+## Perguntas frequentes
+
+### Com que rapidez o espelho alcança o GitHub?
+
+Intervalos de 15 a 30 minutos deixam a maioria das organizações quase em tempo real. Você pode encurtar para repositórios críticos, mas fique de olho nos limites de requisições da API do GitHub.
+
+### Posso espelhar vários usuários e organizações do GitHub?
+
+Sim. Adicione cada proprietário em Configuração → Connections e depois escolha uma estratégia de destino (Preserve Structure ou uma organização específica) para o Gitea.
+
+### É seguro guardar tokens no Gitea Mirror?
+
+Os tokens salvos pela interface de configuração são criptografados em repouso. Troque-os com regularidade e fique atento aos alertas de expiração no painel.
+
+## Guias relacionados
+
+- [Como issues e PRs são transferidos](/pt-br/use-cases/mirror-github-issues-pull-requests/) quando os metadados estão ativados
+- [Espelhamento de Git LFS](/pt-br/use-cases/mirror-git-lfs-repositories/) e o único modo de falha que você precisa conhecer
+- [Faça do Gitea o principal](/pt-br/use-cases/migrate-github-to-gitea/) quando andar junto virar uma migração

@@ -1,0 +1,106 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: pt-BR
+title: "Automatize os backups do GitHub"
+description: "Troque scripts de cron frágeis por espelhos agendados, verificações de saúde e registros que deixam os backups do GitHub confiáveis."
+canonical: "https://gitea-mirror.raylabs.io/pt-br/use-cases/github-backup-automation/"
+---
+
+# Automatize os backups do GitHub
+
+## Por que a automação ganha do cron
+
+Scripts de shell e jobs com `git clone --mirror` funcionam até o dia em que deixam de funcionar, geralmente quando o GitHub troca tokens, repositórios mudam de nome ou metadados ficam para trás. O Gitea Mirror junta agendamento, descoberta automática e limpeza de repositórios para que seus backups continuem rodando enquanto você dorme.
+
+## Requisitos
+
+- Uma instalação do Gitea Mirror com acesso HTTPS de saída
+- PAT do GitHub e token do Gitea salvos na interface ou passados por variáveis de ambiente
+- Um sistema de monitoramento que consiga consultar endpoints HTTP (Healthchecks.io, Uptime Kuma, Prometheus etc.)
+
+## Passo a passo
+
+### 1. Ative a sincronização automática
+
+1. Vá para **Configuração → Automation**.
+2. Ligue **Automatic syncing** e escolha um intervalo que combine com o seu objetivo de ponto de recuperação (comece com **Every hour** para equipes ativas e estique para **Every 12 hours** em arquivos). Verificações frequentes são baratas: [repositórios sem mudança quase não gastam cota da API](/pt-br/use-cases/github-api-rate-limits/).
+3. Confirme que o agendador está rodando conferindo os horários **Last sync** e **Next sync** no cartão Automation.
+
+### 2. Mantenha a lista de repositórios atualizada
+
+- Em **Configuração → Connections**, clique em **Import repositories** no cartão Sources para que o painel conheça todos os repositórios, organizações e estrelas que você selecionou.
+- Ative **Mirror starred repositories** se quiser backup dos seus favoritos pessoais, e defina a **Starred repos organization** para manter tudo organizado no Gitea.
+- Use o editor de destino na própria linha da página **Repositórios** quando precisar que um repositório vá para outra organização do Gitea.
+
+### 3. Configure a limpeza de repositórios (opcional)
+
+- Ainda em **Configuração → Automation**, ative o cartão **Repository Cleanup**.
+- Deixe a ação em **Archive** para manter um backup somente leitura quando um repositório some do GitHub, ou mude para **Delete** se você precisa de um espelho estrito.
+- Desative **Dry run** depois do primeiro teste para que o serviço de limpeza possa agir sobre o que encontrar.
+
+### 4. Monitore a saúde do agendador
+
+- Aponte o seu sistema de monitoramento para `http://<mirror-host>:4321/api/health` para acompanhar a disponibilidade.
+- Revise as falhas de sincronização na página **Registro de atividades** ou exporte-as por `/api/events` para guardar por mais tempo.
+- Rode `bun run manage-db check` nas janelas de manutenção para verificar se o banco de dados e as migrações estão saudáveis.
+
+<figure class="mt-8 flex flex-col items-center">
+  <img
+    src="/assets/activity.png"
+    alt="Registro de atividades do Gitea Mirror mostrando os jobs recentes de backup do GitHub e o status de cada um."
+    class="w-full max-w-5xl rounded-xl border border-muted shadow-sm dark:hidden"
+    loading="lazy"
+  />
+  <img
+    src="/assets/activity_dark.png"
+    alt="Registro de atividades do Gitea Mirror mostrando os jobs recentes de backup do GitHub e o status de cada um."
+    class="w-full max-w-5xl rounded-xl border border-muted shadow-sm hidden dark:block"
+    loading="lazy"
+  />
+  <figcaption class="mt-3 text-sm text-muted-foreground text-center">
+    O Registro de atividades destaca sincronizações bem-sucedidas e falhas para você agir antes que os backups do GitHub fiquem para trás.
+  </figcaption>
+</figure>
+
+### 5. Proteja as credenciais e os runbooks
+
+- Salve os tokens do GitHub e do Gitea pela interface de configuração; o Gitea Mirror os criptografa em repouso.
+- Troque os tokens periodicamente e anote as datas de expiração no runbook do seu homelab; o painel mostra as falhas quando uma credencial expira.
+- Faça backup do diretório `data/` junto com a sua documentação: o banco SQLite guarda sua configuração, então restaurá-lo reconstrói o espelho rapidamente se você precisar reinstalar.
+
+## Valide a automação
+
+- Force uma falha revogando temporariamente um PAT; a próxima execução do agendador deve marcar o repositório no Registro de atividades. Restaure o token e use **Sync Repository** para confirmar a recuperação.
+- Rode `bun run manage-db check` (ou a verificação de saúde da interface) para garantir que as migrações e as tarefas estão em ordem.
+- Confira por amostragem a tabela **Repositórios** ou exporte o CSV do Registro de atividades para confirmar que os horários de `Last mirrored` batem com o intervalo configurado.
+
+## Boas práticas
+
+- Ajuste o intervalo de sincronização para equilibrar atualização e os limites de requisições do GitHub; a maioria dos homelabs fica entre 30 e 120 minutos.
+- Comece com a ação de limpeza em **Archive** até ter certeza de que não vai remover algo de que ainda precisa.
+- Combine a automação com o roteiro [Preserve o histórico do GitHub](/pt-br/use-cases/preserve-github-history/) para manter o contexto, não só o código.
+
+## Roteiros relacionados
+
+- [Backup de repositórios do GitHub](/pt-br/use-cases/backup-github-repositories/)
+- [Rode o Gitea Mirror dentro de um Proxmox LXC](/pt-br/use-cases/proxmox-lxc-homelab/)
+
+## Perguntas frequentes
+
+### O que substitui meus scripts de cron?
+
+O agendador embutido cuida dos intervalos, das novas tentativas e da descoberta. Depois de ativado, ele também faz a limpeza de repositórios excluídos na origem (Archive/Delete).
+
+### Como recebo alertas se os backups falharem?
+
+Monitore `/api/health` com o Healthchecks.io ou o Uptime Kuma e revise o Registro de atividades. Você pode exportar as falhas por `/api/events` para centralizar os logs.
+
+### Novos repositórios são descobertos automaticamente?
+
+Sim. Depois que você importa seus dados do GitHub uma vez, a etapa de descoberta do agendador mantém o inventário atualizado e espelha os novos repositórios na execução seguinte.
+
+## Guias relacionados
+
+- [O roteiro básico de backup](/pt-br/use-cases/backup-github-repositories/) em que esta automação se apoia
+- [Mantenha o Gitea andando junto com o GitHub](/pt-br/use-cases/sync-github-to-self-hosted-gitea/)
+- [Opções de espelhamento por repositório](/pt-br/use-cases/mirror-git-lfs-repositories/) quando um repositório precisa de configurações diferentes

@@ -1,0 +1,100 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: pt-BR
+title: "Monte uma coleção de repositórios com estrela"
+description: "Espelhe os projetos do GitHub em que você deu estrela em uma biblioteca dedicada no Gitea para que seus favoritos continuem disponíveis offline."
+canonical: "https://gitea-mirror.raylabs.io/pt-br/use-cases/starred-repos-collection/"
+---
+
+# Monte uma coleção de repositórios com estrela
+
+## Faça curadoria sem perder projetos
+
+As estrelas são uma biblioteca pessoal, mas desaparecem quando os autores excluem os repositórios ou quando sua conta esbarra no limite de requisições. O Gitea Mirror pode capturar automaticamente todos os repositórios com estrela em uma organização dedicada no Gitea, com issues e releases, para que suas fontes de inspiração continuem existindo.
+
+## Requisitos
+
+- Gitea Mirror instalado e rodando (Docker, LXC ou Helm)
+- PAT do GitHub da conta cujas estrelas você quer espelhar
+- Gitea de destino com uma organização pessoal pronta (por exemplo `stars`)
+- Opcional: uma entrada de DNS para o espelho, para que amigos possam navegar pela coleção
+
+## Passo a passo
+
+### 1. Ative o acompanhamento das estrelas
+
+1. Em **Configuração → Connections**, adicione sua conta do GitHub em **Sources** se ela ainda não estiver lá.
+2. Ative **Mirror starred repositories** e defina a **Starred repos organization** como um espaço dedicado, por exemplo `stars-jamie`.
+3. Use o seletor de conteúdo das estrelas para escolher entre metadados completos (issues, releases, PRs, wiki) ou o modo leve, só com código. Só código costuma ser o certo para estrelas: [raramente você precisa de uma cópia privada do issue tracker de outra pessoa](/pt-br/use-cases/mirror-github-issues-pull-requests/), e isso economiza muita [cota da API](/pt-br/use-cases/github-api-rate-limits/).
+
+### 2. Organize a coleção em categorias
+
+- Crie suborganizações no Gitea (por exemplo `stars-iot`, `stars-ai`) se quiser espaços separados para fazer curadoria manualmente.
+- Os espelhos de repositórios com estrela sempre caem na organização dedicada a eles, então use etiquetas de repositório ou equipes do Gitea para fatiar a coleção por linguagem, assunto ou prioridade.
+- Marque os repositórios no Gitea com etiquetas como `language:rust`, `topic:homelab` para filtrar rápido.
+
+<figure class="mt-8 flex flex-col items-center">
+  <img
+    src="/assets/organisation.png"
+    alt="Página de organizações do Gitea Mirror listando cada organização do GitHub com seus repositórios, a origem e o status de espelhamento."
+    class="w-full max-w-5xl rounded-xl border border-muted shadow-sm dark:hidden"
+    loading="lazy"
+  />
+  <img
+    src="/assets/organisation_dark.png"
+    alt="Página de organizações do Gitea Mirror listando cada organização do GitHub com seus repositórios, a origem e o status de espelhamento."
+    class="w-full max-w-5xl rounded-xl border border-muted shadow-sm hidden dark:block"
+    loading="lazy"
+  />
+  <figcaption class="mt-3 text-sm text-muted-foreground text-center">
+    Agrupe os repositórios do GitHub com estrela em organizações do Gitea com curadoria, para navegar mais fácil e preservar a longo prazo.
+  </figcaption>
+</figure>
+
+### 3. Mantenha a coleção atualizada
+
+- Ative **Automatic syncing** em **Configuração → Automation** e escolha um intervalo por volta de `1h` para que as novas estrelas apareçam rápido.
+- Deixe o agendador rodando: a descoberta automática traz as novas estrelas a cada passagem, sem configuração extra.
+- Se você quer que projetos sem estrela sejam arquivados ou removidos, ative o cartão **Repository Cleanup** e escolha **Archive** (recomendado) ou **Delete** para um espelhamento estrito.
+
+### 4. Mostre a biblioteca
+
+- Dê a um usuário somente leitura do Gitea acesso à organização para que amigos possam navegar sem permissão de escrita.
+- Coloque a instância do Gitea atrás de um proxy reverso com HTTPS e coloque o link no seu blog.
+- Exporte a lista de repositórios toda semana e compartilhe como uma newsletter com curadoria.
+
+## Confira se a coleção funciona
+
+1. Dê estrela em um repositório novo no GitHub.
+2. Espere o intervalo das estrelas ou rode **Sync Repository** no painel para atualizar na hora.
+3. Confirme que o repositório aparece na sua organização `stars` com as issues e as releases intactas.
+4. Tire a estrela no GitHub; se a limpeza estiver em **Archive**, confira se o espelho foi renomeado com o prefixo `archived-` e marcado como somente leitura. Se você escolheu **Delete**, confirme que ele some na próxima sincronização.
+
+## Extras que valem a pena
+
+- Adicione um `README.md` na página inicial da organização no Gitea explicando suas regras de etiquetas.
+- Combine com [Preserve o histórico do GitHub](/pt-br/use-cases/preserve-github-history/) para guardar os metadados, não só o código.
+- Use a [instalação com Helm](/pt-br/use-cases/deploy-with-helm-chart/) se quiser a coleção disponível dentro do seu cluster.
+
+## Roteiros relacionados
+
+- [Backup de repositórios do GitHub](/pt-br/use-cases/backup-github-repositories/)
+- [Automatize os backups do GitHub](/pt-br/use-cases/github-backup-automation/)
+
+## Perguntas frequentes
+
+### Posso espelhar só o código ou incluir os metadados?
+
+Sim. Use o seletor de conteúdo das estrelas para escolher só código ou incluir issues, releases, pull requests e wikis.
+
+### O que acontece quando eu tiro a estrela de um repositório?
+
+Ative o cartão Repository Cleanup na aba Automation e escolha Archive (recomendado) para preservar o histórico como somente leitura, ou Delete para um espelho estrito.
+
+### Outras pessoas podem navegar pela minha coleção com segurança?
+
+Crie um usuário somente leitura no Gitea ou membros da organização sem permissão de escrita e depois compartilhe a URL da organização atrás de HTTPS.
+
+## Guias relacionados
+
+- [Preserve o histórico do GitHub](/pt-br/use-cases/preserve-github-history/) para a versão de arquivamento deste fluxo
