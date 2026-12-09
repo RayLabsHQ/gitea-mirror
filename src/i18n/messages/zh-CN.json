@@ -193,5 +193,20 @@
   },
   "signup": {},
   "twoFactor": {},
-  "consent": {}
+  "consent": {},
+  "status": {
+    "imported": "已导入",
+    "mirroring": "镜像中",
+    "mirrored": "已镜像",
+    "failed": "失败",
+    "skipped": "已跳过",
+    "ignored": "已忽略",
+    "deleting": "删除中",
+    "deleted": "已删除",
+    "syncing": "同步中",
+    "synced": "已同步",
+    "archived": "已归档",
+    "pending-approval": "待批准",
+    "warning": "警告"
+  }
 }

@@ -193,5 +193,20 @@
   },
   "signup": {},
   "twoFactor": {},
-  "consent": {}
+  "consent": {},
+  "status": {
+    "imported": "Importado",
+    "mirroring": "Espelhando",
+    "mirrored": "Espelhado",
+    "failed": "Falhou",
+    "skipped": "Pulado",
+    "ignored": "Ignorado",
+    "deleting": "Excluindo",
+    "deleted": "Excluído",
+    "syncing": "Sincronizando",
+    "synced": "Sincronizado",
+    "archived": "Arquivado",
+    "pending-approval": "Aguardando aprovação",
+    "warning": "Aviso"
+  }
 }

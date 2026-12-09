@@ -193,5 +193,20 @@
   },
   "signup": {},
   "twoFactor": {},
-  "consent": {}
+  "consent": {},
+  "status": {
+    "imported": "Импортирован",
+    "mirroring": "Зеркалируется",
+    "mirrored": "Зеркалирован",
+    "failed": "Ошибка",
+    "skipped": "Пропущен",
+    "ignored": "Игнорируется",
+    "deleting": "Удаляется",
+    "deleted": "Удалён",
+    "syncing": "Синхронизируется",
+    "synced": "Синхронизирован",
+    "archived": "В архиве",
+    "pending-approval": "Ждёт подтверждения",
+    "warning": "Предупреждение"
+  }
 }
