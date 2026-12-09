@@ -55,6 +55,7 @@ function FilterCombobox({
           type="button"
           role="combobox"
           aria-expanded={open}
+          title={value || emptyLabel}
           className={cn(selectTriggerClassName, "h-10 w-full lg:w-auto lg:min-w-50 lg:max-w-72", className)}
         >
           <span className={cn("truncate", !value && "text-muted-foreground")}>
