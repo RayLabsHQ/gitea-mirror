@@ -156,7 +156,7 @@
     "passwordPlaceholder": "Saisissez votre mot de passe",
     "logIn": "Se connecter",
     "loggingIn": "Connexion...",
-    "success": "Connexion réussie !",
+    "success": "Connexion réussie !",
     "missingCredentials": "Veuillez saisir l’e-mail et le mot de passe",
     "ssoTab": "SSO",
     "ssoOrganization": "Connectez-vous avec le compte de votre organisation",
@@ -168,7 +168,7 @@
     "redirecting": "Redirection...",
     "missingSsoEmail": "Veuillez saisir votre e-mail ou choisir un fournisseur",
     "ssoFailed": "Échec de la connexion SSO (HTTP {status})",
-    "noAccount": "Pas de compte ? Contactez votre administrateur."
+    "noAccount": "Pas de compte ? Contactez votre administrateur."
   },
   "notFound": {
     "title": "Page introuvable",
@@ -179,12 +179,12 @@
     "repositories": "Dépôts",
     "config": "Configuration",
     "docs": "Docs",
-    "errorCode": "Code d’erreur :"
+    "errorCode": "Code d’erreur :"
   },
   "authError": {
     "title": "Erreur d’authentification",
     "fallback": "Une erreur s’est produite pendant l’authentification. Cela peut venir d’un problème temporaire du fournisseur SSO.",
-    "tryHeading": "Si la connexion SSO pose problème, essayez de :",
+    "tryHeading": "Si la connexion SSO pose problème, essayez de :",
     "tryCookies": "Effacer les cookies et le cache du navigateur",
     "tryBrowser": "Utiliser un autre navigateur",
     "tryPassword": "Vous connecter plutôt avec l’e-mail et le mot de passe",
