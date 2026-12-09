@@ -112,7 +112,7 @@ Server-Sent Events at `/api/sse`, fed from the `events` table (`src/lib/events.t
 
 ## Deployment
 
-- `Dockerfile`: stages base, builder, pruner, git-lfs-builder and runner. The image runs as user `gitea-mirror` (uid 1001).
+- `Dockerfile`: stages base, builder and pruner on `oven/bun` (Debian), and runner on Wolfi (`cgr.dev/chainguard/wolfi-base`) with Bun copied from base and git, wget, sqlite and tzdata from apk. The pruner deletes astro's build toolchain and musl binaries from node_modules before the runner copies it. The image runs as user `gitea-mirror` (uid 1001).
 - `docker-entrypoint.sh`: bundles CA certificates from `/app/certs`, generates the two secrets into `/app/data` if missing, runs the env config loader and startup recovery, then starts the server and forwards SIGTERM.
 - `docker-compose.alt.yml`: quick start with the published image. `docker-compose.yml`: builds or pulls, with every variable. `docker-compose.dev.yml`: a local Gitea on port 3001 plus the app built from the Dockerfile.
 - `helm/gitea-mirror/`: the Helm chart. `flake.nix`: the Nix package and NixOS module.
