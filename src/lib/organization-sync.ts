@@ -301,12 +301,44 @@ export async function runOrganizationSync({
         logPrefix: LOG_PREFIX,
       });
       result.discovered = discovery.imported;
+
+      // Nothing is imported under a name another account holds now, and the
+      // existing mirrors are not synced either: they could pull that
+      // account's repositories of the same name (#714).
+      if (discovery.blocked) {
+        // Discovery adds the Activity Log entry the first time it sees the reason.
+        if (organization.errorMessage === discovery.blocked) {
+          await createMirrorJob({
+            userId,
+            organizationId: organization.id,
+            organizationName: organization.name,
+            message: `Failed to sync organization: ${organization.name}`,
+            details: discovery.blocked,
+            status: repoStatusEnum.parse("failed"),
+            jobType: "sync",
+          });
+        }
+        return result;
+      }
+      if (discovery.renamedTo) {
+        organization = { ...organization, name: discovery.renamedTo };
+      }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       console.error(
         `${LOG_PREFIX} Failed to re-discover repositories for organization ${organization.name}: ${message}`
       );
       notes.push(`Re-discovery failed: ${message}`);
+      // Discovery may have renamed the row and its repositories before the
+      // failing step, so the plan below reads the name as stored (#714).
+      const [stored] = await db
+        .select({ name: organizations.name })
+        .from(organizations)
+        .where(eq(organizations.id, organization.id))
+        .limit(1);
+      if (stored && stored.name !== organization.name) {
+        organization = { ...organization, name: stored.name };
+      }
     }
 
     // 2. Plan over the rows as they stand now, the newly imported included.

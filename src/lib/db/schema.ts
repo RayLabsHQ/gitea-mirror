@@ -511,6 +511,7 @@ export const organizationSchema = z.object({
   // org name from every connected source), a dangling id falls back the same
   // way, and no foreign key is deliberate.
   sourceId: z.string().optional().nullable(),
+  sourceOrgId: z.string().optional().nullable(),
   membershipRole: z.enum(["member", "admin", "owner", "billing_manager"]).default("member"),
   kind: organizationKindEnum.default("organization"),
   isIncluded: z.boolean().default(true),
@@ -886,6 +887,12 @@ export const organizations = sqliteTable("organizations", {
   // org name from every connected source), a dangling id falls back the same
   // way, and no foreign key is deliberate.
   sourceId: text("source_id"),
+
+  // The account's id on its source host (GitHub numbers organizations and
+  // users), as text. Unlike the name it survives a rename. Filled from the
+  // listing's owner id the first time the organization is listed. Not the
+  // same as source_id, which names the connected source.
+  sourceOrgId: text("source_org_id"),
 
   membershipRole: text("membership_role").notNull().default("member"),
 

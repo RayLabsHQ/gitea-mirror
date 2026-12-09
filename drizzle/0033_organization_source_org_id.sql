@@ -1,0 +1,1 @@
+ALTER TABLE `organizations` ADD `source_org_id` text;

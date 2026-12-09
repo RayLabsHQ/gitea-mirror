@@ -13,7 +13,7 @@ function repo(id: number, name: string, owner = "acme"): GithubRestRepository & 
     full_name: `${owner}/${name}`,
     html_url: `https://github.com/${owner}/${name}`,
     clone_url: `https://github.com/${owner}/${name}.git`,
-    owner: { login: owner, type: "Organization" },
+    owner: { login: owner, id: 500, type: "Organization" },
     private: false,
     fork: false,
     has_issues: true,
@@ -181,6 +181,7 @@ describe("GitHubSourceProvider.listOrganizationRepositories", () => {
     expect(repos[0].sourceProvider).toBe("github");
     expect(repos[0].sourceUrl).toBe("https://github.com");
     expect(repos[0].sourceRepoId).toBe("1");
+    expect(repos[0].sourceOwnerId).toBe("500");
   });
 
   test("keeps public repositories when the org refuses the private and member passes with 403", async () => {
@@ -283,6 +284,32 @@ describe("GitHubSourceProvider user accounts (#644)", () => {
       value: { users: { getByUsername: async () => { throw apiError(403, "rate limit"); } } },
     });
     await expect(provider.getUser("octocat")).rejects.toThrow("rate limit");
+  });
+
+  test("getAccountById names the account with that id now, and null for a deleted one (#714)", async () => {
+    const provider = new GitHubSourceProvider(connection);
+    const accounts: Record<number, unknown> = {
+      42: { login: "acme-new", type: "Organization" },
+      7: { login: "octo-new", type: "User" },
+    };
+    const request = mock(async (route: string, params: { account_id: number }) => {
+      expect(route).toBe("GET /user/{account_id}");
+      if (!(params.account_id in accounts)) throw apiError(404);
+      return { data: accounts[params.account_id] };
+    });
+    Object.defineProperty(provider, "octokit", { value: { request } });
+
+    expect(await provider.getAccountById("42")).toEqual({ name: "acme-new", kind: "organization" });
+    expect(await provider.getAccountById("7")).toEqual({ name: "octo-new", kind: "user" });
+    expect(await provider.getAccountById("13")).toBeNull();
+  });
+
+  test("getAccountById passes on errors other than a 404", async () => {
+    const provider = new GitHubSourceProvider(connection);
+    Object.defineProperty(provider, "octokit", {
+      value: { request: async () => { throw apiError(403, "rate limit"); } },
+    });
+    await expect(provider.getAccountById("42")).rejects.toThrow("rate limit");
   });
 
   test("listUserRepositories lists what the user owns, once each, without disabled ones", async () => {

@@ -82,6 +82,10 @@ const jobCalls: {
 /** Rows the (mocked) re-discovery pass inserts before the run plans its work. */
 let discoveryInserts: string[] = [];
 let discoveryThrows = false;
+/** When set, the (mocked) re-discovery pass blocks the organization with this reason, as discovery stores it. */
+let discoveryBlocks: string | null = null;
+/** When set, the (mocked) re-discovery pass found the organization renamed to this name and moved its rows. */
+let discoveryRenames: string | null = null;
 
 const sourceRows = [
   {
@@ -160,7 +164,18 @@ if (isChild) {
 
   mock.module("@/lib/organization-discovery", () => ({
     rediscoverRepositoriesForOrganization: mock(async () => {
+      if (discoveryRenames) {
+        sqlite.run("UPDATE organizations SET name = ?, normalized_name = ? WHERE id = 'org-acme'", [discoveryRenames, discoveryRenames]);
+        sqlite.run("UPDATE repositories SET organization = ? WHERE organization = 'acme'", [discoveryRenames]);
+        // The listing under the new name can still fail after the rows moved.
+        if (discoveryThrows) throw new Error("source unreachable");
+        return { ran: true, listed: 0, imported: 0, alreadyTracked: 0, renamedTo: discoveryRenames };
+      }
       if (discoveryThrows) throw new Error("source unreachable");
+      if (discoveryBlocks) {
+        sqlite.run("UPDATE organizations SET status = 'failed', error_message = ? WHERE id = 'org-acme'", [discoveryBlocks]);
+        return { ran: true, listed: 0, imported: 0, alreadyTracked: 0, blocked: discoveryBlocks };
+      }
       for (const name of discoveryInserts) {
         seedRepo({ id: name, organization: "acme", status: "imported" });
       }
@@ -287,7 +302,9 @@ async function waitForSettled(id: string, timeoutMs = 5000): Promise<string> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     const status = orgRow(id)?.status;
-    if (status && status !== "mirroring") return status;
+    // A successful run writes the status first and its closing job after it.
+    const closed = status !== "mirrored" || jobCalls.some((job) => job.organizationId === id && job.status === "mirrored");
+    if (status && status !== "mirroring" && closed) return status;
     if (Date.now() > deadline) {
       throw new Error(`timed out waiting for organization ${id} to settle (status ${status})`);
     }
@@ -307,6 +324,8 @@ beforeEach(() => {
   syncSkips.clear();
   discoveryInserts = [];
   discoveryThrows = false;
+  discoveryBlocks = null;
+  discoveryRenames = null;
 
   seedConfig();
   seedOrg({ id: "org-acme", name: "acme", status: "mirrored" });
@@ -468,5 +487,57 @@ describe.skipIf(!isChild)("POST /api/job/sync-org", () => {
     expect(jobCalls.map((job) => job.status)).toEqual(["mirroring", "mirrored"]);
     expect(jobCalls.every((job) => job.jobType === "sync")).toBe(true);
     expect(jobCalls.every((job) => job.organizationId === "org-acme")).toBe(true);
+  });
+
+  test("a blocked organization mirrors and syncs nothing (#714)", async () => {
+    discoveryBlocks = "acme now belongs to a different account. Nothing is imported for it.";
+
+    await post({ orgId: "org-acme" });
+    expect(await waitForSettled("org-acme")).toBe("failed");
+
+    // Existing mirrors could pull the other account's repositories of the same name.
+    expect(mirrorCalls).toEqual([]);
+    expect(syncCalls).toEqual([]);
+    expect(orgRow("org-acme").error_message).toBe(discoveryBlocks);
+    // Discovery records a new reason itself, so the run adds no second entry.
+    expect(jobCalls.map((job) => job.status)).toEqual(["mirroring"]);
+  });
+
+  test("a sync of an organization that is still blocked says so in the Activity Log", async () => {
+    discoveryBlocks = "acme now belongs to a different account. Nothing is imported for it.";
+    sqlite.run("UPDATE organizations SET status = 'failed', error_message = ? WHERE id = 'org-acme'", [discoveryBlocks]);
+
+    await post({ orgId: "org-acme" });
+    expect(await waitForSettled("org-acme")).toBe("failed");
+
+    expect(syncCalls).toEqual([]);
+    const failedJob = jobCalls.find((job) => job.status === "failed");
+    expect(failedJob?.message).toBe("Failed to sync organization: acme");
+    expect(failedJob?.details).toBe(discoveryBlocks);
+  });
+
+  test("after a rename the run works on the repositories under the new name (#714)", async () => {
+    discoveryRenames = "acme-new";
+
+    await post({ orgId: "org-acme" });
+    expect(await waitForSettled("org-acme")).toBe("mirrored");
+
+    expect(mirrorCalls).toEqual(["acme-imported"]);
+    expect(syncCalls.sort()).toEqual(["acme-failed", "acme-mirrored", "acme-synced"]);
+    expect(jobCalls.at(-1)?.message).toBe("Successfully synced organization: acme-new");
+  });
+
+  test("a rename followed by a failed listing still works under the new name (#714)", async () => {
+    discoveryRenames = "acme-new";
+    discoveryThrows = true;
+
+    await post({ orgId: "org-acme" });
+    expect(await waitForSettled("org-acme")).toBe("mirrored");
+
+    expect(mirrorCalls).toEqual(["acme-imported"]);
+    expect(syncCalls.sort()).toEqual(["acme-failed", "acme-mirrored", "acme-synced"]);
+    const done = jobCalls.at(-1);
+    expect(done?.message).toBe("Successfully synced organization: acme-new");
+    expect(done?.details).toContain("Re-discovery failed");
   });
 });

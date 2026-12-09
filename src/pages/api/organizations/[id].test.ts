@@ -187,6 +187,19 @@ describe.skipIf(!isChild)("PATCH /api/organizations/:id source pin", () => {
     expect(orgRows[0].sourceId).toBe("source-1");
   });
 
+  test("a new pin drops the account id, which belongs to the old source's host (#714)", async () => {
+    orgRows[0].sourceOrgId = "42";
+    await patch({ sourceId: "source-1" });
+    expect(orgRows[0].sourceOrgId).toBeNull();
+  });
+
+  test("the same pin keeps the account id", async () => {
+    orgRows[0].sourceId = "source-1";
+    orgRows[0].sourceOrgId = "42";
+    await patch({ sourceId: "source-1" });
+    expect(orgRows[0].sourceOrgId).toBe("42");
+  });
+
   test("rejects a source that belongs to another user", async () => {
     const response = await patch({ sourceId: "source-2" });
     expect(response.status).toBe(400);

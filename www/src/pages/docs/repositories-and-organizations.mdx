@@ -129,6 +129,16 @@ On GitHub the same dialog takes a user: paste the profile URL or type the name. 
 
 Under the **Preserve** and **Mixed** strategies the repositories go to an organization named after the user on the destination, as an organization's would. Users cannot be added on GitLab or Gitea / Forgejo sources yet.
 
+### Renamed organizations and users
+
+GitHub gives every organization and user an id that stays the same when it is renamed. When a scheduled run or **Sync Organization** finds that the name now belongs to a different account, or to none, Gitea Mirror looks the id up and the organization takes the new name. The Activity Log says what changed.
+
+New repositories land under the new name. Existing mirrors stay under the old one and keep syncing there until you move them with **Review and move** on the Configuration page; see [Moving existing mirrors after a change](/docs/configuration/#moving-existing-mirrors-after-a-change).
+
+When the account was deleted and someone else took the name, nothing is imported, and the organization shows Failed with the reason. Its repositories are left out of **Sync Organization**, **Mirror** and scheduled runs until the block clears, since their clone URLs would now reach the other account's repositories. Remove it, or add the new account if you want it. The same happens when the new name is already added as another organization: remove one of them.
+
+Only organizations [pinned](#pinning-an-organization-to-one-source) to a GitHub source are followed. An organization gets its id the first time it is listed, so a rename before that is not followed.
+
 ### Cards or list
 
 The toggle above the organizations switches between cards and a compact list. The choice is remembered in your browser.

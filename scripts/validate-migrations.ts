@@ -1055,7 +1055,38 @@ const latestUpgradeFixtures: Record<string, UpgradeFixture> = {
     seed: seedPre0032Database,
     verify: verify0032Migration,
   },
+  "0033_organization_source_org_id": {
+    seed: seedPre0033Database,
+    verify: verify0033Migration,
+  },
 };
+
+function seedPre0033Database(db: any) {
+  // An organization from before its source id was kept (#714): it gets the id
+  // the next time it is listed, so the column starts empty.
+  db.run("INSERT INTO users (id, email, username, name) VALUES ('u-ok33', 'ok33@example.com', 'ok33', 'Org Id Thirty-Three')");
+  db.run(
+    "INSERT INTO configs (id, user_id, name, is_active, github_config, gitea_config, schedule_config, cleanup_config) " +
+      "VALUES ('cfg-ok33', 'u-ok33', 'Default', 1, '{}', '{}', '{}', '{}')",
+  );
+  db.run(
+    "INSERT INTO organizations (id, user_id, config_id, name, normalized_name, avatar_url, membership_role, status) " +
+      "VALUES ('org-ok33', 'u-ok33', 'cfg-ok33', 'Acme', 'acme', '', 'admin', 'mirrored')",
+  );
+}
+
+function verify0033Migration(db: any) {
+  const column = (db.query("PRAGMA table_info(organizations)").all() as TableInfoRow[]).find((c) => c.name === "source_org_id");
+  assert(column, "Expected organizations.source_org_id to exist after migration");
+  assert(column.notnull === 0 && column.dflt_value === null, "Expected organizations.source_org_id to be nullable with no default");
+  const org = db.query("SELECT status, source_org_id FROM organizations WHERE id = 'org-ok33'").get() as
+    | { status: string; source_org_id: string | null }
+    | null;
+  assert(
+    org?.status === "mirrored" && org.source_org_id === null,
+    `Expected the existing organization to keep its status and have no source id yet, got ${JSON.stringify(org)}`,
+  );
+}
 
 function seedPre0032Database(db: any) {
   // A measured mirror from before container images were counted: its sizes
