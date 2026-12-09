@@ -98,8 +98,6 @@ describe.skipIf(!isChild)("scanPlacement", () => {
 
   test("says why a mirror is not looked at", () => {
     const scan = scanPlacement([
-      scanRow("a/one", "Mirrors/archived-one", "a"),
-      scanRow("a/two", "Mirrors/two", "a", { status: "archived" }),
       scanRow("a/three", "Mirrors/three", "a", { sourceMissingSince: new Date() }),
       scanRow("a/four", "Mirrors/four", "a", { status: "syncing" }),
       scanRow("a/five", "Mirrors/five", "a", {}, false),
@@ -109,11 +107,21 @@ describe.skipIf(!isChild)("scanPlacement", () => {
     expect(scan.skipped.map((s) => `${s.fullName}: ${s.reason}`)).toEqual([
       "a/five: mirrored to a different destination",
       "a/four: a sync is in progress",
-      "a/one: archived after its source disappeared",
       "a/six: no destination could be worked out from the settings",
       "a/three: its source is gone and cleanup is waiting to act",
-      "a/two: archived after its source disappeared",
     ]);
+  });
+
+  test("archived mirrors move too, also with the source-missing time archiving left behind", () => {
+    const scan = scanPlacement([
+      scanRow("a/one", "Mirrors/archived-one", "a"),
+      scanRow("a/two", "Mirrors/two", "a", { status: "archived", sourceMissingSince: new Date() }),
+      scanRow("a/three", "Mirrors/three", "a"),
+      scanRow("a/four", "a/archived-four", "a", { status: "archived" }),
+    ]);
+    expect(scan.skipped).toEqual([]);
+    expect(scan.candidates.map((c) => `${c.fullName} ${c.archived}`)).toEqual(["a/one true", "a/three false", "a/two true"]);
+    expect(scan.inPlace).toBe(1);
   });
 });
 
@@ -290,6 +298,43 @@ describe.skipIf(!isChild)("previewPlacement blocks with the right advice", () =>
     const result = await preview(scanPlacement([scanRow("x/a", "Mirrors/a", "api")]), d.deps);
     expect(result.moves).toEqual([]);
     expect(result.blocked[0].reason).toBe("The destination keeps the name api for itself, so no organization can have it.");
+  });
+
+  test("an archived mirror keeps its name whatever Use the source name says", async () => {
+    const d = destination();
+    d.add({ owner: "Mirrors", name: "archived-tool", mirror: true, original_url: url("acme/tool") });
+    const scan = scanPlacement([scanRow("acme/tool", "Mirrors/archived-tool", "acme", { status: "archived" })]);
+    let result = await preview(scan, d.deps);
+    expect(result.blocked).toEqual([]);
+    expect(result.moves).toMatchObject([
+      { from: "Mirrors/archived-tool", to: "acme/archived-tool", kind: "move", renamed: false, archived: true, keptNameBecause: "it is archived." },
+    ]);
+
+    result = await preview(scan, d.deps, false);
+    expect(result.moves).toMatchObject([{ to: "acme/archived-tool", renamed: false, archived: true }]);
+    expect(result.moves[0].keptNameBecause).toBeUndefined();
+  });
+
+  test("an archived mirror whose name is taken is blocked, without suggesting the source name", async () => {
+    const d = destination();
+    d.add({ owner: "Mirrors", name: "archived-tool", mirror: true, original_url: url("acme/tool") });
+    d.add({ owner: "acme", name: "archived-tool", mirror: false });
+    const result = await preview(
+      scanPlacement([scanRow("acme/tool", "Mirrors/archived-tool", "acme", { status: "archived" })]),
+      d.deps,
+      false
+    );
+    expect(result.moves).toEqual([]);
+    expect(result.blocked).toMatchObject([{ to: "acme/archived-tool", reason: "acme/archived-tool is taken by another repository." }]);
+    expect(result.blocked[0].hint).not.toContain("Use the source name");
+  });
+
+  test("a mirror that is not archived is not marked archived", async () => {
+    const d = destination();
+    d.add({ owner: "Mirrors", name: "tool", mirror: true, original_url: url("acme/tool") });
+    const result = await preview(scanPlacement([scanRow("acme/tool", "Mirrors/tool", "acme")]), d.deps);
+    expect(result.moves).toHaveLength(1);
+    expect(result.moves[0].archived).toBeUndefined();
   });
 
   test("suggests the source name only when it is a different name", async () => {

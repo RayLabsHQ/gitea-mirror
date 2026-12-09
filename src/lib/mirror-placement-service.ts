@@ -216,7 +216,9 @@ const OWNER_BLOCKS: Record<"user" | "no-access" | "invalid" | "reserved", (owner
  * name it ends with. With `rename`, a moved mirror takes its source's name
  * like a new mirror would; when that name is taken it keeps its current
  * name if that one is free, and is blocked otherwise. A move never makes
- * up a new name.
+ * up a new name. An archived mirror always keeps its name: giving it the
+ * source's back would hide that it is archived, and take the name a new
+ * mirror of that source would need.
  */
 export async function previewPlacement({
   scan,
@@ -232,6 +234,7 @@ export async function previewPlacement({
   const moves: PlannedMove[] = [];
   const blocked: BlockedMove[] = [];
   const defaultOwner = (config.giteaConfig?.defaultOwner ?? "").trim();
+  const renames = (row: PlacementCandidate) => rename && !row.archived;
 
   // 1. Where each mirror is now. The recorded location first, following a
   //    rename or move made on the destination; then a search by source for a
@@ -243,7 +246,7 @@ export async function previewPlacement({
       id: row.id,
       fullName: row.fullName,
       from,
-      to: `${row.target.owner}/${rename ? row.sourceName : row.from.name}`,
+      to: `${row.target.owner}/${renames(row) ? row.sourceName : row.from.name}`,
       via: row.target.via,
       reason,
       hint,
@@ -299,7 +302,7 @@ export async function previewPlacement({
   };
   const ready = located.filter((entry): entry is Located => "current" in entry);
   await mapLimit(ready, LOOKUP_CONCURRENCY, async ({ row, current }) => {
-    await probe(row.target.owner, rename ? row.sourceName : current.name).catch(() => undefined);
+    await probe(row.target.owner, renames(row) ? row.sourceName : current.name).catch(() => undefined);
   });
 
   // owner/name -> the row that takes it in this plan.
@@ -332,11 +335,12 @@ export async function previewPlacement({
         id: row.id, fullName: row.fullName, from: `${row.from.owner}/${row.from.name}`, to: from, via: row.target.via,
         kind: "record", ownerState: ownerState.kind === "account" ? "account" : "organization", renamed: false, order: "transfer-first",
         note: `Already at ${from} on the destination. Gitea Mirror only updates where it looks for it.`,
+        ...(row.archived ? { archived: true } : {}),
       });
       continue;
     }
 
-    const desired = rename ? row.sourceName : current.name;
+    const desired = renames(row) ? row.sourceName : current.name;
     if (ownerState.kind === "error") {
       block(`${target}/${desired}`, `Could not check ${target} on the destination: ${ownerState.message}`);
       continue;
@@ -374,7 +378,7 @@ export async function previewPlacement({
     let result;
     try {
       result = await check(desired);
-      if ("ok" in result && !result.ok && rename && desired.toLowerCase() !== current.name.toLowerCase()) {
+      if ("ok" in result && !result.ok && renames(row) && desired.toLowerCase() !== current.name.toLowerCase()) {
         const fallback = await check(current.name);
         if (!("ok" in fallback) || fallback.ok) {
           keptNameBecause = `${result.why}.`;
@@ -396,13 +400,14 @@ export async function previewPlacement({
         id: row.id, fullName: row.fullName, from, to: `${at.owner}/${at.name}`, via: row.target.via,
         kind: "record", ownerState: ownerState.kind, renamed: false, order: "transfer-first",
         note: `${at.owner}/${at.name} is already a mirror of the same repository, so Gitea Mirror switches to it. ${from} stays on the destination for you to delete.`,
+        ...(row.archived ? { archived: true } : {}),
       });
       continue;
     }
     if (!result.ok) {
       // Suggest the source name only when it is a different name.
       const hint =
-        rename || row.sourceName.toLowerCase() === current.name.toLowerCase()
+        rename || row.archived || row.sourceName.toLowerCase() === current.name.toLowerCase()
           ? "Rename or remove that repository on the destination, or give this one another destination."
           : `Rename or remove that repository on the destination, give this one another destination, or turn on Use the source name to move it as ${row.sourceName}.`;
       const reason = result.why.startsWith("the ") ? `T${result.why.slice(1)}` : result.why;
@@ -435,10 +440,14 @@ export async function previewPlacement({
       }
     }
 
+    if (row.archived && rename && row.sourceName.toLowerCase() !== finalName.toLowerCase()) {
+      keptNameBecause = "it is archived.";
+    }
     claimed.set(lower(target, finalName), row.fullName);
     moves.push({
       id: row.id, fullName: row.fullName, from, to: `${target}/${finalName}`, via: row.target.via,
       kind: "move", ownerState: ownerState.kind, renamed, keptNameBecause, order, note,
+      ...(row.archived ? { archived: true } : {}),
     });
   }
 

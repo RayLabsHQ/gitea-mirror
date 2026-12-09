@@ -20,6 +20,7 @@ function fakeDestination(preview?: Partial<PlacementPreview>) {
   const repos = new Set<string>();
   const calls: string[] = [];
   const records: Array<[string, string]> = [];
+  const linked: Array<[string, string]> = [];
   const failures: Record<string, () => Error> = {};
   const statuses: Record<string, string> = {};
   let pending = false;
@@ -49,6 +50,9 @@ function fakeDestination(preview?: Partial<PlacementPreview>) {
     record: async (id, location) => {
       records.push([id, location]);
     },
+    pointLinks: async (id, location) => {
+      linked.push([id, location]);
+    },
     rowStatus: async (id) => statuses[id] ?? "mirrored",
     log: async () => {},
     logRun: async () => {},
@@ -58,6 +62,7 @@ function fakeDestination(preview?: Partial<PlacementPreview>) {
     deps,
     calls,
     records,
+    linked,
     failures,
     statuses,
     setPending: (value: boolean) => (pending = value),
@@ -151,6 +156,35 @@ describe.skipIf(!isChild)("executeMove", () => {
     const result = await executeMove(move(), d.deps);
     expect(result.status).toBe("skipped");
     expect(d.calls).toEqual([]);
+  });
+
+  test("points an archived mirror's links at where it ends up, since it does not sync on its own", async () => {
+    const archived = move({ from: "Mirrors/archived-bar", to: "jeff/archived-bar", renamed: false, archived: true });
+    let d = fakeDestination();
+    await executeMove(archived, d.deps);
+    expect(d.records).toEqual([["r1", "jeff/archived-bar"]]);
+    expect(d.linked).toEqual([["r1", "jeff/archived-bar"]]);
+
+    d = fakeDestination();
+    await executeMove({ ...archived, kind: "record" }, d.deps);
+    expect(d.linked).toEqual([["r1", "jeff/archived-bar"]]);
+  });
+
+  test("leaves the links of other mirrors to their next sync, and of a move that did not happen alone", async () => {
+    let d = fakeDestination();
+    await executeMove(move(), d.deps);
+    expect(d.linked).toEqual([]);
+
+    const archived = move({ from: "Mirrors/archived-bar", to: "jeff/archived-bar", renamed: false, archived: true });
+    d = fakeDestination();
+    d.setPending(true);
+    await executeMove(archived, d.deps);
+    expect(d.linked).toEqual([]);
+
+    d = fakeDestination();
+    d.failures["transfer Mirrors/archived-bar"] = () => new HttpError("HTTP 422", 422, "Unprocessable Entity");
+    await executeMove(archived, d.deps);
+    expect(d.linked).toEqual([]);
   });
 });
 

@@ -6,6 +6,10 @@
  * halfway never leaves the record pointing at the wrong place. Mirrors that
  * cannot move stay where they are and keep syncing.
  *
+ * A sync points the links in copied comments at a moved mirror (#700), but
+ * an archived mirror does not sync on its own, so the run points its links
+ * as soon as it is in its new place.
+ *
  * One run per user at a time. Its progress lives in memory for the dialog
  * to poll; the activity log keeps the outcome.
  */
@@ -20,6 +24,9 @@ import { transferGiteaRepo, type GiteaTransferResult } from "@/lib/gitea-enhance
 import { createMirrorJob } from "@/lib/helpers";
 import { ensureDestinationOwner } from "@/lib/destination-transfer-service";
 import { ownerLogin, splitLocation } from "@/lib/destination-transfer";
+import { pointLinksAtMirror } from "@/lib/mirror-links";
+import { parseRepositoryMetadataState, serializeRepositoryMetadataState } from "@/lib/metadata-state";
+import { withRepositoryLog } from "@/lib/log-context";
 import {
   giteaPlacementDeps,
   previewPlacement,
@@ -61,6 +68,8 @@ export interface PlacementRunDeps {
   transfer: (owner: string, name: string, newOwner: string) => Promise<GiteaTransferResult>;
   rename: (owner: string, name: string, newName: string) => Promise<void>;
   record: (id: string, location: string) => Promise<void>;
+  /** Point the links in the mirror's copied comments at `location`. Never throws. */
+  pointLinks: (id: string, location: string) => Promise<void>;
   rowStatus: (id: string) => Promise<string | null>;
   log: (args: { id: string; fullName: string; message: string; details: string; failed?: boolean }) => Promise<void>;
   /** The run's summary line in the activity log. */
@@ -138,6 +147,40 @@ export function giteaRunDeps(userId: string, config: Partial<Config>): Placement
         })
         .where(and(eq(repositories.userId, userId), eq(repositories.id, id)));
     },
+    pointLinks: async (id, location) => {
+      const at = splitLocation(location);
+      const load = async () =>
+        ((await db
+          .select()
+          .from(repositories)
+          .where(and(eq(repositories.userId, userId), eq(repositories.id, id)))
+          .limit(1)) as Repository[])[0];
+      try {
+        const row = await load();
+        if (!row || !at) return;
+        const state = parseRepositoryMetadataState(row.metadata);
+        const changed = await withRepositoryLog(row.fullName, () =>
+          pointLinksAtMirror({
+            config,
+            mirror: { owner: at.owner, repo: at.name },
+            state,
+            // Its source is gone, so nothing new is copied: only what was.
+            copiesLinks: false,
+          })
+        );
+        if (!changed) return;
+        // Only where the links point changes; the rest is read again in case
+        // a sync wrote it meanwhile.
+        const latest = parseRepositoryMetadataState((await load())?.metadata);
+        latest.linksLocation = state.linksLocation;
+        await db
+          .update(repositories)
+          .set({ metadata: serializeRepositoryMetadataState(latest) })
+          .where(and(eq(repositories.userId, userId), eq(repositories.id, id)));
+      } catch (error) {
+        console.warn(`[Placement] Could not point the links of the mirror at ${location}: ${describe(error)}; sync it to try again`);
+      }
+    },
     rowStatus: async (id) => {
       const [row] = await db
         .select({ status: repositories.status })
@@ -175,8 +218,12 @@ export async function executeMove(move: PlannedMove, deps: PlacementRunDeps): Pr
   const from = splitLocation(move.from)!;
   const to = splitLocation(move.to)!;
 
+  // Archived mirrors do not sync on their own, so nothing else would fix their links.
+  const pointLinks = (location: string) => (move.archived ? deps.pointLinks(move.id, location) : Promise.resolve());
+
   if (move.kind === "record") {
     await deps.record(move.id, move.to);
+    await pointLinks(move.to);
     await deps.log({
       id: move.id,
       fullName: move.fullName,
@@ -248,6 +295,7 @@ export async function executeMove(move: PlannedMove, deps: PlacementRunDeps): Pr
     }
   }
 
+  await pointLinks(where());
   await deps.log({
     id: move.id,
     fullName: move.fullName,
