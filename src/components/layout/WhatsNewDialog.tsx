@@ -1,5 +1,6 @@
 import { Fragment, useCallback, useEffect, useState } from "react";
 import { ExternalLink } from "lucide-react";
+import { useTranslations } from "use-intl";
 import { withBase } from "@/lib/base-path";
 import type { Inline, Release, WhatsNew } from "@/lib/release-notes";
 import { Button } from "@/components/ui/button";
@@ -35,6 +36,8 @@ async function request(method: "GET" | "POST"): Promise<WhatsNew | null> {
  * opens the app on the new version, and the latest releases on request.
  */
 export function WhatsNewDialog() {
+  const t = useTranslations("whatsNew");
+  const tCommon = useTranslations("common");
   const [data, setData] = useState<WhatsNew | null>(null);
   const [mode, setMode] = useState<"unseen" | "recent" | null>(null);
 
@@ -79,20 +82,20 @@ export function WhatsNewDialog() {
     <Dialog open={mode !== null} onOpenChange={(open) => !open && close()}>
       <DialogContent className="gap-0 p-0 sm:max-w-2xl">
         <DialogHeader className="px-6 pt-6 pb-4">
-          <DialogTitle>What's new</DialogTitle>
+          <DialogTitle>{t("title")}</DialogTitle>
           <DialogDescription>
             {mode === "unseen"
-              ? `Gitea Mirror was updated to v${version}.`
+              ? t("updatedTo", { version: version ?? "" })
               : version
-                ? `The latest releases. This server runs v${version}.`
-                : "The latest releases."}
+                ? t("latestWithVersion", { version })
+                : t("latest")}
           </DialogDescription>
         </DialogHeader>
 
         <div className="max-h-[min(65vh,40rem)] divide-y overflow-y-auto border-y">
           {releases.length === 0 ? (
             <p className="px-6 py-8 text-sm text-muted-foreground">
-              No release notes came with this version.
+              {t("noNotes")}
             </p>
           ) : (
             releases.map((release) => <ReleaseNotes key={release.version} release={release} />)
@@ -106,9 +109,9 @@ export function WhatsNewDialog() {
             rel="noopener noreferrer"
             className="text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
           >
-            All releases
+            {t("allReleases")}
           </a>
-          <Button onClick={close}>Done</Button>
+          <Button onClick={close}>{tCommon("done")}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -116,6 +119,7 @@ export function WhatsNewDialog() {
 }
 
 function ReleaseNotes({ release }: { release: Release }) {
+  const t = useTranslations("whatsNew");
   return (
     <section className="space-y-4 px-6 py-5">
       <div className="flex items-baseline justify-between gap-4">
@@ -126,7 +130,7 @@ function ReleaseNotes({ release }: { release: Release }) {
           rel="noopener noreferrer"
           className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
         >
-          On GitHub
+          {t("onGitHub")}
           <ExternalLink className="h-3 w-3" aria-hidden="true" />
         </a>
       </div>

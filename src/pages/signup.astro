@@ -6,6 +6,7 @@ import { db, users } from '@/lib/db';
 import { sql } from 'drizzle-orm';
 import { withBase } from '@/lib/base-path';
 import { pageI18n } from '@/i18n/page';
+import { createTranslator } from 'use-intl/core';
 
 // Check if any users exist in the database
 const userCountResult = await db
@@ -21,6 +22,7 @@ if (userCount !== null && Number(userCount) > 0) {
 const generator = Astro.generator;
 
 const { locale, messages, t } = pageI18n(Astro, ['common', 'language', 'nav', 'signup']);
+const tSignup = createTranslator({ locale, messages, namespace: 'signup' });
 ---
 
 <html lang={locale}>
@@ -35,8 +37,8 @@ const { locale, messages, t } = pageI18n(Astro, ['common', 'language', 'nav', 's
   <body>
     <div class="h-dvh flex flex-col items-center justify-center bg-muted/30 p-4">
       <div class="mb-8 text-center">
-        <h1 class="text-3xl font-bold mb-2">Welcome to Gitea Mirror</h1>
-        <p class="text-muted-foreground">Let's set up your administrator account to get started.</p>
+        <h1 class="text-3xl font-bold mb-2">{tSignup("welcomeTitle")}</h1>
+        <p class="text-muted-foreground">{tSignup("welcomeSubtitle")}</p>
       </div>
       <SignupPage locale={locale} messages={messages} client:load />
     </div>

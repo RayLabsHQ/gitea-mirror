@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { toast } from "sonner";
+import { useTranslations } from "use-intl";
 import { authClient } from "@/lib/auth-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -26,6 +27,8 @@ export function ChangeEmailDialog({
   currentEmail,
   onUpdated,
 }: ChangeEmailDialogProps) {
+  const t = useTranslations("email");
+  const tCommon = useTranslations("common");
   const [newEmail, setNewEmail] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -43,11 +46,11 @@ export function ChangeEmailDialog({
     e.preventDefault();
     const trimmed = newEmail.trim();
     if (!trimmed) {
-      toast.error("Please enter a new email");
+      toast.error(t("missing"));
       return;
     }
     if (trimmed.toLowerCase() === currentEmail.toLowerCase()) {
-      toast.error("New email must differ from current email");
+      toast.error(t("sameAsCurrent"));
       return;
     }
 
@@ -55,14 +58,14 @@ export function ChangeEmailDialog({
     try {
       const { error } = await authClient.changeEmail({ newEmail: trimmed });
       if (error) {
-        toast.error(error.message || "Failed to change email");
+        toast.error(error.message || t("failed"));
         return;
       }
-      toast.success("Email updated.");
+      toast.success(t("updated"));
       onUpdated?.();
       handleOpenChange(false);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Failed to change email");
+      toast.error(err instanceof Error ? err.message : t("failed"));
     } finally {
       setIsSubmitting(false);
     }
@@ -72,14 +75,17 @@ export function ChangeEmailDialog({
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Change email</DialogTitle>
+          <DialogTitle>{t("title")}</DialogTitle>
           <DialogDescription>
-            Current: <span className="font-medium">{currentEmail}</span>
+            {t.rich("current", {
+              email: currentEmail,
+              strong: (chunks) => <span className="font-medium">{chunks}</span>,
+            })}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-2">
-            <Label htmlFor="new-email">New email</Label>
+            <Label htmlFor="new-email">{t("newEmail")}</Label>
             <Input
               id="new-email"
               type="email"
@@ -97,10 +103,10 @@ export function ChangeEmailDialog({
               onClick={() => handleOpenChange(false)}
               disabled={isSubmitting}
             >
-              Cancel
+              {tCommon("cancel")}
             </Button>
             <Button type="submit" disabled={isSubmitting}>
-              {isSubmitting ? "Updating..." : "Update email"}
+              {isSubmitting ? t("submitting") : t("submit")}
             </Button>
           </DialogFooter>
         </form>
