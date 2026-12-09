@@ -101,7 +101,7 @@ kubectl -n gitea-mirror get pods,svc,pvc
 kubectl -n gitea-mirror logs deploy/gitea-mirror --tail=100
 ```
 
-留意日志中的 `Runtime server listening` 这一行。就绪后，访问 Ingress 主机（或者在本地用 `kubectl port-forward svc/gitea-mirror 4321:4321` 做端口转发）。创建第一个账号，然后点击 **Configure GitHub**，按[快速开始](/docs/quickstart/)的说明连接 GitHub 和 Gitea。
+留意日志中的 `Runtime server listening` 这一行。就绪后，访问 Ingress 主机（或者在本地用 `kubectl port-forward svc/gitea-mirror 4321:4321` 做端口转发）。创建第一个账号，然后点击 **配置 GitHub**，按[快速开始](/docs/quickstart/)的说明连接 GitHub 和 Gitea。
 
 Pod 健康后，在界面中打开 **配置 → 连接配置**，添加 GitHub 所属者，选择目标平台策略，并启用元数据和 LFS 镜像。
 

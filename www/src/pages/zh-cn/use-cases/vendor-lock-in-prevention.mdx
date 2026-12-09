@@ -24,7 +24,7 @@ GitHub 可能不经通知就修改价格、认证规则或服务条款。只要 
 ### 1. 持续镜像所有内容
 
 - 在 **配置 → 连接配置** 中，把您关心的每一个 GitHub 组织都添加为所属者。自动发现会在下一次调度运行时拉取新仓库。
-- 把组织策略设为 **Preserve Structure**，让 Gitea 沿用 GitHub 的组织结构。
+- 把组织策略设为 **保留结构**，让 Gitea 沿用 GitHub 的组织结构。
 - 打开 **镜像内容**，启用元数据、Release 和 Git LFS，确保 [Issue、Pull Request](/zh-cn/use-cases/mirror-github-issues-pull-requests/) 和[二进制文件](/zh-cn/use-cases/mirror-git-lfs-repositories/)在切换后依然完好。
 
 ### 2. 模拟一次切换
@@ -47,14 +47,14 @@ GitHub 可能不经通知就修改价格、认证规则或服务条款。只要 
 
 ### 5. 在另一台主机上再留一份副本
 
-从 3.31 起，目标平台不一定非得是 Gitea。**Forgejo** 是一个独立的目标平台类型，**GitHub** 和 **GitLab** 则是推送目标（这两个还处于测试版）。再建一个 Gitea Mirror 账号，把一个 GitLab 群组设为它的目标平台，就能在另一家公司的基础设施上免费多存一份副本，推送引擎每次同步都会让它与源平台完全一致。每个账号只有一个源平台和一个目标平台，所以每个方向各用一个账号。参见[镜像到 GitHub 或 GitLab](/zh-cn/use-cases/mirror-to-github-or-gitlab/)。
+从 3.31 起，目标平台不一定非得是 Gitea。**Forgejo** 是一个独立的目标平台类型，**GitHub** 和 **GitLab** 则是推送目标（这两个还处于测试版）。再建一个 Gitea Mirror 账号，把一个 GitLab 群组设为它的目标平台，就能在另一家公司的基础设施上免费多存一份副本，推送引擎每次同步都会让它与源平台完全一致。每个账号只有一个目标平台，所以每个目标平台各用一个账号。参见[镜像到 GitHub 或 GitLab](/zh-cn/use-cases/mirror-to-github-or-gitlab/)。
 
 ### 6. 留意偏差
 
 - 每周查看仓库页面，看看有没有新项目、新团队或权限不一致的情况。
 - 检查 **自动化** 标签页：只要调度器启用，自动发现就会让所属者列表保持最新。
 - 用活动日志和 `/api/events` 导出，在超出恢复点目标之前对失败发出告警。
-- 时不时在仓库清理策略卡片上运行一次 **Reconcile with destination**。它会列出 Gitea 上数据库不知道的镜像，以及镜像已经不在的数据库记录，并在您确认后修复这两类问题，不删除任何东西。参见[接管已有的 Gitea 镜像](/zh-cn/use-cases/adopt-existing-gitea-mirrors/)。
+- 时不时在 **仓库清理策略** 卡片上运行一次 **与目标平台核对**。它会列出 Gitea 上数据库不知道的镜像，以及镜像已经不在的数据库记录，并在您确认后修复这两类问题，不删除任何东西。参见[接管已有的 Gitea 镜像](/zh-cn/use-cases/adopt-existing-gitea-mirrors/)。
 
 ## 成功标准
 

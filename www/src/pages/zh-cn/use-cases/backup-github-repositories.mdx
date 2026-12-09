@@ -47,39 +47,39 @@ docker compose -f docker-compose.alt.yml logs -f gitea-mirror
 1. 创建一个 GitHub 个人访问令牌（classic），勾选 `repo`，并在 `admin:org` 一栏中勾选 `read:org`，这样才能列出组织的仓库。`write:org` 和 `admin:org` 保持不勾选。
 2. 登录 Gitea，为管理员或所有者账号创建一个访问令牌，授予 `write:repository` 和 `write:organization`（后者让镜像服务可以创建目标组织）。
 3. 访问 `http://<host>:4321` 并注册，第一个注册的用户就是管理员。
-4. 在仪表盘上点击 **Configure GitHub**，或者从侧边栏打开 **配置**：
+4. 在仪表盘上点击 **配置 GitHub**，或者从侧边栏打开 **配置**：
    - 在 **连接配置** 标签页中，用 **源平台** 下的 **添加源平台** 添加您的 GitHub 账号，然后填写 Gitea 的 URL 和令牌。
    - 选择目标平台上的组织结构。
-   - 在 **自动化** 标签页中打开 **Automatic Syncing**。如果不另选时间，它每天 22:00 运行。
+   - 在 **自动化** 标签页中打开 **自动同步**。如果不另选时间，它每天 22:00 运行。
 
 ### 3. 跑通第一个备份任务
 
 在仪表盘上：
 
-1. 选一个小的测试项目，点击 **Mirror Repository**。
+1. 选一个小的测试项目，点击 **镜像仓库**。
 2. 打开 Gitea，确认镜像已经出现，并且所属者或组织正确。
-3. 如果需要 Issue、Wiki 或大文件，在 **配置 → 镜像设置** 中打开 **镜像内容** 卡片，启用 **Repository metadata** 和 **Git LFS**。元数据会把 [Issue 和 Pull Request](/zh-cn/use-cases/mirror-github-issues-pull-requests/) 一并带过来；LFS 有一篇[单独的指南](/zh-cn/use-cases/mirror-git-lfs-repositories/)，在整个账号范围内启用之前值得先读一读。
+3. 如果需要 Issue、Wiki 或大文件，在 **配置 → 镜像设置** 中打开 **镜像内容** 卡片，启用 **仓库元数据** 和 **Git LFS 对象**。元数据会把 [Issue 和 Pull Request](/zh-cn/use-cases/mirror-github-issues-pull-requests/) 一并带过来；LFS 有一篇[单独的指南](/zh-cn/use-cases/mirror-git-lfs-repositories/)，在整个账号范围内启用之前值得先读一读。
 
-想覆盖得更广，可以把组织策略切换为 **Preserve Structure**，让 Gitea 自动沿用 GitHub 上的组织结构。
+想覆盖得更广，可以把组织策略切换为 **保留结构**，让 Gitea 自动沿用 GitHub 上的组织结构。
 
 ### 4. 开启自动同步和清理
 
 在 Web 界面中打开 **配置 → 自动化**。
 
-- 启用 **Automatic syncing**，根据您对镜像新鲜度的要求选择间隔（活跃仓库用 **Every hour**，只作存档的仓库用 **Daily** 就够了）。
+- 启用 **自动同步**，根据您对镜像新鲜度的要求选择间隔（活跃仓库用 **每小时**，只作存档的仓库用 **每天** 就够了）。
 - 保持调度器开启。自动发现随调度器一起运行，新的 GitHub 仓库和新加星的仓库会在下一轮被拉取进来。
-- 如果希望 GitHub 上的仓库消失后镜像也跟着整理，打开 **仓库清理策略** 卡片，并把操作保持为 **Archive**，这样历史记录不会丢失。
+- 如果希望 GitHub 上的仓库消失后镜像也跟着整理，打开 **仓库清理策略** 卡片，并把操作保持为 **归档**，这样历史记录不会丢失。
 
 <figure class="mt-8 flex flex-col items-center">
   <img
     src="/assets/automation.png"
-    alt="Gitea Mirror 的自动化标签页，其中有 Automatic Syncing、Database Maintenance 和 Destructive Update Protection。"
+    alt="Gitea Mirror 的自动化标签页，其中有“自动同步”“数据库维护”和“强制推送与破坏性更新保护”。"
     class="w-full max-w-5xl rounded-xl border border-muted shadow-sm dark:hidden"
     loading="lazy"
   />
   <img
     src="/assets/automation_dark.png"
-    alt="Gitea Mirror 的自动化标签页，其中有 Automatic Syncing、Database Maintenance 和 Destructive Update Protection。"
+    alt="Gitea Mirror 的自动化标签页，其中有“自动同步”“数据库维护”和“强制推送与破坏性更新保护”。"
     class="w-full max-w-5xl rounded-xl border border-muted shadow-sm hidden dark:block"
     loading="lazy"
   />
@@ -118,7 +118,7 @@ docker compose -f docker-compose.alt.yml logs -f gitea-mirror
 
 ### Gitea Mirror 会复制 Issue、Pull Request、Release 和 LFS 吗？
 
-会。在 **配置 → 镜像设置 → 镜像内容** 中启用 Repository metadata、Releases & tags 和 Git LFS objects。Pull Request 会被镜像为增强版的 Issue，带有关联的分支和元数据。
+会。在 **配置 → 镜像设置 → 镜像内容** 中启用“仓库元数据”、“Release 与标签”和“Git LFS 对象”。Pull Request 会被镜像为增强版的 Issue，带有关联的分支和元数据。
 
 ### GitHub 备份多久同步一次合适？
 

@@ -29,13 +29,13 @@ canonical: "https://gitea-mirror.raylabs.io/zh-cn/use-cases/backup-codeberg-forg
 
 ### 2. 创建令牌
 
-在源实例上打开 **Settings → Applications**，生成一个对仓库、用户和组织有读取权限的令牌。粘贴进来，点击 **测试连接**。对公开仓库来说，令牌是可选的：没有令牌时，Gitea Mirror 能看到所配置用户的公开仓库及其加星仓库，通过 URL 添加公开仓库也同样可行。
+在源实例上打开 **Settings → Applications**，生成一个对仓库、用户和组织有读取权限的令牌。粘贴进来，点击 **测试**。对公开仓库来说，令牌是可选的：没有令牌时，Gitea Mirror 能看到所配置用户的公开仓库及其加星仓库，通过 URL 添加公开仓库也同样可行。
 
 ### 3. 导入并镜像
 
 用源平台卡片上的 **导入仓库** 发现令牌能看到的仓库，或者把单个仓库的 URL 粘贴到 **仓库 → 添加仓库** 中。像 `https://codeberg.org/forgejo/forgejo` 这样的 Codeberg 链接会自动填好所属者和名称。
 
-在仓库页面镜像，然后在 **自动化** 标签页中打开 **Automatic Syncing**。使用 **Preserve Structure** 策略时，源实例上的组织会对应到目标平台上的 Gitea 组织；使用 **Single Organization** 时则全部放进一个组织，和 GitHub 的情况一样。
+在仓库页面镜像，然后在 **自动化** 标签页中打开 **自动同步**。使用 **保留结构** 策略时，源实例上的组织会对应到目标平台上的 Gitea 组织；使用 **单一组织** 时则全部放进一个组织，和 GitHub 的情况一样。
 
 ### 4. 想清楚哪个才是“源”
 
@@ -59,7 +59,7 @@ Issue、Pull Request、标签和里程碑仍然只从 GitHub API 读取，所以
 
 ## 两个方向，两个账号
 
-每个 Gitea Mirror 账号恰好有一个源平台和一个目标平台，而且镜像是单向的。如果您既想把 Codeberg 备份到自己的 Gitea，又想把自己的 Gitea 推送到 GitHub，那就要在 Gitea Mirror 中用两个账号：一个以 Gitea / Forgejo 为源平台、Gitea 为目标平台，另一个以 Gitea 为源平台、GitHub 为目标平台。第二个账号使用的是[镜像到 GitHub 或 GitLab](/zh-cn/use-cases/mirror-to-github-or-gitlab/) 中介绍的推送引擎。
+每个 Gitea Mirror 账号只有一个目标平台，而且镜像是单向的。如果您既想把 Codeberg 备份到自己的 Gitea，又想把自己的 Gitea 推送到 GitHub，那就要在 Gitea Mirror 中用两个账号：一个以 Gitea / Forgejo 为源平台、Gitea 为目标平台，另一个以 Gitea 为源平台、GitHub 为目标平台。第二个账号使用的是[镜像到 GitHub 或 GitLab](/zh-cn/use-cases/mirror-to-github-or-gitlab/) 中介绍的推送引擎。
 
 双向镜像是有意不做的。一个会往源平台回写的备份工具，出错的方式实在太多了。
 

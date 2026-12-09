@@ -27,11 +27,11 @@ Gitea Mirror 最初是一个从 GitHub 到 Gitea 的工具，这至今仍是默�
 
 打开 **配置 → 连接配置**。在源平台卡片顶部，把 **源平台类型** 下拉菜单从 GitHub 改为 **GitLab**。这时会出现一个 **实例地址 (URL)** 字段。如果用的是 gitlab.com 就留空，否则填写您自己实例的基础 URL，例如 `https://gitlab.example.com`。用户名字段填写您的 GitLab 用户名。
 
-如果您已经从 GitHub 导入过仓库，下拉菜单处会显示一条锁定提示和一个 **Change** 按钮。可以更改源平台，但必须先经过一个确认对话框，而且之前导入的仓库仍然绑定在 GitHub 上。下文会详细说明。
+如果您已经从 GitHub 导入过仓库，下拉菜单处会显示一条锁定提示和一个 **更改源平台** 按钮。可以更改源平台，但必须先经过一个确认对话框，而且之前导入的仓库仍然绑定在 GitHub 上。下文会详细说明。
 
 ### 2. 创建令牌
 
-在 GitLab 中进入 **Preferences → Access tokens**，添加一个带 `read_api` 和 `read_repository` 的令牌。把它粘贴到令牌字段中，点击 **测试连接**。测试会用这个令牌调用所选的实例，并告诉您它能否看到您的账号。
+在 GitLab 中进入 **Preferences → Access tokens**，添加一个带 `read_api` 和 `read_repository` 的令牌。把它粘贴到令牌字段中，点击 **测试**。测试会用这个令牌调用所选的实例，并告诉您它能否看到您的账号。
 
 公开项目可以不用令牌。没有令牌时，Gitea Mirror 只能看到所配置用户的公开项目及其加星项目，通过 URL 添加单个公开项目也依然可行。
 
@@ -43,11 +43,11 @@ Gitea Mirror 最初是一个从 GitHub 到 Gitea 的工具，这至今仍是默�
 
 ### 4. 镜像并设置定时计划
 
-像对待 GitHub 一样，在仓库页面镜像这些项目。在 **自动化** 标签页中启用 **Automatic Syncing** 并选择一个间隔。Gitea 自己的拉取镜像间隔不会被使用；同步由 Gitea Mirror 自己触发，所以您设定的计划就是实际执行的计划。如果希望新项目无需手动导入就能自动纳入，打开 **Auto-mirror new repositories**。
+像对待 GitHub 一样，在仓库页面镜像这些项目。在 **自动化** 标签页中启用 **自动同步** 并选择一个间隔。Gitea 自己的拉取镜像间隔不会被使用；同步由 Gitea Mirror 自己触发，所以您设定的计划就是实际执行的计划。如果希望新项目无需手动导入就能自动纳入，打开 **自动镜像新仓库**。
 
 ## GitLab 群组在 Gitea 中如何对应
 
-GitLab 的群组可以嵌套，Gitea 不行。当策略为 **Preserve Structure** 时，位于 `group/subgroup/project` 的项目会被镜像到 Gitea 组织 `group` 中，而这个仓库在 Gitea Mirror 的表格里仍以 `group/subgroup/project` 作为完整名称，所以您依然可以区分各个子群组。镜像设置中的组织筛选匹配的是顶层群组。
+GitLab 的群组可以嵌套，Gitea 不行。当策略为 **保留结构** 时，位于 `group/subgroup/project` 的项目会被镜像到 Gitea 组织 `group` 中，而这个仓库在 Gitea Mirror 的表格里仍以 `group/subgroup/project` 作为完整名称，所以您依然可以区分各个子群组。镜像设置中的组织筛选匹配的是顶层群组。
 
 还有两个小细节：
 
@@ -87,7 +87,7 @@ GITHUB_TOKEN=glpat-...
 
 ### 可以把 GitHub 和 GitLab 镜像到同一个 Gitea 吗？
 
-用一个账号不行。每个 Gitea Mirror 用户只有一个源平台，所以要为第二个源平台创建第二个用户。两个用户都可以指向同一台 Gitea 服务器。
+可以。一个账号可以连接多个源平台，所以在 **配置** 页面的 **源平台** 卡片中，在 GitHub 旁边再添加 GitLab 即可。两者的仓库都会镜像到同一个 Gitea。
 
 ### 从我的 GitLab 导入很慢或超时
 

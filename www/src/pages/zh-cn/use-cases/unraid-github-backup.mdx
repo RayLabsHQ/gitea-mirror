@@ -50,7 +50,7 @@ RayLabsHQ 在 [RayLabsHQ/Unraid-CA-Templates](https://github.com/RayLabsHQ/Unrai
 
 ### 3. 首次登录
 
-浏览器访问 `http://<unraid-ip>:4321`。第一个创建的账号就是管理员。在仪表盘上点击 **Configure GitHub**，在 **源平台** 下添加 GitHub 令牌，并填写 Gitea 的 URL 和令牌。
+浏览器访问 `http://<unraid-ip>:4321`。第一个创建的账号就是管理员。在仪表盘上点击 **配置 GitHub**，在 **源平台** 下添加 GitHub 令牌，并填写 Gitea 的 URL 和令牌。
 
 一个 Unraid 特有的注意点：如果 Gitea 跑在同一台机器上，请使用局域网地址（`http://<unraid-ip>:3000`），而不是 `localhost`，因为在 Gitea Mirror 容器内部，`localhost` 指的是容器自己，而不是您的 Gitea。
 
