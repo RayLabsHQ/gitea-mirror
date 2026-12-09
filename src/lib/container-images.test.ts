@@ -551,6 +551,36 @@ describe.skipIf(!isolated)("container images (#633)", async () => {
       expect(warnings[0]).toContain("[packages] ENABLED");
     });
 
+    test("an image whose index lists deleted images is warned about once, and copied once the tag moves (#707)", async () => {
+      capture();
+      const { source, destination, run } = setup({ containerImageLimit: 1 });
+      const broken = addMultiPlatformImage(source, "acme/tool", ["1.6.1", "latest"], "a");
+      // What deleting "untagged" versions on ghcr.io does to a multi-platform tag.
+      source.manifests.get("acme/tool")!.delete(broken.children[1]);
+      const before = fakeOctokit({ versions: { tool: [{ digest: broken.digest, tags: ["1.6.1", "latest"] }] } });
+
+      expect(await run(before.octokit)).toEqual({ packages: 1, copied: 0, upToDate: 0, failed: 2 });
+      expect(await run(before.octokit)).toEqual({ packages: 1, copied: 0, upToDate: 0, failed: 2 });
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toContain("Could not copy tool:latest, 1.6.1");
+      expect(warnings[0]).toContain("acme/tool:latest lists images the registry no longer has, so docker pull fails for it too");
+      expect(destination.manifests.get("mirror/tool")?.size ?? 0).toBe(0);
+
+      const fixed = addMultiPlatformImage(source, "acme/tool", ["latest"], "b");
+      const after = fakeOctokit({
+        versions: {
+          tool: [
+            { digest: fixed.digest, tags: ["latest"] },
+            { digest: broken.digest, tags: ["1.6.1"] },
+          ],
+        },
+      });
+      // latest moved to a working image; 1.6.1 is still the broken one, said once already.
+      expect(await run(after.octokit)).toEqual({ packages: 1, copied: 1, upToDate: 0, failed: 1 });
+      expect(digestOf(destination.manifests.get("mirror/tool")!.get("latest"))).toBe(fixed.digest);
+      expect(warnings).toHaveLength(1);
+    });
+
     test("a destination token without write:package stops the pass with a warning that says so", async () => {
       capture();
       const { source, run } = setup({}, { refuseTokens: true });
