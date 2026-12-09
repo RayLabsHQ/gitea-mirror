@@ -28,7 +28,7 @@ O espelhamento é idempotente: cada issue espelhada carrega um marcador que a li
 
 ### A ordem importa mais do que a velocidade
 
-As issues são espelhadas em sequência, uma de cada vez, em vez de disparadas em paralelo. Essa escolha é proposital. Criar issues ao mesmo tempo faz com que elas cheguem fora de ordem, e o Gitea numera as issues pela ordem de chegada. O processamento sequencial mantém a ordem das issues no espelho coerente com a origem, ao custo de uma primeira importação mais lenta. Junto com as [requisições condicionais baseadas em ETag](/pt-br/use-cases/github-api-rate-limits/), as sincronizações seguintes só mexem no que mudou, então a parte lenta acontece uma única vez.
+Issues e pull requests são copiados alguns de cada vez: por padrão, 3 issues e 5 pull requests em paralelo. O Gitea numera as issues pela ordem de chegada, então itens criados em paralelo podem chegar fora da ordem da origem. Definir `MIRROR_ISSUE_CONCURRENCY` e `MIRROR_PULL_REQUEST_CONCURRENCY` como `1` mantém a ordem da origem, ao custo de uma primeira importação mais lenta. Junto com as [requisições condicionais baseadas em ETag](/pt-br/use-cases/github-api-rate-limits/), as sincronizações seguintes só mexem no que mudou, então a parte lenta acontece uma única vez.
 
 ## Pull requests: conversão honesta, não imitação
 
@@ -54,7 +54,7 @@ Mais duas partes do estado do projeto que não estão no Git vêm junto quando a
 
 Tudo isso é opcional, opção por opção: issues, pull requests, etiquetas, marcos, releases e wiki têm cada um o seu próprio interruptor. Desde a v3.27.0 esses interruptores também existem por repositório e por organização, resolvidos primeiro no repositório, depois na organização, depois no seu padrão global. Isso permite as combinações práticas: metadados em tudo, menos na organização com 40.000 issues; releases só nos repositórios cujos arquivos você usa para deploy; [LFS desligado no único repositório com o armazenamento LFS quebrado](/pt-br/use-cases/mirror-git-lfs-repositories/).
 
-Para os repositórios com estrela existe um interruptor mais amplo e muito útil: "starred code only", que espelha o código de [tudo em que você deu estrela](/pt-br/use-cases/starred-repos-collection/) e pula os metadados, já que raramente você precisa de uma cópia privada do issue tracker de outra pessoa.
+Para os repositórios com estrela existe um interruptor mais amplo e muito útil: "só código dos repositórios com estrela", que espelha o código de [tudo em que você deu estrela](/pt-br/use-cases/starred-repos-collection/) e pula os metadados, já que raramente você precisa de uma cópia privada do issue tracker de outra pessoa.
 
 ## Perguntas frequentes
 
@@ -64,7 +64,7 @@ Elas são issues normais do Gitea, então nada impede, mas as edições serão s
 
 ### Os números das issues batem entre o GitHub e o Gitea?
 
-O processamento sequencial mantém a ordem consistente, e cada issue espelhada registra o número de origem. Em um espelho novo de um repositório em que todas as issues puderam ser espelhadas, os números normalmente coincidem; de qualquer forma, o marcador registrado é a ligação confiável.
+Cada issue espelhada registra o número de origem. Com as duas configurações de concorrência em `1`, os itens são criados na ordem da origem, então, em um espelho novo de um repositório em que todas as issues puderam ser espelhadas, os números normalmente coincidem. Com os padrões, alguns podem ficar fora de ordem. De qualquer forma, o marcador registrado é a ligação confiável.
 
 ### Com que rapidez os novos comentários aparecem no espelho?
 

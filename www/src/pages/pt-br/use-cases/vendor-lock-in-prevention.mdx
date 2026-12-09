@@ -23,9 +23,9 @@ O GitHub pode mudar preços, regras de autenticação ou termos sem aviso. Com o
 
 ### 1. Espelhe tudo, continuamente
 
-- Em **Configuração → Connections**, adicione como proprietário cada organização do GitHub que importa para você. A descoberta automática traz os novos repositórios na próxima execução do agendador.
-- Defina a estratégia de organizações como **Preserve Structure** para que o Gitea espelhe a estrutura das organizações do GitHub.
-- Abra **Mirror Content** para ativar metadados, releases e Git LFS, garantindo que [issues, pull requests](/pt-br/use-cases/mirror-github-issues-pull-requests/) e [binários](/pt-br/use-cases/mirror-git-lfs-repositories/) sobrevivam à troca.
+- Em **Configuração → Conexões**, adicione como proprietário cada organização do GitHub que importa para você. A descoberta automática traz os novos repositórios na próxima execução do agendador.
+- Defina a estratégia de organizações como **Preservar estrutura** para que o Gitea espelhe a estrutura das organizações do GitHub.
+- Abra **Conteúdo do espelho** para ativar metadados, releases e Git LFS, garantindo que [issues, pull requests](/pt-br/use-cases/mirror-github-issues-pull-requests/) e [binários](/pt-br/use-cases/mirror-git-lfs-repositories/) sobrevivam à troca.
 
 ### 2. Simule a troca
 
@@ -47,14 +47,14 @@ O GitHub pode mudar preços, regras de autenticação ou termos sem aviso. Com o
 
 ### 5. Mantenha uma segunda cópia em outro host
 
-Desde a 3.31 o destino não precisa ser o Gitea. O **Forgejo** é um destino com nome próprio, e o **GitHub** e o **GitLab** são destinos push (esses dois em beta). Uma segunda conta no Gitea Mirror com um grupo do GitLab como destino dá a você uma cópia na infraestrutura de outra empresa sem custo extra, e o push engine a mantém idêntica à origem a cada sincronização. Cada conta tem uma origem e um destino, então use uma conta por direção. Veja [Espelhe para o GitHub ou o GitLab](/pt-br/use-cases/mirror-to-github-or-gitlab/).
+Desde a 3.31 o destino não precisa ser o Gitea. O **Forgejo** é um destino com nome próprio, e o **GitHub** e o **GitLab** são destinos push (esses dois em beta). Uma segunda conta no Gitea Mirror com um grupo do GitLab como destino dá a você uma cópia na infraestrutura de outra empresa sem custo extra, e o push engine a mantém idêntica à origem a cada sincronização. Cada conta tem um destino, então use uma conta por destino. Veja [Espelhe para o GitHub ou o GitLab](/pt-br/use-cases/mirror-to-github-or-gitlab/).
 
 ### 6. Fique de olho nas divergências
 
 - Revise a página de repositórios toda semana em busca de novos projetos, equipes ou permissões que não batem.
-- Confira a aba **Automation**: se o agendador estiver ativado, a descoberta automática mantém os proprietários atualizados.
+- Confira a aba **Automação**: se o agendador estiver ativado, a descoberta automática mantém os proprietários atualizados.
 - Use o Registro de atividades e a exportação de `/api/events` para alertar sobre falhas antes que o seu objetivo de ponto de recuperação seja ultrapassado.
-- Rode **Reconcile with destination** no cartão Repository Cleanup de vez em quando. Ele lista os espelhos no Gitea que o banco de dados não conhece e as linhas cujo espelho sumiu, e corrige os dois casos quando você pede, sem excluir nada. Veja [Adote espelhos existentes do Gitea](/pt-br/use-cases/adopt-existing-gitea-mirrors/).
+- Rode **Reconciliar com o destino** no cartão Limpeza de repositórios de vez em quando. Ele lista os espelhos no Gitea que o banco de dados não conhece e as linhas cujo espelho sumiu, e corrige os dois casos quando você pede, sem excluir nada. Veja [Adote espelhos existentes do Gitea](/pt-br/use-cases/adopt-existing-gitea-mirrors/).
 
 ## Critérios de sucesso
 
@@ -72,7 +72,7 @@ Desde a 3.31 o destino não precisa ser o Gitea. O **Forgejo** é um destino com
 
 ### Como confirmo que o espelho continua pegando os novos repositórios?
 
-Confira o horário `Last imported` na tela **Configuração → Connections** e garanta que o agendador em **Automation** está ativado. A descoberta automática roda a cada sincronização agendada.
+Confira o horário `Last imported` na tela **Configuração → Conexões** e garanta que o agendador em **Automação** está ativado. A descoberta automática roda a cada sincronização agendada.
 
 ### Que intervalo devo usar antes de uma possível troca?
 

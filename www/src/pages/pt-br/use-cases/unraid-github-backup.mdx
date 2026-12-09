@@ -50,7 +50,7 @@ Deixe também **Public URL** (`BETTER_AUTH_URL`) vazio se você abre o aplicativ
 
 ### 3. Primeiro acesso
 
-Abra `http://<unraid-ip>:4321`. A primeira conta criada vira a de administrador. Clique em **Configure GitHub** no painel, adicione seu token do GitHub em **Sources** e preencha a URL e o token do seu Gitea.
+Abra `http://<unraid-ip>:4321`. A primeira conta criada vira a de administrador. Clique em **Configurar GitHub** no painel, adicione seu token do GitHub em **Origens** e preencha a URL e o token do seu Gitea.
 
 Uma observação específica do Unraid: se o Gitea roda na mesma máquina, use o endereço da rede local (`http://<unraid-ip>:3000`) em vez de `localhost`, porque `localhost` dentro do contêiner do Gitea Mirror é o próprio contêiner, não o seu Gitea.
 
@@ -71,7 +71,7 @@ Selecione os proprietários e as organizações que vai espelhar, rode a primeir
 - **O contêiner para com `Read-only file system` em `/app/certs`**: você roda a 3.61.0 ou anterior com certificados na pasta Custom CA. Defina o modo de acesso dessa pasta como leitura e escrita, ou atualize a imagem.
 - **Login em loop ou erros 403**: se você definiu **Public URL**, abra o aplicativo exatamente nesse endereço. Uma Public URL com `https` deixa o cookie de sessão restrito a https, então entrar por `http://<unraid-ip>:4321` não mantém a sessão.
 - **Conexão com o Gitea recusada**: use o IP da rede local, não `localhost`, e confirme que o contêiner do Gitea está em uma rede que o contêiner do Gitea Mirror alcança (modo bridge no mesmo host funciona).
-- **Um repositório falha repetidamente na etapa de LFS**: desative o LFS nas Mirror Options desse repositório. O [guia de LFS](/pt-br/use-cases/mirror-git-lfs-repositories/) explica por que isso acontece.
+- **Um repositório falha repetidamente na etapa de LFS**: desative o LFS nas Opções de espelho desse repositório. O [guia de LFS](/pt-br/use-cases/mirror-git-lfs-repositories/) explica por que isso acontece.
 
 ## Perguntas frequentes
 

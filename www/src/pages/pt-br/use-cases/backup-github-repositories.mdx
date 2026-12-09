@@ -47,44 +47,44 @@ Espere a linha `Runtime server listening` aparecer nos logs antes de continuar.
 1. Crie um personal access token (classic) do GitHub com `repo` ativado e, na seção `admin:org`, marque `read:org` para que o espelho consiga listar os repositórios das organizações. Deixe `write:org` e `admin:org` desmarcados.
 2. Entre no Gitea e crie um token de acesso para uma conta de administrador ou proprietário com `write:repository` e `write:organization` (o segundo escopo permite que o espelho crie as organizações de destino).
 3. Acesse `http://<host>:4321` e crie uma conta. O primeiro usuário vira administrador.
-4. Clique em **Configure GitHub** no painel, ou abra **Configuração** na barra lateral:
-   - Na aba **Connections**, adicione sua conta do GitHub em **Sources** com **Add source** e depois preencha a URL e o token do Gitea.
+4. Clique em **Configurar GitHub** no painel, ou abra **Configuração** na barra lateral:
+   - Na aba **Conexões**, adicione sua conta do GitHub em **Origens** com **Adicionar origem** e depois preencha a URL e o token do Gitea.
    - Escolha a estrutura de organizações no destino.
-   - Na aba **Automation**, ative **Automatic Syncing**. Ele roda todos os dias às 22:00, a menos que você escolha outro horário.
+   - Na aba **Automação**, ative **Sincronização automática**. Ela roda todos os dias às 22:00, a menos que você escolha outro horário.
 
 ### 3. Prepare seu primeiro backup
 
 No painel:
 
-1. Clique em **Mirror Repository** em um projeto pequeno de teste.
+1. Clique em **Espelhar repositório** em um projeto pequeno de teste.
 2. Abra o Gitea e confirme que o espelho aparece com o proprietário ou a organização certa.
-3. Em **Configuração → Mirroring**, abra o cartão **Mirror Content** para ativar **Repository metadata** e **Git LFS** se você depende de issues, wikis ou arquivos grandes. Os metadados trazem junto as [issues e os pull requests](/pt-br/use-cases/mirror-github-issues-pull-requests/); o LFS tem [um guia próprio](/pt-br/use-cases/mirror-git-lfs-repositories/) que vale ler antes de ativá-lo para a conta inteira.
+3. Em **Configuração → Espelhamento**, abra o cartão **Conteúdo do espelho** para ativar **Metadados do repositório** e **Objetos do Git LFS** se você depende de issues, wikis ou arquivos grandes. Os metadados trazem junto as [issues e os pull requests](/pt-br/use-cases/mirror-github-issues-pull-requests/); o LFS tem [um guia próprio](/pt-br/use-cases/mirror-git-lfs-repositories/) que vale ler antes de ativá-lo para a conta inteira.
 
-Para cobrir mais coisa, mude a estratégia de organizações para **Preserve Structure** e o Gitea vai espelhar a estrutura das suas organizações do GitHub automaticamente.
+Para cobrir mais coisa, mude a estratégia de organizações para **Preservar estrutura** e o Gitea vai espelhar a estrutura das suas organizações do GitHub automaticamente.
 
 ### 4. Ative as sincronizações automáticas e a limpeza
 
-Abra **Configuração → Automation** na interface web.
+Abra **Configuração → Automação** na interface web.
 
-- Ative **Automatic syncing** e escolha um intervalo de acordo com o quão atualizado você quer o espelho (**Every hour** para repositórios ativos; **Daily** basta para arquivos).
+- Ative **Sincronização automática** e escolha um intervalo de acordo com o quão atualizado você quer o espelho (**A cada hora** para repositórios ativos; **Diariamente** basta para arquivos).
 - Deixe o agendador ativado. A descoberta automática vem junto com ele, então novos repositórios e estrelas do GitHub entram na próxima passagem.
-- Se você quer que o espelho faça uma faxina quando repositórios somem do GitHub, ative o cartão **Repository Cleanup** e mantenha a ação em **Archive** para o histórico continuar intacto.
+- Se você quer que o espelho faça uma faxina quando repositórios somem do GitHub, ative o cartão **Limpeza de repositórios** e mantenha a ação em **Arquivar** para o histórico continuar intacto.
 
 <figure class="mt-8 flex flex-col items-center">
   <img
     src="/assets/automation.png"
-    alt="A aba Automation do Gitea Mirror com Automatic Syncing, Database Maintenance e Destructive Update Protection."
+    alt="A aba Automação do Gitea Mirror com Sincronização automática, Manutenção do banco de dados e Proteção contra atualizações destrutivas."
     class="w-full max-w-5xl rounded-xl border border-muted shadow-sm dark:hidden"
     loading="lazy"
   />
   <img
     src="/assets/automation_dark.png"
-    alt="A aba Automation do Gitea Mirror com Automatic Syncing, Database Maintenance e Destructive Update Protection."
+    alt="A aba Automação do Gitea Mirror com Sincronização automática, Manutenção do banco de dados e Proteção contra atualizações destrutivas."
     class="w-full max-w-5xl rounded-xl border border-muted shadow-sm hidden dark:block"
     loading="lazy"
   />
   <figcaption class="mt-3 text-sm text-muted-foreground text-center">
-    Configure o agendador e as políticas de limpeza na aba Automation para que os espelhos do GitHub fiquem atualizados sem cron jobs manuais.
+    Configure o agendador e as políticas de limpeza na aba Automação para que os espelhos do GitHub fiquem atualizados sem cron jobs manuais.
   </figcaption>
 </figure>
 
@@ -118,7 +118,7 @@ Trate o espelho como qualquer outro recurso de recuperação de desastres:
 
 ### O Gitea Mirror copia issues, pull requests, releases e LFS?
 
-Sim. Ative Repository metadata, Releases & tags e Git LFS objects em **Configuração → Mirroring → Mirror Content**. Os pull requests são espelhados como issues enriquecidas, com os branches e os metadados vinculados.
+Sim. Ative Metadados do repositório, Releases e tags e Objetos do Git LFS em **Configuração → Espelhamento → Conteúdo do espelho**. Os pull requests são espelhados como issues enriquecidas, com os branches e os metadados vinculados.
 
 ### Com que frequência devo sincronizar os backups do GitHub?
 

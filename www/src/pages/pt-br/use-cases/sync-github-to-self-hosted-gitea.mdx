@@ -26,19 +26,19 @@ Do GitHub para o Gitea é o caminho padrão e o mais testado. Se o seu código e
 ### 1. Conecte as contas
 
 1. Entre em `http://<mirror-host>:4321`.
-2. Abra **Configuração → Connections**.
-3. Adicione sua conta e seu PAT do GitHub em **Sources** com **Add source**.
-4. Adicione a URL e o token do seu Gitea auto-hospedado; escolha a estrutura de organizações no destino (normalmente **Preserve Structure**).
+2. Abra **Configuração → Conexões**.
+3. Adicione sua conta e seu PAT do GitHub em **Origens** com **Adicionar origem**.
+4. Adicione a URL e o token do seu Gitea auto-hospedado; escolha a estrutura de organizações no destino (normalmente **Preservar estrutura**).
 
 ### 2. Importe o inventário de repositórios
 
-- Em **Configuração → Connections**, clique em **Import repositories** no cartão Sources para trazer todos os repositórios, organizações e estrelas que você selecionou.
-- Ative **Mirror starred repositories** se quiser seus favoritos pessoais espelhados junto com os projetos das organizações, e defina uma organização dedicada aos repositórios com estrela no Gitea.
+- Em **Configuração → Conexões**, clique em **Importar repositórios** no cartão Origens para trazer todos os repositórios, organizações e estrelas que você selecionou.
+- Ative **Repositórios com estrela** se quiser seus favoritos pessoais espelhados junto com os projetos das organizações, e defina uma organização dedicada aos repositórios com estrela no Gitea.
 - A descoberta automática roda sempre que o agendador está ativado, então novos repositórios do GitHub aparecem sozinhos depois que você liga a sincronização automática.
 
 ### 3. Defina o ritmo de sincronização
 
-- Vá para **Configuração → Automation** e ative **Automatic syncing**.
+- Vá para **Configuração → Automação** e ative **Sincronização automática**.
 - Escolha um intervalo que combine com o seu objetivo de ponto de recuperação; `15–30 minutes` mantém uma organização ativa do GitHub quase ao vivo, enquanto `2–4 hours` basta para repositórios mais quietos. Intervalos curtos custam menos do que você imagina, porque [as requisições condicionais deixam as verificações sem mudança quase de graça](/pt-br/use-cases/github-api-rate-limits/).
 - Deixe o agendador rodando para que a descoberta automática e a limpeza de repositórios continuem funcionando em segundo plano.
 
@@ -62,15 +62,15 @@ Do GitHub para o Gitea é o caminho padrão e o mais testado. Se o seu código e
 
 ### 4. Metadados e LFS
 
-Em **Configuração → Mirroring → Mirror Content**:
+Em **Configuração → Espelhamento → Conteúdo do espelho**:
 
-- Ative **Repository metadata** para manter issues, pull requests (como issues enriquecidas), etiquetas, marcos e wikis sincronizados.
-- Ative **Mirror LFS** se os seus repositórios guardam binários; confirme que o LFS está ativado na sua instância do Gitea.
-- Se você quer que repositórios excluídos do GitHub sejam arquivados ou removidos localmente, ative o cartão **Repository Cleanup** na aba Automation e escolha a ação (Archive ou Delete) que combina com a sua política de retenção.
+- Ative **Metadados do repositório** para manter issues, pull requests (como issues enriquecidas), etiquetas, marcos e wikis sincronizados.
+- Ative **Objetos do Git LFS** se os seus repositórios guardam binários; confirme que o LFS está ativado na sua instância do Gitea.
+- Se você quer que repositórios excluídos do GitHub sejam arquivados ou removidos localmente, ative o cartão **Limpeza de repositórios** na aba Automação e escolha a ação (Arquivar ou Excluir) que combina com a sua política de retenção.
 
 ### 5. Confira o espelho local
 
-- Selecione um repositório no painel e use a ação **Sync Repository**.
+- Selecione um repositório no painel e use a ação **Sincronizar repositório**.
 - No Gitea, confira se o histórico de commits, as tags, as issues e as releases batem com o GitHub.
 - Faça um diff rápido: `git remote add gitea http://<gitea>/<owner>/<repo>.git && git fetch gitea` e depois `git log origin/main..gitea/main`; o resultado deve vir vazio.
 
@@ -99,7 +99,7 @@ Intervalos de 15 a 30 minutos deixam a maioria das organizações quase em tempo
 
 ### Posso espelhar vários usuários e organizações do GitHub?
 
-Sim. Adicione cada proprietário em Configuração → Connections e depois escolha uma estratégia de destino (Preserve Structure ou uma organização específica) para o Gitea.
+Sim. Adicione cada proprietário em Configuração → Conexões e depois escolha uma estratégia de destino (Preservar estrutura ou uma organização específica) para o Gitea.
 
 ### É seguro guardar tokens no Gitea Mirror?
 

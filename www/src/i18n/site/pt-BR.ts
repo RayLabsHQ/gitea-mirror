@@ -92,7 +92,7 @@ const ptBR: SiteText = {
       repositories: {
         label: 'Repositórios',
         short: 'Repos',
-        alt: 'A página Repositórios: cada repositório com seu proprietário, organização, horário do último espelhamento e status, e um botão Sync em cada linha',
+        alt: 'A página Repositórios: cada repositório com seu proprietário, organização, horário do último espelhamento e status, e um botão Sincronizar em cada linha',
       },
       organizations: {
         label: 'Organizações',
@@ -102,7 +102,7 @@ const ptBR: SiteText = {
       configuration: {
         label: 'Configuração',
         short: 'Config',
-        alt: 'A página Configuração na aba Connections: as origens de onde os repositórios são importados e a conexão com o Gitea',
+        alt: 'A página Configuração na aba Conexões: as origens de onde os repositórios são importados e a conexão com o Gitea',
       },
       activity: {
         label: 'Registro de atividades',
@@ -144,10 +144,10 @@ const ptBR: SiteText = {
     title: 'Detecte histórico reescrito antes de sincronizar',
     lede: 'Um force push no GitHub pode descartar commits. Um espelho comum vai junto e o histórico antigo se perde. Antes de cada sincronização que executa, o Gitea Mirror compara as pontas dos branches com o GitHub. Quando um branch voltou para trás, divergiu ou sumiu, ele faz o que você escolheu.',
     modes: {
-      smart: { name: 'Smart', note: 'Padrão', body: 'Salva o espelho atual como um git bundle e depois sincroniza.' },
-      block: { name: 'Block & Approve', note: '', body: 'Segura a sincronização até você aprovar ou descartar.' },
+      smart: { name: 'Inteligente', note: 'Padrão', body: 'Salva o espelho atual como um git bundle e depois sincroniza.' },
+      block: { name: 'Bloquear e aprovar', note: '', body: 'Segura a sincronização até você aprovar ou descartar.' },
       always: {
-        name: 'Always Backup',
+        name: 'Sempre fazer backup',
         note: '',
         body: 'Tira um snapshot antes de toda sincronização, com ou sem reescrita. É o que mais usa disco.',
       },
@@ -156,8 +156,8 @@ const ptBR: SiteText = {
       'Cobre origens do GitHub e as sincronizações que o Gitea Mirror executa. O Gitea e o Forgejo também puxam cada espelho no próprio agendamento, que o Gitea Mirror não consegue pausar, então uma reescrita que eles puxarem primeiro não é detectada.',
     unchecked:
       'Se a verificação não puder ser concluída, por causa de um limite de requisições ou de um erro de rede, a sincronização acontece mesmo assim. [Como a detecção funciona](/docs/force-push-protection/)',
-    alt: 'O cartão Destructive Update Protection no aplicativo, com quatro opções para force pushes no GitHub: Disabled, Always Backup, Smart e Block & Approve. Smart está selecionado.',
-    caption: 'A opção no aplicativo, em Configuração, Automation.',
+    alt: 'O cartão Proteção contra atualizações destrutivas no aplicativo, com quatro opções para force pushes no GitHub: Desativado, Sempre fazer backup, Inteligente e Bloquear e aprovar. A opção Inteligente está selecionada.',
+    caption: 'A opção no aplicativo, em Configuração, Automação.',
   },
 
   automation: {
@@ -181,8 +181,8 @@ const ptBR: SiteText = {
         body: 'Sincronizações com falha, e espelhos que o Gitea parou de atualizar, podem gerar alertas no ntfy, Apprise, Gotify ou no seu próprio webhook.',
       },
     },
-    alt: 'O cartão Automatic Syncing no aplicativo: um agendamento diário às 10 PM, com a importação automática e o espelhamento automático de novos repositórios ativados',
-    caption: 'Sincronização automática, em Configuração, Automation.',
+    alt: 'O cartão Sincronização automática no aplicativo: um agendamento diário às 10 PM, com a importação automática e o espelhamento automático de novos repositórios ativados',
+    caption: 'Sincronização automática, em Configuração, Automação.',
   },
 
   cron: {
