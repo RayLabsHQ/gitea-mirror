@@ -1,0 +1,109 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: fr
+title: "Préserver l’historique GitHub pour toujours"
+description: "Archivez commits, tickets, publications et fichiers LFS dans Gitea pour que vos projets perso survivent à la suppression d’un compte ou d’un dépôt."
+canonical: "https://gitea-mirror.raylabs.io/fr/use-cases/preserve-github-history/"
+---
+
+# Préserver l’historique GitHub pour toujours
+
+## Garder toute l’histoire, pas seulement le code
+
+Des comptes GitHub sont bannis, des dépôts passent en privé, des propriétaires effacent leur historique sur un coup de colère. Si vous tenez à la chronologie complète (tickets, publications, wiki), Gitea Mirror prend des instantanés de tout selon une planification pour que l’histoire survive dans votre homelab.
+
+## Prérequis
+
+- Gitea Mirror en marche (suivez le [guide de sauvegarde](/fr/use-cases/backup-github-repositories/))
+- Un PAT GitHub avec `repo` activé (ajoutez la case `read:org` sous `admin:org` si vous archivez des dépôts d’organisations ; laissez write/admin décochés)
+- Un Gitea de destination avec assez de disque pour les dépôts clonés et les pièces jointes
+- Facultatif : un stockage objet ou des snapshots pour archiver le volume du miroir sur le long terme
+
+## Étape par étape
+
+### 1. Choisir des valeurs par défaut adaptées à l’archivage
+
+Dans **Configuration → Mirroring**, ouvrez **Mirror Content** :
+
+- Activez **Repository metadata** et choisissez les éléments qui vous intéressent (tickets, pull requests, labels, jalons, wiki). Voyez [comment chaque élément est transféré](/fr/use-cases/mirror-github-issues-pull-requests/), y compris la forme sous laquelle arrivent les pull requests.
+- Activez **Mirror releases** et augmentez la limite **Latest releases** si vous avez besoin d’un historique plus profond de fichiers de publication.
+- Activez **Git LFS objects** pour que les binaires suivent le dépôt, à condition que LFS soit activé sur votre instance Gitea. Les vieux dépôts ont parfois des [stockages LFS cassés qui font échouer toute la migration](/fr/use-cases/mirror-git-lfs-repositories/) ; désactivez LFS pour le dépôt concerné quand cela arrive.
+
+### 2. Créer une organisation « Archive » dans Gitea
+
+1. Dans Gitea, créez une organisation comme `github-archive` et donnez un accès en lecture seule à tous ceux qui ont besoin de l’historique.
+2. De retour dans Gitea Mirror, sous **Configuration → Connections**, choisissez la stratégie **Preserve Structure** (ou définissez une organisation de destination) pour que les dépôts atterrissent dans cette organisation d’archive.
+3. Resserrez les permissions dans Gitea : interdisez les push aux utilisateurs ordinaires pour que l’archive reste immuable pendant que le service la met à jour avec son jeton.
+
+<figure class="mt-8 flex flex-col items-center">
+  <img
+    src="/assets/repositories.png"
+    alt="La page Dépôts de Gitea Mirror listant des projets GitHub avec leur organisation de destination, l’heure de la dernière mise en miroir et leur statut."
+    class="w-full max-w-5xl rounded-xl border border-muted shadow-sm dark:hidden"
+    loading="lazy"
+  />
+  <img
+    src="/assets/repositories_dark.png"
+    alt="La page Dépôts de Gitea Mirror listant des projets GitHub avec leur organisation de destination, l’heure de la dernière mise en miroir et leur statut."
+    class="w-full max-w-5xl rounded-xl border border-muted shadow-sm hidden dark:block"
+    loading="lazy"
+  />
+  <figcaption class="mt-3 text-sm text-muted-foreground text-center">
+    Gardez chaque projet GitHub visible dans le tableau des dépôts tout en dirigeant les miroirs vers une organisation d’archive dédiée.
+  </figcaption>
+</figure>
+
+### 3. Choisir la rétention et la cadence
+
+- Dans **Configuration → Automation**, activez **Automatic syncing** et réglez l’intervalle (`1h` garde à jour les dépôts qui bougent vite ; `12h` suffit généralement pour des archives).
+- Activez la carte **Repository Cleanup** et laissez l’action sur **Archive** pour que tout ce qui est supprimé en amont soit conservé localement, mais marqué en lecture seule.
+- Augmentez la limite **Latest releases** ou lancez de temps en temps une synchronisation manuelle depuis le tableau **Dépôts** quand vous avez besoin de fichiers de publication plus anciens.
+
+### 4. Consigner la provenance
+
+- Ajoutez un README ou un label dans l’organisation d’archive qui indique l’URL d’origine, la date de première mise en miroir et le propriétaire du jeton.
+- Exportez le **Journal d’activité** en CSV ou interrogez `/api/events` chaque trimestre pour garder un historique des changements lisible par un humain.
+- Sauvegardez le dossier `data/` (la base SQLite contient votre configuration) avec votre documentation de reprise après sinistre, au cas où vous devriez reconstruire le service.
+
+### 5. Sauvegarder la sauvegarde
+
+- Snapshots : utilisez ZFS/BTRFS ou les sauvegardes Proxmox sur le volume de données du miroir.
+- Hors site : copiez le dossier `data/` avec `restic`/`rclone` vers un NAS ou un stockage objet.
+- Test : restaurez vers une instance Gitea de test et vérifiez l’historique par sondage tous les quelques mois.
+
+## Vérifier l’archive
+
+1. Supprimez un ticket de test sur GitHub.
+2. Attendez la synchronisation suivante, puis ouvrez le ticket dans Gitea : vous devriez toujours voir le contenu d’origine.
+3. Comparez `git tag -l` sur les deux remotes pour vérifier que les publications correspondent.
+4. Utilisez `git lfs ls-files` pour confirmer que les gros fichiers sont bien arrivés.
+
+## Liste de contrôle de maintenance
+
+- Renouvelez les jetons chaque année et notez la date du renouvellement dans le README du dépôt.
+- Surveillez la croissance du disque ; configurez `persistence.size` si vous utilisez le chart Helm.
+- Notez les anomalies (exécutions en échec, conflits) dans le journal de votre homelab pour suivre les tendances.
+
+## Guides liés
+
+- [Automatiser les sauvegardes GitHub](/fr/use-cases/github-backup-automation/)
+- [Constituer une collection de dépôts étoilés](/fr/use-cases/starred-repos-collection/)
+
+## FAQ
+
+### Est-ce que cela préserve les tickets, les pull requests et les publications ?
+
+Oui. Activez Repository metadata et Releases & tags dans **Configuration → Mirroring → Mirror Content**. Les pull requests sont copiées sous forme de tickets enrichis, avec la discussion et les labels.
+
+### Que se passe-t-il si un dépôt GitHub est supprimé ou passe en privé ?
+
+Activez la carte Repository Cleanup dans l’onglet Automation et utilisez Archive pour garder une copie locale en lecture seule. Delete impose un miroir strict et supprime le dépôt.
+
+### De combien de stockage aurai-je besoin sur le long terme ?
+
+Prévoyez la taille des dépôts plus les pièces jointes et LFS. Surveillez la croissance du volume `data/` du miroir et envisagez des snapshots ZFS/BTRFS ou un stockage objet pour les archives plus anciennes.
+
+## Guides associés
+
+- [Sauvegarder vos dépôts GitHub](/fr/use-cases/backup-github-repositories/), la version quotidienne de ce guide
+- [Constituer une collection de dépôts étoilés](/fr/use-cases/starred-repos-collection/) pour archiver aussi le travail des autres

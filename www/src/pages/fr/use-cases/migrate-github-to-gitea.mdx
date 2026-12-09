@@ -1,0 +1,101 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: fr
+title: "Migrer de GitHub vers Gitea : le guide complet"
+description: "Déplacez vos dépôts, tickets, pull requests, publications et wikis de GitHub vers une instance Gitea auto-hébergée. Structure des organisations, LFS, et synchronisation des deux plateformes pendant la transition."
+canonical: "https://gitea-mirror.raylabs.io/fr/use-cases/migrate-github-to-gitea/"
+---
+
+# Migrer de GitHub vers Gitea : le guide complet
+
+## Une migration ne se fait pas en un jour
+
+La plupart des migrations de GitHub vers Gitea échouent de la même façon : quelqu’un clone tous les dépôts pendant un week-end, crie victoire, et trois semaines plus tard l’équipe pousse toujours sur GitHub parce que les tickets, les publications et les habitudes n’ont jamais suivi. Le code a été migré. Le projet, non.
+
+Une migration qui tient fait tourner les deux plateformes en parallèle pendant un temps. Gitea Mirror est conçu exactement pour cette période : il garde sur votre instance Gitea une copie complète et mise à jour en continu de vos dépôts GitHub, métadonnées comprises, jusqu’à ce que vous soyez prêt à changer la plateforme par défaut. Et si vous décidez de garder GitHub pour la collaboration de façon permanente, la même installation devient tout simplement votre [stratégie de sauvegarde](/fr/use-cases/backup-github-repositories/).
+
+## Ce qui doit vraiment être déplacé
+
+Un inventaire honnête est la première étape. Pour chaque dépôt, vous avez :
+
+- **Les données git** : branches, tags, historique complet. Facile, `git clone --mirror` s’en charge.
+- **Les tickets** : titres, descriptions, commentaires, labels, jalons, personnes assignées. Rien de tout cela n’est dans git.
+- **Les pull requests** : l’historique des discussions et le contexte des revues, que vous voudrez pouvoir rechercher plus tard.
+- **Les publications** : les tags sont dans git, mais les notes de publication et les fichiers envoyés n’y sont pas.
+- **Les wikis** : un dépôt git séparé par projet, que la plupart des migrations manuelles oublient.
+- **Les objets LFS** : des fichiers binaires stockés en dehors de la base d’objets git habituelle.
+
+L’outil de migration intégré à Gitea peut récupérer l’essentiel de tout cela une fois. Le problème est dans les mots « une fois » : tout ce qui change sur GitHub après cet import est perdu, sauf si vous réimportez depuis zéro. C’est jouable pour des projets archivés et inutilisable pour des projets actifs.
+
+## Étape 1 : mettre en place le miroir
+
+Installez Gitea Mirror à côté de votre instance Gitea ([Docker](/docs/quickstart/), [Helm](/fr/use-cases/deploy-with-helm-chart/), [Proxmox LXC](/fr/use-cases/proxmox-lxc-homelab/) ou [Unraid](/fr/use-cases/unraid-github-backup/)), puis connectez les deux côtés :
+
+1. Créez un jeton d’accès personnel GitHub avec la portée `repo` (accès en lecture à tout ce que vous migrez).
+2. Créez un jeton d’accès Gitea autorisé à créer des dépôts et des organisations.
+3. Saisissez les deux dans l’onglet **Connections** de la page **Configuration** : GitHub sous **Sources**, Gitea dans le formulaire de destination. Les jetons sont chiffrés au repos avec AES-256-GCM.
+
+Choisissez une stratégie de miroir avant d’importer quoi que ce soit, car elle détermine l’organisation de vos espaces de noms dans Gitea :
+
+- **Preserve** : les organisations GitHub deviennent des organisations Gitea du même nom. Le bon choix par défaut pour une migration complète.
+- **Single org** : tout atterrit dans une seule organisation Gitea.
+- **Flat user** : tous les dépôts sous votre compte utilisateur.
+- **Mixed** : les dépôts personnels dans une organisation, les dépôts d’organisation gardent leur structure.
+
+## Étape 2 : tout importer et mettre en miroir
+
+Activez les options de métadonnées dans la Configuration : tickets, pull requests, labels, jalons, publications et wiki. Importez ensuite vos dépôts et laissez la première mise en miroir aller jusqu’au bout.
+
+Deux choses à savoir sur la façon dont les métadonnées arrivent :
+
+- Les tickets arrivent comme de vrais tickets Gitea, avec les commentaires, les labels et l’attribution à l’auteur d’origine conservée dans le corps du texte.
+- Les pull requests deviennent des tickets Gitea marqués du label `pull-request`, intitulés `[PR #123]` avec leur statut. L’API de Gitea ne peut pas créer de vraies pull requests depuis des dépôts externes, c’est donc la représentation honnête : l’historique des discussions et des revues reste consultable à côté du code auquel il se rapporte. Les détails sont dans [la mise en miroir des tickets et des pull requests](/fr/use-cases/mirror-github-issues-pull-requests/).
+
+Si certains dépôts utilisent Git LFS, lisez le [guide LFS](/fr/use-cases/mirror-git-lfs-repositories/) avant de l’activer globalement. Un dépôt dont les objets LFS ne peuvent pas être récupérés fait échouer toute sa migration, et depuis la v3.27.0 vous pouvez désactiver LFS pour ce seul dépôt au lieu de le perdre.
+
+## Étape 3 : vivre en parallèle
+
+C’est la phase qui rend la migration réelle. Réglez un intervalle de synchronisation (`8h` convient à la plupart des équipes, `30m` si vous voulez un miroir toujours frais) et continuez à travailler sur GitHub comme d’habitude. La découverte automatique récupère les nouveaux dépôts au fur et à mesure qu’ils apparaissent, personne n’a donc à penser à les ajouter.
+
+Pendant ce temps, basculez les lectures de l’équipe vers Gitea : faites pointer les checkouts de CI, les références de dépendances et les liens de documentation vers le miroir. Les lectures représentent les 80 % faciles de la bascule, et chaque lecture déplacée renforce la confiance dans l’exhaustivité du miroir.
+
+## Étape 4 : changer la plateforme par défaut
+
+Quand vous êtes prêt à faire de Gitea la plateforme principale :
+
+1. Gelez les push vers GitHub (la protection de branche sur toutes les branches est le moyen le plus simple).
+2. Laissez tourner une dernière synchronisation.
+3. Dans Gitea, convertissez les dépôts en miroir en dépôts normaux (Settings, puis « Convert to regular repository »). Les miroirs restent en lecture seule tant que vous ne l’avez pas fait.
+4. Mettez à jour les remotes : `git remote set-url origin https://gitea.example.com/org/repo.git`.
+5. Déplacez la CI, les webhooks et les clés de déploiement.
+
+Gardez les dépôts GitHub archivés pendant un trimestre. Ils ne coûtent rien et répondent à toutes les questions du genre « attends, où est passé X ? ».
+
+## Et dans l’autre sens ?
+
+Les équipes qui quittent GitHub ont parfois besoin d’y garder une présence publique. Deux options, toutes deux à sens unique :
+
+- La mise en miroir push intégrée à Gitea : votre dépôt Gitea pousse vers un remote GitHub à chaque changement. C’est une fonction native de Gitea, qui fonctionne très bien à côté de Gitea Mirror.
+- Le moteur de push propre à Gitea Mirror (en bêta depuis la 3.31) : un second compte Gitea Mirror, avec votre Gitea comme source et **GitHub** comme destination, garde un clone nu et pousse les branches et les tags avec force et prune selon une planification. Il crée les dépôts cibles pour vous et applique le nettoyage via l’API GitHub. Voir [Mettre en miroir vers GitHub ou GitLab](/fr/use-cases/mirror-to-github-or-gitlab/).
+
+Aucune des deux options ne rapatrie quoi que ce soit. La mise en miroir bidirectionnelle est volontairement hors du périmètre.
+
+Si vous aviez déjà créé à la main quelques miroirs dans Gitea avant d’installer l’application, lancez une fois **Reconcile with destination** depuis la carte Repository Cleanup. Elle adopte ces miroirs dans la base de données pour que la synchronisation planifiée et le nettoyage les couvrent, sans rien déplacer ni supprimer. Voir [Reprendre des miroirs Gitea existants](/fr/use-cases/adopt-existing-gitea-mirrors/).
+
+## FAQ
+
+### Puis-je migrer sans interruption de service ?
+
+Oui. C’est tout l’intérêt de la phase en parallèle : GitHub reste entièrement utilisable pendant que le miroir reste à jour. Le seul gel, ce sont les minutes entre la dernière synchronisation et la mise à jour des remotes.
+
+### Est-ce que je perds l’historique des pull requests ?
+
+Non, mais il change de forme. Les discussions des PR sont conservées sous forme de tickets Gitea étiquetés et consultables, avec la liste des commits et le statut de fusion. Les PR ouvertes sur lesquelles vous voulez continuer à travailler doivent être fusionnées ou fermées sur GitHub avant la bascule.
+
+### Combien de temps prend le premier import ?
+
+Cela dépend du nombre de dépôts et du volume de métadonnées. Les données git vont vite ; les dépôts riches en tickets prennent plus de temps, car les tickets sont mis en miroir un par un pour garder un ordre et une numérotation cohérents. Comptez des heures, pas des jours, pour une organisation typique. Les [limites de débit de l’API](/fr/use-cases/github-api-rate-limits/) de GitHub sont respectées automatiquement : un gros premier import ralentit de lui-même au lieu d’échouer.
+
+### Et si je ne veux que certains dépôts ?
+
+Importez de façon sélective, ou définissez des motifs d’inclusion et d’exclusion dans la configuration. Vous pouvez aussi mettre en miroir [uniquement vos dépôts étoilés](/fr/use-cases/starred-repos-collection/).

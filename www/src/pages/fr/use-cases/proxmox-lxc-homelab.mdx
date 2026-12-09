@@ -1,0 +1,123 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: fr
+title: "Sauvegarde GitHub auto-hébergée sur un LXC Proxmox | Installation homelab de Gitea Mirror"
+description: "Déployez une appliance de sauvegarde GitHub dédiée dans votre homelab Proxmox avec l’installeur LXC en une ligne. Synchronisation automatique, prête pour les snapshots, pensée pour le homelab."
+canonical: "https://gitea-mirror.raylabs.io/fr/use-cases/proxmox-lxc-homelab/"
+---
+
+# Sauvegarde GitHub auto-hébergée sur un LXC Proxmox
+
+## L’appliance de sauvegarde GitHub du homelab
+
+Faire tourner vos sauvegardes GitHub dans votre homelab, c’est garder **l’entière maîtrise de vos données** sans abonnement SaaS mensuel. Quand l’essentiel de votre infrastructure vit dans Proxmox VE, le script LXC communautaire est le chemin le plus rapide pour passer de rien à une appliance de sauvegarde dédiée.
+
+Il s’occupe du runtime Bun, des services systemd, du stockage persistant et des futures mises à jour, pour que vous puissiez vous concentrer sur la sécurité de votre historique GitHub et sa synchronisation en local. Idéal pour ceux qui veulent la tranquillité de sauvegardes hors ligne sans dépendre du cloud.
+
+## Prérequis
+
+- Un hôte Proxmox VE avec le [dépôt community-scripts](https://community-scripts.github.io/ProxmoxVE/) activé
+- Un pool de stockage avec ~6 Go libres (allocation par défaut du script) et un bridge disponible (généralement `vmbr0`)
+- Un PAT GitHub et un jeton Gitea avec les portées nécessaires à la mise en miroir
+- Un nom DNS ou une adresse IP pour le conteneur sur votre réseau local
+
+## Étape par étape
+
+### 1. Lancer l’installeur
+
+Connectez-vous en SSH à l’hôte Proxmox et lancez :
+
+```bash
+bash -c "$(curl -fsSL https://raw.githubusercontent.com/community-scripts/ProxmoxVE/main/ct/gitea-mirror.sh)"
+```
+
+Le script vous demande :
+
+- **Nœud** : l’hôte Proxmox qui hébergera le conteneur
+- **Stockage** : local-lvm, dataset ZFS, etc.
+- **Bridge réseau** : par exemple `vmbr0`
+- **Attribution de l’IP** : DHCP ou statique (une IP statique est préférable pour une appliance de sauvegarde)
+- **Taille du conteneur** : 2 vCPU, 2 Gio de RAM et 6 Gio de disque par défaut ; augmentez la RAM si vous mettez en miroir de grosses organisations
+
+Acceptez les valeurs par défaut ou ajustez-les selon vos besoins. Le script télécharge la version, installe Bun, met en place systemd et affiche l’URL d’accès à la fin.
+
+### 2. Première connexion et configuration
+
+1. Ouvrez `http://<container-ip>:4321`.
+2. Créez le compte administrateur (le premier utilisateur est administrateur).
+3. Cliquez sur **Configure GitHub** dans le tableau de bord. Dans l’onglet **Connections**, ajoutez votre PAT GitHub sous **Sources** et renseignez l’URL et le jeton d’API Gitea.
+4. Cliquez sur **Import repositories** sur la carte Sources, puis activez **Automatic Syncing** dans l’onglet **Automation**. La découverte automatique tourne à chaque synchronisation planifiée, les nouveaux dépôts apparaissent donc automatiquement.
+
+### 3. Vérifier la persistance et les services
+
+Dans le conteneur (`pct enter <CTID>`) :
+
+```bash
+systemctl status gitea-mirror
+ls /opt/gitea-mirror/data
+```
+
+Vous devriez voir `gitea-mirror.db` (et un dossier `repo-backups/` une fois que les sauvegardes avant synchronisation ont tourné). Les données se trouvent sous `/opt/gitea-mirror/data` ; sauvegardez-les ou faites régulièrement des snapshots du pool de stockage sous-jacent. Les dépôts en miroir eux-mêmes se trouvent sur votre serveur Gitea.
+
+### 4. Exposer le service (facultatif)
+
+- Ajoutez une règle de pare-feu Proxmox ou une entrée de reverse proxy (Traefik/Caddy/HAProxy) si vous voulez du TLS.
+- Créez un enregistrement DNS (`mirror.lab.local`) pointant vers le conteneur pour y accéder plus facilement.
+
+### 5. Mises à jour et maintenance
+
+- Relancez le script d’installation ; il détecte les installations existantes, sauvegarde `/opt/gitea-mirror/data`, télécharge la dernière version et redémarre le service.
+- Faites attention aux avertissements sur les mises à jour de v2 → v3 qui effacent la configuration : prenez d’abord un snapshot si vous faites encore tourner des éléments de la v2.
+- Consultez les logs avec `journalctl -u gitea-mirror -n 200`, ou `journalctl -u gitea-mirror -f` pour les suivre en direct.
+
+## Exercice de reprise après sinistre
+
+1. Dans Proxmox, faites un snapshot du conteneur (ou utilisez les snapshots ZFS/BTRFS du pool de stockage).
+2. Coupez temporairement l’accès à GitHub et clonez depuis le miroir Gitea pour confirmer que la sauvegarde fonctionne.
+3. Restaurez le snapshot sur un autre nœud pour vérifier que le service démarre proprement avec le volume de données conservé.
+
+<figure class="mt-8 flex flex-col items-center">
+  <img
+    src="/assets/dashboard_mobile.png"
+    alt="Vue mobile du tableau de bord de Gitea Mirror qui tourne dans un conteneur LXC Proxmox."
+    class="w-full max-w-sm rounded-xl border border-muted shadow-sm dark:hidden"
+    loading="lazy"
+  />
+  <img
+    src="/assets/dashboard_mobile_dark.png"
+    alt="Vue mobile du tableau de bord de Gitea Mirror qui tourne dans un conteneur LXC Proxmox."
+    class="w-full max-w-sm rounded-xl border border-muted shadow-sm hidden dark:block"
+    loading="lazy"
+  />
+  <figcaption class="mt-3 text-sm text-muted-foreground text-center">
+    Même dans un conteneur LXC léger, le tableau de bord reste réactif pour des vérifications rapides en déplacement.
+  </figcaption>
+</figure>
+
+## Dépannage
+
+- **Port 4321 déjà utilisé** : changez `PORT` dans `/opt/gitea-mirror.env` et redémarrez avec `systemctl restart gitea-mirror`.
+- **Disque plein** : agrandissez le disque du conteneur dans Proxmox, puis lancez `pct resize <CTID> rootfs +5G`.
+- **Jeton expiré** : connectez-vous à l’interface → Configuration pour mettre à jour les identifiants GitHub/Gitea.
+
+Vous cherchez un déploiement natif pour un cluster ? Essayez le [guide Helm](/fr/use-cases/deploy-with-helm-chart/).
+
+## FAQ
+
+### Avec quelle taille de conteneur commencer ?
+
+Le script utilise par défaut 2 vCPU, 2 Gio de RAM et 6 Gio de disque. Augmentez la RAM pour de grosses organisations ou de nombreux miroirs simultanés ; vous pourrez agrandir le disque plus tard avec `pct resize`.
+
+### Comment mettre à jour le déploiement LXC ?
+
+Relancez l’installeur communautaire. Il détecte les installations existantes, sauvegarde `/opt/gitea-mirror/data`, télécharge la dernière version et redémarre le service.
+
+### Comment sauvegarder et restaurer ?
+
+Faites un snapshot du conteneur ou sauvegardez `/opt/gitea-mirror/data`. Pour restaurer, attachez le volume à un nouveau conteneur et démarrez le service ; votre configuration est conservée.
+
+## Guides associés
+
+- [Unraid plutôt que Proxmox ?](/fr/use-cases/unraid-github-backup/) Le modèle Unraid fait le même travail là-bas
+- [Un cluster Kubernetes ?](/fr/use-cases/deploy-with-helm-chart/) Le chart Helm est la voie native pour un cluster
+- [Ce qu’il faut configurer après le démarrage](/fr/use-cases/backup-github-repositories/)

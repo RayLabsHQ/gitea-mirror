@@ -1,0 +1,151 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: fr
+title: "Automatiser les miroirs avec l’API et les clés d’API"
+description: "Créez une clé d’API, ajoutez un dépôt et lancez une mise en miroir depuis un script ou un workflow GitHub Actions, puis suivez le statut sans ouvrir le tableau de bord."
+canonical: "https://gitea-mirror.raylabs.io/fr/use-cases/automate-mirrors-with-the-api/"
+---
+
+# Automatiser les miroirs avec l’API et les clés d’API
+
+## Le tableau de bord n’est pas la seule porte d’entrée
+
+Tout ce que fait l’interface web passe par des endpoints JSON sous `/api`. Depuis la version 3.30, vous pouvez les appeler sans session de navigateur : créez une clé d’API, mettez-la dans un en-tête, et les mêmes endpoints répondent à un script, à une tâche de CI ou à un outil de workflow comme n8n.
+
+Quelques raisons typiques de s’y intéresser :
+
+- Un dépôt modèle crée un nouveau projet sur GitHub, et vous voulez qu’il soit mis en miroir dès qu’il existe plutôt qu’au prochain import planifié.
+- Un pipeline de déploiement ne doit pas se terminer tant que le miroir n’est pas à jour.
+- Un système de supervision doit alerter quand un dépôt échoue depuis une journée.
+
+## Étape par étape
+
+### 1. Créer une clé
+
+Connectez-vous, ouvrez **Configuration → Access** et trouvez la carte **API Keys**. Cliquez sur **Create API key**, donnez-lui un nom et choisissez une expiration : jamais, 30 jours, 90 jours ou un an. La clé n’est affichée qu’une fois. Copiez-la ; ensuite, seuls ses premiers caractères restent visibles dans la liste.
+
+Les clés commencent par `gm_`, appartiennent à l’utilisateur qui les a créées et ont les mêmes droits que la session de cet utilisateur. Elles sont stockées sous forme de hachage. Révoquez une clé depuis la même liste quand un script est retiré du service ou qu’un secret fuite.
+
+### 2. L’envoyer
+
+Mettez la clé dans l’en-tête `x-api-key`. Chaque endpoint qui accepte un cookie de session accepte l’en-tête à la place.
+
+```bash
+curl -sS "https://mirror.example.com/api/github/repositories" \
+  -H "x-api-key: gm_..."
+```
+
+Une clé absente, mal formée, expirée ou révoquée reçoit un `401` avec `{"success": false, "error": "Unauthorized"}`. Si l’application est servie sous un chemin de base, préfixez chaque URL avec ce chemin.
+
+### 3. Ajouter un dépôt et le mettre en miroir
+
+Ajouter et mettre en miroir se font en deux appels. Le premier cherche le dépôt sur la source configurée et l’enregistre avec le statut `imported`. Le second lance la mise en miroir en arrière-plan.
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+
+BASE="https://mirror.example.com"
+KEY="gm_..."
+
+added=$(curl -sS -X POST "$BASE/api/sync/repository" \
+  -H "x-api-key: $KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"owner":"octocat","repo":"hello-world"}')
+
+id=$(echo "$added" | jq -r '.repository.id')
+
+curl -sS -X POST "$BASE/api/job/mirror-repo" \
+  -H "x-api-key: $KEY" \
+  -H "Content-Type: application/json" \
+  -d "{\"repositoryIds\":[\"$id\"]}"
+```
+
+L’appel d’ajout renvoie `409` quand le dépôt est déjà suivi. Envoyez `"force": true` pour rafraîchir ses métadonnées à la place, ou passez directement à l’appel de mise en miroir avec l’id obtenu par l’endpoint de liste. Un champ facultatif `destinationOrg` remplace l’organisation de destination pour ce seul dépôt.
+
+`POST /api/job/sync-repo` prend le même corps et resynchronise des dépôts déjà en miroir : c’est l’appel qu’il faut à un pipeline de déploiement.
+
+### 4. Suivre le statut
+
+`GET /api/github/repositories` liste tous les dépôts suivis, quelle que soit la source (le chemin a gardé son nom pour la compatibilité). Chaque entrée contient `status`, `lastMirrored`, `errorMessage` et `mirroredLocation`. Le statut est l’un de `imported`, `mirroring`, `mirrored`, `failed`, `syncing`, `synced`, `skipped`, `ignored`, `pending-approval`, `deleting`, `deleted` ou `archived`. `pending-approval` signifie que la protection contre les force-push a retenu la synchronisation jusqu’à ce que quelqu’un l’approuve ou la rejette ; traitez-le comme un point d’arrêt.
+
+La mise en miroir démarre en arrière-plan après le retour de l’appel, donc la première interrogation peut encore lire `imported`. Attendez un statut final plutôt que « n’est plus en cours de mise en miroir » :
+
+```bash
+while true; do
+  status=$(curl -sS "$BASE/api/repositories/$id" -H "x-api-key: $KEY" | jq -r '.repository.status')
+  case "$status" in
+    mirrored|synced|failed|pending-approval|skipped|ignored) break ;;
+  esac
+  sleep 10
+done
+echo "$status"
+```
+
+Pour un contrôle de disponibilité sans clé, `GET /api/health` répond, et c’est ce qu’utilisent les sondes du chart Helm.
+
+## Un exemple GitHub Actions
+
+Un workflow, placé dans le dépôt modèle, qui enregistre chaque nouveau dépôt auprès du miroir lors de son premier push :
+
+```yaml
+name: Register with Gitea Mirror
+on:
+  push:
+    branches: [main]
+
+jobs:
+  register:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Add and mirror
+        env:
+          BASE: ${{ secrets.MIRROR_URL }}
+          KEY: ${{ secrets.MIRROR_API_KEY }}
+        run: |
+          owner="${GITHUB_REPOSITORY%%/*}"
+          repo="${GITHUB_REPOSITORY##*/}"
+          added=$(curl -sS -X POST "$BASE/api/sync/repository" \
+            -H "x-api-key: $KEY" -H "Content-Type: application/json" \
+            -d "{\"owner\":\"$owner\",\"repo\":\"$repo\"}" || true)
+          id=$(echo "$added" | jq -r '.repository.id // empty')
+          if [ -n "$id" ]; then
+            curl -sS -X POST "$BASE/api/job/mirror-repo" \
+              -H "x-api-key: $KEY" -H "Content-Type: application/json" \
+              -d "{\"repositoryIds\":[\"$id\"]}"
+          fi
+```
+
+Le miroir doit être joignable depuis le runner. Pour un homelab derrière un NAT, cela veut généralement dire un tunnel ou un runner auto-hébergé sur le même réseau.
+
+## Organisations et maintenance
+
+`POST /api/sync/organization` avec `{"org": "my-org", "role": "member"}` ajoute une organisation, et `POST /api/job/mirror-org` avec `{"organizationIds": [...]}` la met en miroir. `POST /api/cleanup/reconcile` compare une destination Gitea ou Forgejo avec la base de données et, avec `dryRun: false`, adopte les miroirs non suivis ou réinitialise les lignes manquantes ; le [guide de réconciliation](/fr/use-cases/adopt-existing-gitea-mirrors/) explique à quoi il touche.
+
+## Ce qu’une clé ne peut pas faire
+
+- **Gérer les clés.** Les endpoints de clés sous `/api/auth/api-key/` exigent une session de navigateur, pas une clé : une clé qui a fuité ne peut donc pas créer d’autres clés. Les scripts qui doivent créer des clés ont besoin d’un cookie de session et d’un en-tête `Origin`.
+- **Agir sur un autre compte.** Une clé voit la source, la destination et les dépôts de l’utilisateur qui l’a créée, rien d’autre.
+- **Contourner les limites de l’hôte.** Gitea Mirror n’applique pas de limite de débit aux clés. Le budget horaire de GitHub s’applique toujours et l’application le suit ; un script qui s’emballe s’arrête en révoquant sa clé.
+
+Supprimer un utilisateur supprime ses clés.
+
+## FAQ
+
+### L’API elle-même a-t-elle une limite de débit ?
+
+Non. L’application fait confiance au détenteur de la clé. Si un script boucle sur l’appel d’ajout, il reçoit simplement `409` rapidement. S’il boucle sur l’appel de mise en miroir, il met des tâches en file d’attente ; placez donc une interrogation du statut entre les appels.
+
+### Puis-je utiliser une clé avec le flux d’événements SSE ?
+
+Les endpoints qui acceptent une session acceptent une clé, y compris ceux que le tableau de bord utilise pour les mises à jour en direct. Pour la plupart des automatisations, interroger l’endpoint de liste toutes les quelques secondes est plus simple.
+
+### Où trouver la liste complète des endpoints ?
+
+La [référence de l’API](/docs/api/) donne les endpoints avec la forme des requêtes et des réponses.
+
+## Guides associés
+
+- [Référence de l’API](/docs/api/)
+- [Automatiser les sauvegardes GitHub](/fr/use-cases/github-backup-automation/)
+- [Reprendre des miroirs Gitea existants](/fr/use-cases/adopt-existing-gitea-mirrors/)

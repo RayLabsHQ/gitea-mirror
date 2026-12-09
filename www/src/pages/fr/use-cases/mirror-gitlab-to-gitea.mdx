@@ -1,0 +1,104 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: fr
+title: "Mettre en miroir des projets GitLab vers Gitea"
+description: "Utilisez GitLab comme source de Gitea Mirror : gitlab.com ou une instance auto-hébergée, projets de groupes et de sous-groupes, portées du jeton, ce qui passe aujourd’hui et ce qui ne passe pas encore."
+canonical: "https://gitea-mirror.raylabs.io/fr/use-cases/mirror-gitlab-to-gitea/"
+---
+
+# Mettre en miroir des projets GitLab vers Gitea
+
+## GitLab est désormais une source
+
+Gitea Mirror a commencé comme un outil de GitHub vers Gitea, et c’est toujours la voie par défaut et la mieux testée. Depuis la version 3.30, la carte de connexion a une liste déroulante **Source**, et GitLab fait partie des options. Il a commencé en bêta et est désormais pris en charge, après des mois d’utilisation et de corrections sur gitlab.com et sur des instances auto-hébergées.
+
+Le fonctionnement est le même que pour GitHub. C’est Gitea qui fait réellement la mise en miroir grâce à sa fonction de miroir pull, qui traite GitLab comme un simple remote git. Le rôle de Gitea Mirror est de trouver vos projets via l’API GitLab, de créer les miroirs au bon endroit, de les synchroniser selon une planification et de remarquer quand un projet disparaît en amont.
+
+## Prérequis
+
+- Un Gitea Mirror en marche (3.30 ou plus récent) avec une destination Gitea ou Forgejo configurée
+- Un compte GitLab sur gitlab.com ou sur votre propre instance
+- Un jeton d’accès personnel avec les portées `read_api` et `read_repository`
+- Un accès réseau de Gitea lui-même vers GitLab, puisque c’est Gitea qui fait le clone
+
+## Étape par étape
+
+### 1. Choisir GitLab comme source
+
+Ouvrez **Configuration → Connections**. En haut de la carte de la source, passez la liste déroulante **Source** de GitHub à **GitLab**. Un champ **Instance URL** apparaît. Laissez-le vide pour gitlab.com, ou saisissez l’URL de base de votre propre instance, par exemple `https://gitlab.example.com`. Le champ du nom d’utilisateur attend votre nom d’utilisateur GitLab.
+
+Si vous avez déjà importé des dépôts depuis GitHub, la liste déroulante affiche à la place une note de verrouillage et un bouton **Change**. Changer de source est permis, mais seulement après une boîte de dialogue de confirmation, et les dépôts importés auparavant restent liés à GitHub. Plus de détails ci-dessous.
+
+### 2. Créer le jeton
+
+Dans GitLab, allez dans **Preferences → Access tokens** et ajoutez un jeton avec `read_api` et `read_repository`. Collez-le dans le champ du jeton et cliquez sur **Test**. Le test appelle l’instance sélectionnée avec ce jeton et vous dit s’il peut voir votre compte.
+
+Vous pouvez vous passer du jeton pour des projets publics. Sans jeton, Gitea Mirror ne voit que les projets publics de l’utilisateur configuré, plus ses projets étoilés, et l’ajout d’un projet public unique par URL fonctionne toujours.
+
+### 3. Importer les projets
+
+Cliquez sur **Import repositories** sur la carte Sources de la page Configuration, ou attendez le planificateur si vous avez activé l’import automatique. La découverte liste les projets que le jeton peut voir, y compris les projets privés et ceux des groupes dont vous êtes membre.
+
+Pour ajouter un seul projet sans tout importer, ouvrez **Dépôts → Add Repository** et collez l’URL du projet. Les chemins imbriqués ne posent pas de problème : `https://gitlab.com/group/subgroup/project` remplit les champs propriétaire et nom à partir de l’URL, et un lien profond vers une merge request ou une arborescence de fichiers est raccourci automatiquement.
+
+### 4. Mettre en miroir et planifier
+
+Mettez les projets en miroir depuis la page Dépôts comme vous le feriez pour GitHub. Dans l’onglet **Automation**, activez **Automatic Syncing** et choisissez un intervalle. L’intervalle de miroir pull propre à Gitea n’est pas utilisé ; Gitea Mirror déclenche lui-même la synchronisation, donc la planification que vous réglez est celle que vous obtenez. Activez **Auto-mirror new repositories** si les nouveaux projets doivent être pris en compte sans import manuel.
+
+## Comment les groupes GitLab arrivent dans Gitea
+
+GitLab imbrique les groupes, Gitea non. Un projet situé à `group/subgroup/project` est mis en miroir dans l’organisation Gitea `group` quand la stratégie est **Preserve Structure**, et le dépôt garde `group/subgroup/project` comme nom complet dans le tableau de Gitea Mirror pour que vous puissiez toujours distinguer les sous-groupes. Le filtre d’organisation des paramètres de miroir porte sur le groupe de premier niveau.
+
+Deux détails plus mineurs :
+
+- La visibilité **internal** de GitLab n’a pas d’équivalent dans Gitea. Les projets internes sont mis en miroir comme privés, car ils ne sont pas visibles des utilisateurs anonymes sur GitLab non plus.
+- Les noms des dépôts viennent du chemin de l’URL, pas du nom affiché. Un projet appelé « My Widget » avec le chemin `my-widget` est mis en miroir sous le nom `my-widget`.
+
+## Ce qui passe, et ce qui ne passe pas encore
+
+La partie git est complète. Le code, chaque branche et chaque tag, le wiki s’il est activé et les objets LFS sont mis en miroir pour GitLab exactement comme pour GitHub, et la synchronisation planifiée, l’import automatique, le nettoyage des projets supprimés en amont, les projets étoilés et les projets privés fonctionnent tous.
+
+La partie métadonnées est pour l’instant réservée à GitHub. Les tickets, merge requests, labels, jalons et publications ne sont pas encore lus depuis l’API GitLab : ces options sont donc désactivées sur la page Configuration et l’étape de mise en miroir les ignore. La détection des force-push dépend elle aussi de l’API GitHub et n’est pas disponible pour les sources GitLab. Le [guide des tickets et des pull requests](/fr/use-cases/mirror-github-issues-pull-requests/) ne s’applique qu’aux sources GitHub.
+
+## Plusieurs sources à la fois
+
+Des sources GitHub et GitLab peuvent être connectées en même temps, et chaque dépôt se souvient de la source dont il vient. Le nettoyage vérifie les dépôts propres à chaque source, et la mise en miroir d’un dépôt utilise les identifiants de sa source. Les dépôts dont la source a été retirée plus tard continuent de se synchroniser côté Gitea, car Gitea détient leur configuration de clonage, mais la remise en miroir, les métadonnées et le nettoyage les ignorent.
+
+Chaque source se verrouille dès que des dépôts en ont été importés. Son fournisseur et l’URL de son instance restent fixes tant que vous ne confirmez pas un changement.
+
+## Variables d’environnement
+
+Pour un déploiement qui doit démarrer déjà configuré, définissez :
+
+```env
+SOURCE_PROVIDER=gitlab
+SOURCE_URL=https://gitlab.example.com   # omit for gitlab.com
+GITHUB_USERNAME=your-gitlab-username
+GITHUB_TOKEN=glpat-...
+```
+
+Les noms `GITHUB_*` sont conservés pour toutes les sources, pour qu’un déploiement existant n’ait qu’à ajouter `SOURCE_PROVIDER`. La liste complète se trouve sur la [page des variables d’environnement](/docs/environment-variables/), et la [page des sources](/docs/sources/) contient le tableau des fonctionnalités.
+
+## FAQ
+
+### Est-ce que cela fonctionne avec un GitLab auto-hébergé derrière une autorité de certification privée ?
+
+Oui, si Gitea Mirror et Gitea font tous deux confiance à cette autorité. Gitea Mirror parle à l’API GitLab, Gitea fait le clone. Voir [les certificats d’autorité personnalisés](/docs/ca-certificates/).
+
+### Puis-je mettre GitHub et GitLab en miroir dans le même Gitea ?
+
+Pas depuis un seul compte. Chaque utilisateur de Gitea Mirror a une source : créez un second utilisateur pour la seconde source. Les deux peuvent pointer vers le même serveur Gitea.
+
+### L’import depuis mon GitLab est lent ou expire
+
+Un GitLab auto-hébergé chargé peut avoir besoin de plus de 30 secondes pour construire une page de 100 projets. Gitea Mirror en demande alors 50, puis 20 et enfin 10 à la fois : l’import se termine, mais chaque exécution paie d’abord ces délais d’expiration. Réglez `GITLAB_PAGE_SIZE=20` (ou la valeur qui répond rapidement chez vous) pour commencer directement à ce niveau.
+
+### Les merge requests seront-elles un jour mises en miroir ?
+
+Lire les merge requests depuis l’API GitLab est l’étape suivante naturelle, maintenant que la partie code est stabilisée. Suivez les [tickets GitHub](https://github.com/RayLabsHQ/gitea-mirror/issues) pour voir l’avancement.
+
+## Guides associés
+
+- [Référence des sources](/docs/sources/)
+- [Sauvegarder des dépôts Codeberg et Forgejo](/fr/use-cases/backup-codeberg-forgejo-repositories/)
+- [Synchroniser GitHub avec un Gitea auto-hébergé](/fr/use-cases/sync-github-to-self-hosted-gitea/)

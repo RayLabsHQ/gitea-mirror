@@ -1,0 +1,67 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: fr
+title: "Mettre en miroir des dépôts Git LFS vers Gitea (et corriger les échecs LFS)"
+description: "Comment fonctionne la mise en miroir Git LFS dans Gitea, pourquoi un seul dépôt LFS défaillant peut faire échouer toute sa migration, et comment les surcharges par dépôt permettent quand même de mettre le code en miroir."
+canonical: "https://gitea-mirror.raylabs.io/fr/use-cases/mirror-git-lfs-repositories/"
+---
+
+# Mettre en miroir des dépôts Git LFS vers Gitea
+
+## LFS change ce que signifie « une copie du dépôt »
+
+Git LFS stocke les gros fichiers en dehors de la base d’objets git habituelle. Le dépôt lui-même ne contient que de petits fichiers pointeurs ; le vrai contenu se trouve sur un serveur LFS, qui, pour les dépôts hébergés sur GitHub, est le stockage LFS de GitHub.
+
+Cette séparation a une conséquence directe sur la mise en miroir : un `git clone --mirror` d’un dépôt LFS vous donne chaque commit et chaque pointeur, mais aucun contenu réel des fichiers. Si GitHub disparaissait demain, votre « sauvegarde » contiendrait des fichiers texte de trois lignes à la place de vos jeux de données, de vos binaires et de vos médias. Pour qu’une [stratégie de sauvegarde](/fr/use-cases/backup-github-repositories/) soit complète, les objets LFS doivent suivre.
+
+## Comment Gitea Mirror gère LFS
+
+Quand LFS est activé, Gitea Mirror passe `lfs: true` à l’API de migration de Gitea. Gitea récupère alors lui-même les objets LFS pendant la migration et les stocke dans son propre stockage LFS. À partir de là, un clone depuis votre miroir Gitea fournit le vrai contenu, pas des pointeurs.
+
+Cette conception a un point délicat qu’il vaut la peine de comprendre : **la récupération LFS se fait dans la migration de Gitea, pas dans Gitea Mirror**. Si la récupération échoue en cours de route, Gitea abandonne toute la migration. Il n’y a pas de résultat partiel à garder, pas d’état « le code a réussi, LFS a échoué ». Le dépôt échoue simplement à se mettre en miroir, et il échouera de la même façon à chaque nouvelle tentative.
+
+## Pourquoi les récupérations LFS échouent
+
+Les échecs viennent en général du côté de la source, pas du vôtre :
+
+- **Objets manquants** : l’historique du dépôt référence des objets LFS qui n’existent plus sur le serveur LFS de GitHub. Courant dans les vieux dépôts et les forks, où le stockage LFS du fork n’a jamais eu les objets du parent.
+- **Quotas de bande passante LFS** : GitHub décompte la bande passante LFS. Un gros dépôt peut épuiser le quota du propriétaire de la source en pleine récupération.
+- **Taille** : des stockages LFS de plusieurs gigaoctets peuvent atteindre des délais d’expiration sur des liaisons lentes.
+
+Vous pouvez vérifier si un dépôt est concerné en le migrant manuellement dans l’interface de Gitea avec LFS décoché. Si cela réussit là où la migration du miroir échoue, c’est la récupération LFS qui pose problème.
+
+## La solution : désactiver LFS pour ce seul dépôt
+
+Jusqu’à la v3.27.0, l’option LFS était globale. Cela imposait un mauvais compromis : désactiver LFS partout et perdre le contenu LFS des dépôts où il compte, ou le garder activé et perdre pour de bon les dépôts dont la récupération LFS échoue.
+
+Désormais, l’option se règle par dépôt. Ouvrez le menu à trois points sur la ligne d’un dépôt, choisissez **Mirror Options**, et réglez Git LFS sur **Off** pour le dépôt qui échoue sans cesse. Votre valeur globale par défaut reste activée, chaque autre dépôt garde ses objets LFS, et le dépôt problématique est mis en miroir avec tout son historique git, avec des fichiers pointeurs à la place du contenu impossible à récupérer.
+
+La même surcharge existe au niveau de l’organisation : « tout ce qui est sous cette organisation ignore LFS » tient en un seul réglage au lieu de cinquante. Les surcharges se résolvent option par option : d’abord le dépôt, puis l’organisation, puis votre valeur globale par défaut. Tout ce qui reste sur « Inherit » passe au niveau suivant.
+
+Les autres options de miroir (tickets, pull requests, publications, wiki) peuvent être surchargées de la même façon, ce qui sert bien au-delà de LFS : un dépôt avec d’énormes fichiers de publication peut ignorer les publications, un dépôt dont [l’historique des tickets compte plus que les binaires](/fr/use-cases/mirror-github-issues-pull-requests/) peut ne mettre en miroir que les métadonnées.
+
+## Prévoir le stockage
+
+Dans une installation en miroir, les objets LFS existent deux fois : une fois sur GitHub et une fois dans le stockage LFS de votre instance Gitea. Avant d’activer LFS sur un gros compte :
+
+- Vérifiez la configuration du backend de stockage de Gitea. Le disque local est la valeur par défaut ; MinIO ou un stockage compatible S3 passe mieux à l’échelle pour de gros stockages LFS.
+- Attendez-vous à ce que la première synchronisation d’un dépôt chargé en LFS prenne nettement plus de temps que ne le laisse penser sa taille git seule.
+- Gitea déduplique les objets LFS par empreinte de contenu au sein d’un dépôt, mais les forks en miroir stockent chacun leurs propres copies.
+
+## FAQ
+
+### Comment savoir lesquels de mes dépôts utilisent LFS ?
+
+Le tableau des dépôts de Gitea Mirror le suit. Les dépôts dans lesquels du contenu LFS est détecté sont signalés pendant la découverte, pour que vous puissiez décider avant la première mise en miroir s’il faut activer la récupération.
+
+### Un dépôt échoue à se mettre en miroir avec LFS activé. Quelle est la solution la plus rapide ?
+
+Réglez Git LFS sur Off dans les Mirror Options de ce dépôt et réessayez. La migration se terminera sans le contenu LFS. Si vous corrigez plus tard le problème côté source, repassez l’option sur Inherit et relancez la mise en miroir.
+
+### Les objets LFS se synchronisent-ils en continu comme les commits ?
+
+Oui. Une fois la migration initiale réussie, la synchronisation périodique des miroirs de Gitea récupère les nouveaux objets LFS avec les nouveaux commits, à l’[intervalle de synchronisation](/fr/use-cases/sync-github-to-self-hosted-gitea/) que vous avez configuré.
+
+### La mise en miroir LFS est-elle décomptée de ma limite de débit de l’API GitHub ?
+
+Non. Les transferts LFS passent par les endpoints LFS de GitHub, pas par l’API REST : ils sont donc décomptés sur la bande passante LFS et non sur les [limites de requêtes de l’API](/fr/use-cases/github-api-rate-limits/). Les deux quotas sont indépendants.
