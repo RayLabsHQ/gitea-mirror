@@ -1,0 +1,104 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: zh-CN
+title: "把 GitLab 项目镜像到 Gitea"
+description: "把 GitLab 用作 Gitea Mirror 的源平台：gitlab.com 或自托管实例、群组和子群组中的项目、令牌权限范围，以及目前能迁移和暂时还不能迁移的内容。"
+canonical: "https://gitea-mirror.raylabs.io/zh-cn/use-cases/mirror-gitlab-to-gitea/"
+---
+
+# 把 GitLab 项目镜像到 Gitea
+
+## GitLab 现在可以作为源平台
+
+Gitea Mirror 最初是一个从 GitHub 到 Gitea 的工具，这至今仍是默认路径，也是测试最充分的路径。从 3.30 版本起，连接卡片上有了一个 **源平台类型** 下拉菜单，GitLab 是其中一个选项。它最初是测试版，经过几个月在 gitlab.com 和自托管实例上的使用和修复，现在已经正式支持。
+
+工作机制和 GitHub 一样。实际的镜像由 Gitea 通过它的拉取镜像功能完成，它把 GitLab 当作一个普通的 Git 远程仓库。Gitea Mirror 负责通过 GitLab API 找到您的项目，在正确的位置创建镜像，按计划保持同步，并在项目从上游消失时察觉到。
+
+## 准备工作
+
+- 一个正在运行的 Gitea Mirror（3.30 或更新版本），已配置 Gitea 或 Forgejo 目标平台
+- 一个 gitlab.com 或您自己实例上的 GitLab 账号
+- 一个带 `read_api` 和 `read_repository` 权限范围的个人访问令牌
+- Gitea 本身能通过网络访问 GitLab，因为克隆是由 Gitea 执行的
+
+## 操作步骤
+
+### 1. 选择 GitLab 作为源平台
+
+打开 **配置 → 连接配置**。在源平台卡片顶部，把 **源平台类型** 下拉菜单从 GitHub 改为 **GitLab**。这时会出现一个 **实例地址 (URL)** 字段。如果用的是 gitlab.com 就留空，否则填写您自己实例的基础 URL，例如 `https://gitlab.example.com`。用户名字段填写您的 GitLab 用户名。
+
+如果您已经从 GitHub 导入过仓库，下拉菜单处会显示一条锁定提示和一个 **Change** 按钮。可以更改源平台，但必须先经过一个确认对话框，而且之前导入的仓库仍然绑定在 GitHub 上。下文会详细说明。
+
+### 2. 创建令牌
+
+在 GitLab 中进入 **Preferences → Access tokens**，添加一个带 `read_api` 和 `read_repository` 的令牌。把它粘贴到令牌字段中，点击 **测试连接**。测试会用这个令牌调用所选的实例，并告诉您它能否看到您的账号。
+
+公开项目可以不用令牌。没有令牌时，Gitea Mirror 只能看到所配置用户的公开项目及其加星项目，通过 URL 添加单个公开项目也依然可行。
+
+### 3. 导入项目
+
+点击配置页面源平台卡片上的 **导入仓库**；如果您开启了自动导入，也可以等调度器来做。发现过程会列出令牌能看到的所有项目，包括私有项目，以及您所在群组中的项目。
+
+如果只想添加一个项目而不导入全部，打开 **仓库 → 添加仓库**，粘贴项目的 URL。嵌套路径也没问题：`https://gitlab.com/group/subgroup/project` 会根据 URL 填好所属者和名称字段，指向合并请求或文件树的深层链接也会被自动截断。
+
+### 4. 镜像并设置定时计划
+
+像对待 GitHub 一样，在仓库页面镜像这些项目。在 **自动化** 标签页中启用 **Automatic Syncing** 并选择一个间隔。Gitea 自己的拉取镜像间隔不会被使用；同步由 Gitea Mirror 自己触发，所以您设定的计划就是实际执行的计划。如果希望新项目无需手动导入就能自动纳入，打开 **Auto-mirror new repositories**。
+
+## GitLab 群组在 Gitea 中如何对应
+
+GitLab 的群组可以嵌套，Gitea 不行。当策略为 **Preserve Structure** 时，位于 `group/subgroup/project` 的项目会被镜像到 Gitea 组织 `group` 中，而这个仓库在 Gitea Mirror 的表格里仍以 `group/subgroup/project` 作为完整名称，所以您依然可以区分各个子群组。镜像设置中的组织筛选匹配的是顶层群组。
+
+还有两个小细节：
+
+- GitLab 的 **internal** 可见性在 Gitea 中没有对应项。内部项目会被镜像为私有，因为它们在 GitLab 上对匿名用户也不可见。
+- 仓库名取自 URL 路径，而不是显示名称。一个名为“My Widget”、路径为 `my-widget` 的项目，会被镜像为 `my-widget`。
+
+## 哪些能迁移，哪些暂时还不能
+
+Git 这一侧是完整的。代码、所有分支和标签、启用时的 Wiki，以及 LFS 对象，GitLab 和 GitHub 一样都会被镜像；定时同步、自动导入、清理上游已删除的项目、加星项目和私有项目也都能正常工作。
+
+元数据这一侧目前只支持 GitHub。Issue、合并请求、标签、里程碑和 Release 还不会从 GitLab API 读取，所以这些开关在配置页面中是禁用的，镜像步骤也会跳过它们。强制推送检测同样依赖 GitHub API，对 GitLab 源平台不可用。[Issue 和 Pull Request 指南](/zh-cn/use-cases/mirror-github-issues-pull-requests/)只适用于 GitHub 源平台。
+
+## 同时使用多个源平台
+
+GitHub 和 GitLab 源平台可以同时连接，每个仓库都会记住自己来自哪个源平台。清理时会分别检查每个源平台自己的仓库，镜像某个仓库时使用的是该源平台的凭据。如果某个源平台后来被移除，它的仓库在 Gitea 端会继续同步，因为克隆配置保存在 Gitea 中，但重新镜像、元数据和清理都会跳过它们。
+
+每个源平台在有仓库从它导入后就会被锁定。它的类型和实例地址会保持不变，直到您确认更改。
+
+## 环境变量
+
+如果希望部署启动时就已经配置好，设置：
+
+```env
+SOURCE_PROVIDER=gitlab
+SOURCE_URL=https://gitlab.example.com   # omit for gitlab.com
+GITHUB_USERNAME=your-gitlab-username
+GITHUB_TOKEN=glpat-...
+```
+
+`GITHUB_*` 这些名称对所有源平台都保留不变，这样已有的部署只需要加上 `SOURCE_PROVIDER`。完整列表在[环境变量页面](/docs/environment-variables/)，[源平台页面](/docs/sources/)中有功能对照表。
+
+## 常见问题
+
+### 这适用于使用私有 CA 的自托管 GitLab 吗？
+
+适用，前提是 Gitea Mirror 和 Gitea 都信任这个 CA。Gitea Mirror 访问 GitLab API，Gitea 负责克隆。参见[自定义 CA 证书](/docs/ca-certificates/)。
+
+### 可以把 GitHub 和 GitLab 镜像到同一个 Gitea 吗？
+
+用一个账号不行。每个 Gitea Mirror 用户只有一个源平台，所以要为第二个源平台创建第二个用户。两个用户都可以指向同一台 Gitea 服务器。
+
+### 从我的 GitLab 导入很慢或超时
+
+一个繁忙的自托管 GitLab 生成一页 100 个项目可能需要 30 秒以上。这时 Gitea Mirror 会改为每次请求 50 个、20 个，最后 10 个，所以导入最终能完成，但每次运行都要先付出这些超时的代价。设置 `GITLAB_PAGE_SIZE=20`（或者任何在您那里响应够快的值），直接从这个数量开始。
+
+### 以后会镜像合并请求吗？
+
+在代码镜像稳定之后，从 GitLab API 读取合并请求是顺理成章的下一步。请关注 [GitHub Issue](https://github.com/RayLabsHQ/gitea-mirror/issues) 了解进展。
+
+## 相关指南
+
+- [源平台参考](/docs/sources/)
+- [备份 Codeberg 和 Forgejo 仓库](/zh-cn/use-cases/backup-codeberg-forgejo-repositories/)
+- [把 GitHub 同步到自托管的 Gitea](/zh-cn/use-cases/sync-github-to-self-hosted-gitea/)

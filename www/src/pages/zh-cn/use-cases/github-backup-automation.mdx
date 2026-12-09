@@ -1,0 +1,106 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: zh-CN
+title: "自动化 GitHub 备份"
+description: "用定时镜像、健康检查和日志取代脆弱的 cron 脚本，让 GitHub 备份值得信赖。"
+canonical: "https://gitea-mirror.raylabs.io/zh-cn/use-cases/github-backup-automation/"
+---
+
+# 自动化 GitHub 备份
+
+## 为什么自动化胜过 cron
+
+Shell 脚本和 `git clone --mirror` 任务一直能用，直到某天突然不能用了。通常是 GitHub 轮换了令牌、仓库改了名，或者漏掉了元数据。Gitea Mirror 内置了定时计划、自动发现和仓库清理，您睡觉时备份也照常运行。
+
+## 准备工作
+
+- 一套能出站访问 HTTPS 的 Gitea Mirror 部署
+- 保存在界面中或通过环境变量提供的 GitHub PAT 和 Gitea 令牌
+- 一个能轮询 HTTP 端点的监控工具（Healthchecks.io、Uptime Kuma、Prometheus 等）
+
+## 操作步骤
+
+### 1. 启用自动同步
+
+1. 进入 **配置 → 自动化**。
+2. 打开 **Automatic syncing**，按您的恢复点目标选择间隔（活跃团队先从 **Every hour** 开始，归档可以放宽到 **Every 12 hours**）。频繁检查很便宜：[没有变化的仓库几乎不消耗 API 额度](/zh-cn/use-cases/github-api-rate-limits/)。
+3. 查看自动化卡片中的 **Last sync** 和 **Next sync** 时间，确认调度器在运行。
+
+### 2. 让仓库列表保持最新
+
+- 在 **配置 → 连接配置** 中，点击源平台卡片上的 **导入仓库**，让仪表盘知道您选中的每一个仓库、组织和加星仓库。
+- 如果想备份个人收藏，启用 **Mirror starred repositories**，并设置 **Starred repos organization**，让它们在 Gitea 中整齐存放。
+- 需要把某个仓库放到另一个 Gitea 组织时，使用 **仓库** 页面上的行内目标编辑器。
+
+### 3. 配置仓库清理（可选）
+
+- 仍在 **配置 → 自动化** 中，打开 **仓库清理策略** 卡片。
+- 把操作保持为 **Archive**，这样 GitHub 仓库消失后还留有一份只读备份；如果要求镜像严格一致，就改为 **Delete**。
+- 第一次测试之后关闭 **Dry run**，让清理服务可以对发现的结果真正执行操作。
+
+### 4. 监控调度器状态
+
+- 让监控系统访问 `http://<mirror-host>:4321/api/health`，跟踪在线情况。
+- 在 **活动日志** 页面查看同步失败，或者通过 `/api/events` 导出，长期保存。
+- 在维护窗口运行 `bun run manage-db check`，确认数据库和迁移都正常。
+
+<figure class="mt-8 flex flex-col items-center">
+  <img
+    src="/assets/activity.png"
+    alt="Gitea Mirror 活动日志，显示最近的 GitHub 备份任务及其状态。"
+    class="w-full max-w-5xl rounded-xl border border-muted shadow-sm dark:hidden"
+    loading="lazy"
+  />
+  <img
+    src="/assets/activity_dark.png"
+    alt="Gitea Mirror 活动日志，显示最近的 GitHub 备份任务及其状态。"
+    class="w-full max-w-5xl rounded-xl border border-muted shadow-sm hidden dark:block"
+    loading="lazy"
+  />
+  <figcaption class="mt-3 text-sm text-muted-foreground text-center">
+    活动日志标出成功的同步和失败的任务，让您在 GitHub 备份落后之前就能处理。
+  </figcaption>
+</figure>
+
+### 5. 加固凭据和运维手册
+
+- 通过配置界面保存 GitHub 和 Gitea 令牌，Gitea Mirror 会加密存储它们。
+- 按计划轮换令牌，并把过期日期记在家庭实验室的运维手册里；凭据过期时，仪表盘会显示失败。
+- 把 `data/` 目录和文档一起备份。SQLite 数据库保存着您的配置，需要重新部署时，恢复它就能很快重建镜像服务。
+
+## 验证自动化
+
+- 暂时吊销一个 PAT，人为制造一次失败；下一次调度运行应该会在活动日志中标出这个仓库。恢复令牌后，用 **Sync Repository** 确认已恢复正常。
+- 运行 `bun run manage-db check`（或界面中的健康检查），确认迁移和任务都正常。
+- 抽查 **仓库** 表格，或导出活动日志 CSV，确认 `Last mirrored` 时间与您配置的间隔相符。
+
+## 最佳实践
+
+- 调整同步间隔，在新鲜度和 GitHub 速率限制之间取得平衡；大多数家庭实验室设在 30 到 120 分钟之间。
+- 在确定不会删掉仍然需要的内容之前，先把清理操作设为 **Archive**。
+- 配合[永久保存 GitHub 历史](/zh-cn/use-cases/preserve-github-history/)指南使用，保留的就不只是代码，还有上下文。
+
+## 相关操作手册
+
+- [备份 GitHub 仓库](/zh-cn/use-cases/backup-github-repositories/)
+- [在 Proxmox LXC 中运行 Gitea Mirror](/zh-cn/use-cases/proxmox-lxc-homelab/)
+
+## 常见问题
+
+### 用什么取代我的 cron 脚本？
+
+内置的调度器负责间隔、重试和发现。启用后，它还负责处理上游已删除仓库的清理（Archive/Delete）。
+
+### 备份失败时怎样收到告警？
+
+用 Healthchecks.io 或 Uptime Kuma 监控 `/api/health`，并查看活动日志。也可以通过 `/api/events` 导出失败记录，集中存放日志。
+
+### 新仓库会被自动发现吗？
+
+会。导入一次 GitHub 数据之后，调度器的发现步骤会持续更新仓库清单，并在下一次运行时镜像新仓库。
+
+## 相关指南
+
+- [基础备份指南](/zh-cn/use-cases/backup-github-repositories/)：本文的自动化建立在它之上
+- [让 Gitea 与 GitHub 保持同步](/zh-cn/use-cases/sync-github-to-self-hosted-gitea/)
+- [按仓库设置镜像选项](/zh-cn/use-cases/mirror-git-lfs-repositories/)：某个仓库需要不同设置时

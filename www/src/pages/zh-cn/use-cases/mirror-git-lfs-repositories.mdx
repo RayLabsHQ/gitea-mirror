@@ -1,0 +1,67 @@
+---
+layout: ../../../layouts/UseCaseLayout.astro
+lang: zh-CN
+title: "把 Git LFS 仓库镜像到 Gitea（以及修复 LFS 失败）"
+description: "Gitea 中的 Git LFS 镜像是怎么工作的，为什么一个 LFS 有问题的仓库会让自身的整个迁移失败，以及如何用按仓库覆盖的设置照样把代码镜像过来。"
+canonical: "https://gitea-mirror.raylabs.io/zh-cn/use-cases/mirror-git-lfs-repositories/"
+---
+
+# 把 Git LFS 仓库镜像到 Gitea
+
+## LFS 改变了“仓库副本”的含义
+
+Git LFS 把大文件存放在普通 Git 对象数据库之外。仓库本身只保存很小的指针文件，真正的内容放在 LFS 服务器上；对托管在 GitHub 上的仓库来说，就是 GitHub 的 LFS 存储。
+
+这种拆分对镜像有直接影响：对一个 LFS 仓库执行 `git clone --mirror`，会得到每一个提交和每一个指针，却拿不到任何实际的文件内容。如果 GitHub 明天消失，您的“备份”里原本该是数据集、二进制文件和媒体的地方，就只剩下三行的文本文件。要让[备份方案](/zh-cn/use-cases/backup-github-repositories/)完整，LFS 对象必须一起带过来。
+
+## Gitea Mirror 如何处理 LFS
+
+启用 LFS 后，Gitea Mirror 会向 Gitea 的迁移 API 传入 `lfs: true`。然后由 Gitea 在迁移过程中自己获取 LFS 对象，并存进它自己的 LFS 存储。从那以后，从 Gitea 镜像克隆得到的是真实内容，而不是指针。
+
+这个设计有一个需要弄明白的棘手之处：**LFS 获取发生在 Gitea 的迁移过程中，而不是在 Gitea Mirror 里**。如果获取中途失败，Gitea 会放弃整个迁移。没有可以保留的部分结果，也不存在“代码成功、LFS 失败”这种状态。这个仓库就是镜像失败，而且每次重试都会以同样的方式失败。
+
+## LFS 获取为什么会失败
+
+失败通常出在源平台那边，而不是您这边：
+
+- **对象缺失**：仓库历史引用的 LFS 对象在 GitHub 的 LFS 服务器上已经不存在。这在老仓库和 Fork 中很常见，Fork 的 LFS 存储里从来就没有父仓库的对象。
+- **LFS 带宽配额**：GitHub 会计量 LFS 带宽。一个大仓库可能在获取到一半时耗尽源仓库所有者的配额。
+- **体积**：几个 GB 的 LFS 存储在慢速链路上可能会超时。
+
+要确认某个仓库是否受影响，可以在 Gitea 的界面中不勾选 LFS 手动迁移它。如果手动迁移成功而镜像迁移失败，问题就出在 LFS 获取上。
+
+## 解决办法：只为那个仓库关闭 LFS
+
+在 v3.27.0 之前，LFS 开关是全局的。这逼着人做一个糟糕的取舍：要么全部关闭 LFS，失去那些真正需要 LFS 的仓库里的 LFS 内容；要么保持开启，永远失去那些 LFS 获取失败的仓库。
+
+现在这个选项可以按仓库设置。打开任意仓库行的三点菜单，选择 **镜像选项**，把一直失败的那个仓库的 Git LFS 设为 **Off**。全局默认值保持开启，其他所有仓库都保留各自的 LFS 对象，而有问题的仓库会镜像完整的 Git 历史，无法获取的内容则以指针文件代替。
+
+组织级别也有同样的覆盖设置，所以“这个组织下的所有仓库都跳过 LFS”只需要一个设置，而不是五十个。覆盖设置按选项逐项解析：先看仓库，再看组织，最后是全局默认值。保持为“Inherit”的选项会继续向上取值。
+
+其他镜像选项（Issue、Pull Request、Release、Wiki）也可以用同样的方式覆盖，这在 LFS 之外也很有用：Release 附件特别大的仓库可以跳过 Release，[Issue 历史比二进制文件更重要](/zh-cn/use-cases/mirror-github-issues-pull-requests/)的仓库可以只镜像元数据。
+
+## 存储规划
+
+在镜像环境中，LFS 对象会存两份：一份在 GitHub 上，一份在 Gitea 实例的 LFS 存储里。在一个大账号上全面启用 LFS 之前：
+
+- 检查 Gitea 的存储后端配置。默认是本地磁盘；对于大型 LFS 存储，MinIO 或兼容 S3 的存储扩展性更好。
+- LFS 内容多的仓库，首次同步会比仅凭 Git 体积预估的慢得多。
+- Gitea 在单个仓库内按内容哈希对 LFS 对象去重，但镜像的各个 Fork 会各自存一份。
+
+## 常见问题
+
+### 怎么知道我的哪些仓库用了 LFS？
+
+Gitea Mirror 的仓库表会记录这一点。检测到含有 LFS 内容的仓库会在发现阶段被标记出来，您可以在第一次镜像前决定是否启用获取。
+
+### 一个仓库在启用 LFS 时镜像失败，最快的解决办法是什么？
+
+在那个仓库的镜像选项中把 Git LFS 设为 Off，然后重试。迁移会在不带 LFS 内容的情况下完成。如果之后源仓库的问题修好了，再把它改回 Inherit 并重新镜像。
+
+### LFS 对象会像提交一样持续同步吗？
+
+会。初次迁移成功后，Gitea 的定期镜像同步会按您配置的[同步间隔](/zh-cn/use-cases/sync-github-to-self-hosted-gitea/)，把新的 LFS 对象和新的提交一起获取过来。
+
+### 镜像 LFS 会计入 GitHub API 速率限制吗？
+
+不会。LFS 传输走的是 GitHub 的 LFS 端点，而不是 REST API，所以按 LFS 带宽计量，而不是按 [API 请求限制](/zh-cn/use-cases/github-api-rate-limits/)计量。这两种配额互不相关。
