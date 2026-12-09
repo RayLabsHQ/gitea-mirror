@@ -1,6 +1,7 @@
 import type { ComponentType, ReactNode } from "react";
 type IconComponent = ComponentType<{ className?: string }>;
 import { CircleCheck, Info } from "lucide-react";
+import { useTranslations } from "use-intl";
 import { cn } from "@/lib/utils";
 import { Switch } from "@/components/ui/switch";
 import {
@@ -39,6 +40,7 @@ export function SettingsCard({
   className,
   children,
 }: SettingsCardProps) {
+  const t = useTranslations("config.ui");
   return (
     <div
       className={cn(
@@ -57,7 +59,7 @@ export function SettingsCard({
             <Switch
               checked={enabled}
               onCheckedChange={onEnabledChange}
-              aria-label={`Enable ${title.toLowerCase()}`}
+              aria-label={t("enableTitle", { title: title.toLowerCase() })}
             />
           )}
         </div>
@@ -389,9 +391,10 @@ export function StatusFooterItem({
  * itself becomes a progress bar: a short segment slides along it.
  */
 export function CardDivider({ busy }: { busy?: boolean } = {}) {
+  const t = useTranslations("config.ui");
   if (!busy) return <div className="border-t border-border" />;
   return (
-    <div className="relative border-t border-border" role="progressbar" aria-label="Running">
+    <div className="relative border-t border-border" role="progressbar" aria-label={t("running")}>
       <div className="absolute inset-x-0 -top-px h-0.5 overflow-hidden bg-primary/15">
         <div className="cleanup-progress-bar absolute inset-y-0 w-1/3 rounded-full bg-primary" />
       </div>

@@ -14,6 +14,7 @@ import type {
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { toast } from "sonner";
+import { useTranslations } from "use-intl";
 import {
   Activity,
   CircleOff,
@@ -41,6 +42,7 @@ import {
 } from "@/lib/source-providers/kinds";
 import { GitHubMirrorSettings } from "./GitHubMirrorSettings";
 import { HostLockNotice } from "./HostLockNotice";
+import { useSourceProviderCopy } from "./SourcesCard";
 import {
   SettingsCard,
   SectionTitle,
@@ -81,70 +83,25 @@ interface GitHubConfigFormProps {
   part?: "connection" | "selection" | "protection" | "settings";
 }
 
-const backupStrategies = [
-  {
-    value: "disabled" as const,
-    label: "Disabled",
-    description: "Force-pushes sync straight through",
-    icon: CircleOff,
-    info: "No detection or backups. Rewritten upstream history overwrites your mirror.",
-    footer: "Nothing is checked or saved before a sync",
-  },
-  {
-    value: "always" as const,
-    label: "Always Backup",
-    description: "Snapshot before every sync",
-    icon: DatabaseBackup,
-    info: "Maximum safety at the cost of disk usage.",
-    footer: "Every sync saves a full snapshot of each repository, so storage grows quickly",
-  },
-  {
-    value: "on-force-push" as const,
-    label: "Smart",
-    description: "Snapshot only on rewrites",
-    icon: Sparkles,
-    info: "Backs up only when a force-push is detected.",
-    footer: "Ordinary syncs save nothing, so it costs almost no storage",
-  },
-  {
-    value: "block-on-force-push" as const,
-    label: "Block & Approve",
-    description: "Hold sync until you approve",
-    icon: Hand,
-    info: "Force-pushed repos pause syncing until you approve the update.",
-    footer: "Approving a held sync saves a snapshot first",
-  },
-];
-
 type SourceProviderMeta = {
   value: SourceProvider;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
-  usernamePlaceholder: string;
-  tokenPlaceholder: string;
-  tokenHint: string;
   /** Appended to the instance URL to reach the token settings page. */
   tokenSettingsPath: string;
-  tokenSteps: string[];
   scopes: string[];
   /** Short pill shown next to the option, e.g. BETA. */
   badge?: string;
 };
 
+// The text of each provider (placeholders, token steps) comes from
+// useSourceProviderCopy, shared with the Sources card.
 const sourceProviders: SourceProviderMeta[] = [
   {
     value: "github",
     label: SOURCE_PROVIDER_LABELS.github,
     icon: SiGithub,
-    usernamePlaceholder: "Your GitHub username",
-    tokenPlaceholder: "Your GitHub token (classic)",
-    tokenHint: "Needed for private repos, organizations, and starred repositories",
     tokenSettingsPath: "/settings/tokens",
-    tokenSteps: [
-      "GitHub → Settings → Developer settings",
-      "Personal access tokens → Generate new token (classic)",
-      "Select the scopes below and paste the token here",
-    ],
     scopes: ["repo", "admin:org"],
   },
   {
@@ -152,15 +109,7 @@ const sourceProviders: SourceProviderMeta[] = [
     label: SOURCE_PROVIDER_LABELS.gitlab,
     icon: SiGitlab,
     badge: isBetaSourceProvider("gitlab") ? "BETA" : undefined,
-    usernamePlaceholder: "Your GitLab username",
-    tokenPlaceholder: "Your GitLab personal access token",
-    tokenHint: "Needed for private projects, groups, and starred projects",
     tokenSettingsPath: "/-/user_settings/personal_access_tokens",
-    tokenSteps: [
-      "GitLab → Preferences → Access tokens",
-      "Add new token with the scopes below",
-      "Paste the token here",
-    ],
     scopes: ["read_api", "read_repository"],
   },
   {
@@ -168,15 +117,7 @@ const sourceProviders: SourceProviderMeta[] = [
     label: SOURCE_PROVIDER_LABELS.gitea,
     icon: SiGitea,
     badge: isBetaSourceProvider("gitea") ? "BETA" : undefined,
-    usernamePlaceholder: "Your Gitea or Forgejo username",
-    tokenPlaceholder: "Your access token",
-    tokenHint: "Needed for private repos, organizations, and starred repositories",
     tokenSettingsPath: "/user/settings/applications",
-    tokenSteps: [
-      "Gitea → Settings → Applications",
-      "Generate a token with the permissions below",
-      "Paste the token here",
-    ],
     scopes: ["read:repository", "read:user", "read:organization"],
   },
   {
@@ -184,15 +125,7 @@ const sourceProviders: SourceProviderMeta[] = [
     label: SOURCE_PROVIDER_LABELS.gitee,
     icon: SiGitee,
     badge: isBetaSourceProvider("gitee") ? "BETA" : undefined,
-    usernamePlaceholder: "Your Gitee username",
-    tokenPlaceholder: "Your Gitee personal access token",
-    tokenHint: "Needed for private repos, organizations, and starred repositories",
     tokenSettingsPath: "/profile/personal_access_tokens",
-    tokenSteps: [
-      "Gitee → Settings → Personal access tokens",
-      "Generate a new token with the scopes below",
-      "Paste the token here",
-    ],
     scopes: ["projects", "user_info", "groups"],
   },
 ];
@@ -214,6 +147,10 @@ export function GitHubConfigForm({
   sourceLock,
   part = "connection"
 }: GitHubConfigFormProps) {
+  const t = useTranslations("config.github");
+  const tSources = useTranslations("config.sources");
+  const tCommon = useTranslations("common");
+  const providerCopy = useSourceProviderCopy();
   const [isLoading, setIsLoading] = useState(false);
   const [sourceUnlocked, setSourceUnlocked] = useState(false);
   const sourceLocked = Boolean(sourceLock?.locked) && !sourceUnlocked;
@@ -222,6 +159,41 @@ export function GitHubConfigForm({
   const providerMeta =
     sourceProviders.find((option) => option.value === provider) ?? sourceProviders[0];
   const providerLabel = providerMeta.label;
+  const copy = providerCopy[providerMeta.value];
+  const backupStrategies = [
+    {
+      value: "disabled" as const,
+      label: t("backup.disabled.label"),
+      description: t("backup.disabled.description"),
+      icon: CircleOff,
+      info: t("backup.disabled.info"),
+      footer: t("backup.disabled.footer"),
+    },
+    {
+      value: "always" as const,
+      label: t("backup.always.label"),
+      description: t("backup.always.description"),
+      icon: DatabaseBackup,
+      info: t("backup.always.info"),
+      footer: t("backup.always.footer"),
+    },
+    {
+      value: "on-force-push" as const,
+      label: t("backup.smart.label"),
+      description: t("backup.smart.description"),
+      icon: Sparkles,
+      info: t("backup.smart.info"),
+      footer: t("backup.smart.footer"),
+    },
+    {
+      value: "block-on-force-push" as const,
+      label: t("backup.block.label"),
+      description: t("backup.block.description"),
+      icon: Hand,
+      info: t("backup.block.info"),
+      footer: t("backup.block.footer"),
+    },
+  ];
   const defaultInstanceUrl = SOURCE_PROVIDER_DEFAULT_URLS[provider];
   const instanceUrl = (config.url ?? "").trim() || defaultInstanceUrl;
   const tokenSettingsUrl = `${instanceUrl.replace(/\/+$/, "")}${providerMeta.tokenSettingsPath}`;
@@ -259,7 +231,7 @@ export function GitHubConfigForm({
 
   const testConnection = async () => {
     if (!config.token) {
-      toast.error(`${providerLabel} token is required to test the connection`);
+      toast.error(tSources("tokenRequired", { provider: providerLabel }));
       return;
     }
 
@@ -271,15 +243,15 @@ export function GitHubConfigForm({
         url: config.url,
       });
       if (result.success) {
-        toast.success(`Successfully connected to ${providerLabel}!`);
+        toast.success(tSources("connected", { provider: providerLabel }));
       } else {
         toast.error(
-          result.message || `Failed to connect to ${providerLabel}. Please check your token.`
+          result.message || tSources("connectFailed", { provider: providerLabel })
         );
       }
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : "An unknown error occurred"
+        error instanceof Error ? error.message : tCommon("unknownError")
       );
     } finally {
       setIsLoading(false);
@@ -300,7 +272,7 @@ export function GitHubConfigForm({
     return (
       <SettingsCard
         icon={providerMeta.icon}
-        title={`${providerLabel} Connection`}
+        title={t("connectionTitle", { provider: providerLabel })}
         headerAction={
           <div className="flex items-center gap-3">
             {isAutoSaving && (
@@ -314,7 +286,7 @@ export function GitHubConfigForm({
               disabled={isLoading || !config.token}
             >
               <PlugZap className="mr-1.5 h-3.5 w-3.5" />
-              {isLoading ? "Testing..." : "Test"}
+              {isLoading ? tCommon("testing") : tCommon("test")}
             </Button>
           </div>
         }
@@ -325,7 +297,7 @@ export function GitHubConfigForm({
               htmlFor="source-provider"
               className="text-xs font-medium text-muted-foreground"
             >
-              Source
+              {tSources("sourceLabel")}
             </Label>
             <Select value={provider} onValueChange={handleProviderChange} disabled={sourceLocked}>
               <SelectTrigger id="source-provider" className="w-full">
@@ -348,24 +320,23 @@ export function GitHubConfigForm({
               </SelectContent>
             </Select>
             <p className="text-[11px] text-muted-foreground/80">
-              {provider === "github"
-                ? "Where your repositories are pulled from"
-                : provider === "gitlab"
-                  ? "Code, tags, wiki and LFS are mirrored. Issues, merge requests and releases need a GitHub source."
-                  : "Code, tags, releases, wiki and LFS are mirrored. Issues and pull requests need a GitHub source."}
+              {provider === "github" || provider === "gitlab"
+                ? providerCopy[provider].help
+                : providerCopy.gitea.help}
             </p>
             {sourceLock?.locked && (
               <HostLockNotice
-                summary={`${sourceLock.repositoryCount} ${
-                  sourceLock.repositoryCount === 1 ? "repository was" : "repositories were"
-                } imported from ${providerLabel}`}
-                title="Change the source?"
+                summary={tSources("lockSummary", {
+                  count: sourceLock.repositoryCount,
+                  provider: providerLabel,
+                })}
+                title={tSources("changeTitle")}
                 consequences={[
-                  "Repositories already imported stay tied to the current source and keep syncing through Gitea.",
-                  "Cleanup ignores them, and mirroring one of them again is refused until it is removed and added from the new source.",
-                  "New imports come from the new source only.",
+                  tSources("consequenceTied"),
+                  tSources("consequenceCleanup"),
+                  tSources("consequenceNewImports"),
                 ]}
-                changeLabel="Change source"
+                changeLabel={tSources("changeSource")}
                 unlocked={sourceUnlocked}
                 onUnlock={() => setSourceUnlocked(true)}
               />
@@ -378,7 +349,7 @@ export function GitHubConfigForm({
                 htmlFor="source-url"
                 className="text-xs font-medium text-muted-foreground"
               >
-                Instance URL
+                {tSources("instanceUrl")}
               </Label>
               <Input
                 id="source-url"
@@ -390,7 +361,7 @@ export function GitHubConfigForm({
                 disabled={sourceLocked}
               />
               <p className="text-[11px] text-muted-foreground/80">
-                {`Leave empty for ${defaultInstanceUrl.replace(/^https?:\/\//, "")}, or enter the base URL of your own instance`}
+                {tSources("instanceUrlHint", { host: defaultInstanceUrl.replace(/^https?:\/\//, "") })}
               </p>
             </div>
           )}
@@ -400,7 +371,7 @@ export function GitHubConfigForm({
               htmlFor="github-username"
               className="text-xs font-medium text-muted-foreground"
             >
-              Username
+              {tSources("username")}
             </Label>
             <Input
               id="github-username"
@@ -409,7 +380,7 @@ export function GitHubConfigForm({
               autoComplete="off"
               value={config.username}
               onChange={handleChange}
-              placeholder={providerMeta.usernamePlaceholder}
+              placeholder={copy.usernamePlaceholder}
               required
             />
           </div>
@@ -419,7 +390,7 @@ export function GitHubConfigForm({
               htmlFor="github-token"
               className="text-xs font-medium text-muted-foreground"
             >
-              Personal access token
+              {tSources("tokenLabel")}
             </Label>
             <Input
               id="github-token"
@@ -428,10 +399,10 @@ export function GitHubConfigForm({
               autoComplete="new-password"
               value={config.token}
               onChange={handleChange}
-              placeholder={providerMeta.tokenPlaceholder}
+              placeholder={copy.tokenPlaceholder}
             />
             <p className="text-[11px] text-muted-foreground/80">
-              {providerMeta.tokenHint}
+              {copy.tokenHint}
             </p>
           </div>
 
@@ -440,22 +411,22 @@ export function GitHubConfigForm({
               <div className="flex items-center gap-2">
                 <KeyRound className="h-4 w-4 text-muted-foreground" />
                 <span className="text-[13px] font-semibold text-muted-foreground">
-                  Creating your token
+                  {tSources("creatingToken")}
                 </span>
               </div>
               <a
                 href={tokenSettingsUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                title={`Open ${tokenSettingsUrl.replace(/^https?:\/\//, "")}`}
-                aria-label={`Open ${providerLabel} token settings`}
+                title={tSources("openUrl", { url: tokenSettingsUrl.replace(/^https?:\/\//, "") })}
+                aria-label={tSources("openTokenSettings", { provider: providerLabel })}
                 className="text-muted-foreground hover:text-foreground"
               >
                 <ExternalLink className="h-4 w-4" />
               </a>
             </div>
             <ol className="list-decimal space-y-1.5 pl-4 text-xs leading-relaxed text-muted-foreground">
-              {providerMeta.tokenSteps.map((step) => (
+              {copy.tokenSteps.map((step) => (
                 <li key={step}>{step}</li>
               ))}
             </ol>
@@ -500,7 +471,7 @@ export function GitHubConfigForm({
     giteaConfig && setGiteaConfig ? (
       <SettingsCard
         icon={ShieldAlert}
-        title="Destructive Update Protection"
+        title={t("protectionTitle")}
         footer={
           // What the selected mode means for snapshots, including that
           // approving a held sync takes one.
@@ -516,7 +487,7 @@ export function GitHubConfigForm({
         }
       >
         <CardSection>
-          <SectionTitle>How to handle force-pushes on GitHub</SectionTitle>
+          <SectionTitle>{t("forcePushHeading")}</SectionTitle>
           {/* Full width on the Automation tab: one row of four where it fits,
               like the three choices on Repository Cleanup. */}
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
@@ -545,18 +516,18 @@ export function GitHubConfigForm({
             <CardSection>
               {/* Which branches count (#657). */}
               <OptionRow
-                label="Branches to watch"
+                label={t("branchesToWatch")}
                 description={
                   backupWatchBranches === "default"
-                    ? "Only a rewrite or deletion of the default branch counts. Other branches sync straight through."
-                    : "A rewrite or deletion of any branch counts, except a deleted branch already merged into the default branch."
+                    ? t("watchDefaultHelp")
+                    : t("watchAllHelp")
                 }
                 right={
                   <SegmentedControl<BackupWatchBranches>
                     className="@min-[24rem]/row:w-72"
                     options={[
-                      { value: "all", label: "All branches" },
-                      { value: "default", label: "Default branch" },
+                      { value: "all", label: t("allBranches") },
+                      { value: "default", label: t("defaultBranch") },
                     ]}
                     value={backupWatchBranches}
                     onChange={(value) => updateGitea({ ...giteaConfig, backupWatchBranches: value })}
@@ -579,7 +550,7 @@ export function GitHubConfigForm({
                     htmlFor="backup-retention"
                     className="text-xs font-medium text-muted-foreground"
                   >
-                    Snapshot retention count
+                    {t("retentionCount")}
                   </Label>
                   <Input
                     id="backup-retention"
@@ -600,7 +571,7 @@ export function GitHubConfigForm({
                     htmlFor="backup-retention-days"
                     className="text-xs font-medium text-muted-foreground"
                   >
-                    Snapshot retention days
+                    {t("retentionDays")}
                   </Label>
                   <Input
                     id="backup-retention-days"
@@ -616,7 +587,7 @@ export function GitHubConfigForm({
                     }
                   />
                   <p className="text-[11px] text-muted-foreground/80">
-                    0 = no time-based limit
+                    {t("retentionDaysHelp")}
                   </p>
                 </div>
                 <div className="space-y-1.5">
@@ -624,7 +595,7 @@ export function GitHubConfigForm({
                     htmlFor="backup-directory"
                     className="text-xs font-medium text-muted-foreground"
                   >
-                    Snapshot directory
+                    {t("snapshotDirectory")}
                   </Label>
                   <Input
                     id="backup-directory"
@@ -641,8 +612,8 @@ export function GitHubConfigForm({
 
               {(backupStrategy === "always" || backupStrategy === "on-force-push") && (
                 <SwitchRow
-                  label="Block sync when snapshot fails"
-                  description="Recommended so a failed backup never lets a destructive sync through"
+                  label={t("blockOnFailure")}
+                  description={t("blockOnFailureHelp")}
                   checked={Boolean(giteaConfig.blockSyncOnBackupFailure)}
                   onCheckedChange={(checked) =>
                     updateGitea({ ...giteaConfig, blockSyncOnBackupFailure: checked })
