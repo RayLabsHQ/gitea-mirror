@@ -31,14 +31,13 @@ import {
   SelectValue,
 } from '../ui/select';
 import type { ActivityStatus } from '@/types/Repository';
-import { StatusFilter } from '@/components/repositories/StatusFilter';
+import { StatusFilter, useStatusFilterSummary } from '@/components/repositories/StatusFilter';
 import {
   ACTIVITY_STATUSES,
   countStatuses,
   isStatusFilterActive,
   matchesStatusFilter,
   parseStatusFilter,
-  statusFilterSummary,
   toggleStatusFilter,
 } from '@/lib/repository-status-filter';
 import ActivityList, { STATUS_PRESENTATION } from './ActivityList';
@@ -91,6 +90,7 @@ function deepClone<T>(obj: T): T {
 }
 
 export function ActivityLog() {
+  const statusSummary = useStatusFilterSummary();
   const t = useTranslations('activity');
   const tCommon = useTranslations('common');
   const { user } = useAuth();
@@ -549,7 +549,7 @@ export function ActivityLog() {
                     {t.rich('byStatus', { muted })}
                     {statusFilterActive && (
                       <span className="ml-auto text-xs text-muted-foreground">
-                        {statusFilterSummary(filter.status, ACTIVITY_STATUSES)}
+                        {statusSummary(filter.status, ACTIVITY_STATUSES)}
                       </span>
                     )}
                   </label>

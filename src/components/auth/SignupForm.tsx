@@ -13,6 +13,7 @@ import { withBase } from '@/lib/base-path';
 export function SignupForm() {
   const t = useTranslations('signup');
   const tNav = useTranslations('nav');
+  const tCommon = useTranslations('common');
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
@@ -108,6 +109,7 @@ export function SignupForm() {
                     className="absolute inset-y-0 right-0 flex items-center pr-3"
                     onClick={() => setShowPassword(!showPassword)}
                     tabIndex={-1}
+                    aria-label={showPassword ? tCommon('hidePassword') : tCommon('showPassword')}
                   >
                     {showPassword ? (
                       <EyeOff className="h-4 w-4 text-muted-foreground hover:text-foreground transition-colors" />
@@ -136,6 +138,7 @@ export function SignupForm() {
                     className="absolute inset-y-0 right-0 flex items-center pr-3"
                     onClick={() => setShowConfirmPassword(!showConfirmPassword)}
                     tabIndex={-1}
+                    aria-label={showConfirmPassword ? tCommon('hidePassword') : tCommon('showPassword')}
                   >
                     {showConfirmPassword ? (
                       <EyeOff className="h-4 w-4 text-muted-foreground hover:text-foreground transition-colors" />
