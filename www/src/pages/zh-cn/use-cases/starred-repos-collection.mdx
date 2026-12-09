@@ -24,7 +24,7 @@ canonical: "https://gitea-mirror.raylabs.io/zh-cn/use-cases/starred-repos-collec
 ### 1. 启用加星仓库跟踪
 
 1. 在 **配置 → 连接配置** 中，如果还没有添加 GitHub 账号，先在 **源平台** 下添加。
-2. 启用 **Mirror starred repositories**，并把 **Starred repos organization** 设为一个专门的空间，例如 `stars-jamie`。
+2. 启用 **已加星仓库**，并把 **已加星仓库组织** 设为一个专门的空间，例如 `stars-jamie`。
 3. 用加星内容选择器决定是镜像完整的元数据（Issue、Release、PR、Wiki），还是只镜像代码的轻量模式。对加星仓库来说，只镜像代码通常就对了：[您很少需要把别人的 Issue 跟踪器私下复制一份](/zh-cn/use-cases/mirror-github-issues-pull-requests/)，而且能省下大量 [API 额度](/zh-cn/use-cases/github-api-rate-limits/)。
 
 ### 2. 给收藏分类
@@ -53,9 +53,9 @@ canonical: "https://gitea-mirror.raylabs.io/zh-cn/use-cases/starred-repos-collec
 
 ### 3. 让收藏保持更新
 
-- 在 **配置 → 自动化** 中启用 **Automatic syncing**，间隔选 `1h` 左右，新加星的仓库就能很快出现。
+- 在 **配置 → 自动化** 中启用 **自动同步**，间隔选 `1h` 左右，新加星的仓库就能很快出现。
 - 让调度器一直运行。自动发现每一轮都会拉取新加星的仓库，不需要额外配置。
-- 如果希望取消加星的项目被归档或移除，打开 **仓库清理策略** 卡片，选择 **Archive**（推荐），或者选 **Delete** 来严格保持镜像一致。
+- 如果希望取消加星的项目被归档或移除，打开 **仓库清理策略** 卡片，选择 **归档**（推荐），或者选 **删除** 来严格保持镜像一致。
 
 ### 4. 展示您的收藏库
 
@@ -66,9 +66,9 @@ canonical: "https://gitea-mirror.raylabs.io/zh-cn/use-cases/starred-repos-collec
 ## 验证收藏库可用
 
 1. 在 GitHub 上给一个新仓库加星。
-2. 等到下一次定时同步，或者在仪表盘上运行 **Sync Repository** 立即刷新。
+2. 等到下一次定时同步，或者在仪表盘上运行 **同步仓库** 立即刷新。
 3. 确认这个仓库出现在您的 `stars` 组织中，Issue 和 Release 都在。
-4. 在 GitHub 上取消加星；如果清理设为 **Archive**，确认镜像被加上 `archived-` 前缀重命名并标记为只读。如果选的是 **Delete**，确认它在下一次同步时消失。
+4. 在 GitHub 上取消加星；如果清理设为 **归档**，确认镜像被加上 `archived-` 前缀重命名并标记为只读。如果选的是 **删除**，确认它在下一次同步时消失。
 
 ## 锦上添花
 
@@ -89,7 +89,7 @@ canonical: "https://gitea-mirror.raylabs.io/zh-cn/use-cases/starred-repos-collec
 
 ### 给仓库取消加星后会怎样？
 
-在自动化标签页中打开仓库清理策略卡片，选择 Archive（推荐）以只读方式保留历史，或者选择 Delete 严格保持镜像一致。
+在自动化标签页中打开仓库清理策略卡片，选择“归档”（推荐）以只读方式保留历史，或者选择“删除”严格保持镜像一致。
 
 ### 别人可以安全地浏览我的收藏吗？
 

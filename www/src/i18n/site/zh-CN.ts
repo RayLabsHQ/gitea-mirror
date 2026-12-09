@@ -92,7 +92,7 @@ const zhCN: SiteText = {
       repositories: {
         label: '仓库',
         short: '仓库',
-        alt: '仓库页面：每个仓库的所属者、组织、上次镜像时间和状态，每行都有一个 Sync 按钮',
+        alt: '仓库页面：每个仓库的所属者、组织、上次镜像时间和状态，每行都有一个“同步”按钮',
       },
       organizations: {
         label: '组织',
@@ -102,7 +102,7 @@ const zhCN: SiteText = {
       configuration: {
         label: '配置',
         short: '配置',
-        alt: '配置页面的 Connections 标签页：导入仓库所用的源平台，以及 Gitea 连接',
+        alt: '配置页面的“连接配置”标签页：导入仓库所用的源平台，以及 Gitea 连接',
       },
       activity: {
         label: '活动日志',
@@ -144,15 +144,15 @@ const zhCN: SiteText = {
     title: '在同步之前发现被改写的历史',
     lede: 'GitHub 上的一次强制推送可能会丢掉提交。普通镜像会跟着同步，旧的历史就没了。Gitea Mirror 在它运行的每次同步之前，会把各分支的最新提交与 GitHub 对比。当某个分支回退、分叉或消失时，它会按您选择的方式处理。',
     modes: {
-      smart: { name: 'Smart', note: '默认', body: '先把当前镜像保存为 git bundle，再同步。' },
-      block: { name: 'Block & Approve', note: '', body: '暂停同步，直到您批准或忽略。' },
-      always: { name: 'Always Backup', note: '', body: '每次同步前都做快照，无论历史是否被改写。占用磁盘最多。' },
+      smart: { name: '智能', note: '默认', body: '先把当前镜像保存为 git bundle，再同步。' },
+      block: { name: '阻止并审批', note: '', body: '暂停同步，直到您批准或忽略。' },
+      always: { name: '始终备份', note: '', body: '每次同步前都做快照，无论历史是否被改写。占用磁盘最多。' },
     },
     scope:
       '它适用于 GitHub 源平台和 Gitea Mirror 自己运行的同步。Gitea 和 Forgejo 还会按各自的定时计划拉取每个镜像，Gitea Mirror 无法暂停这些拉取，所以如果它们先拉到了改写后的历史，就不会被发现。',
     unchecked: '如果因为速率限制或网络错误而无法完成检查，同步会照常进行。[检测原理](/docs/force-push-protection/)',
-    alt: '应用中的 Destructive Update Protection 卡片，针对 GitHub 上的强制推送有四个选项：Disabled、Always Backup、Smart 和 Block & Approve。当前选中 Smart。',
-    caption: '应用中的这项设置，位于“配置”的 Automation 标签页。',
+    alt: '应用中的“强制推送与破坏性更新保护”卡片，针对 GitHub 上的强制推送有四个选项：“关闭”“始终备份”“智能”和“阻止并审批”。当前选中“智能”。',
+    caption: '应用中的这项设置，位于“配置”的“自动化”标签页。',
   },
 
   automation: {
@@ -176,8 +176,8 @@ const zhCN: SiteText = {
         body: '同步失败，或 Gitea 停止更新的镜像，都可以通过 ntfy、Apprise、Gotify 或自己的 webhook 发出提醒。',
       },
     },
-    alt: '应用中的 Automatic Syncing 卡片：每天晚上 10 点运行的定时计划，并开启了新仓库的自动导入和自动镜像',
-    caption: 'Automatic Syncing 卡片，位于“配置”的 Automation 标签页。',
+    alt: '应用中的“自动同步”卡片：每天晚上 10 点运行的定时计划，并开启了新仓库的自动导入和自动镜像',
+    caption: '“自动同步”卡片，位于“配置”的“自动化”标签页。',
   },
 
   cron: {

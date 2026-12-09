@@ -25,14 +25,14 @@ GitHub 账号会被封禁，仓库会转为私有，所有者也可能一怒之�
 
 在 **配置 → 镜像设置** 中，打开 **镜像内容**：
 
-- 启用 **Repository metadata**，并选择您关心的部分（Issue、Pull Request、标签、里程碑、Wiki）。参见[每一部分是怎么迁移过来的](/zh-cn/use-cases/mirror-github-issues-pull-requests/)，其中也说明了 Pull Request 到达后的形态。
-- 启用 **Mirror releases**；如果需要更长的 Release 附件历史，调高 **Latest releases** 的数量上限。
-- 打开 **Git LFS objects**，让二进制文件跟着仓库一起过来（前提是 Gitea 实例已启用 LFS）。老仓库有时会有[损坏的 LFS 存储，导致整个迁移失败](/zh-cn/use-cases/mirror-git-lfs-repositories/)；遇到这种情况，就为那个仓库单独关闭 LFS。
+- 启用 **仓库元数据**，并选择您关心的部分（Issue、Pull Request、标签、里程碑、Wiki）。参见[每一部分是怎么迁移过来的](/zh-cn/use-cases/mirror-github-issues-pull-requests/)，其中也说明了 Pull Request 到达后的形态。
+- 启用 **Release 与标签**；如果需要更长的 Release 附件历史，调高 **保留最新** 的数量上限。
+- 打开 **Git LFS 对象**，让二进制文件跟着仓库一起过来（前提是 Gitea 实例已启用 LFS）。老仓库有时会有[损坏的 LFS 存储，导致整个迁移失败](/zh-cn/use-cases/mirror-git-lfs-repositories/)；遇到这种情况，就为那个仓库单独关闭 LFS。
 
 ### 2. 在 Gitea 中创建一个“归档”组织
 
 1. 在 Gitea 中创建一个组织，例如 `github-archive`，给所有需要查看历史的人只读权限。
-2. 回到 Gitea Mirror 的 **配置 → 连接配置**，选择 **Preserve Structure** 策略（或者指定一个目标组织），让仓库落到这个归档组织里。
+2. 回到 Gitea Mirror 的 **配置 → 连接配置**，选择 **保留结构** 策略（或者指定一个目标组织），让仓库落到这个归档组织里。
 3. 在 Gitea 中收紧权限：禁止普通用户推送，让归档保持不可变，只由服务通过它的令牌来更新。
 
 <figure class="mt-8 flex flex-col items-center">
@@ -55,9 +55,9 @@ GitHub 账号会被封禁，仓库会转为私有，所有者也可能一怒之�
 
 ### 3. 选择保留策略和同步节奏
 
-- 在 **配置 → 自动化** 中启用 **Automatic syncing** 并设置间隔（`1h` 能让变化快的仓库保持最新；归档通常 `12h` 就够了）。
-- 打开 **仓库清理策略** 卡片，并把操作保持为 **Archive**，这样上游删除的内容会在本地保留下来，只是被标记为只读。
-- 需要更早的 Release 附件时，调高 **Latest releases** 上限，或者偶尔在 **仓库** 表格中手动同步一次。
+- 在 **配置 → 自动化** 中启用 **自动同步** 并设置间隔（`1h` 能让变化快的仓库保持最新；归档通常 `12h` 就够了）。
+- 打开 **仓库清理策略** 卡片，并把操作保持为 **归档**，这样上游删除的内容会在本地保留下来，只是被标记为只读。
+- 需要更早的 Release 附件时，调高 **保留最新** 上限，或者偶尔在 **仓库** 表格中手动同步一次。
 
 ### 4. 记录来源
 
@@ -93,11 +93,11 @@ GitHub 账号会被封禁，仓库会转为私有，所有者也可能一怒之�
 
 ### 这样能保留 Issue、Pull Request 和 Release 吗？
 
-能。在 **配置 → 镜像设置 → 镜像内容** 中启用 Repository metadata 和 Releases & tags。Pull Request 会被复制为增强版的 Issue，保留讨论和标签。
+能。在 **配置 → 镜像设置 → 镜像内容** 中启用“仓库元数据”和“Release 与标签”。Pull Request 会被复制为增强版的 Issue，保留讨论和标签。
 
 ### 如果 GitHub 上的仓库被删除或转为私有，会怎样？
 
-在自动化标签页中打开仓库清理策略卡片，使用 Archive，在本地保留一份只读副本。Delete 会严格保持镜像一致，把仓库删掉。
+在自动化标签页中打开仓库清理策略卡片，使用“归档”，在本地保留一份只读副本。“删除”会严格保持镜像一致，把仓库删掉。
 
 ### 长期需要多少存储空间？
 
