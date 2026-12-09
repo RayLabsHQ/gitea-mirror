@@ -13,6 +13,7 @@ import {
   RefreshCw,
   TriangleAlert,
 } from "lucide-react";
+import { useTranslations } from "use-intl";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { Progress } from "@/components/ui/progress";
@@ -32,7 +33,6 @@ import type {
   PlacementPreview,
   PlacementSkip,
   PlacementSummary,
-  PlacementVia,
   PlannedMove,
 } from "@/lib/mirror-placement";
 import type { PlacementItemStatus, PlacementRunItem, PlacementRunState } from "@/lib/mirror-placement-run";
@@ -42,6 +42,13 @@ const PREVIEW_PATH = withBase("/api/placement/preview");
 const RUN_PATH = withBase("/api/placement/run");
 const RENAME_KEY = "gitea-mirror:placement-rename";
 
+/** A failed request the server gave no message for; the dialog words it. */
+class RequestFailed extends Error {
+  constructor(readonly status: number) {
+    super(`Request failed (${status})`);
+  }
+}
+
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(path, {
     ...init,
@@ -49,19 +56,12 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   });
   const body = await response.json().catch(() => ({}));
   if (!response.ok || body?.success === false) {
-    throw new Error(body?.error || body?.message || `Request failed (${response.status})`);
+    const message = body?.error || body?.message;
+    if (message) throw new Error(message);
+    throw new RequestFailed(response.status);
   }
   return body as T;
 }
-
-const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
-
-const VIA_LABEL: Record<PlacementVia, string> = {
-  strategy: "",
-  organization: "set on the organization",
-  repository: "set on the repository",
-  starred: "starred",
-};
 
 function readRename(): boolean {
   try {
@@ -227,28 +227,29 @@ export function MirrorPlacementProvider({
 
 /** The footer of the Organization Structure card: always there, quiet. */
 export function MirrorPlacementFooter() {
+  const t = useTranslations("config.placement");
   const { summary, run, running, settled, count, openDialog } = usePlacement();
 
   if (!running && (!summary?.supported || summary.outOfPlace + summary.inPlace === 0)) {
-    return <FooterText icon={Info}>Strategy applies to newly mirrored repositories</FooterText>;
+    return <FooterText icon={Info}>{t("footerNewOnly")}</FooterText>;
   }
 
   return (
     <>
       {running ? (
         <FooterText icon={LoaderCircle} spin>
-          Moving mirrors: {settled} of {run!.items.length} done
+          {t("movingProgress", { settled, total: run!.items.length })}
         </FooterText>
       ) : count > 0 ? (
         <FooterText icon={TriangleAlert} tone="warning">
-          {count === 1 ? "1 mirror doesn't" : `${count} mirrors don't`} match these settings
+          {t("footerOutOfPlace", { count })}
         </FooterText>
       ) : (
-        <FooterText icon={CircleCheck}>Every mirror is where these settings put it</FooterText>
+        <FooterText icon={CircleCheck}>{t("footerInPlace")}</FooterText>
       )}
       {(running || count > 0) && (
         <Button type="button" variant="outline" size="sm" className="h-8 shrink-0 gap-1.5 text-xs" onClick={openDialog}>
-          {running ? "View" : <><MoveRight className="h-3.5 w-3.5" />Review and move</>}
+          {running ? t("view") : <><MoveRight className="h-3.5 w-3.5" />{t("reviewAndMove")}</>}
         </Button>
       )}
     </>
@@ -262,6 +263,8 @@ export function MirrorPlacementFooter() {
  * change; the card's footer stays.
  */
 export function MirrorPlacementBar() {
+  const t = useTranslations("config.placement");
+  const tc = useTranslations("common");
   const { bar, run: lastRun, running, settled, count, dismiss, openDialog } = usePlacement();
   if (!bar) return null;
 
@@ -272,21 +275,23 @@ export function MirrorPlacementBar() {
   const done = run !== null && !running;
 
   let icon = <TriangleAlert className="h-5 w-5 shrink-0 text-amber-500" />;
-  let title = `${count === 1 ? "1 mirror doesn't" : `${count} mirrors don't`} match your new settings`;
-  let detail = "The new settings apply to new mirrors. These stay where they are and keep syncing until you move them.";
+  let title = t("barOutOfPlace", { count });
+  let detail = t("barOutOfPlaceDetail");
   if (run && running) {
     icon = <LoaderCircle className="h-5 w-5 shrink-0 animate-spin text-muted-foreground" />;
-    title = `Moving mirrors: ${settled} of ${total} done`;
-    detail = "You can keep working. View shows each mirror as it moves.";
+    title = t("movingProgress", { settled, total });
+    detail = t("barRunningDetail");
   } else if (done) {
     icon = failed > 0
       ? <TriangleAlert className="h-5 w-5 shrink-0 text-amber-500" />
       : <CircleCheck className="h-5 w-5 shrink-0 text-emerald-500" />;
     title =
       moved === total
-        ? `Moved ${plural(moved, "mirror")}`
-        : `Moved ${moved} of ${total} mirrors${failed > 0 ? `, ${failed} failed` : ""}`;
-    detail = moved === total ? "Old links and clones keep working." : "The others stay where they were. View shows why.";
+        ? t("movedAll", { count: moved })
+        : failed > 0
+          ? t("movedSomeFailed", { moved, total, failed })
+          : t("movedSomeMirrors", { moved, total });
+    detail = moved === total ? t("barDoneDetail") : t("barDonePartialDetail");
   }
 
   return (
@@ -307,7 +312,7 @@ export function MirrorPlacementBar() {
         <div className="flex w-full shrink-0 items-center justify-end gap-2 sm:w-auto">
           {!(run && running) && (
             <Button type="button" variant="ghost" size="sm" onClick={dismiss}>
-              {done ? "Close" : "Not now"}
+              {done ? tc("close") : t("notNow")}
             </Button>
           )}
           <Button
@@ -316,7 +321,7 @@ export function MirrorPlacementBar() {
             className="gap-1.5"
             onClick={openDialog}
           >
-            {run ? "View" : <><MoveRight className="h-4 w-4" />Review and move</>}
+            {run ? t("view") : <><MoveRight className="h-4 w-4" />{t("reviewAndMove")}</>}
           </Button>
         </div>
       </div>
@@ -350,7 +355,7 @@ function FooterText({
 
 type View =
   | { kind: "loading" }
-  | { kind: "error"; message: string }
+  | { kind: "error"; error: unknown }
   | { kind: "preview"; preview: PlacementPreview };
 
 function MirrorPlacementDialog({
@@ -366,6 +371,8 @@ function MirrorPlacementDialog({
   onRun: (run: PlacementRunState | null) => void;
   onChanged: () => void;
 }) {
+  const t = useTranslations("config.placement");
+  const tc = useTranslations("common");
   const [rename, setRename] = useState(readRename);
   const [view, setView] = useState<View>({ kind: "loading" });
   const [starting, setStarting] = useState(false);
@@ -383,7 +390,7 @@ function MirrorPlacementDialog({
       });
       if (id === request.current) setView({ kind: "preview", preview });
     } catch (error) {
-      if (id === request.current) setView({ kind: "error", message: error instanceof Error ? error.message : String(error) });
+      if (id === request.current) setView({ kind: "error", error });
     }
   }, []);
 
@@ -414,7 +421,7 @@ function MirrorPlacementDialog({
       setBlockedAtStart(preview.blocked.length);
       setShowRun(true);
     } catch (error) {
-      setView({ kind: "error", message: error instanceof Error ? error.message : String(error) });
+      setView({ kind: "error", error });
     } finally {
       setStarting(false);
     }
@@ -444,22 +451,16 @@ function MirrorPlacementDialog({
         ) : (
           <>
             <DialogHeader className="space-y-1.5 px-6 pb-4 pt-6">
-              <DialogTitle className="pr-6">Move mirrors to match your settings</DialogTitle>
-              <DialogDescription>
-                These mirrors were created before your settings changed, so they sit somewhere else on the
-                destination. Moving transfers each one to its new place. Nothing is deleted or downloaded again.
-              </DialogDescription>
+              <DialogTitle className="pr-6">{t("dialogTitle")}</DialogTitle>
+              <DialogDescription>{t("dialogDescription")}</DialogDescription>
             </DialogHeader>
 
             <div className="flex items-start justify-between gap-4 border-y border-border bg-muted/30 px-6 pb-3.5 pt-2.5">
               <div className="space-y-0.5">
                 <label htmlFor="placement-rename" className="text-sm font-medium">
-                  Use the source name
+                  {t("renameLabel")}
                 </label>
-                <p className="text-xs text-muted-foreground">
-                  A moved mirror takes its source repository's name, like a new mirror. Archived mirrors keep
-                  theirs. Off keeps its current name.
-                </p>
+                <p className="text-xs text-muted-foreground">{t("renameHelp")}</p>
               </div>
               <Switch
                 id="placement-rename"
@@ -472,24 +473,35 @@ function MirrorPlacementDialog({
 
             <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
               {view.kind === "loading" && <LoadingView />}
-              {view.kind === "error" && <ErrorView message={view.message} onRetry={() => load(rename)} />}
+              {view.kind === "error" && (
+                <ErrorView
+                  message={
+                    view.error instanceof RequestFailed
+                      ? t("requestFailed", { status: String(view.error.status) })
+                      : view.error instanceof Error
+                        ? view.error.message
+                        : String(view.error)
+                  }
+                  onRetry={() => load(rename)}
+                />
+              )}
               {view.kind === "preview" && <PreviewView preview={view.preview} />}
             </div>
 
             <DialogFooter className="items-center gap-2 border-t border-border px-6 py-4 sm:justify-between">
               <p className="text-xs text-muted-foreground">
                 {view.kind === "preview" && view.preview.blocked.length > 0
-                  ? `${plural(view.preview.blocked.length, "blocked mirror")} ${view.preview.blocked.length === 1 ? "stays where it is" : "stay where they are"} and keep${view.preview.blocked.length === 1 ? "s" : ""} syncing.`
+                  ? t("blockedStay", { count: view.preview.blocked.length })
                   : ""}
               </p>
               <div className="flex gap-2">
                 <Button type="button" variant="outline" onClick={() => close(false)}>
-                  Cancel
+                  {tc("cancel")}
                 </Button>
                 {view.kind === "preview" && view.preview.moves.length > 0 && (
                   <Button type="button" onClick={() => start(view.preview)} disabled={starting} className="gap-1.5">
                     {starting && <LoaderCircle className="h-4 w-4 animate-spin" />}
-                    Move {plural(view.preview.moves.length, "mirror")}
+                    {t("moveMirrors", { count: view.preview.moves.length })}
                   </Button>
                 )}
               </div>
@@ -502,11 +514,12 @@ function MirrorPlacementDialog({
 }
 
 function LoadingView() {
+  const t = useTranslations("config.placement");
   return (
     <div className="space-y-3" aria-busy="true">
       <p className="flex items-center gap-2 text-sm text-muted-foreground">
         <LoaderCircle className="h-4 w-4 animate-spin" />
-        Checking each mirror on the destination
+        {t("checking")}
       </p>
       {[0, 1, 2, 3].map((index) => (
         <div key={index} className="h-9 animate-pulse rounded-md bg-muted/60" style={{ opacity: 1 - index * 0.2 }} />
@@ -516,6 +529,7 @@ function LoadingView() {
 }
 
 function ErrorView({ message, onRetry }: { message: string; onRetry: () => void }) {
+  const t = useTranslations("config.placement");
   return (
     <div className="space-y-3 rounded-md border border-destructive/30 bg-destructive/5 p-4">
       <p className="flex items-start gap-2 text-sm">
@@ -524,13 +538,14 @@ function ErrorView({ message, onRetry }: { message: string; onRetry: () => void 
       </p>
       <Button type="button" variant="outline" size="sm" onClick={onRetry} className="gap-1.5">
         <RefreshCw className="h-3.5 w-3.5" />
-        Try again
+        {t("tryAgain")}
       </Button>
     </div>
   );
 }
 
 function PreviewView({ preview }: { preview: PlacementPreview }) {
+  const t = useTranslations("config.placement");
   const groups = useMemo(() => {
     const byOwner = new Map<string, PlannedMove[]>();
     for (const move of preview.moves) {
@@ -544,9 +559,9 @@ function PreviewView({ preview }: { preview: PlacementPreview }) {
     return (
       <div className="flex flex-col items-center gap-2 py-8 text-center">
         <CircleCheck className="h-8 w-8 text-emerald-500" />
-        <p className="text-sm font-medium">Every mirror is where your settings put it</p>
+        <p className="text-sm font-medium">{t("allInPlace")}</p>
         {preview.skipped.length > 0 && (
-          <p className="text-xs text-muted-foreground">{plural(preview.skipped.length, "mirror")} left out, listed below.</p>
+          <p className="text-xs text-muted-foreground">{t("leftOutBelow", { count: preview.skipped.length })}</p>
         )}
         {preview.skipped.length > 0 && <div className="w-full pt-4 text-left"><SkippedSection skipped={preview.skipped} /></div>}
       </div>
@@ -556,22 +571,22 @@ function PreviewView({ preview }: { preview: PlacementPreview }) {
   return (
     <div className="space-y-5">
       <div className="flex flex-wrap gap-2 text-xs">
-        <Stat tone="strong">{plural(preview.moves.length, "mirror")} to move</Stat>
-        {preview.blocked.length > 0 && <Stat tone="amber">{preview.blocked.length} blocked</Stat>}
-        {preview.skipped.length > 0 && <Stat>{preview.skipped.length} left out</Stat>}
-        {preview.inPlace > 0 && <Stat>{preview.inPlace} already in place</Stat>}
+        <Stat tone="strong">{t("statToMove", { count: preview.moves.length })}</Stat>
+        {preview.blocked.length > 0 && <Stat tone="amber">{t("statBlocked", { count: preview.blocked.length })}</Stat>}
+        {preview.skipped.length > 0 && <Stat>{t("statLeftOut", { count: preview.skipped.length })}</Stat>}
+        {preview.inPlace > 0 && <Stat>{t("statInPlace", { count: preview.inPlace })}</Stat>}
       </div>
 
 
       {groups.length > 0 && (
-        <Section title="Will move" count={preview.moves.length} defaultOpen>
+        <Section title={t("sectionWillMove")} count={preview.moves.length} defaultOpen>
           <div className="space-y-4">
             {groups.map(([owner, moves]) => (
               <div key={owner}>
                 <div className="mb-1.5 flex items-center gap-2">
                   <span className="font-mono text-[13px] font-semibold">{owner}</span>
                   <OwnerBadge state={moves[0].kind === "record" ? undefined : moves[0].ownerState} />
-                  <span className="text-xs text-muted-foreground">{plural(moves.length, "mirror")}</span>
+                  <span className="text-xs text-muted-foreground">{t("mirrorCount", { count: moves.length })}</span>
                 </div>
                 <ul className="divide-y divide-border rounded-md border border-border">
                   {moves.map((move) => (
@@ -585,7 +600,7 @@ function PreviewView({ preview }: { preview: PlacementPreview }) {
       )}
 
       {preview.blocked.length > 0 && (
-        <Section title="Blocked" count={preview.blocked.length} tone="amber" defaultOpen>
+        <Section title={t("sectionBlocked")} count={preview.blocked.length} tone="amber" defaultOpen>
           <ul className="divide-y divide-amber-500/15">
             {preview.blocked.map((entry) => (
               <BlockedRow key={entry.id} entry={entry} />
@@ -597,9 +612,9 @@ function PreviewView({ preview }: { preview: PlacementPreview }) {
       {preview.skipped.length > 0 && <SkippedSection skipped={preview.skipped} />}
 
       <ul className="space-y-1.5 rounded-md bg-muted/40 p-3 text-xs text-muted-foreground">
-        <Note>Old links and clones keep working: the destination sends the old address on to the new one until another repository takes it.</Note>
-        <Note>Access given through the old organization's teams does not come along. Collaborators on a repository do.</Note>
-        <Note>Organizations left empty stay on the destination.</Note>
+        <Note>{t("noteOldLinks")}</Note>
+        <Note>{t("noteTeams")}</Note>
+        <Note>{t("noteEmptyOrgs")}</Note>
       </ul>
     </div>
   );
@@ -632,15 +647,20 @@ function Stat({ tone, children }: { tone?: "strong" | "green" | "amber" | "red";
 }
 
 function OwnerBadge({ state }: { state?: PlannedMove["ownerState"] }) {
+  const t = useTranslations("config.placement");
   if (state === "new-organization") {
     return (
       <span className="rounded border border-foreground/20 bg-muted px-1.5 py-px text-[11px] font-medium text-foreground">
-        new organization
+        {t("ownerNewOrganization")}
       </span>
     );
   }
   if (state === "account") {
-    return <span className="rounded border border-border px-1.5 py-px text-[11px] text-muted-foreground">your account</span>;
+    return (
+      <span className="rounded border border-border px-1.5 py-px text-[11px] text-muted-foreground">
+        {t("ownerAccount")}
+      </span>
+    );
   }
   return null;
 }
@@ -688,22 +708,23 @@ function Path({ value, strong }: { value: string; strong?: boolean }) {
 }
 
 function MoveRow({ move }: { move: PlannedMove }) {
+  const t = useTranslations("config.placement");
   const details: string[] = [];
   if (move.kind === "record" && move.note) details.push(move.note);
   else {
-    if (move.keptNameBecause) details.push(`Keeps its name: ${move.keptNameBecause}`);
+    if (move.keptNameBecause) details.push(t("keepsName", { reason: move.keptNameBecause }));
     if (move.note) details.push(move.note);
   }
-  const via = VIA_LABEL[move.via];
+  const via = move.via === "strategy" ? "" : t(`via.${move.via}`);
   return (
     <li className="px-3 py-2">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
         <Path value={move.from} />
         <ArrowRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60" />
         <Path value={move.to} strong />
-        {move.renamed && <Tag>renamed</Tag>}
-        {move.archived && <Tag>archived</Tag>}
-        {move.kind === "record" && <Tag>nothing to move</Tag>}
+        {move.renamed && <Tag>{t("tagRenamed")}</Tag>}
+        {move.archived && <Tag>{t("tagArchived")}</Tag>}
+        {move.kind === "record" && <Tag>{t("tagNothingToMove")}</Tag>}
         {via && <Tag subtle>{via}</Tag>}
       </div>
       {details.map((detail) => (
@@ -746,8 +767,9 @@ function BlockedRow({ entry }: { entry: BlockedMove }) {
 }
 
 function SkippedSection({ skipped }: { skipped: PlacementSkip[] }) {
+  const t = useTranslations("config.placement");
   return (
-    <Section title="Left out" count={skipped.length}>
+    <Section title={t("sectionLeftOut")} count={skipped.length}>
       <ul className="space-y-1 rounded-md border border-border p-3">
         {skipped.map((entry) => (
           <li key={entry.id} className="flex flex-wrap gap-x-2 text-xs">
@@ -792,6 +814,8 @@ function RunView({
   onCheckAgain: () => void;
   onClose: () => void;
 }) {
+  const t = useTranslations("config.placement");
+  const tc = useTranslations("common");
   const total = run.items.length;
   const count = (status: PlacementItemStatus) => run.items.filter((item) => item.status === status).length;
   const settled = run.items.filter((item) => item.status !== "waiting" && item.status !== "moving").length;
@@ -803,11 +827,11 @@ function RunView({
 
   const title = !done
     ? run.state === "checking"
-      ? "Checking again before moving"
-      : `Moving mirrors: ${settled} of ${total} done`
+      ? t("runChecking")
+      : t("movingProgress", { settled, total })
     : moved === total
-      ? `Moved ${plural(moved, "mirror")}`
-      : `Moved ${moved} of ${total}`;
+      ? t("movedAll", { count: moved })
+      : t("movedSome", { moved, total });
 
   return (
     <>
@@ -820,21 +844,18 @@ function RunView({
               className="h-1.5"
               indicatorClassName="bg-primary duration-500"
             />
-            <DialogDescription>You can close this; the move keeps going and the card shows its progress.</DialogDescription>
+            <DialogDescription>{t("runDescription")}</DialogDescription>
           </>
         ) : (
           <div className="flex flex-wrap gap-2 text-xs">
-            {moved > 0 && <Stat tone="green">{moved} moved</Stat>}
-            {count("pending") > 0 && <Stat tone="amber">{count("pending")} waiting for acceptance</Stat>}
-            {count("failed") > 0 && <Stat tone="red">{count("failed")} failed</Stat>}
-            {count("skipped") > 0 && <Stat>{count("skipped")} not moved</Stat>}
+            {moved > 0 && <Stat tone="green">{t("statMoved", { count: moved })}</Stat>}
+            {count("pending") > 0 && <Stat tone="amber">{t("statPending", { count: count("pending") })}</Stat>}
+            {count("failed") > 0 && <Stat tone="red">{t("statFailed", { count: count("failed") })}</Stat>}
+            {count("skipped") > 0 && <Stat>{t("statNotMoved", { count: count("skipped") })}</Stat>}
           </div>
         )}
         {done && blocked > 0 && (
-          <p className="text-sm text-muted-foreground">
-            {blocked === 1 ? "1 blocked mirror stayed where it is" : `${blocked} blocked mirrors stayed where they are`}{" "}
-            and {blocked === 1 ? "keeps" : "keep"} syncing. Check again to see what holds {blocked === 1 ? "it" : "them"} back.
-          </p>
+          <p className="text-sm text-muted-foreground">{t("blockedStayed", { count: blocked })}</p>
         )}
         {run.stoppedBecause && (
           <p className="flex gap-2 rounded-md border border-destructive/30 bg-destructive/5 p-2.5 text-sm">
@@ -852,11 +873,11 @@ function RunView({
         {done && (
           <Button type="button" variant="outline" onClick={onCheckAgain} className="gap-1.5">
             <RefreshCw className="h-3.5 w-3.5" />
-            Check again
+            {t("checkAgain")}
           </Button>
         )}
         <Button type="button" onClick={onClose} variant={done ? "default" : "outline"}>
-          {done ? "Done" : "Close"}
+          {done ? tc("done") : tc("close")}
         </Button>
       </DialogFooter>
     </>

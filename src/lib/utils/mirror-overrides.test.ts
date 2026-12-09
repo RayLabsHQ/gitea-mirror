@@ -15,7 +15,6 @@ import {
   MIRROR_GATING_REASONS,
   MIRROR_OVERRIDE_CHOICE_KEYS,
   MIRROR_OVERRIDE_KEYS,
-  MIRROR_OVERRIDE_LABELS,
   MIRROR_OVERRIDE_LIMIT_KEYS,
   MIRROR_OVERRIDE_PATTERN_KEYS,
   mirrorOptionsToFlags,
@@ -43,8 +42,12 @@ import {
   STARRED_CLAMPED_KEYS,
   UI_MIRROR_OVERRIDE_KEYS,
 } from "./mirror-overrides";
+import en from "@/i18n/messages/en.json";
 import type { Config } from "@/types/config";
 import type { Repository } from "@/lib/db/schema";
+
+// The dialog's row labels live in the English catalog.
+const MIRROR_OVERRIDE_LABELS: Record<string, string> = en.config.overrides.labels;
 
 /** Minimal config carrying just the flags the resolver reads. */
 function makeConfig(
