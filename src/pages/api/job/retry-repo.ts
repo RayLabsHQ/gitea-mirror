@@ -21,6 +21,7 @@ import { runInBackground } from "@/lib/utils/background-task";
 import { createMirrorJob } from "@/lib/helpers";
 import { createSecureErrorResponse } from "@/lib/utils";
 import { requireAuthenticatedUserId } from "@/lib/auth-guards";
+import { holdBackBlockedRepositories } from "@/lib/organization-block";
 
 export const POST: APIRoute = async ({ request, locals }) => {
   try {
@@ -70,7 +71,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     }
 
     // Fetch repositories
-    const repos = await db
+    const listedRepos = await db
       .select()
       .from(repositories)
       .where(
@@ -80,12 +81,17 @@ export const POST: APIRoute = async ({ request, locals }) => {
         )
       );
 
-    if (!repos.length) {
+    if (!listedRepos.length) {
       return new Response(
         JSON.stringify({ error: "No repositories found for the given IDs." }),
         { status: 404, headers: { "Content-Type": "application/json" } }
       );
     }
+
+    // A blocked organization's name belongs to another account now, so its
+    // repositories' clone URLs would pull that account's repositories (#714).
+    const repos = await holdBackBlockedRepositories(listedRepos, userId, "Retry");
+    if (repos instanceof Response) return repos;
 
     // Start background retry with parallel processing
     runInBackground("Retry", async () => {

@@ -61,6 +61,7 @@ const mockDb = {
             limit: mock(() => Promise.resolve(mockConfigRow))
           };
         }
+        if (table === mockOrganizations) return Promise.resolve(mockOrgRows);
         // Return repositories for repositories table
         return Promise.resolve(mockRepoRows);
       })
@@ -70,13 +71,16 @@ const mockDb = {
 
 const mockConfigs = {};
 const mockRepositories = {};
+const mockOrganizations = {};
+/** Organization rows the block check reads (#714). */
+let mockOrgRows: { normalizedName: string; errorMessage: string | null }[] = [];
 
 if (isChild) mock.module("@/lib/db", () => ({
   db: mockDb,
   configs: mockConfigs,
   repositories: mockRepositories,
   users: {},
-  organizations: {},
+  organizations: mockOrganizations,
   mirrorJobs: {},
   events: {},
   accounts: {},
@@ -250,5 +254,29 @@ describe.skipIf(!isChild)("Repository Mirroring API", () => {
     expect(data.success).toBe(true);
     expect(data.message).toBe("Mirror job started.");
     expect(data.repositories).toBeDefined();
+  });
+
+  test("returns 409 and mirrors nothing when the repositories' organization is blocked", async () => {
+    const reason = "acme on the source now belongs to a different account. Nothing is imported for it.";
+    const repoRows = mockRepoRows.map((repo) => ({ ...repo }));
+    mockRepoRows.forEach((repo: any) => { repo.organization = "acme"; });
+    mockOrgRows = [{ normalizedName: "acme", errorMessage: reason }];
+    mockProcessWithResilience.mockClear();
+    try {
+      const request = new Request("http://localhost/api/job/mirror-repo", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ repositoryIds: ["repo-id-1", "repo-id-2"] }),
+      });
+
+      const response = await POST({ request, locals: { session: { userId: "user-id" } } } as any);
+
+      expect(response.status).toBe(409);
+      expect((await response.json()).error).toBe(reason);
+      expect(mockProcessWithResilience).not.toHaveBeenCalled();
+    } finally {
+      mockRepoRows.splice(0, mockRepoRows.length, ...repoRows);
+      mockOrgRows = [];
+    }
   });
 });

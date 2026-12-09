@@ -12,6 +12,7 @@ import type { Config } from "@/types/config";
 import { createMirrorJob } from "@/lib/helpers";
 import { isRateLimitError } from "@/lib/rate-limit-gate";
 import { runInBackground } from "@/lib/utils/background-task";
+import { holdBackBlockedRepositories } from "@/lib/organization-block";
 
 interface ApproveSyncRequest {
   repositoryIds: string[];
@@ -116,12 +117,17 @@ export const POST: APIRoute = async ({ request, locals }) => {
     // action === "approve": create backup first (safety), then trigger sync
     const decryptedConfig = decryptConfigTokens(config as unknown as Config);
 
+    // A blocked organization's name belongs to another account now, so its
+    // repositories' clone URLs would pull that account's repositories (#714).
+    const approvable = await holdBackBlockedRepositories(repos, userId, "Approve sync");
+    if (approvable instanceof Response) return approvable;
+
     // Claim the rows before the background work starts: one conditional UPDATE
     // per repository, so the status flips to "syncing" immediately (the UI asks
     // for that) without stealing a row that a mirror or sync already owns
     // (#417). The sync itself is then told the row is claimed.
     const claimedRepos: typeof repos = [];
-    for (const repo of repos) {
+    for (const repo of approvable) {
       const claimed = await db
         .update(repositories)
         .set({
