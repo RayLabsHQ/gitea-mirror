@@ -1,5 +1,6 @@
 import * as React from "react";
 import { ChevronDown } from "lucide-react";
+import { useTranslations } from "use-intl";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Checkbox } from "@/components/ui/checkbox";
 import { selectTriggerClassName } from "@/components/ui/select";
@@ -8,9 +9,42 @@ import {
   REPOSITORY_STATUSES,
   formatStatusFilter,
   parseStatusFilter,
-  statusFilterSummary,
-  statusLabel,
 } from "@/lib/repository-status-filter";
+import type { ActivityStatus } from "@/types/Repository";
+
+/** A status's name in the interface language. */
+export function useStatusLabel(): (status: string) => string {
+  const tStatus = useTranslations("status");
+  return React.useCallback((status: string) => tStatus(status as ActivityStatus), [tStatus]);
+}
+
+/**
+ * What a status filter's button says, in the interface language: the
+ * translated counterpart of statusFilterSummary from
+ * @/lib/repository-status-filter. None or every status selected shows
+ * everything.
+ */
+export function useStatusFilterSummary(): (
+  value: string | null | undefined,
+  statuses?: readonly string[]
+) => string {
+  const t = useTranslations("repositories.statusFilter");
+  const statusLabel = useStatusLabel();
+  return React.useCallback(
+    (value: string | null | undefined, statuses: readonly string[] = REPOSITORY_STATUSES) => {
+      const selected = parseStatusFilter(value, statuses);
+      const total = statuses.length;
+      if (selected.length === 0 || selected.length === total) return t("allStatuses");
+      if (selected.length === 1) return statusLabel(selected[0]);
+      if (selected.length === total - 1) {
+        const missing = statuses.find((status) => !selected.includes(status))!;
+        return t("allBut", { status: statusLabel(missing) });
+      }
+      return t("someStatuses", { count: selected.length });
+    },
+    [t, statusLabel]
+  );
+}
 
 /**
  * Status filter for the Repositories page (#580) and the Activity Log
@@ -34,6 +68,10 @@ export function StatusFilter({
   statuses?: readonly string[];
   className?: string;
 }) {
+  const t = useTranslations("repositories.statusFilter");
+  const tCommon = useTranslations("common");
+  const statusLabel = useStatusLabel();
+  const statusFilterSummary = useStatusFilterSummary();
   const [open, setOpen] = React.useState(false);
   const selected = parseStatusFilter(value, statuses);
   const selectedSet = new Set<string>(selected);
@@ -51,7 +89,7 @@ export function StatusFilter({
       <PopoverTrigger asChild>
         <button
           type="button"
-          aria-label={`Status: ${statusFilterSummary(value, statuses)}`}
+          aria-label={t("ariaLabel", { summary: statusFilterSummary(value, statuses) })}
           aria-expanded={open}
           title={showsEverything ? undefined : selected.map(statusLabel).join(", ")}
           className={cn(selectTriggerClassName, "h-10 w-full lg:w-[170px]", className)}
@@ -75,7 +113,7 @@ export function StatusFilter({
       <PopoverContent align="start" className="w-[max(15rem,var(--radix-popover-trigger-width))] p-0">
         <div
           role="group"
-          aria-label="Statuses"
+          aria-label={t("groupLabel")}
           className="max-h-[calc(var(--radix-popover-content-available-height)-2.75rem)] overflow-y-auto p-1"
         >
           {statuses.map((status) => {
@@ -110,7 +148,7 @@ export function StatusFilter({
             onClick={() => onChange(formatStatusFilter(statuses, statuses))}
             disabled={selected.length === statuses.length}
           >
-            Select all
+            {tCommon("selectAll")}
           </button>
           <button
             type="button"
@@ -118,7 +156,7 @@ export function StatusFilter({
             onClick={() => onChange("")}
             disabled={selected.length === 0}
           >
-            Clear
+            {tCommon("clear")}
           </button>
         </div>
       </PopoverContent>
