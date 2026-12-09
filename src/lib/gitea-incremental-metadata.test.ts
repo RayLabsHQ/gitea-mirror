@@ -232,6 +232,8 @@ interface GitHubData {
   timeline?: Record<number, any[]>;
   /** Review comments by pull request number. */
   reviewComments?: Record<number, any[]>;
+  /** pulls.listReviewComments throws GitHub's 502 for these numbers. */
+  failReviewCommentsFor?: number[];
   /** The timeline listing throws for these numbers. */
   failTimelineFor?: number[];
   /** What repos.get returns; it throws when unset. */
@@ -312,18 +314,10 @@ function fakeOctokit(data: GitHubData) {
     },
     listReviewComments: async (params: any) => {
       calls.push({ endpoint: "pulls.listReviewComments", params });
+      if (data.failReviewCommentsFor?.includes(params.pull_number)) {
+        throw Object.assign(new Error("Server Error"), { status: 502 });
+      }
       return { data: data.reviewComments?.[params.pull_number] ?? [] };
-    },
-    listReviewCommentsForRepo: async (params: any) => {
-      calls.push({ endpoint: "pulls.listReviewCommentsForRepo", params });
-      return {
-        data: Object.entries(data.reviewComments ?? {}).flatMap(([number, comments]) =>
-          comments.map((comment) => ({
-            pull_request_url: `https://api.github.com/repos/acme/demo/pulls/${number}`,
-            ...comment,
-          }))
-        ),
-      };
     },
     listFiles: async (params: any) => {
       calls.push({ endpoint: "pulls.listFiles", params });
@@ -1523,13 +1517,34 @@ describe.skipIf(!isChild)("pull request comments and reviews (#630)", () => {
     expect(github.callsTo("issues.listForRepo")).toHaveLength(0);
     expect(github.callsTo("pulls.get")).toHaveLength(0);
     expect(github.callsTo("issues.listEventsForTimeline")).toHaveLength(2);
-    // One listing for the whole repository, not one per pull request.
-    expect(github.callsTo("pulls.listReviewCommentsForRepo")).toHaveLength(1);
-    expect(github.callsTo("pulls.listReviewComments")).toHaveLength(0);
+    // Each pull request lists its own line comments (#703).
+    expect(github.callsTo("pulls.listReviewComments").map((c) => c.params.pull_number).sort()).toEqual([5, 6]);
     expect(gitea.postedComments(21)).toHaveLength(3);
     expect(gitea.postedComments(22)).toHaveLength(0);
     expect(cursor?.comments).toBe(true);
     expect(cursor!.lastFullPassStartedAt).toBe(cursor!.lastPassStartedAt);
+  });
+
+  it("lists each pull request's own line comments, so one GitHub fails to list leaves the others alone (#703)", async () => {
+    const gitea = fakeGitea([
+      { number: 21, title: "[PR #5] PR 5" },
+      { number: 22, title: "[PR #6] PR 6" },
+    ]);
+    const github = fakeOctokit({
+      issueListing: [],
+      pullListing: [ghPull(5, { updated_at: old }), ghPull(6, { updated_at: old })],
+      timeline: { 5: timeline, 6: timeline },
+      reviewComments: { 5: [lineComment], 6: [lineComment] },
+      failReviewCommentsFor: [5],
+    });
+
+    await run(github, unflagged());
+
+    // Asked once each: the 502 for #5 does not send #6 back to GitHub, and
+    // nothing lists the whole repository's review comments.
+    expect(github.callsTo("pulls.listReviewComments").map((c) => c.params.pull_number).sort()).toEqual([5, 6]);
+    expect(gitea.postedComments(21)).toHaveLength(0);
+    expect(gitea.postedComments(22)).toHaveLength(3);
   });
 
   it("does not look at unchanged pull requests again once caught up", async () => {
@@ -2161,5 +2176,135 @@ describe.skipIf(!isChild)("details read through GraphQL", () => {
     // Issue 2 has no comments, so it is not asked about.
     expect(query).toContain("n1: issue(number: 1)");
     expect(query).not.toContain("number: 2)");
+  });
+});
+
+describe.skipIf(!isChild)("items that keep failing wait before the next try (#701)", () => {
+  const hoursAgo = (hours: number) => new Date(Date.now() - hours * 60 * 60 * 1000).toISOString();
+  /** Makes Gitea refuse to create the issue whose body or title holds `marker`; counts the refusals. */
+  const refuseCreate = (marker: string) => {
+    let refused = 0;
+    const original = globalThis.fetch;
+    globalThis.fetch = (async (input: any, init?: any) => {
+      const url = typeof input === "string" ? input : String(input);
+      if (
+        String(init?.method ?? "GET").toUpperCase() === "POST" &&
+        url === `${DEST_API}/issues` &&
+        String(init?.body ?? "").includes(marker)
+      ) {
+        refused++;
+        return new Response("boom", { status: 500 });
+      }
+      return original(input, init);
+    }) as unknown as typeof fetch;
+    return () => refused;
+  };
+  const runIssues = (github: ReturnType<typeof fakeOctokit>, passProgress?: MetadataPassProgress) => {
+    const saved: Array<MetadataPassProgress | undefined> = [];
+    const done = mirrorGitRepoIssuesToGitea({
+      config,
+      octokit: github.octokit,
+      repository,
+      giteaOwner: DEST_OWNER,
+      giteaRepoName: DEST_REPO,
+      syncCursor: recentCursor(),
+      passProgress,
+      onPassProgress: (progress) => void saved.push(progress),
+    });
+    return done.then((cursor) => ({ cursor, progress: saved.at(-1) }));
+  };
+
+  it("leaves a failed issue alone until its wait is over, holding the watermark meanwhile", async () => {
+    const listing = [ghIssue(1), ghIssue(2)];
+    fakeGitea([]);
+    const firstRefusals = refuseCreate("[GH-ISSUE #2]");
+    const first = await runIssues(fakeOctokit({ issueListing: listing }));
+    expect(first.cursor).toBeUndefined();
+    expect(firstRefusals()).toBeGreaterThan(0);
+    expect(first.progress!.retryWaits).toEqual({ "2": { attempts: 1, failedAt: expect.any(String) } });
+
+    // The next sync, an hour too early: #2 is not tried, the watermark stays.
+    fakeGitea([{ number: 11, title: "[GH-ISSUE #1] Issue 1" }]);
+    const secondRefusals = refuseCreate("[GH-ISSUE #2]");
+    const second = await runIssues(fakeOctokit({ issueListing: listing }), first.progress);
+    expect(second.cursor).toBeUndefined();
+    expect(secondRefusals()).toBe(0);
+    expect(second.progress!.retryWaits).toEqual(first.progress!.retryWaits);
+
+    // Its wait is over and Gitea takes it: the pass completes with nothing left to wait for.
+    const gitea = fakeGitea([{ number: 11, title: "[GH-ISSUE #1] Issue 1" }]);
+    const due = { ...second.progress!, retryWaits: { "2": { attempts: 1, failedAt: hoursAgo(2) } } };
+    const third = await runIssues(fakeOctokit({ issueListing: listing }), due);
+    expect(gitea.createdTitles()).toEqual(["[GH-ISSUE #2] Issue 2"]);
+    expect(third.cursor).toBeDefined();
+    expect(third.cursor!.retryWaits).toBeUndefined();
+  });
+
+  it("tries a failed issue right away when it changed on GitHub since", async () => {
+    const gitea = fakeGitea([]);
+    const progress: MetadataPassProgress = {
+      mode: "incremental",
+      since: hoursAgo(3),
+      startedAt: hoursAgo(3),
+      done: [],
+      retryWaits: { "2": { attempts: 4, failedAt: hoursAgo(1) } },
+    };
+    const { cursor } = await runIssues(
+      fakeOctokit({ issueListing: [ghIssue(2, { updated_at: new Date().toISOString() })] }),
+      progress
+    );
+    expect(gitea.createdTitles()).toEqual(["[GH-ISSUE #2] Issue 2"]);
+    expect(cursor).toBeDefined();
+  });
+
+  describe("pull request issues GitHub did not give everything for", () => {
+    const BASIC_BODY = "**Original Pull Request:** https://github.com/acme/demo/pull/5\n\n**State:** open\n**Merged:** No";
+    const sync = (github: ReturnType<typeof fakeOctokit>, syncCursor: MetadataSyncCursor = recentCursor()) =>
+      mirrorGitRepoPullRequestsToGitea({
+        config,
+        octokit: github.octokit,
+        repository,
+        giteaOwner: DEST_OWNER,
+        giteaRepoName: DEST_REPO,
+        syncCursor,
+      });
+
+    it("waits longer after each failed try, then clears the wait once the issue is complete", async () => {
+      fakeGitea([{ number: 21, title: "[PR #5] PR 5", body: BASIC_BODY }]);
+      const first = fakeOctokit({ issueListing: [], failDetailFor: [5] });
+      const cursor1 = await sync(first);
+      expect(first.callsTo("pulls.get")).toHaveLength(1);
+      expect(cursor1!.retryWaits).toEqual({ "5": { attempts: 1, failedAt: expect.any(String) } });
+
+      // Right after: not asked about at all.
+      fakeGitea([{ number: 21, title: "[PR #5] PR 5", body: BASIC_BODY }]);
+      const second = fakeOctokit({ issueListing: [], failDetailFor: [5] });
+      const cursor2 = await sync(second, cursor1!);
+      expect(second.callsTo("pulls.get")).toHaveLength(0);
+      expect(cursor2!.retryWaits).toEqual(cursor1!.retryWaits);
+
+      // An hour later it fails again: the wait doubles.
+      fakeGitea([{ number: 21, title: "[PR #5] PR 5", body: BASIC_BODY }]);
+      const third = fakeOctokit({ issueListing: [], failDetailFor: [5] });
+      const cursor3 = await sync(third, { ...cursor2!, retryWaits: { "5": { attempts: 1, failedAt: hoursAgo(1) } } });
+      expect(third.callsTo("pulls.get")).toHaveLength(1);
+      expect(cursor3!.retryWaits!["5"].attempts).toBe(2);
+
+      // Two hours after that GitHub answers: the issue is complete and the wait is gone.
+      const gitea = fakeGitea([{ number: 21, title: "[PR #5] PR 5", body: BASIC_BODY }]);
+      const fourth = fakeOctokit({ issueListing: [] });
+      const cursor4 = await sync(fourth, { ...cursor3!, retryWaits: { "5": { attempts: 2, failedAt: hoursAgo(2) } } });
+      expect(fourth.callsTo("pulls.get")).toHaveLength(1);
+      const edits = gitea.requests.filter((r) => r.method === "PATCH" && r.url === `${DEST_API}/issues/21`);
+      expect(pullRequestBodyKind(JSON.parse(edits[0].body!).body)).toBe("full");
+      expect(cursor4!.retryWaits).toBeUndefined();
+    });
+
+    it("never waits more than a day", async () => {
+      fakeGitea([{ number: 21, title: "[PR #5] PR 5", body: BASIC_BODY }]);
+      const github = fakeOctokit({ issueListing: [], failDetailFor: [5] });
+      await sync(github, { ...recentCursor(), retryWaits: { "5": { attempts: 30, failedAt: hoursAgo(24) } } });
+      expect(github.callsTo("pulls.get")).toHaveLength(1);
+    });
   });
 });

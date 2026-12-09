@@ -450,17 +450,32 @@ describe.skipIf(!isChild)("the sweep", () => {
 
     expect(world.issues[0].body).toBe(`![a](${UPLOAD_A})`);
     expect(state.uploadsCheckedAt).toBeString();
-    expect(state.uploadsRetry).toEqual({ issues: [1], comments: [] });
+    expect(state.uploadsRetry).toEqual({
+      issues: [1],
+      comments: [],
+      waits: { i1: { attempts: 1, failedAt: expect.any(String) } },
+    });
     expect(logs.warn).toEqual([
-      "[Uploads] 1 file could not be copied this time because GitHub had a problem on its side (500 Internal Server Error); trying again next sync. LOG_LEVEL=debug lists each file",
+      "[Uploads] 1 file could not be copied this time because GitHub had a problem on its side (500 Internal Server Error); trying again later. LOG_LEVEL=debug lists each file",
     ]);
     expect(logs.log).toEqual([]);
     expect(logs.debug).toContain(
-      `[Uploads] Could not download ${UPLOAD_A}: GitHub had a problem on its side (500 Internal Server Error). Trying again next sync`
+      `[Uploads] Could not download ${UPLOAD_A}: GitHub had a problem on its side (500 Internal Server Error). Trying again later`
     );
 
-    // GitHub answers now. The issue is older than the sweep's window, so only
-    // the retry list brings it back.
+    // A sweep right after leaves it alone while its wait lasts (#701): no
+    // download, no warning, still on the list with the same wait.
+    const firstWait = state.uploadsRetry!.waits!.i1;
+    world.requests.length = 0;
+    logs.warn.length = 0;
+    await (await copierFor(world)).sweep(state);
+    expect(world.requests.some((request) => request.url.includes(UUID_A))).toBe(false);
+    expect(logs.warn).toEqual([]);
+    expect(state.uploadsRetry).toEqual({ issues: [1], comments: [], waits: { i1: firstWait } });
+
+    // An hour later GitHub answers. The issue is older than the sweep's
+    // window, so only the retry list brings it back.
+    state.uploadsRetry!.waits!.i1 = { attempts: 1, failedAt: new Date(Date.now() - 61 * 60_000).toISOString() };
     delete uploads[UUID_A].status;
     await (await copierFor(world)).sweep(state);
 
@@ -510,7 +525,7 @@ describe.skipIf(!isChild)("the summary line", () => {
       "Copied 1 file uploaded on GitHub to Gitea (2 KB). 4 files stay linked to GitHub: 1 no longer on GitHub, " +
         "2 too large (over 25 MB), 1 of a type Gitea does not accept. 3 files could not be copied this time " +
         "(2 because GitHub had a problem on its side (502 Bad Gateway), 1 because the download from GitHub stalled or took too long); " +
-        "trying again next sync. LOG_LEVEL=debug lists each file"
+        "trying again later. LOG_LEVEL=debug lists each file"
     );
     expect(describeUploadCounts({ ...none, attachmentsOff: 1 }, { destination: "Gitea" })).toBe(
       "1 file stays linked to GitHub: 1 because attachments are turned off on Gitea. LOG_LEVEL=debug lists each file"

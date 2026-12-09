@@ -25,51 +25,47 @@ FROM base AS pruner
 COPY package.json ./
 COPY bun.lock* ./
 RUN bun install --production --omit=peer --frozen-lockfile
+# astro brings its build toolchain along as dependencies: vite with rolldown,
+# esbuild and lightningcss, the React plugin's babel, tailwind, svgo and the
+# .astro compiler. The server never imports them, so they go, together with
+# type definitions and the musl builds of native packages (the runtime below
+# is glibc). This runs here, before the runner copies node_modules: deleting
+# them in a later layer would leave them in the image.
+RUN rm -rf node_modules/vite node_modules/rollup node_modules/@rollup \
+  node_modules/rolldown node_modules/@rolldown \
+  node_modules/esbuild node_modules/@esbuild \
+  node_modules/lightningcss node_modules/lightningcss-* \
+  node_modules/@babel node_modules/caniuse-lite \
+  node_modules/tailwindcss node_modules/@tailwindcss \
+  node_modules/svgo \
+  node_modules/@astrojs/compiler-binding node_modules/@astrojs/compiler-binding-* \
+  node_modules/@astrojs/compiler-rs \
+  node_modules/@types \
+  node_modules/*-musl node_modules/@*/*-musl node_modules/@img/*linuxmusl*
 
 # ----------------------------
-# Build git-lfs from source with patched Go to resolve Go stdlib CVEs
-FROM debian:trixie-slim AS git-lfs-builder
-RUN apt-get update && apt-get -y upgrade && apt-get install -y --no-install-recommends \
-  wget ca-certificates git make \
-  && rm -rf /var/lib/apt/lists/*
-ARG GO_VERSION=1.27.3
-ARG GIT_LFS_VERSION=3.7.1
-# Pinned rather than @latest: a cached layer kept an old @latest resolution
-# after golang.org/x/crypto 0.56.0 fixed CVE-2026-56855 and CVE-2026-78662.
-# x/crypto and x/net need Go 1.26 or newer, hence the toolchain above.
-# x/net 0.62.0 requires x/crypto 0.58.0, so bump the two together.
-ARG GO_X_CRYPTO_VERSION=v0.58.0
-ARG GO_X_NET_VERSION=v0.62.0
-RUN ARCH="$(dpkg --print-architecture)" \
-  && wget -qO /tmp/go.tar.gz "https://go.dev/dl/go${GO_VERSION}.linux-${ARCH}.tar.gz" \
-  && tar -C /usr/local -xzf /tmp/go.tar.gz \
-  && rm /tmp/go.tar.gz
-ENV PATH="/usr/local/go/bin:/root/go/bin:${PATH}"
-# Force using our installed Go (not the version in go.mod toolchain directive)
-ENV GOTOOLCHAIN=local
-RUN git clone --branch "v${GIT_LFS_VERSION}" --depth 1 https://github.com/git-lfs/git-lfs.git /tmp/git-lfs \
-  && cd /tmp/git-lfs \
-  && go get "golang.org/x/crypto@${GO_X_CRYPTO_VERSION}" \
-  && go get "golang.org/x/net@${GO_X_NET_VERSION}" \
-  && go mod tidy \
-  && make \
-  && install -m 755 /tmp/git-lfs/bin/git-lfs /usr/local/bin/git-lfs
-
-# ----------------------------
-FROM oven/bun:1.4.5-debian@sha256:3dddea58e1f8f2240eca906b023fedb944f9a8352515a35309fd0c879fe00aaa AS runner
+# The runtime is Wolfi, a minimal glibc distribution that follows upstream
+# releases closely, so git and the libraries it loads carry current fixes.
+# Debian's git also pulls in perl and expat, which kept unfixed CVEs in the
+# image.
+FROM cgr.dev/chainguard/wolfi-base:latest@sha256:cc7d4006ee760d035bbfb8475cabbed324d2ee400bfce8972742a318608d31fd AS runner
 WORKDIR /app
-RUN apt-get update && apt-get -y upgrade && apt-get install -y --no-install-recommends \
-  git wget sqlite3 openssl ca-certificates \
-  && rm -rf /var/lib/apt/lists/*
+# git: pre-sync backups and push destinations. wget: the healthcheck, here and
+# in the compose files. sqlite: the sqlite3 tool the backup docs use. Gitea and
+# Forgejo fetch LFS objects themselves, so the image needs no git-lfs.
+# Keep the shell (busybox): the entrypoint and the healthcheck are shell
+# scripts, and git runs the push engine's credential helper through /bin/sh.
+RUN apk upgrade --no-cache && apk add --no-cache git wget sqlite tzdata ca-certificates-bundle
+# Bun from the pinned base image, so the runtime matches the build stages.
+COPY --from=base /usr/local/bin/bun /usr/local/bin/bun
+RUN ln -s bun /usr/local/bin/bunx \
+  && mkdir -p /usr/local/bun-node-fallback-bin \
+  && ln -s /usr/local/bin/bun /usr/local/bun-node-fallback-bin/node
+ENV PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/usr/local/bun-node-fallback-bin
+ENV BUN_RUNTIME_TRANSPILER_CACHE_PATH=0
+ENV BUN_INSTALL_BIN=/usr/local/bin
 # The app runs as an unprivileged user and never calls a setuid helper.
-# Dropping the bits closes the path CVE-2026-78409 and CVE-2026-78410 need
-# in mount(8); Debian ships no trixie fix for them. See .vex/README.md.
 RUN find / -xdev -type f -perm /6000 -exec chmod a-s '{}' +
-# OpenVEX statements for CVEs this image cannot reach, so that
-# `docker scout cves` on the published image reports them as not affected.
-COPY .vex/*.vex.json /var/lib/db/
-COPY --from=git-lfs-builder /usr/local/bin/git-lfs /usr/local/bin/git-lfs
-RUN git lfs install
 COPY --from=pruner /app/node_modules ./node_modules
 COPY --from=builder /app/dist ./dist
 COPY --from=builder /app/package.json ./package.json
@@ -82,29 +78,19 @@ COPY --from=builder /app/drizzle ./drizzle
 # Database commands must use the bundled script: sources are not shipped.
 RUN sed -i 's#bun scripts/manage-db.ts#bun dist/scripts/manage-db.js#g' package.json
 
-# Remove build-only packages that are not needed at runtime
-# (esbuild, vite, rollup, tailwind, svgo — all only used during `astro build`)
-RUN rm -rf node_modules/esbuild node_modules/@esbuild \
-  node_modules/rollup node_modules/@rollup \
-  node_modules/vite node_modules/svgo \
-  node_modules/@tailwindcss/vite \
-  node_modules/tailwindcss
-
 ENV NODE_ENV=production
 ENV HOST=0.0.0.0
 ENV PORT=4321
 ENV DATABASE_URL=file:data/gitea-mirror.db
 ENV BASE_URL=/
 
-# Create directories and setup permissions
-RUN mkdir -p /app/certs && \
+# Directories and the app user, uid and gid 1001 as before, so existing data
+# folders keep working.
+RUN mkdir -p /app/certs /app/data /home/gitea-mirror && \
   chmod +x ./docker-entrypoint.sh && \
-  mkdir -p /app/data && \
-  groupadd --system --gid 1001 nodejs && \
-  useradd --system --uid 1001 --gid 1001 --create-home --home-dir /home/gitea-mirror gitea-mirror && \
-  chown -R gitea-mirror:nodejs /app/data && \
-  chown -R gitea-mirror:nodejs /app/certs && \
-  chown -R gitea-mirror:nodejs /home/gitea-mirror
+  echo "nodejs:x:1001:" >> /etc/group && \
+  echo "gitea-mirror:x:1001:1001:gitea-mirror:/home/gitea-mirror:/bin/sh" >> /etc/passwd && \
+  chown -R 1001:1001 /app/data /app/certs /home/gitea-mirror
 
 USER gitea-mirror
 
