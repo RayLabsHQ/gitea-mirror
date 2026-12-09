@@ -1,5 +1,6 @@
 import * as React from "react";
 import { ChevronDown, Check } from "lucide-react";
+import { useTranslations } from "use-intl";
 import {
   Command,
   CommandEmpty,
@@ -111,34 +112,37 @@ function FilterCombobox({
 }
 
 export function OwnerCombobox(props: ComboboxProps) {
+  const t = useTranslations("repositories.combobox");
   return (
     <FilterCombobox
       {...props}
-      emptyLabel="All owners"
-      searchPlaceholder="Search owners..."
-      emptyMessage="No owners found."
+      emptyLabel={t("allOwners")}
+      searchPlaceholder={t("searchOwners")}
+      emptyMessage={t("noOwners")}
     />
   );
 }
 
 export function OrganizationCombobox(props: ComboboxProps) {
+  const t = useTranslations("repositories.combobox");
   return (
     <FilterCombobox
       {...props}
-      emptyLabel="All organizations"
-      searchPlaceholder="Search organizations..."
-      emptyMessage="No organizations found."
+      emptyLabel={t("allOrganizations")}
+      searchPlaceholder={t("searchOrganizations")}
+      emptyMessage={t("noOrganizations")}
     />
   );
 }
 
 export function DestinationCombobox(props: ComboboxProps) {
+  const t = useTranslations("repositories.combobox");
   return (
     <FilterCombobox
       {...props}
-      emptyLabel="All destinations"
-      searchPlaceholder="Search destinations..."
-      emptyMessage="No destinations found."
+      emptyLabel={t("allDestinations")}
+      searchPlaceholder={t("searchDestinations")}
+      emptyMessage={t("noDestinations")}
     />
   );
 }

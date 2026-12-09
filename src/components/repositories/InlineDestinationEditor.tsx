@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { Edit3, Check, X, LoaderCircle } from "lucide-react";
+import { useTranslations } from "use-intl";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -60,6 +61,8 @@ export function InlineDestinationEditor({
   isUpdating = false,
   className,
 }: InlineDestinationEditorProps) {
+  const t = useTranslations("repositories.destination");
+  const tCommon = useTranslations("common");
   const [isEditing, setIsEditing] = useState(false);
   const [editValue, setEditValue] = useState("");
   const [isLoading, setIsLoading] = useState(false);
@@ -189,7 +192,7 @@ export function InlineDestinationEditor({
       await onUpdate(repository.id!, pendingChange.destination, { moveMirror });
       setPendingChange(null);
     } catch (error) {
-      setConfirmError(error instanceof Error ? error.message : "Failed to update the destination");
+      setConfirmError(error instanceof Error ? error.message : t("updateFailed"));
     } finally {
       setConfirming(false);
     }
@@ -220,9 +223,13 @@ export function InlineDestinationEditor({
     >
       <DialogContent className="sm:max-w-[480px]">
         <DialogHeader>
-          <DialogTitle>Change the destination of {repository.name}</DialogTitle>
+          <DialogTitle>{t("confirmTitle", { name: repository.name })}</DialogTitle>
           <DialogDescription>
-            The mirror is at <span className="font-mono">{mirrorLocation}</span> on {destination.label}.
+            {t.rich("confirmDescription", {
+              location: mirrorLocation,
+              destination: destination.label,
+              mono: (chunks) => <span className="font-mono">{chunks}</span>,
+            })}
           </DialogDescription>
         </DialogHeader>
         <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-border p-3 text-sm">
@@ -233,11 +240,11 @@ export function InlineDestinationEditor({
             className="mt-0.5"
           />
           <span className="min-w-0">
-            Move the mirror to {targetOwner}
+            {t("moveLabel", { owner: targetOwner })}
             <span className="block text-[12px] text-muted-foreground">
               {moveMirror
-                ? `${destination.label} transfers the repository with its history, issues and mirror settings, and creates ${targetOwner} if it does not exist. If the token cannot create repositories under ${targetOwner}, an owner of ${targetOwner} has to accept the transfer, and sync follows once they do.`
-                : `Only the label changes. The mirror stays at ${mirrorLocation} and keeps syncing there. The new destination is used only if the mirror is created again.`}
+                ? t("moveHelp", { destination: destination.label, owner: targetOwner })
+                : t("labelOnlyHelp", { location: mirrorLocation })}
             </span>
           </span>
         </label>
@@ -248,11 +255,11 @@ export function InlineDestinationEditor({
         )}
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => setPendingChange(null)} disabled={confirming}>
-            Cancel
+            {tCommon("cancel")}
           </Button>
           <Button type="button" onClick={() => void handleConfirm()} disabled={confirming}>
             {confirming ? <LoaderCircle className="h-4 w-4 animate-spin" /> : null}
-            {moveMirror ? "Move and save" : "Save the label only"}
+            {moveMirror ? t("moveAndSave") : t("saveLabelOnly")}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -281,7 +288,7 @@ export function InlineDestinationEditor({
             onMouseDown={(e) => e.preventDefault()}
             onClick={handleSave}
             disabled={isLoading}
-            title="Save"
+            title={tCommon("save")}
           >
             <Check className="h-3 w-3" />
           </Button>
@@ -292,7 +299,7 @@ export function InlineDestinationEditor({
             onMouseDown={(e) => e.preventDefault()}
             onClick={handleCancel}
             disabled={isLoading}
-            title="Cancel"
+            title={tCommon("cancel")}
           >
             <X className="h-3 w-3" />
           </Button>
@@ -319,21 +326,21 @@ export function InlineDestinationEditor({
           </span>
           {hasOverride && (
             <Badge variant="outline" className="h-4 px-1 text-[10px] ml-1">
-              custom
+              {t("customBadge")}
             </Badge>
           )}
           {labelDisagrees && (
             <Badge
               variant="outline"
               className="h-4 px-1 text-[10px] ml-1 border-amber-500/60 text-amber-600 dark:text-amber-400"
-              title={`The mirror is at ${mirrorLocation}, not under ${repository.destinationOrg}. Edit the destination and tick Move to transfer it, or run Reconcile with destination.`}
+              title={t("mismatchTitle", { location: mirrorLocation, destination: repository.destinationOrg ?? "" })}
             >
-              at {mirrorOwner}
+              {t("atOwner", { owner: mirrorOwner })}
             </Badge>
           )}
           {isStarredRepo && (
             <Badge variant="secondary" className="h-4 px-1 text-[10px] ml-1">
-              starred
+              {t("starredBadge")}
             </Badge>
           )}
           {!hasStarredPlacement && (
@@ -343,7 +350,7 @@ export function InlineDestinationEditor({
               className="h-4 w-4 p-0 opacity-0 group-hover:opacity-60 hover:opacity-100 ml-1"
               onClick={handleStartEdit}
               disabled={isUpdating || isLoading}
-              title="Edit destination"
+              title={t("editTitle")}
             >
               <Edit3 className="h-3 w-3" />
             </Button>

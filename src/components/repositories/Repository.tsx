@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useTranslations } from "use-intl";
 import RepositoryTable, { REPOSITORY_SORT_OPTIONS } from "./RepositoryTable";
 import type { MirrorJob, Repository } from "@/lib/db/schema";
 import { useAuth } from "@/hooks/useAuth";
@@ -9,7 +10,7 @@ import {
 } from "@/types/Repository";
 import type { FilterParams } from "@/types/filter";
 import { apiRequest, showErrorToast } from "@/lib/utils";
-import { countStatuses, isStatusFilterActive, statusFilterSummary } from "@/lib/repository-status-filter";
+import { countStatuses, isStatusFilterActive } from "@/lib/repository-status-filter";
 import { readPageCache, writePageCache } from "@/lib/page-cache";
 import {
   Select,
@@ -48,7 +49,7 @@ import {
   OrganizationCombobox,
   DestinationCombobox,
 } from "./RepositoryComboboxes";
-import { StatusFilter } from "./StatusFilter";
+import { StatusFilter, useStatusFilterSummary } from "./StatusFilter";
 import type { RetryRepoRequest, RetryRepoResponse } from "@/types/retry";
 import type { ResetMetadataRequest, ResetMetadataResponse } from "@/types/reset-metadata";
 import AddRepositoryDialog from "./AddRepositoryDialog";
@@ -61,6 +62,9 @@ import { getRepositorySource, normalizeSourceUrl } from "@/lib/source-providers/
 import { compareNames } from "@/lib/utils/compare-names";
 import { exceedsStarredSizeLimit } from "@/lib/utils/starred-size-limit";
 
+/** The dimmed "By" in the filter drawer's labels. */
+const muted = (chunks: ReactNode) => <span className="text-muted-foreground">{chunks}</span>;
+
 type RepositoriesPageCache = {
   repositories: Repository[];
   organizationDestinations: Record<string, string>;
@@ -68,6 +72,11 @@ type RepositoriesPageCache = {
 };
 
 export default function Repository() {
+  const t = useTranslations("repositories.page");
+  const tFilter = useTranslations("repositories.filter");
+  const tActions = useTranslations("repositories.actions");
+  const tCommon = useTranslations("common");
+  const statusFilterSummary = useStatusFilterSummary();
   const { user } = useAuth();
   // What this page showed last time in this tab, shown again while it refreshes.
   const [cached] = useState(() => readPageCache<RepositoriesPageCache>(user?.id, "repositories"));
@@ -176,7 +185,7 @@ export default function Repository() {
       } else {
         // Only show error toast for manual refreshes to avoid spam during live updates
         if (!isLiveRefresh) {
-          showErrorToast(response.error || "Error fetching repositories", toast);
+          showErrorToast(response.error || t("fetchFailed"), toast);
         }
         return false;
       }
@@ -191,7 +200,7 @@ export default function Repository() {
         setIsInitialLoading(false);
       }
     }
-  }, [user?.id, isGitHubConfigured, hasAnySource]); // Only depend on user.id, not entire user object
+  }, [user?.id, isGitHubConfigured, hasAnySource, t]); // Only depend on user.id, not entire user object
 
   useEffect(() => {
     // With rows from the last visit on screen, refresh them in the background
@@ -227,7 +236,7 @@ export default function Repository() {
   const handleRefresh = async () => {
     const success = await fetchRepositories(false); // Manual refresh, show loading skeleton
     if (success) {
-      toast.success("Repositories refreshed successfully.");
+      toast.success(t("refreshed"));
     }
   };
 
@@ -254,8 +263,8 @@ export default function Repository() {
 
       if (response.success) {
         const repo = repositories.find(r => r.id === repoId);
-        const repoName = repo?.fullName || `repository ${repoId}`;
-        toast.success(`Mirroring started for ${repoName}`);
+        const repoName = repo?.fullName || t("repositoryWithId", { id: repoId });
+        toast.success(t("mirrorStarted", { name: repoName }));
         setRepositories((prevRepos) =>
           prevRepos.map((repo) => {
             const updated = response.repositories.find((r) => r.id === repo.id);
@@ -263,7 +272,7 @@ export default function Repository() {
           })
         );
       } else {
-        showErrorToast(response.error || "Error starting mirror job", toast);
+        showErrorToast(response.error || t("mirrorStartFailed"), toast);
       }
     } catch (error) {
       showErrorToast(error, toast);
@@ -320,7 +329,7 @@ export default function Repository() {
       );
 
       if (eligibleRepos.length === 0) {
-        toast.info("No eligible repositories to mirror");
+        toast.info(t("noEligibleMirror"));
         return;
       }
 
@@ -348,7 +357,7 @@ export default function Repository() {
       );
 
       if (response.success) {
-        toast.success(`Mirroring started for ${repoIds.length} repositories`);
+        toast.success(t("mirrorStartedCount", { count: repoIds.length }));
         setRepositories((prevRepos) =>
           prevRepos.map((repo) => {
             const updated = response.repositories.find((r) => r.id === repo.id);
@@ -356,7 +365,7 @@ export default function Repository() {
           })
         );
       } else {
-        showErrorToast(response.error || "Error starting mirror jobs", toast);
+        showErrorToast(response.error || t("mirrorJobsFailed"), toast);
       }
     } catch (error) {
       showErrorToast(error, toast);
@@ -376,7 +385,7 @@ export default function Repository() {
     );
 
     if (eligibleRepos.length === 0) {
-      toast.info("No eligible repositories to mirror in selection");
+      toast.info(t("noEligibleMirrorSelection"));
       return;
     }
 
@@ -395,7 +404,7 @@ export default function Repository() {
       });
 
       if (response.success) {
-        toast.success(`Mirroring started for ${repoIds.length} repositories`);
+        toast.success(t("mirrorStartedCount", { count: repoIds.length }));
         setRepositories(prevRepos =>
           prevRepos.map(repo => {
             const updated = response.repositories.find(r => r.id === repo.id);
@@ -404,7 +413,7 @@ export default function Repository() {
         );
         setSelectedRepoIds(new Set());
       } else {
-        showErrorToast(response.error || "Error starting mirror jobs", toast);
+        showErrorToast(response.error || t("mirrorJobsFailed"), toast);
       }
     } catch (error) {
       showErrorToast(error, toast);
@@ -422,7 +431,7 @@ export default function Repository() {
     );
 
     if (eligibleRepos.length === 0) {
-      toast.info("No eligible repositories to sync in selection");
+      toast.info(t("noEligibleSyncSelection"));
       return;
     }
 
@@ -441,7 +450,7 @@ export default function Repository() {
       });
 
       if (response.success) {
-        toast.success(`Syncing started for ${repoIds.length} repositories`);
+        toast.success(t("syncStartedCount", { count: repoIds.length }));
         setRepositories(prevRepos =>
           prevRepos.map(repo => {
             const updated = response.repositories.find(r => r.id === repo.id);
@@ -450,7 +459,7 @@ export default function Repository() {
         );
         setSelectedRepoIds(new Set());
       } else {
-        showErrorToast(response.error || "Error starting sync jobs", toast);
+        showErrorToast(response.error || t("syncJobsFailed"), toast);
       }
     } catch (error) {
       showErrorToast(error, toast);
@@ -468,7 +477,7 @@ export default function Repository() {
     );
 
     if (eligibleRepos.length === 0) {
-      toast.info("No eligible repositories to re-run metadata in selection");
+      toast.info(t("noEligibleMetadataSelection"));
       return;
     }
 
@@ -492,7 +501,7 @@ export default function Repository() {
       });
 
       if (!resetResponse.success) {
-        showErrorToast(resetResponse.error || "Failed to reset metadata state", toast);
+        showErrorToast(resetResponse.error || t("resetMetadataFailed"), toast);
         return;
       }
 
@@ -502,7 +511,7 @@ export default function Repository() {
       });
 
       if (syncResponse.success) {
-        toast.success(`Re-running metadata for ${repoIds.length} repositories`);
+        toast.success(t("metadataRerunCount", { count: repoIds.length }));
         setRepositories(prevRepos =>
           prevRepos.map(repo => {
             const updated = syncResponse.repositories.find(r => r.id === repo.id);
@@ -511,7 +520,7 @@ export default function Repository() {
         );
         setSelectedRepoIds(new Set());
       } else {
-        showErrorToast(syncResponse.error || "Error starting metadata re-sync", toast);
+        showErrorToast(syncResponse.error || t("metadataResyncFailed"), toast);
       }
     } catch (error) {
       showErrorToast(error, toast);
@@ -527,7 +536,7 @@ export default function Repository() {
     const eligibleRepos = selectedRepos.filter(repo => repo.status === "failed");
 
     if (eligibleRepos.length === 0) {
-      toast.info("No failed repositories in selection to retry");
+      toast.info(t("noFailedSelection"));
       return;
     }
 
@@ -546,7 +555,7 @@ export default function Repository() {
       });
 
       if (response.success) {
-        toast.success(`Retrying ${repoIds.length} repositories`);
+        toast.success(t("retryingCount", { count: repoIds.length }));
         setRepositories(prevRepos =>
           prevRepos.map(repo => {
             const updated = response.repositories.find(r => r.id === repo.id);
@@ -555,7 +564,7 @@ export default function Repository() {
         );
         setSelectedRepoIds(new Set());
       } else {
-        showErrorToast(response.error || "Error retrying jobs", toast);
+        showErrorToast(response.error || t("retryJobsFailed"), toast);
       }
     } catch (error) {
       showErrorToast(error, toast);
@@ -577,7 +586,7 @@ export default function Repository() {
       : selectedRepos.filter(repo => repo.status === "ignored");
 
     if (eligibleRepos.length === 0) {
-      toast.info(`No eligible repositories to ${skip ? "ignore" : "include"} in selection`);
+      toast.info(skip ? t("noEligibleIgnoreSelection") : t("noEligibleIncludeSelection"));
       return;
     }
 
@@ -606,7 +615,9 @@ export default function Repository() {
       const successCount = results.filter(r => r.status === "fulfilled" && (r.value as any).success).length;
       
       if (successCount > 0) {
-        toast.success(`${successCount} repositories ${skip ? "ignored" : "included"}`);
+        toast.success(
+          skip ? t("ignoredCount", { count: successCount }) : t("includedCount", { count: successCount })
+        );
         
         // Update local state for successful updates
         const successfulRepoIds = new Set<string>();
@@ -629,7 +640,10 @@ export default function Repository() {
       }
       
       if (successCount < repoIds.length) {
-        toast.error(`Failed to ${skip ? "ignore" : "include"} ${repoIds.length - successCount} repositories`);
+        const failedCount = repoIds.length - successCount;
+        toast.error(
+          skip ? t("ignoreFailedCount", { count: failedCount }) : t("includeFailedCount", { count: failedCount })
+        );
       }
     } catch (error) {
       showErrorToast(error, toast);
@@ -658,8 +672,8 @@ export default function Repository() {
 
       if (response.success) {
         const repo = repositories.find(r => r.id === repoId);
-        const repoName = repo?.fullName || `repository ${repoId}`;
-        toast.success(`Syncing started for ${repoName}`);
+        const repoName = repo?.fullName || t("repositoryWithId", { id: repoId });
+        toast.success(t("syncStarted", { name: repoName }));
         setRepositories((prevRepos) =>
           prevRepos.map((repo) => {
             const updated = response.repositories.find((r) => r.id === repo.id);
@@ -667,7 +681,7 @@ export default function Repository() {
           })
         );
       } else {
-        showErrorToast(response.error || "Error starting sync job", toast);
+        showErrorToast(response.error || t("syncStartFailed"), toast);
       }
     } catch (error) {
       showErrorToast(error, toast);
@@ -689,7 +703,7 @@ export default function Repository() {
       // Check if repository is currently being processed
       const repo = repositories.find(r => r.id === repoId);
       if (skip && repo && (repo.status === "mirroring" || repo.status === "syncing")) {
-        toast.warning("Cannot skip repository while it's being processed");
+        toast.warning(t("cannotSkipBusy"));
         return;
       }
 
@@ -712,14 +726,14 @@ export default function Repository() {
       );
 
       if (response.success && response.repository) {
-        toast.success(`Repository ${skip ? "ignored" : "included"}`);
+        toast.success(skip ? t("repoIgnored") : t("repoIncluded"));
         setRepositories(prevRepos =>
           prevRepos.map(repo =>
             repo.id === repoId ? response.repository! : repo
           )
         );
       } else {
-        showErrorToast(response.error || `Error ${skip ? "ignoring" : "including"} repository`, toast);
+        showErrorToast(response.error || (skip ? t("ignoreFailed") : t("includeFailed")), toast);
       }
     } catch (error) {
       showErrorToast(error, toast);
@@ -752,8 +766,8 @@ export default function Repository() {
 
       if (response.success) {
         const repo = repositories.find(r => r.id === repoId);
-        const repoName = repo?.fullName || `repository ${repoId}`;
-        toast.success(`Retrying job for ${repoName}`);
+        const repoName = repo?.fullName || t("repositoryWithId", { id: repoId });
+        toast.success(t("retryingJob", { name: repoName }));
         setRepositories((prevRepos) =>
           prevRepos.map((repo) => {
             const updated = response.repositories.find((r) => r.id === repo.id);
@@ -761,7 +775,7 @@ export default function Repository() {
           })
         );
       } else {
-        showErrorToast(response.error || "Error retrying job", toast);
+        showErrorToast(response.error || t("retryJobFailed"), toast);
       }
     } catch (error) {
       showErrorToast(error, toast);
@@ -790,7 +804,7 @@ export default function Repository() {
       });
 
       if (response.success) {
-        toast.success("Sync approved — backup + sync started");
+        toast.success(t("syncApproved"));
         setRepositories((prevRepos) =>
           prevRepos.map((repo) => {
             const updated = response.repositories.find((r) => r.id === repo.id);
@@ -798,7 +812,7 @@ export default function Repository() {
           }),
         );
       } else {
-        showErrorToast(response.error || "Error approving sync", toast);
+        showErrorToast(response.error || t("approveFailed"), toast);
       }
     } catch (error) {
       showErrorToast(error, toast);
@@ -827,7 +841,7 @@ export default function Repository() {
       });
 
       if (response.success) {
-        toast.success("Force-push alert dismissed");
+        toast.success(t("alertDismissed"));
         setRepositories((prevRepos) =>
           prevRepos.map((repo) => {
             const updated = response.repositories.find((r) => r.id === repo.id);
@@ -835,7 +849,7 @@ export default function Repository() {
           }),
         );
       } else {
-        showErrorToast(response.error || "Error dismissing alert", toast);
+        showErrorToast(response.error || t("dismissFailed"), toast);
       }
     } catch (error) {
       showErrorToast(error, toast);
@@ -871,8 +885,8 @@ export default function Repository() {
     const trimmedOwner = owner.trim();
 
     if (!trimmedRepo || !trimmedOwner) {
-      toast.error("Please provide both owner and repository name.");
-      throw new Error("Invalid repository details");
+      toast.error(t("missingOwnerRepo"));
+      throw new Error(t("invalidRepoDetails"));
     }
 
     const normalizedFullName = `${trimmedOwner}/${trimmedRepo}`.toLowerCase();
@@ -883,10 +897,10 @@ export default function Repository() {
       );
 
       if (duplicateRepo) {
-        toast.warning("Repository already exists.");
+        toast.warning(t("alreadyExistsToast"));
         setDuplicateRepoCandidate({ repo: trimmedRepo, owner: trimmedOwner });
         setIsDuplicateRepoDialogOpen(true);
-        throw new Error("Repository already exists");
+        throw new Error(t("alreadyExistsError"));
       }
     }
 
@@ -910,9 +924,7 @@ export default function Repository() {
       );
 
       if (response.success) {
-        const message = force
-          ? "Repository already exists; metadata refreshed."
-          : "Repository added successfully";
+        const message = force ? t("metadataRefreshed") : t("added");
         toast.success(message);
 
         await fetchRepositories(false);
@@ -927,7 +939,7 @@ export default function Repository() {
           setIsDuplicateRepoDialogOpen(false);
         }
       } else {
-        showErrorToast(response.error || "Error adding repository", toast);
+        showErrorToast(response.error || t("addFailed"), toast);
       }
     } catch (error) {
       showErrorToast(error, toast);
@@ -987,7 +999,7 @@ export default function Repository() {
   const handleRequestDeleteRepository = (repoId: string) => {
     const repo = repositories.find((item) => item.id === repoId);
     if (!repo) {
-      toast.error("Repository not found");
+      toast.error(t("notFound"));
       return;
     }
 
@@ -1008,10 +1020,10 @@ export default function Repository() {
       );
 
       if (response.success) {
-        toast.success(`Removed ${repoToDelete.fullName} from Gitea Mirror.`);
+        toast.success(t("removed", { name: repoToDelete.fullName }));
         await fetchRepositories(false);
       } else {
-        showErrorToast(response.error || "Failed to delete repository", toast);
+        showErrorToast(response.error || t("deleteFailed"), toast);
       }
     } catch (error) {
       showErrorToast(error, toast);
@@ -1032,11 +1044,11 @@ export default function Repository() {
       );
       if (response.success) {
         const count = response.deleted ?? selectedRepoIds.size;
-        toast.success(`Removed ${count} ${count === 1 ? "repository" : "repositories"} from Gitea Mirror.`);
+        toast.success(t("removedCount", { count }));
         setSelectedRepoIds(new Set());
         await fetchRepositories(false);
       } else {
-        showErrorToast(response.error || "Failed to delete repositories", toast);
+        showErrorToast(response.error || t("deleteManyFailed"), toast);
       }
     } catch (error) {
       showErrorToast(error, toast);
@@ -1145,7 +1157,7 @@ export default function Repository() {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <input
               type="text"
-              placeholder="Search repositories..."
+              placeholder={t("searchPlaceholder")}
               className="pl-10 pr-3 h-10 w-full rounded-md border border-input bg-background text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               value={filter.searchTerm}
               onChange={(e) =>
@@ -1172,9 +1184,9 @@ export default function Repository() {
             </DrawerTrigger>
             <DrawerContent className="max-h-[85vh]">
               <DrawerHeader className="text-left">
-                <DrawerTitle className="text-lg font-semibold">Filter Repositories</DrawerTitle>
+                <DrawerTitle className="text-lg font-semibold">{t("filterTitle")}</DrawerTitle>
                 <DrawerDescription className="text-sm text-muted-foreground">
-                  Narrow down your repository list
+                  {t("filterDescription")}
                 </DrawerDescription>
               </DrawerHeader>
               
@@ -1183,7 +1195,7 @@ export default function Repository() {
                 {hasActiveFilters && (
                   <div className="flex items-center justify-between p-3 bg-muted/50 rounded-lg">
                     <span className="text-sm font-medium">
-                      {activeFilterCount} filter{activeFilterCount > 1 ? 's' : ''} active
+                      {t("activeFilters", { count: activeFilterCount })}
                     </span>
                     <Button
                       variant="ghost"
@@ -1191,7 +1203,7 @@ export default function Repository() {
                       onClick={clearFilters}
                       className="h-7 px-2 text-xs"
                     >
-                      Clear all
+                      {t("clearAll")}
                     </Button>
                   </div>
                 )}
@@ -1199,10 +1211,10 @@ export default function Repository() {
                 {/* Owner Filter */}
                 <div className="space-y-2">
                   <label className="text-sm font-medium flex items-center gap-2">
-                    <span className="text-muted-foreground">By</span> Owner
+                    {t.rich("byOwner", { muted })}
                     {filter.owner && (
                       <span className="ml-auto text-xs text-muted-foreground">
-                        Selected
+                        {t("selected")}
                       </span>
                     )}
                   </label>
@@ -1218,10 +1230,10 @@ export default function Repository() {
                 {/* Organization Filter */}
                 <div className="space-y-2">
                   <label className="text-sm font-medium flex items-center gap-2">
-                    <span className="text-muted-foreground">By</span> Organization
+                    {t.rich("byOrganization", { muted })}
                     {filter.organization && (
                       <span className="ml-auto text-xs text-muted-foreground">
-                        Selected
+                        {t("selected")}
                       </span>
                     )}
                   </label>
@@ -1237,10 +1249,10 @@ export default function Repository() {
                 {/* Destination Filter */}
                 <div className="space-y-2">
                   <label className="text-sm font-medium flex items-center gap-2">
-                    <span className="text-muted-foreground">By</span> Destination
+                    {t.rich("byDestination", { muted })}
                     {filter.destinationOrganization && (
                       <span className="ml-auto text-xs text-muted-foreground">
-                        Selected
+                        {t("selected")}
                       </span>
                     )}
                   </label>
@@ -1256,7 +1268,7 @@ export default function Repository() {
                 {/* Status Filter */}
                 <div className="space-y-2">
                   <label className="text-sm font-medium flex items-center gap-2">
-                    <span className="text-muted-foreground">By</span> Status
+                    {t.rich("byStatus", { muted })}
                     {isStatusFilterActive(filter.status) && (
                       <span className="ml-auto text-xs text-muted-foreground">
                         {statusFilterSummary(filter.status)}
@@ -1275,10 +1287,10 @@ export default function Repository() {
                 {/* Mirror Options Filter */}
                 <div className="space-y-2">
                   <label className="text-sm font-medium flex items-center gap-2">
-                    <span className="text-muted-foreground">By</span> Mirror options
+                    {t.rich("byMirrorOptions", { muted })}
                     {filter.hasOverrides && (
                       <span className="ml-auto text-xs text-muted-foreground">
-                        {filter.hasOverrides === "overridden" ? "Custom" : "Default"}
+                        {filter.hasOverrides === "overridden" ? t("custom") : tCommon("default")}
                       </span>
                     )}
                   </label>
@@ -1295,12 +1307,12 @@ export default function Repository() {
                     }
                   >
                     <SelectTrigger className="w-full h-10">
-                      <SelectValue placeholder="All repositories" />
+                      <SelectValue placeholder={tFilter("allRepositories")} />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="all">All repositories</SelectItem>
-                      <SelectItem value="overridden">Custom options</SelectItem>
-                      <SelectItem value="default">Using defaults</SelectItem>
+                      <SelectItem value="all">{tFilter("allRepositories")}</SelectItem>
+                      <SelectItem value="overridden">{tFilter("customOptions")}</SelectItem>
+                      <SelectItem value="default">{tFilter("usingDefaults")}</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
@@ -1308,7 +1320,7 @@ export default function Repository() {
                 {/* Sort Filter */}
                 <div className="space-y-2">
                   <label className="text-sm font-medium flex items-center gap-2">
-                    <span className="text-muted-foreground">Sort</span>
+                    <span className="text-muted-foreground">{tFilter("sortLabel")}</span>
                   </label>
                   <Select
                     value={filter.sort || "imported-desc"}
@@ -1320,12 +1332,12 @@ export default function Repository() {
                     }
                   >
                     <SelectTrigger className="w-full h-10">
-                      <SelectValue placeholder="Sort repositories" />
+                      <SelectValue placeholder={tFilter("sortPlaceholder")} />
                     </SelectTrigger>
                     <SelectContent>
                       {REPOSITORY_SORT_OPTIONS.map((option) => (
                         <SelectItem key={option.value} value={option.value}>
-                          {option.label}
+                          {tFilter(`sort.${option.labelKey}`)}
                         </SelectItem>
                       ))}
                     </SelectContent>
@@ -1336,12 +1348,12 @@ export default function Repository() {
               <DrawerFooter className="gap-2 px-4 pt-2 pb-4 border-t">
                 <DrawerClose asChild>
                   <Button className="w-full" size="sm">
-                    Apply Filters
+                    {t("applyFilters")}
                   </Button>
                 </DrawerClose>
                 <DrawerClose asChild>
                   <Button variant="outline" className="w-full" size="sm">
-                    Cancel
+                    {tCommon("cancel")}
                   </Button>
                 </DrawerClose>
               </DrawerFooter>
@@ -1352,7 +1364,7 @@ export default function Repository() {
             variant="outline"
             size="icon"
             onClick={handleRefresh}
-            title="Refresh repositories"
+            title={t("refreshTitle")}
             className="h-10 w-10 shrink-0"
           >
             <RefreshCw className="h-4 w-4" />
@@ -1362,7 +1374,7 @@ export default function Repository() {
             asChild
             variant="outline"
             size="icon"
-            title="Export repositories as CSV"
+            title={t("exportTitle")}
             className="h-10 w-10 shrink-0"
           >
             <a href={withBase("/api/repositories/export")} download>
@@ -1375,7 +1387,7 @@ export default function Repository() {
             size="icon"
             onClick={handleMirrorAllRepos}
             disabled={isInitialLoading || loadingRepoIds.size > 0}
-            title="Mirror all repositories"
+            title={t("mirrorAllTitle")}
             className="h-10 w-10 shrink-0"
           >
             <FlipHorizontal className="h-4 w-4" />
@@ -1388,7 +1400,7 @@ export default function Repository() {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <input
               type="text"
-              placeholder="Search repositories..."
+              placeholder={t("searchPlaceholder")}
               className="pl-10 pr-3 h-10 w-full rounded-md border border-input bg-background text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               value={filter.searchTerm}
               onChange={(e) =>
@@ -1419,7 +1431,7 @@ export default function Repository() {
             variant="outline"
             size="icon"
             onClick={handleRefresh}
-            title="Refresh repositories"
+            title={t("refreshTitle")}
             className="h-10 w-10 shrink-0"
           >
             <RefreshCw className="h-4 w-4" />
@@ -1429,12 +1441,12 @@ export default function Repository() {
           <Button
             asChild
             variant="outline"
-            title="Export repositories as CSV"
+            title={t("exportTitle")}
             className="h-10 shrink-0 whitespace-nowrap"
           >
             <a href={withBase("/api/repositories/export")} download>
               <Download className="h-4 w-4 xl:mr-2" />
-              <span className="hidden xl:inline">Export CSV</span>
+              <span className="hidden xl:inline">{t("exportCsv")}</span>
             </a>
           </Button>
 
@@ -1447,7 +1459,7 @@ export default function Repository() {
               className="whitespace-nowrap"
             >
               <FlipHorizontal className="h-4 w-4 mr-2" />
-              Mirror All
+              {t("mirrorAll")}
             </Button>
           </div>
         </div>
@@ -1458,7 +1470,7 @@ export default function Repository() {
         <div className="hidden lg:flex items-center gap-2 flex-wrap">
           <div className="flex items-center gap-2 px-3 py-1 bg-muted/50 rounded-md">
             <span className="text-sm font-medium">
-              {selectedRepoIds.size} selected
+              {tCommon("selected", { count: selectedRepoIds.size })}
             </span>
             <Button
               variant="ghost"
@@ -1478,7 +1490,7 @@ export default function Repository() {
               disabled={loadingRepoIds.size > 0}
             >
               <FlipHorizontal className="h-4 w-4 mr-2" />
-              Mirror ({actionCounts.mirror})
+              {t.rich("bulkMirror", { count: actionCounts.mirror, label: (chunks) => chunks })}
             </Button>
           )}
 
@@ -1490,7 +1502,7 @@ export default function Repository() {
               disabled={loadingRepoIds.size > 0}
             >
               <RefreshCw className="h-4 w-4 mr-2" />
-              Sync ({actionCounts.sync})
+              {t.rich("bulkSync", { count: actionCounts.sync, label: (chunks) => chunks })}
             </Button>
           )}
 
@@ -1502,7 +1514,7 @@ export default function Repository() {
               disabled={loadingRepoIds.size > 0}
             >
               <RefreshCw className="h-4 w-4 mr-2" />
-              Re-run Metadata ({actionCounts.rerunMetadata})
+              {t("bulkRerunMetadata", { count: actionCounts.rerunMetadata })}
             </Button>
           )}
 
@@ -1514,7 +1526,7 @@ export default function Repository() {
               disabled={loadingRepoIds.size > 0}
             >
               <RotateCcw className="h-4 w-4 mr-2" />
-              Retry
+              {tCommon("retry")}
             </Button>
           )}
 
@@ -1526,7 +1538,7 @@ export default function Repository() {
               disabled={loadingRepoIds.size > 0}
             >
               <Ban className="h-4 w-4 mr-2" />
-              Ignore
+              {tActions("ignore")}
             </Button>
           )}
 
@@ -1538,7 +1550,7 @@ export default function Repository() {
               disabled={loadingRepoIds.size > 0}
             >
               <Check className="h-4 w-4 mr-2" />
-              Include
+              {tActions("include")}
             </Button>
           )}
 
@@ -1549,7 +1561,7 @@ export default function Repository() {
             disabled={loadingRepoIds.size > 0}
           >
             <Trash2 className="h-4 w-4 mr-2" />
-            Delete ({actionCounts.delete})
+            {t("bulkDelete", { count: actionCounts.delete })}
           </Button>
         </div>
       )}
@@ -1559,7 +1571,7 @@ export default function Repository() {
         <div className="flex items-center gap-2 flex-wrap lg:hidden">
           <div className="flex items-center gap-2 px-3 py-1 bg-muted/50 rounded-md">
               <span className="text-sm font-medium">
-                {selectedRepoIds.size} selected
+                {tCommon("selected", { count: selectedRepoIds.size })}
               </span>
               <Button
                 variant="ghost"
@@ -1580,7 +1592,10 @@ export default function Repository() {
               disabled={loadingRepoIds.size > 0}
             >
               <FlipHorizontal className="h-4 w-4 mr-2" />
-              <span>Mirror </span>({actionCounts.mirror})
+              {t.rich("bulkMirror", {
+                count: actionCounts.mirror,
+                label: (chunks) => <span>{chunks}</span>,
+              })}
             </Button>
           )}
           
@@ -1592,7 +1607,10 @@ export default function Repository() {
               disabled={loadingRepoIds.size > 0}
             >
               <RefreshCw className="h-4 w-4 mr-2" />
-              <span className="hidden sm:inline">Sync </span>({actionCounts.sync})
+              {t.rich("bulkSync", {
+                count: actionCounts.sync,
+                label: (chunks) => <span className="hidden sm:inline">{chunks}</span>,
+              })}
             </Button>
           )}
 
@@ -1604,7 +1622,7 @@ export default function Repository() {
               disabled={loadingRepoIds.size > 0}
             >
               <RefreshCw className="h-4 w-4 mr-2" />
-              Re-run Metadata ({actionCounts.rerunMetadata})
+              {t("bulkRerunMetadata", { count: actionCounts.rerunMetadata })}
             </Button>
           )}
           
@@ -1616,7 +1634,7 @@ export default function Repository() {
               disabled={loadingRepoIds.size > 0}
             >
               <RotateCcw className="h-4 w-4 mr-2" />
-              Retry
+              {tCommon("retry")}
             </Button>
           )}
           
@@ -1628,7 +1646,7 @@ export default function Repository() {
               disabled={loadingRepoIds.size > 0}
             >
               <Ban className="h-4 w-4 mr-2" />
-              Ignore
+              {tActions("ignore")}
             </Button>
           )}
           
@@ -1640,7 +1658,7 @@ export default function Repository() {
               disabled={loadingRepoIds.size > 0}
             >
               <Check className="h-4 w-4 mr-2" />
-              Include
+              {tActions("include")}
             </Button>
           )}
 
@@ -1651,7 +1669,7 @@ export default function Repository() {
             disabled={loadingRepoIds.size > 0}
           >
             <Trash2 className="h-4 w-4 mr-2" />
-            Delete ({actionCounts.delete})
+            {t("bulkDelete", { count: actionCounts.delete })}
           </Button>
           </div>
         </div>
@@ -1659,9 +1677,9 @@ export default function Repository() {
 
       {!isGitHubConfigured && !hasAnySource ? (
         <div className="flex flex-col items-center justify-center p-8 border border-dashed rounded-md">
-          <h3 className="text-xl font-semibold mb-2">No Source Configured</h3>
+          <h3 className="text-xl font-semibold mb-2">{t("noSourceTitle")}</h3>
           <p className="text-muted-foreground text-center mb-4">
-            Connect a GitHub, GitLab or Gitea source — or add a public organization without an account — to start mirroring repositories.
+            {t("noSourceDescription")}
           </p>
           <Button
             variant="default"
@@ -1671,7 +1689,7 @@ export default function Repository() {
               window.dispatchEvent(new PopStateEvent('popstate'));
             }}
           >
-            Go to Configuration
+            {t("goToConfiguration")}
           </Button>
         </div>
       ) : (
@@ -1715,20 +1733,22 @@ export default function Repository() {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Repository already exists</DialogTitle>
+            <DialogTitle>{t("duplicateTitle")}</DialogTitle>
             <DialogDescription>
-              {duplicateRepoCandidate ? `${duplicateRepoCandidate.owner}/${duplicateRepoCandidate.repo}` : "This repository"} is already tracked in Gitea Mirror. Continuing will refresh the existing entry without creating a duplicate.
+              {duplicateRepoCandidate
+                ? t("duplicateDescription", { name: `${duplicateRepoCandidate.owner}/${duplicateRepoCandidate.repo}` })
+                : t("duplicateDescriptionUnnamed")}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
             <Button variant="outline" onClick={handleCancelDuplicateRepository} disabled={isProcessingDuplicateRepo}>
-              Cancel
+              {tCommon("cancel")}
             </Button>
             <Button onClick={handleConfirmDuplicateRepository} disabled={isProcessingDuplicateRepo}>
               {isProcessingDuplicateRepo ? (
                 <LoaderCircle className="h-4 w-4 animate-spin" />
               ) : (
-                "Continue"
+                tCommon("continue")
               )}
             </Button>
           </DialogFooter>
@@ -1743,9 +1763,9 @@ export default function Repository() {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Remove {selectedRepoIds.size} {selectedRepoIds.size === 1 ? "repository" : "repositories"} from Gitea Mirror?</DialogTitle>
+            <DialogTitle>{t("bulkDeleteTitle", { count: selectedRepoIds.size })}</DialogTitle>
             <DialogDescription>
-              These repositories will be deleted from Gitea Mirror only. Any mirrors on Gitea will remain untouched; remove them manually in Gitea if needed.
+              {t("bulkDeleteDescription")}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -1754,7 +1774,7 @@ export default function Repository() {
               onClick={() => setIsBulkDeleteDialogOpen(false)}
               disabled={isDeletingBulk}
             >
-              Cancel
+              {tCommon("cancel")}
             </Button>
             <Button variant="destructive" onClick={handleBulkDelete} disabled={isDeletingBulk}>
               {isDeletingBulk ? (
@@ -1762,7 +1782,7 @@ export default function Repository() {
               ) : (
                 <span className="flex items-center gap-2">
                   <Trash2 className="h-4 w-4" />
-                  Delete {selectedRepoIds.size} {selectedRepoIds.size === 1 ? "repository" : "repositories"}
+                  {t("bulkDeleteConfirm", { count: selectedRepoIds.size })}
                 </span>
               )}
             </Button>
@@ -1781,9 +1801,11 @@ export default function Repository() {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Remove repository from Gitea Mirror?</DialogTitle>
+            <DialogTitle>{t("deleteTitle")}</DialogTitle>
             <DialogDescription>
-              {repoToDelete?.fullName ?? "This repository"} will be deleted from Gitea Mirror only. The mirror on Gitea will remain untouched; remove it manually in Gitea if needed.
+              {repoToDelete?.fullName
+                ? t("deleteDescription", { name: repoToDelete.fullName })
+                : t("deleteDescriptionUnnamed")}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -1795,7 +1817,7 @@ export default function Repository() {
               }}
               disabled={isDeletingRepo}
             >
-              Cancel
+              {tCommon("cancel")}
             </Button>
             <Button variant="destructive" onClick={handleDeleteRepository} disabled={isDeletingRepo}>
               {isDeletingRepo ? (
@@ -1803,7 +1825,7 @@ export default function Repository() {
               ) : (
                 <span className="flex items-center gap-2">
                   <Trash2 className="h-4 w-4" />
-                  Delete
+                  {tCommon("delete")}
                 </span>
               )}
             </Button>
