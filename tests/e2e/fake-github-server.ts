@@ -1,39 +1,35 @@
 /**
  * Fake GitHub API server for E2E testing.
  *
- * Implements the subset of the GitHub REST API that gitea-mirror actually uses:
- *   - GET  /user                           (authenticated user)
- *   - GET  /user/repos                     (user repositories)
- *   - GET  /user/starred                   (starred repositories)
- *   - GET  /user/orgs                      (user organizations)
- *   - GET  /repos/:owner/:repo             (single repo)
- *   - GET  /repos/:owner/:repo/branches    (branches)
- *   - GET  /repos/:owner/:repo/git/refs    (git refs)
- *   - GET  /repos/:owner/:repo/issues      (issues)
- *   - GET  /repos/:owner/:repo/pulls       (pull requests)
- *   - GET  /repos/:owner/:repo/releases    (releases)
- *   - GET  /repos/:owner/:repo/labels      (labels)
- *   - GET  /repos/:owner/:repo/milestones  (milestones)
- *   - GET  /orgs/:org                      (org details)
- *   - GET  /orgs/:org/repos                (org repos)
- *   - GET  /user/memberships/orgs/:org     (org membership)
- *   - GET  /rate_limit                     (rate limit status)
+ * Implements the subset of the GitHub REST API that gitea-mirror uses: the
+ * user, its repositories, starred repositories and organizations, and per
+ * repository the branches, compare, issues (pull requests included, as on
+ * GitHub), issue comments, pull requests with their commits, files, timeline
+ * and review comments, labels, milestones, releases and release asset
+ * downloads. There is no GraphQL endpoint, so the app reads everything
+ * through REST.
  *
- * All data is served from an in-memory store that can be seeded via the
- * management API:
- *   - POST /___mgmt/seed          (replace entire store)
- *   - POST /___mgmt/add-repo      (add a single repo)
- *   - POST /___mgmt/add-org       (add an organization)
- *   - POST /___mgmt/reset         (reset to defaults)
- *   - GET  /___mgmt/health        (liveness check)
+ * Branches and compare come from the bare repositories in GIT_REPOS_DIR
+ * (tests/e2e/git-repos by default) when one exists for the repository, so
+ * force-push detection sees the real history.
+ *
+ * Management API:
+ *   - POST  /___mgmt/seed                              (replace entire store)
+ *   - POST  /___mgmt/add-repo                          (add a single repo)
+ *   - POST  /___mgmt/add-org                           (add an organization)
+ *   - PATCH /___mgmt/repos/:owner/:repo/issues/:number (edit an issue)
+ *   - POST  /___mgmt/reset                             (reset to defaults)
+ *   - GET   /___mgmt/health                            (liveness check)
  *
  * Start:
  *   npx tsx tests/e2e/fake-github-server.ts          # default port 4580
  *   PORT=4580 npx tsx tests/e2e/fake-github-server.ts
  */
-
+import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import http from "node:http";
-import { URL } from "node:url";
+import { dirname, join, resolve } from "node:path";
+import { URL, fileURLToPath } from "node:url";
 
 // ─── Clone URL Configuration ─────────────────────────────────────────────────
 // When GIT_SERVER_URL is set, clone_url fields will point to a real git HTTP
@@ -43,6 +39,11 @@ let GIT_CLONE_BASE_URL =
   process.env.GIT_SERVER_URL || "https://fake-github.test";
 // For html_url we always use the fake domain (it's cosmetic / not cloned)
 const HTML_BASE_URL = "https://fake-github.test";
+
+// Where the bare repositories live, for branches and compare.
+const GIT_REPOS_DIR =
+  process.env.GIT_REPOS_DIR ||
+  join(dirname(fileURLToPath(import.meta.url)), "git-repos");
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -78,6 +79,7 @@ interface FakeRepo {
   size: number;
   has_issues: boolean;
   has_wiki: boolean;
+  topics: string[];
   created_at: string;
   updated_at: string;
   pushed_at: string;
@@ -111,6 +113,8 @@ interface FakeIssue {
   comments: number;
   created_at: string;
   updated_at: string;
+  closed_at?: string | null;
+  milestone?: FakeMilestone | null;
 }
 
 interface FakePullRequest {
@@ -131,6 +135,8 @@ interface FakePullRequest {
   changed_files: number;
   created_at: string;
   updated_at: string;
+  closed_at?: string | null;
+  merged_at?: string | null;
 }
 
 interface FakeRelease {
@@ -148,6 +154,42 @@ interface FakeRelease {
     size: number;
     browser_download_url: string;
   }[];
+}
+
+interface FakeComment {
+  id: number;
+  body: string;
+  user: { login: string; id: number };
+  created_at: string;
+  updated_at: string;
+}
+
+/** A timeline entry: a conversation comment ("commented") or a review ("reviewed"). */
+interface FakeTimelineEvent {
+  event: "commented" | "reviewed";
+  id: number;
+  body: string;
+  user: { login: string; id: number };
+  created_at?: string;
+  submitted_at?: string;
+  state?: string;
+}
+
+interface FakeReviewComment {
+  id: number;
+  pull_request_review_id: number | null;
+  in_reply_to_id?: number | null;
+  body: string;
+  user: { login: string; id: number };
+  created_at: string;
+  path: string;
+  diff_hunk: string;
+  line: number | null;
+  original_line?: number | null;
+  side: string;
+  commit_id: string;
+  original_commit_id?: string;
+  subject_type?: string;
 }
 
 interface FakeBranch {
@@ -175,6 +217,14 @@ interface FakeRepoData {
   releases: FakeRelease[];
   labels: FakeLabel[];
   milestones: FakeMilestone[];
+  /** Conversation comments of issues, by issue number. */
+  issueComments: Record<string, FakeComment[]>;
+  /** Timelines of pull requests, by number. */
+  timelines: Record<string, FakeTimelineEvent[]>;
+  /** Line comments of pull requests, by number. */
+  reviewComments: Record<string, FakeReviewComment[]>;
+  /** Release asset bytes, base64, by "<tag>/<name>". */
+  assetContent: Record<string, string>;
 }
 
 interface Store {
@@ -195,6 +245,134 @@ function genId(): number {
 function now(): string {
   return new Date().toISOString();
 }
+
+// ─── Git-backed branches ─────────────────────────────────────────────────────
+
+/** The bare repository behind a fake repo, when the test fixtures made one. */
+function bareRepoPath(owner: string, repo: string): string | null {
+  const path = resolve(GIT_REPOS_DIR, owner, `${repo}.git`);
+  return existsSync(path) ? path : null;
+}
+
+function gitIn(bare: string, args: string[]): string | null {
+  try {
+    return execFileSync("git", args, {
+      cwd: bare,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+  } catch {
+    return null;
+  }
+}
+
+function gitBranches(bare: string): FakeBranch[] {
+  const out = gitIn(bare, ["for-each-ref", "--format=%(refname:short) %(objectname)", "refs/heads"]) ?? "";
+  return out
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => {
+      const [name, sha] = line.split(" ");
+      return { name, commit: { sha, url: "" }, protected: false };
+    });
+}
+
+function commitExists(bare: string, sha: string): boolean {
+  return gitIn(bare, ["cat-file", "-e", `${sha}^{commit}`]) !== null;
+}
+
+function isAncestor(bare: string, ancestor: string, descendant: string): boolean {
+  return gitIn(bare, ["merge-base", "--is-ancestor", ancestor, descendant]) !== null;
+}
+
+function countCommits(bare: string, range: string): number {
+  return Number(gitIn(bare, ["rev-list", "--count", range]) ?? 0);
+}
+
+// ─── Issue and pull request views ────────────────────────────────────────────
+
+function prState(pr: FakePullRequest): "open" | "closed" {
+  return pr.state === "open" ? "open" : "closed";
+}
+
+function prMergedAt(pr: FakePullRequest): string | null {
+  return pr.merged || pr.state === "merged" ? (pr.merged_at ?? pr.updated_at) : null;
+}
+
+/** A pull request as GitHub's pulls endpoints answer. */
+function pullView(rd: FakeRepoData, pr: FakePullRequest) {
+  const key = String(pr.number);
+  return {
+    ...pr,
+    state: prState(pr),
+    merged: prMergedAt(pr) !== null,
+    merged_at: prMergedAt(pr),
+    closed_at: pr.closed_at ?? (prState(pr) === "closed" ? pr.updated_at : null),
+    html_url: `${rd.repo.html_url}/pull/${pr.number}`,
+    comments: (rd.timelines[key] ?? []).filter((e) => e.event === "commented").length,
+    review_comments: (rd.reviewComments[key] ?? []).length,
+  };
+}
+
+/** A pull request as the issues listing shows it on GitHub. */
+function pullAsIssue(rd: FakeRepoData, pr: FakePullRequest) {
+  const view = pullView(rd, pr);
+  return {
+    id: pr.id,
+    number: pr.number,
+    title: pr.title,
+    body: pr.body,
+    state: view.state,
+    labels: pr.labels,
+    user: pr.user,
+    assignees: [],
+    milestone: null,
+    comments: view.comments,
+    created_at: pr.created_at,
+    updated_at: pr.updated_at,
+    closed_at: view.closed_at,
+    html_url: view.html_url,
+    pull_request: {
+      url: `${HTML_BASE_URL}/api/repos/${rd.repo.full_name}/pulls/${pr.number}`,
+      html_url: view.html_url,
+      merged_at: view.merged_at,
+    },
+  };
+}
+
+function issueView(rd: FakeRepoData, issue: FakeIssue) {
+  return {
+    milestone: null,
+    closed_at: issue.state === "closed" ? issue.updated_at : null,
+    ...issue,
+    comments: (rd.issueComments[String(issue.number)] ?? []).length || issue.comments,
+    html_url: `${rd.repo.html_url}/issues/${issue.number}`,
+  };
+}
+
+/** GitHub's issue listing: issues and pull requests, filtered and sorted. */
+function listIssues(rd: FakeRepoData, query: URLSearchParams) {
+  const state = query.get("state") || "open";
+  const since = query.get("since");
+  const sort = query.get("sort") || "created";
+  const direction = query.get("direction") || "desc";
+  let items: any[] = [
+    ...rd.issues.map((issue) => issueView(rd, issue)),
+    ...rd.pullRequests.map((pr) => pullAsIssue(rd, pr)),
+  ];
+  if (state !== "all") items = items.filter((item) => item.state === state);
+  if (since) items = items.filter((item) => item.updated_at >= since);
+  const field = sort === "updated" ? "updated_at" : "created_at";
+  items.sort((a, b) => (a[field] === b[field] ? a.number - b.number : a[field] < b[field] ? -1 : 1));
+  if (direction === "desc") items.reverse();
+  return items;
+}
+
+function findRepo(params: Record<string, string>): FakeRepoData | undefined {
+  return store.repos.get(`${params.owner}/${params.repo}`);
+}
+
+const NOT_FOUND = { status: 404, body: { message: "Not Found" } };
 
 function makeRepo(
   overrides: Partial<FakeRepo> & { name: string; owner_login: string },
@@ -229,6 +407,7 @@ function makeRepo(
     size: overrides.size ?? 128,
     has_issues: overrides.has_issues ?? true,
     has_wiki: overrides.has_wiki ?? true,
+    topics: overrides.topics ?? [],
     created_at: overrides.created_at ?? ts,
     updated_at: overrides.updated_at ?? ts,
     pushed_at: overrides.pushed_at ?? ts,
@@ -245,6 +424,10 @@ function makeRepoData(repo: FakeRepo): FakeRepoData {
     issues: [],
     pullRequests: [],
     releases: [],
+    issueComments: {},
+    timelines: {},
+    reviewComments: {},
+    assetContent: {},
     labels: [
       {
         id: genId(),
@@ -385,7 +568,7 @@ type RouteHandler = (
   params: Record<string, string>,
   query: URLSearchParams,
   body: any,
-) => { status: number; body: any; headers?: Record<string, string> };
+) => { status: number; body: any; raw?: Buffer; headers?: Record<string, string> };
 
 interface Route {
   method: string;
@@ -498,23 +681,61 @@ const routes: Route[] = [
     return { status: 200, body: rd.repo, headers: rateLimitHeaders() };
   }),
 
-  // ── Repo branches ───────────────────────────────────────────────
+  // ── Repo branches (from the bare repository when there is one) ──
   route("GET", "/repos/:owner/:repo/branches", (params, query) => {
-    const key = `${params.owner}/${params.repo}`;
-    const rd = store.repos.get(key);
-    if (!rd) return { status: 404, body: { message: "Not Found" } };
+    const rd = findRepo(params);
+    if (!rd) return NOT_FOUND;
+    const bare = bareRepoPath(params.owner, params.repo);
+    const branches = bare ? gitBranches(bare) : rd.branches;
+    return { status: 200, body: paginate(branches, query), headers: rateLimitHeaders() };
+  }),
+
+  route("GET", "/repos/:owner/:repo/branches/:branch", (params) => {
+    const rd = findRepo(params);
+    if (!rd) return NOT_FOUND;
+    const bare = bareRepoPath(params.owner, params.repo);
+    const branches = bare ? gitBranches(bare) : rd.branches;
+    const branch = branches.find((b) => b.name === params.branch);
+    if (!branch) return { status: 404, body: { message: "Branch not found" } };
+    return { status: 200, body: branch, headers: rateLimitHeaders() };
+  }),
+
+  // ── Compare two commits: "ahead" when head contains base ────────
+  route("GET", "/repos/:owner/:repo/compare/:basehead", (params) => {
+    const rd = findRepo(params);
+    if (!rd) return NOT_FOUND;
+    const bare = bareRepoPath(params.owner, params.repo);
+    const [base, head] = params.basehead.split("...");
+    if (!bare || !base || !head || !commitExists(bare, base) || !commitExists(bare, head)) {
+      return { status: 404, body: { message: "Not Found" } };
+    }
+    const status =
+      base === head
+        ? "identical"
+        : isAncestor(bare, base, head)
+          ? "ahead"
+          : isAncestor(bare, head, base)
+            ? "behind"
+            : "diverged";
+    const aheadBy = countCommits(bare, `${base}..${head}`);
     return {
       status: 200,
-      body: paginate(rd.branches, query),
+      body: {
+        status,
+        ahead_by: aheadBy,
+        behind_by: countCommits(bare, `${head}..${base}`),
+        total_commits: aheadBy,
+        commits: [],
+        files: [],
+      },
       headers: rateLimitHeaders(),
     };
   }),
 
   // ── Git refs ────────────────────────────────────────────────────
   route("GET", "/repos/:owner/:repo/git/refs", (params) => {
-    const key = `${params.owner}/${params.repo}`;
-    const rd = store.repos.get(key);
-    if (!rd) return { status: 404, body: { message: "Not Found" } };
+    const rd = findRepo(params);
+    if (!rd) return NOT_FOUND;
     const refs = rd.branches.map((b) => ({
       ref: `refs/heads/${b.name}`,
       node_id: "",
@@ -524,101 +745,120 @@ const routes: Route[] = [
     return { status: 200, body: refs, headers: rateLimitHeaders() };
   }),
 
-  // ── Issues ──────────────────────────────────────────────────────
+  // ── Issues: pull requests included, as on GitHub ────────────────
   route("GET", "/repos/:owner/:repo/issues", (params, query) => {
-    const key = `${params.owner}/${params.repo}`;
-    const rd = store.repos.get(key);
-    if (!rd) return { status: 404, body: { message: "Not Found" } };
-    // GitHub's issues endpoint also returns PRs; we filter them out
-    // unless explicitly requested (the app uses separate endpoints)
-    return {
-      status: 200,
-      body: paginate(rd.issues, query),
-      headers: rateLimitHeaders(),
-    };
+    const rd = findRepo(params);
+    if (!rd) return NOT_FOUND;
+    return { status: 200, body: paginate(listIssues(rd, query), query), headers: rateLimitHeaders() };
   }),
 
   // ── Issue comments ──────────────────────────────────────────────
-  route("GET", "/repos/:owner/:repo/issues/:issue_number/comments", () => {
-    // Return empty comments for simplicity
-    return { status: 200, body: [], headers: rateLimitHeaders() };
+  route("GET", "/repos/:owner/:repo/issues/:issue_number/comments", (params, query) => {
+    const rd = findRepo(params);
+    if (!rd) return NOT_FOUND;
+    const comments = rd.issueComments[params.issue_number] ?? [];
+    return { status: 200, body: paginate(comments, query), headers: rateLimitHeaders() };
+  }),
+
+  // ── Timeline: conversation comments and reviews ─────────────────
+  route("GET", "/repos/:owner/:repo/issues/:issue_number/timeline", (params, query) => {
+    const rd = findRepo(params);
+    if (!rd) return NOT_FOUND;
+    const events = rd.timelines[params.issue_number] ?? [];
+    return { status: 200, body: paginate(events, query), headers: rateLimitHeaders() };
   }),
 
   // ── Pull requests ───────────────────────────────────────────────
   route("GET", "/repos/:owner/:repo/pulls", (params, query) => {
-    const key = `${params.owner}/${params.repo}`;
-    const rd = store.repos.get(key);
-    if (!rd) return { status: 404, body: { message: "Not Found" } };
-    return {
-      status: 200,
-      body: paginate(rd.pullRequests, query),
-      headers: rateLimitHeaders(),
-    };
+    const rd = findRepo(params);
+    if (!rd) return NOT_FOUND;
+    const state = query.get("state") || "open";
+    const pulls = rd.pullRequests
+      .map((pr) => pullView(rd, pr))
+      .filter((pr) => state === "all" || pr.state === state)
+      .sort((a, b) => a.number - b.number);
+    if ((query.get("direction") || "desc") === "desc") pulls.reverse();
+    return { status: 200, body: paginate(pulls, query), headers: rateLimitHeaders() };
   }),
 
-  // ── Single pull request detail ──────────────────────────────────
   route("GET", "/repos/:owner/:repo/pulls/:pull_number", (params) => {
-    const key = `${params.owner}/${params.repo}`;
-    const rd = store.repos.get(key);
-    if (!rd) return { status: 404, body: { message: "Not Found" } };
-    const pr = rd.pullRequests.find(
-      (p) => p.number === parseInt(params.pull_number, 10),
-    );
-    if (!pr) return { status: 404, body: { message: "Not Found" } };
-    return { status: 200, body: pr, headers: rateLimitHeaders() };
+    const rd = findRepo(params);
+    if (!rd) return NOT_FOUND;
+    const pr = rd.pullRequests.find((p) => p.number === parseInt(params.pull_number, 10));
+    if (!pr) return NOT_FOUND;
+    return { status: 200, body: pullView(rd, pr), headers: rateLimitHeaders() };
   }),
 
-  // ── Pull request commits ────────────────────────────────────────
-  route("GET", "/repos/:owner/:repo/pulls/:pull_number/commits", () => {
+  route("GET", "/repos/:owner/:repo/pulls/:pull_number/commits", (params) => {
+    const rd = findRepo(params);
+    const pr = rd?.pullRequests.find((p) => p.number === parseInt(params.pull_number, 10));
+    if (!rd || !pr) return NOT_FOUND;
     return {
       status: 200,
       body: [
         {
-          sha: "c".repeat(40),
-          commit: {
-            message: "test commit",
-            author: { name: "Test", date: now() },
-          },
-          author: { login: "e2e-test-user" },
+          sha: pr.head.sha,
+          commit: { message: pr.title, author: { name: pr.user.login, date: pr.created_at } },
+          author: { login: pr.user.login },
         },
       ],
       headers: rateLimitHeaders(),
     };
   }),
 
-  // ── Pull request files ──────────────────────────────────────────
-  route("GET", "/repos/:owner/:repo/pulls/:pull_number/files", () => {
+  route("GET", "/repos/:owner/:repo/pulls/:pull_number/files", (params) => {
+    const rd = findRepo(params);
+    const pr = rd?.pullRequests.find((p) => p.number === parseInt(params.pull_number, 10));
+    if (!rd || !pr) return NOT_FOUND;
     return {
       status: 200,
       body: [
         {
           sha: "d".repeat(40),
           filename: "README.md",
-          status: "added",
-          additions: 10,
-          deletions: 0,
-          changes: 10,
+          status: "modified",
+          additions: pr.additions,
+          deletions: pr.deletions,
+          changes: pr.additions + pr.deletions,
         },
       ],
       headers: rateLimitHeaders(),
     };
   }),
 
-  // ── Releases ────────────────────────────────────────────────────
-  route("GET", "/repos/:owner/:repo/releases", (params, query) => {
-    const key = `${params.owner}/${params.repo}`;
-    const rd = store.repos.get(key);
-    if (!rd) return { status: 404, body: { message: "Not Found" } };
-    return {
-      status: 200,
-      body: paginate(rd.releases, query),
-      headers: rateLimitHeaders(),
-    };
+  // ── Line comments of one pull request ───────────────────────────
+  route("GET", "/repos/:owner/:repo/pulls/:pull_number/comments", (params, query) => {
+    const rd = findRepo(params);
+    if (!rd) return NOT_FOUND;
+    const comments = rd.reviewComments[params.pull_number] ?? [];
+    return { status: 200, body: paginate(comments, query), headers: rateLimitHeaders() };
   }),
 
-  // ── Release assets ──────────────────────────────────────────────
-  route("GET", "/repos/:owner/:repo/releases/:release_id/assets", () => {
-    return { status: 200, body: [], headers: rateLimitHeaders() };
+  // ── Releases ────────────────────────────────────────────────────
+  route("GET", "/repos/:owner/:repo/releases", (params, query) => {
+    const rd = findRepo(params);
+    if (!rd) return NOT_FOUND;
+    return { status: 200, body: paginate(rd.releases, query), headers: rateLimitHeaders() };
+  }),
+
+  route("GET", "/repos/:owner/:repo/releases/:release_id/assets", (params) => {
+    const rd = findRepo(params);
+    const release = rd?.releases.find((r) => String(r.id) === params.release_id);
+    if (!rd || !release) return NOT_FOUND;
+    return { status: 200, body: release.assets, headers: rateLimitHeaders() };
+  }),
+
+  // ── Release asset download (browser_download_url) ───────────────
+  route("GET", "/:owner/:repo/releases/download/:tag/:name", (params) => {
+    const rd = findRepo(params);
+    const content = rd?.assetContent[`${params.tag}/${params.name}`];
+    if (content === undefined) return NOT_FOUND;
+    return {
+      status: 200,
+      body: null,
+      raw: Buffer.from(content, "base64"),
+      headers: { "Content-Type": "application/octet-stream" },
+    };
   }),
 
   // ── Labels ──────────────────────────────────────────────────────
@@ -762,6 +1002,11 @@ const routes: Route[] = [
     if (body.branches && Array.isArray(body.branches)) {
       repoData.branches = body.branches;
     }
+    for (const field of ["issueComments", "timelines", "reviewComments", "assetContent"] as const) {
+      if (body[field] && typeof body[field] === "object") {
+        repoData[field] = body[field];
+      }
+    }
 
     store.repos.set(key, repoData);
 
@@ -777,6 +1022,20 @@ const routes: Route[] = [
     }
 
     return { status: 201, body: { message: "Repo added", key } };
+  }),
+
+  // Edit an issue the way an edit on GitHub would: the given fields change
+  // and updated_at moves to now.
+  route("PATCH", "/___mgmt/repos/:owner/:repo/issues/:number", (params, _q, body) => {
+    const rd = findRepo(params);
+    const issue = rd?.issues.find((i) => i.number === parseInt(params.number, 10));
+    if (!rd || !issue) return NOT_FOUND;
+    for (const field of ["title", "body", "state"] as const) {
+      if (typeof body?.[field] === "string") (issue as any)[field] = body[field];
+    }
+    issue.updated_at = now();
+    issue.closed_at = issue.state === "closed" ? issue.updated_at : null;
+    return { status: 200, body: issue };
   }),
 
   route("POST", "/___mgmt/add-org", (_p, _q, body) => {
@@ -967,6 +1226,15 @@ const server = http.createServer(async (req, res) => {
       body,
     );
 
+    if (result.raw) {
+      res.writeHead(result.status, {
+        "Content-Length": String(result.raw.length),
+        ...(result.headers || {}),
+      });
+      res.end(result.raw);
+      return;
+    }
+
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
       ...(result.headers || {}),
@@ -992,10 +1260,9 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-server.listen(PORT, "0.0.0.0", () => {
-  console.log(
-    `[FakeGitHub] Fake GitHub API server running on http://0.0.0.0:${PORT}`,
-  );
+// "::" takes IPv4 and IPv6, so "localhost" works whichever one it resolves to.
+server.listen(PORT, "::", () => {
+  console.log(`[FakeGitHub] Fake GitHub API server running on port ${PORT}`);
   console.log(
     `[FakeGitHub] Management API: POST http://localhost:${PORT}/___mgmt/{seed,add-repo,add-org,reset}`,
   );

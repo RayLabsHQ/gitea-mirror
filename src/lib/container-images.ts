@@ -34,7 +34,7 @@ import { rm } from "node:fs/promises";
 import type { Octokit } from "@octokit/rest";
 import type { Config } from "@/types/config";
 import type { Repository } from "./db/schema";
-import { RegistryClient, RegistryError, copyImage } from "./container-registry";
+import { BROKEN_INDEX, RegistryClient, RegistryError, copyImage } from "./container-registry";
 import { HttpError, httpGet, httpPost } from "./http-client";
 import { isRateLimitError } from "./rate-limit-gate";
 import { decryptConfigTokens } from "./utils/config-encryption";
@@ -544,6 +544,16 @@ export async function mirrorContainerImagesToGitea({
           } catch (error) {
             if (error instanceof RegistryError && error.refused && error.registry === destination.origin) throw error;
             result.failed += tags.length;
+            if (error instanceof RegistryError && error.code === BROKEN_INDEX) {
+              // Nothing anyone but the publisher can fix, so it is said once
+              // per image; a new push of the tag is a new image (#707).
+              once(
+                `broken-index:${config.userId ?? ""}:${sourceName}@${digest}`,
+                "warn",
+                `[Container images] Could not copy ${packageName}:${tags.join(", ")}: ${new URL(source.origin).host}/${sourceName}:${tags[0]} lists images the registry no longer has, so docker pull fails for it too. Its publisher has to push it again; it is copied once the tag points at a new image`
+              );
+              continue;
+            }
             console.warn(`[Container images] Could not copy ${packageName}:${tags.join(", ")}: ${message(error)}`);
           }
         }

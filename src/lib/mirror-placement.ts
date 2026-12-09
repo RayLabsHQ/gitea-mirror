@@ -31,6 +31,11 @@ export interface PlacementCandidate {
   cloneUrl: string | null;
   from: { owner: string; name: string };
   target: PlacementTarget;
+  /**
+   * Archived after its source disappeared: it keeps its name, and the move
+   * points its links at the new place, since it does not sync on its own.
+   */
+  archived: boolean;
 }
 
 export interface PlacementSkip {
@@ -68,6 +73,9 @@ const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
  * avoid a clash, or by hand, is never touched on its own. Rows never
  * mirrored, and rows the user ignores, are left out silently: the next
  * mirror run puts them in the right place, or nowhere.
+ *
+ * Archived mirrors move like the others. Their source is gone, so the wait
+ * on a missing source, which archiving ended, does not apply to them.
  */
 export function scanPlacement(rows: PlacementScanRow[]): PlacementScan {
   const candidates: PlacementCandidate[] = [];
@@ -80,11 +88,8 @@ export function scanPlacement(rows: PlacementScanRow[]): PlacementScan {
     const skip = (reason: string) =>
       skipped.push({ id: row.id ?? "", fullName: row.fullName, from: `${from.owner}/${from.name}`, reason });
 
-    if (row.status === "archived" || from.name.toLowerCase().startsWith("archived-")) {
-      skip("archived after its source disappeared");
-      continue;
-    }
-    if (row.sourceMissingSince) {
+    const archived = row.status === "archived" || from.name.toLowerCase().startsWith("archived-");
+    if (!archived && row.sourceMissingSince) {
       skip("its source is gone and cleanup is waiting to act");
       continue;
     }
@@ -112,6 +117,7 @@ export function scanPlacement(rows: PlacementScanRow[]): PlacementScan {
       cloneUrl: row.cloneUrl ?? null,
       from,
       target: { owner, via: target.via },
+      archived,
     });
   }
 
@@ -150,6 +156,8 @@ export interface PlannedMove {
   order: "transfer-first" | "rename-first";
   /** Something worth knowing, such as the recorded location being stale. */
   note?: string;
+  /** An archived mirror: the move also points the links in its comments at the new place. */
+  archived?: boolean;
 }
 
 /** A mirror the preview cannot move, with what to do about it. */

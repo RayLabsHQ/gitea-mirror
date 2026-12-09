@@ -14,12 +14,14 @@
 #   ./tests/e2e/run-e2e.sh --no-build   # skip the Astro build step
 #   ./tests/e2e/run-e2e.sh --keep       # don't tear down services after tests
 #   ./tests/e2e/run-e2e.sh --ci         # CI-friendly mode (stricter, no --keep)
+#   ./tests/e2e/run-e2e.sh --forgejo    # Forgejo as the destination instead of Gitea
 #
 # Environment variables:
 #   GITEA_PORT          (default: 3333)
 #   FAKE_GITHUB_PORT    (default: 4580)
 #   APP_PORT            (default: 4321)
 #   SKIP_CLEANUP        (default: false)  set "true" to skip initial cleanup
+#   E2E_DESTINATION_IMAGE (default: docker.io/gitea/gitea:1.27)
 #   BUN_CMD             (default: auto-detected bun or "npx --yes bun")
 # ────────────────────────────────────────────────────────────────────────────────
 set -euo pipefail
@@ -39,8 +41,9 @@ GITEA_URL="http://localhost:${GITEA_PORT}"
 FAKE_GITHUB_URL="http://localhost:${FAKE_GITHUB_PORT}"
 APP_URL="http://localhost:${APP_PORT}"
 GIT_SERVER_URL="http://localhost:${GIT_SERVER_PORT}"
-# URL that Gitea (inside Docker) uses to reach the git-server container
-GIT_SERVER_INTERNAL_URL="http://git-server"
+# URL the destination (inside Docker) clones from. https, because Forgejo
+# refuses to mirror from http addresses.
+GIT_SERVER_INTERNAL_URL="https://git-server"
 
 NO_BUILD=false
 KEEP_RUNNING=false
@@ -51,8 +54,9 @@ for arg in "$@"; do
     --no-build)  NO_BUILD=true ;;
     --keep)      KEEP_RUNNING=true ;;
     --ci)        CI_MODE=true ;;
+    --forgejo)   export E2E_DESTINATION_IMAGE="codeberg.org/forgejo/forgejo:17" ;;
     --help|-h)
-      echo "Usage: $0 [--no-build] [--keep] [--ci]"
+      echo "Usage: $0 [--no-build] [--keep] [--ci] [--forgejo]"
       exit 0
       ;;
   esac
@@ -265,7 +269,7 @@ echo "[git-server] ✓ Git HTTP server is ready on $GIT_SERVER_URL"
 echo "[gitea] Waiting for Gitea to become healthy..."
 GITEA_READY=false
 for i in $(seq 1 60); do
-  if curl -sf "${GITEA_URL}/api/v1/version" &>/dev/null; then
+  if curl -sf "${GITEA_URL}/api/healthz" &>/dev/null; then
     GITEA_READY=true
     break
   fi
@@ -284,6 +288,11 @@ fi
 
 GITEA_VERSION=$(curl -sf "${GITEA_URL}/api/v1/version" | grep -o '"version":"[^"]*"' | cut -d'"' -f4)
 echo "[gitea] ✓ Gitea is ready (version: ${GITEA_VERSION:-unknown})"
+
+# The admin account the specs use. Forgejo's image has the same command.
+$COMPOSE_CMD -f "$COMPOSE_FILE" exec -T -u git gitea-e2e \
+  gitea admin user create --admin --username e2e_admin --password 'e2eAdminPass123!' \
+  --email admin@e2e-test.local --must-change-password=false 2>&1 | tail -1 || true
 echo ""
 
 # ─── Step 4: Start fake GitHub API ──────────────────────────────────────────

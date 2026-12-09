@@ -1,5 +1,5 @@
 /**
- * 06 – API keys.
+ * 04 – API keys.
  *
  * Creates a personal API key through the Better Auth endpoint, calls the
  * app with the key in the x-api-key header instead of a session cookie,
@@ -24,6 +24,8 @@ const sessionPostHeaders = (cookies: string) => ({
 });
 
 test.describe("E2E: API keys", () => {
+  test.describe.configure({ mode: "serial" });
+
   let cookies = "";
   let keyId = "";
   let secret = "";
@@ -64,7 +66,7 @@ test.describe("E2E: API keys", () => {
       headers: { [KEY_HEADER]: secret },
       failOnStatusCode: false,
     });
-    // 200 once a configuration exists (spec 02 saves one); never a 401.
+    // 200 once a configuration exists (spec 01 saves one); never a 401.
     expect(resp.status()).not.toBe(401);
     expect(resp.status()).toBeLessThan(500);
     if (resp.status() === 200) {

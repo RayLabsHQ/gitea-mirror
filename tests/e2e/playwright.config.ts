@@ -3,20 +3,20 @@ import { defineConfig, devices } from "@playwright/test";
 /**
  * Playwright configuration for gitea-mirror E2E tests.
  *
- * Expected services (started by run-e2e.sh before Playwright launches):
+ * Expected services (started by run-e2e.sh or the E2E workflow before
+ * Playwright launches):
  *   - Fake GitHub API server on http://localhost:4580
- *   - Git HTTP server on http://localhost:4590
- *   - Gitea instance on http://localhost:3333
+ *   - Git server on http://localhost:4590 (https://git-server for the destination)
+ *   - Gitea or Forgejo on http://localhost:3333
  *   - gitea-mirror app on http://localhost:4321
  *
- * Test files are numbered to enforce execution order (they share state
- * via a single Gitea + app instance):
- *   01-health.spec.ts          – service smoke tests
- *   02-mirror-workflow.spec.ts – full first-mirror journey
- *   03-backup.spec.ts          – backup config toggling
- *   04-force-push.spec.ts      – force-push simulation & backup verification
- *   05-sync-verification.spec.ts – dynamic repos, content integrity, reset
- *   06-api-keys.spec.ts        – API key creation, header auth, revocation
+ * The specs share one destination and one app, and run in file order:
+ *   01-mirror-workflow.spec.ts – sign up, import, mirror, new repos, sync
+ *   02-metadata.spec.ts        – issues, pull requests, labels, milestones, releases
+ *   03-force-push.spec.ts      – Smart and Block & Approve snapshots
+ *   04-api-keys.spec.ts        – API key creation, header auth, revocation
+ *   05-reconcile.spec.ts       – untracked and missing mirrors
+ *   06-mcp.spec.ts             – read only keys and the MCP endpoint
  */
 export default defineConfig({
   testDir: ".",
@@ -25,8 +25,9 @@ export default defineConfig({
   /* Fail the build on CI if test.only is left in source */
   forbidOnly: !!process.env.CI,
 
-  /* Retry once on CI to absorb flakiness from container startup races */
-  retries: process.env.CI ? 1 : 0,
+  /* No retries: the specs keep state between tests, which a retry in a new
+     worker would not have, so a retry fails for the wrong reason. */
+  retries: 0,
 
   /* Limit parallelism – the tests share a single Gitea + app instance */
   workers: 1,
