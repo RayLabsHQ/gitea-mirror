@@ -52,6 +52,13 @@ export const MAX_INDEX_MANIFESTS = 128;
 /** Two minutes without a byte is a dead connection, as for release assets. */
 export const LAYER_DOWNLOAD_LIMITS: Omit<DownloadLimits, "maxBytes"> = { stallTimeoutMs: 2 * 60_000 };
 
+/**
+ * The code of the error for an index that lists an image the registry no
+ * longer has. Publishers that delete "untagged" versions on ghcr.io delete
+ * the platform images of their multi-platform tags this way (#707).
+ */
+export const BROKEN_INDEX = "BROKEN_INDEX";
+
 export class RegistryError extends Error {
   constructor(
     message: string,
@@ -488,7 +495,7 @@ export async function copyImage({
   tempDir: string;
 }): Promise<CopyImageResult> {
   const result: CopyImageResult = { blobs: 0, bytes: 0 };
-  const refuse = (message: string, status = 0) => new RegistryError(message, status, source.origin);
+  const refuse = (message: string, status = 0, code?: string) => new RegistryError(message, status, source.origin, code);
 
   /** The config and layers of a platform manifest, checked against the limits. */
   const blobsOf = (manifest: RegistryManifest): BlobDescriptor[] => {
@@ -543,7 +550,7 @@ export async function copyImage({
       }
       if ((await destination.manifestDigest(destinationName, child.digest)) === child.digest) continue;
       const childManifest = await source.getManifest(sourceName, child.digest);
-      if (!childManifest) throw refuse(`${sourceName}@${child.digest} is listed in its index but missing`, 404);
+      if (!childManifest) throw refuse(`${sourceName}@${child.digest} is listed in its index but missing`, 404, BROKEN_INDEX);
       // Only the blob list is kept: the manifest is read again when it is
       // stored, so a long index never holds all its manifests in memory.
       children.push({ digest: child.digest, blobs: blobsOf(childManifest) });
@@ -555,7 +562,7 @@ export async function copyImage({
   for (const child of children) {
     for (const blob of child.blobs) await copyBlob(blob);
     const childManifest = await source.getManifest(sourceName, child.digest);
-    if (!childManifest) throw refuse(`${sourceName}@${child.digest} is listed in its index but missing`, 404);
+    if (!childManifest) throw refuse(`${sourceName}@${child.digest} is listed in its index but missing`, 404, BROKEN_INDEX);
     await destination.putManifest(destinationName, child.digest, childManifest);
   }
   for (const blob of blobs) await copyBlob(blob);
