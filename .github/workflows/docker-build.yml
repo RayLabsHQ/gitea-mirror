@@ -219,7 +219,10 @@ jobs:
         uses: docker/scout-action@bacf462e8d090c09660de30a6ccc718035f961e3 # v1.20.4
         if: matrix.arch == 'amd64' && github.event_name == 'pull_request' && env.CAN_PUSH == 'true'
         with:
-          command: cves,recommendations
+          # No "recommendations": they need a base image Scout knows, and the
+          # Wolfi runtime (built with apko) has none, so the command fails with
+          # "image has no base image".
+          command: cves
           image: local://gitea-mirror:scan
           sarif-file: scout-results.sarif
           summary: true
@@ -428,11 +431,14 @@ jobs:
             });
 
       # Docker Scout comprehensive security analysis
-      - name: Docker Scout - Vulnerability Analysis & Recommendations
+      - name: Docker Scout - Vulnerability Analysis
         uses: docker/scout-action@bacf462e8d090c09660de30a6ccc718035f961e3 # v1.20.4
         if: github.event_name != 'pull_request'
         with:
-          command: cves,recommendations
+          # No "recommendations": they need a base image Scout knows, and the
+          # Wolfi runtime (built with apko) has none, so the command fails with
+          # "image has no base image".
+          command: cves
           # Scan the image this run pushed: the release tag on a tag build,
           # edge on a main or scheduled build. The action rejects digest
           # references ("missing or wrong image input").
