@@ -83,6 +83,23 @@
   "language": {
     "label": "Language"
   },
+  "logLevel": {
+    "label": "Server log",
+    "trigger": "Server log: {level}",
+    "debug": "Debug",
+    "info": "Info",
+    "warn": "Warn",
+    "error": "Error",
+    "debugHint": "Everything",
+    "infoHint": "What happened",
+    "warnHint": "Problems",
+    "errorHint": "Errors only",
+    "useEnv": "Use LOG_LEVEL",
+    "auto": "auto",
+    "note": "Applies to the whole server right away, until it restarts. LOG_LEVEL decides after that.",
+    "changed": "Server log set to {level} until the server restarts",
+    "reset": "Server log back to LOG_LEVEL ({level})"
+  },
   "titles": {
     "dashboard": "Dashboard - Gitea Mirror",
     "repositories": "Repositories - Gitea Mirror",

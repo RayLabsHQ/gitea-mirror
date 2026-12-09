@@ -83,6 +83,23 @@
   "language": {
     "label": "语言"
   },
+  "logLevel": {
+    "label": "服务器日志",
+    "trigger": "服务器日志：{level}",
+    "debug": "调试",
+    "info": "信息",
+    "warn": "警告",
+    "error": "错误",
+    "debugHint": "全部",
+    "infoHint": "发生了什么",
+    "warnHint": "问题",
+    "errorHint": "仅错误",
+    "useEnv": "使用 LOG_LEVEL",
+    "auto": "auto",
+    "note": "立即对整个服务器生效，直到重启。之后由 LOG_LEVEL 决定。",
+    "changed": "服务器日志已设为{level}，直到服务器重启",
+    "reset": "服务器日志已恢复为 LOG_LEVEL（{level}）"
+  },
   "titles": {
     "dashboard": "仪表盘 - Gitea Mirror",
     "repositories": "仓库 - Gitea Mirror",

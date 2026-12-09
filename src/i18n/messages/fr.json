@@ -83,6 +83,23 @@
   "language": {
     "label": "Langue"
   },
+  "logLevel": {
+    "label": "Journal du serveur",
+    "trigger": "Journal du serveur : {level}",
+    "debug": "Débogage",
+    "info": "Info",
+    "warn": "Avertissement",
+    "error": "Erreur",
+    "debugHint": "Tout",
+    "infoHint": "Ce qui s'est passé",
+    "warnHint": "Problèmes",
+    "errorHint": "Erreurs seulement",
+    "useEnv": "Utiliser LOG_LEVEL",
+    "auto": "auto",
+    "note": "S'applique tout de suite à tout le serveur, jusqu'à son redémarrage. LOG_LEVEL décide ensuite.",
+    "changed": "Journal du serveur réglé sur {level} jusqu'au redémarrage du serveur",
+    "reset": "Journal du serveur de retour à LOG_LEVEL ({level})"
+  },
   "titles": {
     "dashboard": "Tableau de bord - Gitea Mirror",
     "repositories": "Dépôts - Gitea Mirror",

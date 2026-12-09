@@ -1,11 +1,13 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import {
   AUTO_DETAIL_MS,
   autoLevel,
+  chooseLogLevel,
   colorEnabled,
   currentLogLevel,
   filterConsole,
   linePrefix,
+  logLevelStatus,
   parseLogLevel,
   resetLogLevelForTests,
   startAutoLogLevel,
@@ -327,5 +329,66 @@ describe("startAutoLogLevel", () => {
     startAutoLogLevel(load, { setTimer });
     await flush();
     expect(calls).toBe(1);
+  });
+});
+
+describe("chooseLogLevel (#717)", () => {
+  afterEach(() => resetLogLevelForTests());
+
+  /** What the console was asked to write, by method, while `run` runs. */
+  function written(run: () => void): Array<[string, string]> {
+    const lines: Array<[string, string]> = [];
+    const log = spyOn(console, "log").mockImplementation((text: unknown) => void lines.push(["log", String(text)]));
+    const warn = spyOn(console, "warn").mockImplementation((text: unknown) => void lines.push(["warn", String(text)]));
+    try {
+      run();
+    } finally {
+      log.mockRestore();
+      warn.mockRestore();
+    }
+    return lines;
+  }
+  const flush = () => new Promise((resolve) => queueMicrotask(() => resolve(undefined)));
+
+  test("a picked level applies right away and back to LOG_LEVEL with null", () => {
+    expect(logLevelStatus()).toEqual({ level: "debug", chosen: null, startup: { mode: "auto", level: "debug" } });
+
+    written(() => chooseLogLevel("warn", "User u1"));
+    expect(currentLogLevel()).toBe("warn");
+    expect(logLevelStatus()).toEqual({ level: "warn", chosen: "warn", startup: { mode: "auto", level: "debug" } });
+
+    written(() => chooseLogLevel(null, "User u1"));
+    expect(currentLogLevel()).toBe("debug");
+    expect(logLevelStatus().chosen).toBeNull();
+  });
+
+  test("the change is written at whichever of the two levels shows more", () => {
+    // From debug to error: written before the switch, while debug still shows it.
+    expect(written(() => chooseLogLevel("error", "User u1"))).toEqual([
+      ["log", "[Logs] User u1 set the log level to error until the server restarts."],
+    ]);
+    // From error to warn: written after the switch, as a warning so warn shows it.
+    expect(written(() => chooseLogLevel("warn", "User u1"))).toEqual([
+      ["warn", "[Logs] User u1 set the log level to warn until the server restarts."],
+    ]);
+    // Back to auto, which gives debug before the first day is over.
+    expect(written(() => chooseLogLevel(null, "User u1"))).toEqual([
+      ["log", "[Logs] User u1 set the log level back to LOG_LEVEL (auto, debug now)."],
+    ]);
+  });
+
+  test("auto mode moving to info does not undo a picked level, and null then gives info", async () => {
+    written(() => chooseLogLevel("debug", "User u1"));
+    startAutoLogLevel(async () => new Date("2026-10-01T00:00:00Z"), {
+      now: () => new Date("2026-11-28T12:00:00Z"),
+      setTimer: () => {},
+    });
+    await flush();
+
+    expect(currentLogLevel()).toBe("debug");
+    expect(logLevelStatus().startup).toEqual({ mode: "auto", level: "info" });
+
+    written(() => chooseLogLevel(null, "User u1"));
+    expect(currentLogLevel()).toBe("info");
   });
 });

@@ -83,6 +83,23 @@
   "language": {
     "label": "Язык"
   },
+  "logLevel": {
+    "label": "Журнал сервера",
+    "trigger": "Журнал сервера: {level}",
+    "debug": "Отладка",
+    "info": "Инфо",
+    "warn": "Предупреждения",
+    "error": "Ошибки",
+    "debugHint": "Всё",
+    "infoHint": "Что произошло",
+    "warnHint": "Проблемы",
+    "errorHint": "Только ошибки",
+    "useEnv": "Как в LOG_LEVEL",
+    "auto": "auto",
+    "note": "Сразу действует для всего сервера, до его перезапуска. После этого решает LOG_LEVEL.",
+    "changed": "Журнал сервера: {level} до перезапуска сервера",
+    "reset": "Журнал сервера снова по LOG_LEVEL ({level})"
+  },
   "titles": {
     "dashboard": "Панель - Gitea Mirror",
     "repositories": "Репозитории - Gitea Mirror",

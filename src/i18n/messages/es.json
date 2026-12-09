@@ -83,6 +83,23 @@
   "language": {
     "label": "Idioma"
   },
+  "logLevel": {
+    "label": "Registro del servidor",
+    "trigger": "Registro del servidor: {level}",
+    "debug": "Depuración",
+    "info": "Info",
+    "warn": "Aviso",
+    "error": "Error",
+    "debugHint": "Todo",
+    "infoHint": "Lo que pasó",
+    "warnHint": "Problemas",
+    "errorHint": "Solo errores",
+    "useEnv": "Usar LOG_LEVEL",
+    "auto": "auto",
+    "note": "Se aplica a todo el servidor al momento, hasta que se reinicie. Después decide LOG_LEVEL.",
+    "changed": "Registro del servidor en {level} hasta que el servidor se reinicie",
+    "reset": "Registro del servidor de nuevo según LOG_LEVEL ({level})"
+  },
   "titles": {
     "dashboard": "Panel - Gitea Mirror",
     "repositories": "Repositorios - Gitea Mirror",
