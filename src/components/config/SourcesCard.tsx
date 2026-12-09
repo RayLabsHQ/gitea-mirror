@@ -42,6 +42,8 @@ import {
   isValidSourceUrl,
 } from "@/lib/source-providers/kinds";
 import { invalidateConfigCache } from "@/hooks/useConfigStatus";
+import { useI18n } from "@/hooks/useI18n";
+import type { MessageKey } from "@/lib/i18n";
 import { HostLockNotice } from "./HostLockNotice";
 import { CardDivider, CardSection, SettingsCard, StatusFooterItem } from "./settings-ui";
 
@@ -144,13 +146,12 @@ function providerMetaFor(provider: SourceProvider): SourceProviderMeta {
   return sourceProviders.find((option) => option.value === provider) ?? sourceProviders[0];
 }
 
-function providerHelp(provider: SourceProvider): string {
-  if (provider === "github") return "Where your repositories are pulled from";
-  if (provider === "gitlab")
-    return "Code, tags, wiki and LFS are mirrored. Issues, merge requests and releases need a GitHub source.";
-  if (provider === "git")
-    return "Beta. Any host that can be cloned over http(s). Add each repository by its clone URL on the Repositories page. Branches and tags are mirrored; there is nothing to list, so no auto-import, releases or issues.";
-  return "Code, tags, releases, wiki and LFS are mirrored. Issues and pull requests need a GitHub source.";
+function providerHelpKey(provider: SourceProvider): MessageKey {
+  if (provider === "github") return "sources.helpGithub";
+  if (provider === "gitlab") return "sources.helpGitlab";
+  if (provider === "git") return "sources.helpGit";
+  if (provider === "gitee") return "sources.helpGitee";
+  return "sources.helpGitea";
 }
 
 function sourceHost(source: SourceApiRecord): string {
@@ -230,6 +231,7 @@ type EditorState = {
  * add/edit form reusing the connection fields of the single-source era.
  */
 export function SourcesCard({ sources, onRefresh, importAction, matchHeight = false }: SourcesCardProps) {
+  const { t } = useI18n();
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [isTesting, setIsTesting] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -332,11 +334,11 @@ export function SourcesCard({ sources, onRefresh, importAction, matchHeight = fa
   const handleTestConnection = async () => {
     if (!editor) return;
     if (isGit && !editor.url.trim()) {
-      toast.error("Enter the host URL first");
+      toast.error(t("sources.hostUrlRequired"));
       return;
     }
     if (!hasAnyToken && !isApp && !isGit) {
-      toast.error(`${providerLabel} token is required to test the connection`);
+      toast.error(t("sources.tokenRequired", { provider: providerLabel }));
       return;
     }
 
@@ -357,10 +359,10 @@ export function SourcesCard({ sources, onRefresh, importAction, matchHeight = fa
         sourceId: typedToken ? undefined : editing?.id,
       });
       if (result.success) {
-        toast.success(result.message || `Successfully connected to ${providerLabel}!`);
+        toast.success(result.message || t("sources.connectedSuccess", { provider: providerLabel }));
       } else {
         toast.error(
-          result.message || `Failed to connect to ${providerLabel}. Please check your token.`
+          result.message || t("sources.connectedFailed", { provider: providerLabel })
         );
       }
     } catch (error) {
@@ -414,7 +416,7 @@ export function SourcesCard({ sources, onRefresh, importAction, matchHeight = fa
       );
 
       if (ok) {
-        toast.success(editing ? "Source updated" : "Source added");
+        toast.success(editing ? t("sources.sourceUpdated") : t("sources.sourceAdded"));
         setEditor(null);
         invalidateConfigCache();
         await refreshSources();
@@ -452,7 +454,7 @@ export function SourcesCard({ sources, onRefresh, importAction, matchHeight = fa
       });
 
       if (ok) {
-        toast.success("Source removed");
+        toast.success(t("sources.sourceRemoved"));
         setRemoveTarget(null);
         invalidateConfigCache();
         await refreshSources();
@@ -478,7 +480,7 @@ export function SourcesCard({ sources, onRefresh, importAction, matchHeight = fa
   return (
     <SettingsCard
       icon={Layers}
-      title="Sources"
+      title={t("sources.title")}
       className={fitted ? "md:self-stretch md:contain-size md:min-h-80" : undefined}
       headerAction={
         <div className="flex items-center gap-3">
@@ -493,7 +495,7 @@ export function SourcesCard({ sources, onRefresh, importAction, matchHeight = fa
             disabled={editor !== null || isSaving}
           >
             <Plus className="mr-1.5 h-3.5 w-3.5" />
-            Add Source
+            {t("sources.addSource")}
           </Button>
         </div>
       }
@@ -503,7 +505,7 @@ export function SourcesCard({ sources, onRefresh, importAction, matchHeight = fa
             {/* The note gives way to the button where the card is narrow: on a
                 phone, and in the two-column layout below 1024px. */}
             <div className="hidden whitespace-nowrap sm:block md:hidden lg:block">
-              <StatusFooterItem icon={Download} label="Imports from all sources" />
+              <StatusFooterItem icon={Download} label={t("sources.importsFromAll")} />
             </div>
             <div className="ml-auto shrink-0">{importAction}</div>
           </>
@@ -518,7 +520,7 @@ export function SourcesCard({ sources, onRefresh, importAction, matchHeight = fa
                 htmlFor="source-provider"
                 className="text-xs font-medium text-muted-foreground"
               >
-                Source
+                {t("sources.sourceLabel")}
               </Label>
               <Select value={provider} onValueChange={handleProviderChange} disabled={editingLocked}>
                 <SelectTrigger id="source-provider" className="w-full">
@@ -541,7 +543,7 @@ export function SourcesCard({ sources, onRefresh, importAction, matchHeight = fa
                 </SelectContent>
               </Select>
               <p className="text-[11px] text-muted-foreground/80">
-                {providerHelp(provider)}
+                {t(providerHelpKey(provider))}
               </p>
               {editing?.locked && (
                 <HostLockNotice
@@ -566,7 +568,7 @@ export function SourcesCard({ sources, onRefresh, importAction, matchHeight = fa
                 htmlFor="source-url"
                 className="text-xs font-medium text-muted-foreground"
               >
-                {isGit ? "Host URL" : "Instance URL"}
+                {isGit ? t("sources.hostUrl") : t("sources.instanceUrl")}
               </Label>
                 <Input
                   id="source-url"
@@ -579,8 +581,8 @@ export function SourcesCard({ sources, onRefresh, importAction, matchHeight = fa
                 />
                 <p className="text-[11px] text-muted-foreground/80">
                   {isGit
-                    ? "The host your repositories are cloned from. Only the host is kept; each repository brings its own path"
-                    : `Leave empty for ${defaultInstanceUrl.replace(/^https?:\/\//, "")}, or enter the base URL of your own instance`}
+                    ? t("sources.hostUrlHint")
+                    : t("sources.instanceUrlHint", { host: defaultInstanceUrl.replace(/^https?:\/\//, "") })}
                 </p>
             </div>
 
@@ -589,7 +591,7 @@ export function SourcesCard({ sources, onRefresh, importAction, matchHeight = fa
                 htmlFor="source-username"
                 className="text-xs font-medium text-muted-foreground"
               >
-                Username
+                {t("sources.username")}
               </Label>
               <Input
                 id="source-username"
@@ -602,20 +604,19 @@ export function SourcesCard({ sources, onRefresh, importAction, matchHeight = fa
               />
               {isPublicOnlyDraft && (
                 <p className="text-[11px] text-muted-foreground/80">
-                  Both empty means public only: this source mirrors public
-                  repositories without an account.
+                  {t("sources.publicOnlyDraft")}
                 </p>
               )}
             </div>
 
             {provider === "github" && (
               <div className="space-y-1.5">
-                <Label htmlFor="source-auth-type" className="text-xs font-medium text-muted-foreground">Authentication</Label>
+                <Label htmlFor="source-auth-type" className="text-xs font-medium text-muted-foreground">{t("sources.authentication")}</Label>
                 <Select value={editor.authType} onValueChange={(authType: "pat" | "app") => setEditor((prev) => prev ? { ...prev, authType } : prev)}>
                   <SelectTrigger id="source-auth-type"><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="pat">Personal access token</SelectItem>
-                    <SelectItem value="app">GitHub App installation</SelectItem>
+                    <SelectItem value="pat">{t("sources.authPat")}</SelectItem>
+                    <SelectItem value="app">{t("sources.authApp")}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -633,7 +634,7 @@ export function SourcesCard({ sources, onRefresh, importAction, matchHeight = fa
                 htmlFor="source-token"
                 className="text-xs font-medium text-muted-foreground"
               >
-                {isGit ? "Password or token" : "Personal access token"}
+                {isGit ? t("sources.passwordOrToken") : t("sources.tokenLabel")}
               </Label>
               <Input
                 id="source-token"
@@ -644,7 +645,7 @@ export function SourcesCard({ sources, onRefresh, importAction, matchHeight = fa
                 onChange={handleFieldChange}
                 placeholder={
                   hasSavedToken
-                    ? "Saved. Leave empty to keep it"
+                    ? t("sources.tokenSavedPlaceholder")
                     : providerMeta.tokenPlaceholder
                 }
               />
@@ -658,7 +659,7 @@ export function SourcesCard({ sources, onRefresh, importAction, matchHeight = fa
                 <div className="flex items-center gap-2">
                   <KeyRound className="h-4 w-4 text-muted-foreground" />
                   <span className="text-[13px] font-semibold text-muted-foreground">
-                    Creating your token
+                    {t("sources.creatingToken")}
                   </span>
                 </div>
                 <a
@@ -698,7 +699,7 @@ export function SourcesCard({ sources, onRefresh, importAction, matchHeight = fa
                 disabled={isTesting || (isGit ? !editor.url.trim() : !hasAnyToken && !isApp)}
               >
                 <PlugZap className="mr-1.5 h-3.5 w-3.5" />
-                {isTesting ? "Testing..." : "Test"}
+                {isTesting ? t("common.testing") : t("common.test")}
               </Button>
               <div className="flex gap-2">
                 <Button
@@ -708,7 +709,7 @@ export function SourcesCard({ sources, onRefresh, importAction, matchHeight = fa
                   onClick={() => setEditor(null)}
                   disabled={isSaving}
                 >
-                  Cancel
+                  {t("common.cancel")}
                 </Button>
                 <Button
                   type="button"
@@ -718,7 +719,7 @@ export function SourcesCard({ sources, onRefresh, importAction, matchHeight = fa
                     isSaving || (isApp ? !editor.appId.trim() || !editor.installationId.trim() || (!editor.privateKey.trim() && editing?.authType !== "app") : !editor.username.trim() && !!editor.token.trim())
                   }
                 >
-                  {isSaving ? "Saving..." : editing ? "Save changes" : "Add source"}
+                  {isSaving ? t("common.saving") : editing ? t("common.saveChanges") : t("sources.addSourceSubmit")}
                 </Button>
               </div>
             </div>
@@ -731,11 +732,11 @@ export function SourcesCard({ sources, onRefresh, importAction, matchHeight = fa
         {sources.length === 0 && !editor ? (
           <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed border-border px-4 py-8 text-center">
             <p className="text-sm text-muted-foreground">
-              No sources connected yet. Add one to start mirroring.
+              {t("sources.empty")}
             </p>
             <Button type="button" variant="outline" size="sm" onClick={openAddEditor}>
               <Plus className="mr-1.5 h-3.5 w-3.5" />
-              Add Source
+              {t("sources.addSource")}
             </Button>
           </div>
         ) : (
@@ -766,13 +767,13 @@ export function SourcesCard({ sources, onRefresh, importAction, matchHeight = fa
                       {!source.hasToken && source.authType !== "app" && (
                         <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/40 px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
                           <Globe className="h-3 w-3" />
-                          Public only
+                          {t("sources.publicOnlyBadge")}
                         </span>
                       )}
                       {source.locked && (
                         <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/40 px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
                           <Lock className="h-3 w-3" />
-                          Locked
+                          {t("sources.lockedBadge")}
                         </span>
                       )}
                     </div>

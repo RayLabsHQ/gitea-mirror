@@ -21,10 +21,15 @@ import { useNavigation } from "@/components/layout/MainLayout";
 import { withBase } from "@/lib/base-path";
 import { formatShortDateTime } from "@/lib/utils/time-format";
 import { useTimeFormat } from "@/hooks/useTimeFormat";
+import { useI18n } from "@/hooks/useI18n";
+import type { MessageKey, TranslationParams } from "@/lib/i18n";
 
 // Helper function to format last sync time
-function formatLastSyncTime(date: Date | null): string {
-  if (!date) return "Never";
+function formatLastSyncTime(
+  date: Date | null,
+  t: (key: MessageKey, params?: TranslationParams) => string
+): string {
+  if (!date) return t("common.never");
   
   const now = new Date();
   const syncDate = new Date(date);
@@ -34,18 +39,18 @@ function formatLastSyncTime(date: Date | null): string {
   const diffDays = Math.floor(diffMs / 86400000);
   
   // Show relative time for recent syncs
-  if (diffMins < 1) return "Just now";
-  if (diffMins < 60) return `${diffMins} min ago`;
-  if (diffHours < 24) return `${diffHours} hr${diffHours === 1 ? '' : 's'} ago`;
-  if (diffDays < 7) return `${diffDays} day${diffDays === 1 ? '' : 's'} ago`;
+  if (diffMins < 1) return t("time.justNow");
+  if (diffMins < 60) return t("time.minutesAgo", { count: diffMins });
+  if (diffHours < 24) return t(diffHours === 1 ? "time.hoursAgo" : "time.hoursAgoPlural", { count: diffHours });
+  if (diffDays < 7) return t(diffDays === 1 ? "time.daysAgo" : "time.daysAgoPlural", { count: diffDays });
   
   // For older syncs, show week count
   const diffWeeks = Math.floor(diffDays / 7);
-  if (diffWeeks < 4) return `${diffWeeks} week${diffWeeks === 1 ? '' : 's'} ago`;
+  if (diffWeeks < 4) return t(diffWeeks === 1 ? "time.weeksAgo" : "time.weeksAgoPlural", { count: diffWeeks });
   
   // For even older, show month count
   const diffMonths = Math.floor(diffDays / 30);
-  return `${diffMonths} month${diffMonths === 1 ? '' : 's'} ago`;
+  return t(diffMonths === 1 ? "time.monthsAgo" : "time.monthsAgoPlural", { count: diffMonths });
 }
 
 // Helper function to format full timestamp
@@ -78,6 +83,7 @@ export function Dashboard() {
   const { navigationKey } = useNavigation();
   // Re-render timestamps when the user changes the 12h/24h preference.
   useTimeFormat();
+  const { t } = useI18n();
 
   const [repositories, setRepositories] = useState<Repository[]>(cached?.repositories ?? []);
   const [organizations, setOrganizations] = useState<Organization[]>(cached?.organizations ?? []);
@@ -146,7 +152,7 @@ export function Dashboard() {
         switch (data.type) {
           case "warning":
             // 80% threshold warning
-            toast.warning("GitHub API Rate Limit Warning", {
+            toast.warning(t("dashboard.rateLimitWarning"), {
               description: data.message,
               duration: 8000,
             });
@@ -154,7 +160,7 @@ export function Dashboard() {
             
           case "exceeded":
             // 100% rate limit exceeded
-            toast.error("GitHub API Rate Limit Exceeded", {
+            toast.error(t("dashboard.rateLimitExceeded"), {
               description: data.message,
               duration: 10000,
             });
@@ -162,8 +168,8 @@ export function Dashboard() {
             
           case "resumed":
             // Rate limit reset notification
-            toast.success("Rate Limit Reset", {
-              description: "API operations have resumed.",
+            toast.success(t("dashboard.rateLimitReset"), {
+              description: t("dashboard.rateLimitResumed"),
               duration: 5000,
             });
             break;
@@ -188,7 +194,7 @@ export function Dashboard() {
       // Don't fetch data if configuration is not complete
       if (!isFullyConfigured) {
         if (showToast) {
-          toast.info("Please configure GitHub and Gitea settings first");
+          toast.info(t("dashboard.configureFirst"));
         }
         return false;
       }
@@ -211,7 +217,7 @@ export function Dashboard() {
         setLastSync(response.lastSync);
 
         if (showToast) {
-          toast.success("Dashboard data refreshed successfully");
+          toast.success(t("dashboard.refreshed"));
         }
         return true;
       } else {
@@ -345,26 +351,26 @@ export function Dashboard() {
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 md:gap-6">
         <StatusCard
-          title="Repositories"
+          title={t("dashboard.repositories")}
           value={repoCount}
           icon={<GitFork className="h-4 w-4" />}
-          description="Total imported repositories"
+          description={t("dashboard.repositoriesDesc")}
         />
         <StatusCard
-          title="Mirrored"
+          title={t("dashboard.mirrored")}
           value={mirroredCount}
           icon={<FlipHorizontal className="h-4 w-4" />}
-          description="Synced to Gitea"
+          description={t("dashboard.mirroredDesc")}
         />
         <StatusCard
-          title="Organizations"
+          title={t("dashboard.organizations")}
           value={orgCount}
           icon={<Building2 className="h-4 w-4" />}
-          description="From GitHub"
+          description={t("dashboard.organizationsDesc")}
         />
         <StatusCard
-          title="Last Sync"
-          value={formatLastSyncTime(lastSync)}
+          title={t("dashboard.lastSync")}
+          value={formatLastSyncTime(lastSync, t)}
           icon={<Clock className="h-4 w-4" />}
           description={formatFullTimestamp(lastSync)}
         />

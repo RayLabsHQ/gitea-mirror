@@ -15,6 +15,7 @@ import {
   parseRepoReferenceParts,
   type RepoReferenceParts,
 } from "@/lib/utils/github-url";
+import { useI18n } from "@/hooks/useI18n";
 
 const inputClassName =
   "w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
@@ -50,6 +51,7 @@ export default function AddRepositoryDialog({
   const [reference, setReference] = useState<RepoReferenceParts | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [error, setError] = useState<string>("");
+  const { t } = useI18n();
 
   const resetForm = () => {
     setError("");
@@ -109,8 +111,8 @@ export default function AddRepositoryDialog({
     if (!repo || !owner || repo.trim() === "" || owner.trim() === "") {
       setError(
         urlIsUnparsed
-          ? "That does not look like a repository URL."
-          : "Please enter a valid repository name and owner."
+          ? t("repos.invalidUrlError")
+          : t("repos.invalidOwnerRepoError")
       );
       return;
     }
@@ -129,7 +131,7 @@ export default function AddRepositoryDialog({
       resetForm();
       setIsDialogOpen(false);
     } catch (err: any) {
-      setError(err?.message || "Failed to add repository.");
+      setError(err?.message || t("repos.addRepoFailed"));
     } finally {
       setIsLoading(false);
     }
@@ -145,9 +147,9 @@ export default function AddRepositoryDialog({
 
       <DialogContent className="w-[calc(100%-2rem)] sm:max-w-[425px] gap-0 gap-y-6 mx-4 sm:mx-0">
         <DialogHeader>
-          <DialogTitle>Add Repository</DialogTitle>
+          <DialogTitle>{t("repos.addRepository")}</DialogTitle>
           <DialogDescription>
-            You can add public repositories of others
+            {t("repos.addRepoDesc")}
           </DialogDescription>
         </DialogHeader>
 
@@ -158,7 +160,7 @@ export default function AddRepositoryDialog({
                 htmlFor="repositoryUrl"
                 className="block text-sm font-medium mb-1.5"
               >
-                Repository URL
+                {t("repos.repoUrl")}
               </label>
               <input
                 id="repositoryUrl"
@@ -172,8 +174,8 @@ export default function AddRepositoryDialog({
               />
               <p className="mt-1.5 text-xs text-muted-foreground">
                 {urlIsUnparsed
-                  ? "Could not read an owner and repository from that."
-                  : "Paste a repository URL and the fields below fill in."}
+                  ? t("repos.repoUrlUnparsed")
+                  : t("repos.repoUrlHint")}
               </p>
             </div>
 
@@ -183,7 +185,7 @@ export default function AddRepositoryDialog({
               </div>
               <div className="relative flex justify-center">
                 <span className="bg-background px-2 text-xs uppercase tracking-wider text-muted-foreground">
-                  or
+                  {t("common.or")}
                 </span>
               </div>
             </div>
@@ -193,7 +195,7 @@ export default function AddRepositoryDialog({
                 htmlFor="repositoryName"
                 className="block text-sm font-medium mb-1.5"
               >
-                Repository Name
+                {t("repos.repoName")}
               </label>
               <input
                 id="repositoryName"
@@ -213,7 +215,7 @@ export default function AddRepositoryDialog({
                 htmlFor="repositoryOwner"
                 className="block text-sm font-medium mb-1.5"
               >
-                Repository Owner
+                {t("repos.repoOwner")}
               </label>
               <input
                 id="repositoryOwner"
@@ -233,9 +235,9 @@ export default function AddRepositoryDialog({
                 htmlFor="destinationOrg"
                 className="block text-sm font-medium mb-1.5"
               >
-                Target Organization{" "}
+                {t("repos.targetOrg")}{" "}
                 <span className="text-muted-foreground font-normal">
-                  (optional)
+                  {t("common.optional")}
                 </span>
               </label>
               <input
@@ -244,7 +246,7 @@ export default function AddRepositoryDialog({
                 value={destinationOrg}
                 onChange={(e) => setDestinationOrg(e.target.value)}
                 className={inputClassName}
-                placeholder="Gitea org or user (uses default strategy if empty)"
+                placeholder={t("repos.targetOrgPlaceholder")}
                 autoComplete="off"
               />
             </div>
@@ -259,13 +261,13 @@ export default function AddRepositoryDialog({
               disabled={isLoading}
               onClick={() => setIsDialogOpen(false)}
             >
-              Cancel
+              {t("common.cancel")}
             </Button>
             <Button type="submit" disabled={isLoading}>
               {isLoading ? (
                 <LoaderCircle className="h-4 w-4 animate-spin" />
               ) : (
-                "Add Repository"
+                t("repos.addRepository")
               )}
             </Button>
           </div>

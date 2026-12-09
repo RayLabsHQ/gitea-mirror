@@ -49,6 +49,7 @@ import { toast } from 'sonner';
 import { useLiveRefresh } from '@/hooks/useLiveRefresh';
 import { useConfigStatus } from '@/hooks/useConfigStatus';
 import { useNavigation } from '@/components/layout/MainLayout';
+import { useI18n } from '@/hooks/useI18n';
 import { withBase } from '@/lib/base-path';
 import {
   Drawer,
@@ -94,6 +95,7 @@ export function ActivityLog() {
   const { registerRefreshCallback, isLiveEnabled } = useLiveRefresh();
   const { isFullyConfigured } = useConfigStatus();
   const { navigationKey } = useNavigation();
+  const { t } = useI18n();
 
   // What this page showed last time in this tab, shown again while it refreshes.
   const [cached] = useState(() => readPageCache<MirrorJobWithKey[]>(user?.id, 'activity-log'));
@@ -652,7 +654,7 @@ export function ActivityLog() {
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <input
             type="text"
-            placeholder="Search activities..."
+            placeholder={t('activity.searchPlaceholder')}
             className="pl-10 pr-3 h-10 w-full rounded-md border border-input bg-background text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             value={filter.searchTerm}
             onChange={(e) =>
@@ -671,7 +673,7 @@ export function ActivityLog() {
             <DropdownMenuTrigger asChild>
               <Button variant="outline" size="sm" className="h-10">
                 <Download className="h-4 w-4 mr-2" />
-                Export
+                {t('activity.exportLogs')}
                 <ChevronDown className="h-4 w-4 ml-1" />
               </Button>
             </DropdownMenuTrigger>
@@ -767,7 +769,7 @@ export function ActivityLog() {
           })}
           {hasActiveFilters && (
             <Button variant="ghost" size="sm" onClick={clearFilters}>
-              Clear filters
+              {t('repos.clearFilters')}
             </Button>
           )}
         </div>

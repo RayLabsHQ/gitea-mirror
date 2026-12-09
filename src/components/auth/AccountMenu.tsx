@@ -19,9 +19,11 @@ import { ChangeEmailDialog } from "./ChangeEmailDialog";
 import { TwoFactorDialog } from "./TwoFactorDialog";
 import { Switch } from "@/components/ui/switch";
 import { openWhatsNew } from "@/components/layout/WhatsNewDialog";
+import { useI18n } from "@/hooks/useI18n";
 
 export function AccountMenu() {
   const { user, logout, refreshUser } = useAuth();
+  const { t } = useI18n();
   const [hasPassword, setHasPassword] = useState<boolean | null>(null);
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [emailOpen, setEmailOpen] = useState(false);
@@ -55,13 +57,13 @@ export function AccountMenu() {
   if (!user) {
     return (
       <Button variant="outline" size="sm" asChild>
-        <a href={withBase("/login")}>Login</a>
+        <a href={withBase("/login")}>{t("auth.login")}</a>
       </Button>
     );
   }
 
   const handleLogout = async () => {
-    toast.success("Logged out successfully");
+    toast.success(t("auth.loggedOutSuccess"));
     await new Promise((resolve) => setTimeout(resolve, 500));
     logout();
   };
@@ -103,7 +105,7 @@ export function AccountMenu() {
               className="cursor-pointer"
             >
               <KeyRound className="h-4 w-4 mr-2" />
-              Change password
+              {t("account.changePassword")}
             </DropdownMenuItem>
           )}
           {/* 2FA only guards the password login, so it needs a password (#552).
@@ -115,10 +117,10 @@ export function AccountMenu() {
             <DropdownMenuItem
               onSelect={() => setTwoFactorOpen(true)}
               className="cursor-pointer"
-              aria-label={user.twoFactorEnabled ? "2FA is on. Turn off" : "Set up 2FA"}
+              aria-label={user.twoFactorEnabled ? t("account.twoFactorOnAria") : t("account.twoFactorOffAria")}
             >
               <ShieldCheck className="h-4 w-4 mr-2" />
-              2FA
+              {t("account.twoFactor")}
               {user.twoFactorEnabled ? (
                 <Switch
                   checked
@@ -127,7 +129,7 @@ export function AccountMenu() {
                   className="ml-auto pointer-events-none"
                 />
               ) : (
-                <span className="ml-auto rounded-md border px-1.5 py-0.5 text-xs font-medium leading-none">Set up</span>
+                <span className="ml-auto rounded-md border px-1.5 py-0.5 text-xs font-medium leading-none">{t("account.twoFactorSetup")}</span>
               )}
             </DropdownMenuItem>
           )}
@@ -136,17 +138,17 @@ export function AccountMenu() {
             className="cursor-pointer"
           >
             <Mail className="h-4 w-4 mr-2" />
-            Change email
+            {t("account.changeEmail")}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={openWhatsNew} className="cursor-pointer">
             <ScrollText className="h-4 w-4 mr-2" />
-            What's new
+            {t("account.whatsNew")}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={handleLogout} className="cursor-pointer">
             <LogOut className="h-4 w-4 mr-2" />
-            Logout
+            {t("auth.logout")}
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

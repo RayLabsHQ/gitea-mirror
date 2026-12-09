@@ -12,6 +12,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { useTimeFormat } from "@/hooks/useTimeFormat";
+import { useI18n } from "@/hooks/useI18n";
 import type { TimeFormatPreference } from "@/lib/utils/time-format";
 
 function formatNow(now: Date, preference: TimeFormatPreference): string {
@@ -26,6 +27,7 @@ function formatNow(now: Date, preference: TimeFormatPreference): string {
 
 export function TimeFormatToggle() {
   const { preference, setPreference } = useTimeFormat();
+  const { t } = useI18n();
   const [now, setNow] = React.useState(() => new Date());
   const locale =
     typeof navigator !== "undefined" ? navigator.language : undefined;
@@ -44,12 +46,12 @@ export function TimeFormatToggle() {
   }[] = [
     {
       value: "auto",
-      label: "Auto",
+      label: t("timeFormat.auto"),
       example: formatNow(now, "auto"),
       mono: true,
     },
-    { value: "12h", label: "12-hour", example: formatNow(now, "12h"), mono: true },
-    { value: "24h", label: "24-hour", example: formatNow(now, "24h"), mono: true },
+    { value: "12h", label: t("timeFormat.12h"), example: formatNow(now, "12h"), mono: true },
+    { value: "24h", label: t("timeFormat.24h"), example: formatNow(now, "24h"), mono: true },
   ];
 
   return (
@@ -59,19 +61,19 @@ export function TimeFormatToggle() {
           variant="outline"
           size="lg"
           className="gap-2 px-3"
-          title="Time format"
+          title={t("timeFormat.title")}
         >
           <Clock className="h-[1.1rem] w-[1.1rem]" />
           <span className="font-mono text-xs text-muted-foreground">
             {formatNow(now, preference)}
           </span>
-          <span className="sr-only">Toggle time format</span>
+          <span className="sr-only">{t("timeFormat.toggle")}</span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-70 p-1.5">
         <DropdownMenuLabel className="flex items-center justify-between gap-3">
           <span className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
-            Time format
+            {t("timeFormat.title")}
           </span>
           {locale && (
             <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-[11px] font-normal text-muted-foreground">

@@ -41,6 +41,7 @@ import {
 } from "@/lib/source-providers/kinds";
 import { GitHubMirrorSettings } from "./GitHubMirrorSettings";
 import { HostLockNotice } from "./HostLockNotice";
+import { useI18n } from "@/hooks/useI18n";
 import {
   SettingsCard,
   SectionTitle,
@@ -216,6 +217,7 @@ export function GitHubConfigForm({
 }: GitHubConfigFormProps) {
   const [isLoading, setIsLoading] = useState(false);
   const [sourceUnlocked, setSourceUnlocked] = useState(false);
+  const { t } = useI18n();
   const sourceLocked = Boolean(sourceLock?.locked) && !sourceUnlocked;
 
   const provider: SourceProvider = config.provider ?? "github";
@@ -500,7 +502,7 @@ export function GitHubConfigForm({
     giteaConfig && setGiteaConfig ? (
       <SettingsCard
         icon={ShieldAlert}
-        title="Destructive Update Protection"
+        title={t("mirror.protectionTitle")}
         footer={
           // What the selected mode means for snapshots, including that
           // approving a held sync takes one.

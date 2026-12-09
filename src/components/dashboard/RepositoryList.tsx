@@ -7,6 +7,8 @@ import { SiGithub } from "react-icons/si";
 import type { Repository } from "@/lib/db/schema";
 import { buildGiteaWebUrl } from "@/lib/gitea-url";
 import { useGiteaConfig } from "@/hooks/useGiteaConfig";
+import { useI18n } from "@/hooks/useI18n";
+import { translateStatus } from "@/lib/i18n";
 import { withBase } from "@/lib/base-path";
 
 interface RepositoryListProps {
@@ -15,6 +17,7 @@ interface RepositoryListProps {
 
 export function RepositoryList({ repositories }: RepositoryListProps) {
   const { giteaConfig } = useGiteaConfig();
+  const { t, locale } = useI18n();
 
   const destination = destinationInfo(giteaConfig);
 
@@ -46,22 +49,22 @@ export function RepositoryList({ repositories }: RepositoryListProps) {
       <CardHeader className="flex flex-row items-center justify-between">
         <CardTitle className="flex items-center gap-3 text-base font-semibold">
           <GitFork className="h-5 w-5 text-muted-foreground" />
-          Repositories
+          {t("dashboard.repositories")}
         </CardTitle>
         <Button variant="ghost" size="sm" asChild className="text-foreground underline-offset-4 hover:bg-transparent hover:underline focus-visible:underline">
-          <a href={withBase("/repositories")}>View all</a>
+          <a href={withBase("/repositories")}>{t("common.viewAll")}</a>
         </Button>
       </CardHeader>
       <CardContent>
         {repositories.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-6 text-center">
             <GitFork className="h-10 w-10 text-muted-foreground mb-4" />
-            <h3 className="text-lg font-medium">No repositories found</h3>
+            <h3 className="text-lg font-medium">{t("dashboard.noReposTitle")}</h3>
             <p className="text-sm text-muted-foreground mt-1 mb-4">
-              Configure your GitHub connection to start mirroring repositories.
+              {t("dashboard.noReposDesc")}
             </p>
             <Button asChild>
-              <a href={withBase("/config")}>Configure GitHub</a>
+              <a href={withBase("/config")}>{t("dashboard.configureSources")}</a>
             </Button>
           </div>
         ) : (
@@ -76,12 +79,12 @@ export function RepositoryList({ repositories }: RepositoryListProps) {
                     <h4 className="text-sm font-medium truncate">{repo.name}</h4>
                     {repo.isPrivate && (
                       <span className="rounded-full bg-muted px-2 py-0.5 text-[10px]">
-                        Private
+                        {t("common.private")}
                       </span>
                     )}
                     {repo.isForked && (
                       <span className="rounded-full bg-muted px-2 py-0.5 text-[10px]">
-                        Fork
+                        {t("common.fork")}
                       </span>
                     )}
                   </div>
@@ -102,7 +105,7 @@ export function RepositoryList({ repositories }: RepositoryListProps) {
                     repo.status === 'mirroring' || repo.status === 'syncing' ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400' :
                     repo.status === 'failed' ? 'bg-red-500/10 text-red-600 dark:text-red-400' :
                     'bg-muted text-muted-foreground'}`}>
-                  {repo.status}
+                  {translateStatus(repo.status, locale)}
                 </span>
 
                 <div className="flex items-center gap-1 flex-shrink-0">
@@ -118,13 +121,13 @@ export function RepositoryList({ repositories }: RepositoryListProps) {
                           href={giteaUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          title={`View on ${destination.label}`}
+                          title={t("dashboard.viewOn", { label: destination.label })}
                         >
                           <DestinationIcon provider={destination.provider} className="h-4 w-4" />
                         </a>
                       </Button>
                     ) : (
-                      <Button variant="ghost" size="icon" className="h-8 w-8" disabled title="Not mirrored yet">
+                      <Button variant="ghost" size="icon" className="h-8 w-8" disabled title={t("dashboard.notMirroredYet")}>
                         <DestinationIcon provider={destination.provider} className="h-4 w-4" />
                       </Button>
                     );
@@ -134,7 +137,7 @@ export function RepositoryList({ repositories }: RepositoryListProps) {
                       href={repo.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      title={`View on ${repositorySourceInfo(repo).label}`}
+                      title={t("dashboard.viewOn", { label: repositorySourceInfo(repo).label })}
                     >
                       <SourceIcon provider={repositorySourceInfo(repo).provider} className="h-4 w-4" />
                     </a>

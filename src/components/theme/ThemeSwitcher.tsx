@@ -7,13 +7,15 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import { useI18n } from "@/hooks/useI18n";
+import type { MessageKey } from "@/lib/i18n";
 
 type ThemePreference = "light" | "dark" | "system";
 
-const OPTIONS: { value: ThemePreference; label: string; icon: typeof Sun }[] = [
-  { value: "light", label: "Light", icon: Sun },
-  { value: "dark", label: "Dark", icon: Moon },
-  { value: "system", label: "System", icon: Monitor },
+const OPTIONS: { value: ThemePreference; labelKey: MessageKey; icon: typeof Sun }[] = [
+  { value: "light", labelKey: "theme.light", icon: Sun },
+  { value: "dark", labelKey: "theme.dark", icon: Moon },
+  { value: "system", labelKey: "theme.system", icon: Monitor },
 ];
 
 function resolveIsDark(preference: ThemePreference): boolean {
@@ -27,6 +29,7 @@ function resolveIsDark(preference: ThemePreference): boolean {
  *  preference (including "system") so it survives reloads. */
 export function ThemeSwitcher({ className }: { className?: string }) {
   const [preference, setPreference] = React.useState<ThemePreference>("system");
+  const { t } = useI18n();
 
   React.useEffect(() => {
     const stored = localStorage.getItem("theme");
@@ -58,12 +61,13 @@ export function ThemeSwitcher({ className }: { className?: string }) {
     <div
       className={cn("flex gap-0.5 rounded-lg bg-muted p-0.5", className)}
       role="radiogroup"
-      aria-label="Theme"
+      aria-label={t("theme.title")}
     >
       <TooltipProvider>
         {OPTIONS.map((option) => {
           const Icon = option.icon;
           const active = preference === option.value;
+          const label = t(option.labelKey);
           return (
             <Tooltip key={option.value} delayDuration={300}>
               <TooltipTrigger asChild>
@@ -71,7 +75,7 @@ export function ThemeSwitcher({ className }: { className?: string }) {
                   type="button"
                   role="radio"
                   aria-checked={active}
-                  aria-label={option.label}
+                  aria-label={label}
                   onClick={() => select(option.value)}
                   className={cn(
                     "flex h-6.5 w-7.5 items-center justify-center rounded-md transition-colors",
@@ -83,7 +87,7 @@ export function ThemeSwitcher({ className }: { className?: string }) {
                   <Icon className="h-3.5 w-3.5" />
                 </button>
               </TooltipTrigger>
-              <TooltipContent side="top">{option.label}</TooltipContent>
+              <TooltipContent side="top">{label}</TooltipContent>
             </Tooltip>
           );
         })}

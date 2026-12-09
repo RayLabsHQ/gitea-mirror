@@ -2,9 +2,11 @@ import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 
 import { TimeFormatToggle } from "@/components/layout/TimeFormatToggle";
+import { LanguageSwitcher } from "@/components/layout/LanguageSwitcher";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { useConfigStatus } from "@/hooks/useConfigStatus";
+import { useI18n } from "@/hooks/useI18n";
 import { PanelRightOpen, PanelRightClose } from "lucide-react";
 import { AccountMenu } from "@/components/auth/AccountMenu";
 import { withBase } from "@/lib/base-path";
@@ -22,6 +24,7 @@ export function Header({ currentPage, onNavigate, onMenuClick, onToggleCollapse,
   const { isLoading } = useAuth();
   const { isLiveEnabled, toggleLive } = useLiveRefresh();
   const { isFullyConfigured, isLoading: configLoading } = useConfigStatus();
+  const { t } = useI18n();
 
   // Show Live button on all pages except configuration
   const showLiveButton = currentPage && currentPage !== "configuration";
@@ -30,14 +33,14 @@ export function Header({ currentPage, onNavigate, onMenuClick, onToggleCollapse,
   const isLiveActive = isLiveEnabled && isFullyConfigured;
   const getTooltip = () => {
     if (configLoading) {
-      return 'Loading configuration...';
+      return t("header.liveLoading");
     }
     if (!isFullyConfigured) {
       return isLiveEnabled
-        ? 'Live refresh enabled but requires GitHub and Gitea configuration to function'
-        : 'Enable live refresh (requires GitHub and Gitea configuration)';
+        ? t("header.liveRequiresConfigEnabled")
+        : t("header.liveRequiresConfigDisabled");
     }
-    return isLiveEnabled ? 'Disable live refresh' : 'Enable live refresh';
+    return isLiveEnabled ? t("header.liveDisable") : t("header.liveEnable");
   };
 
   // Auth buttons skeleton loader
@@ -66,7 +69,7 @@ export function Header({ currentPage, onNavigate, onMenuClick, onToggleCollapse,
             ) : (
               <PanelRightClose className="h-5 w-5" />
             )}
-            <span className="sr-only">Toggle menu</span>
+            <span className="sr-only">{t("nav.toggleMenu")}</span>
           </Button>
           
           {/* Sidebar Collapse Toggle - Only on medium screens (768px - 1280px) */}
@@ -75,14 +78,14 @@ export function Header({ currentPage, onNavigate, onMenuClick, onToggleCollapse,
             size="icon"
             className="hidden md:flex xl:hidden h-10 w-10"
             onClick={onToggleCollapse}
-            title={isSidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+            title={isSidebarCollapsed ? t("nav.expandSidebar") : t("nav.collapseSidebar")}
           >
             {isSidebarCollapsed ? (
               <PanelRightClose className="h-5 w-5" />
             ) : (
               <PanelRightOpen className="h-5 w-5" />
             )}
-            <span className="sr-only">Toggle sidebar</span>
+            <span className="sr-only">{t("nav.toggleSidebar")}</span>
           </Button>
           
           <button
@@ -121,10 +124,11 @@ export function Header({ currentPage, onNavigate, onMenuClick, onToggleCollapse,
                       ? 'bg-orange-400'
                       : 'bg-gray-500'
               }`} />
-              <span className="text-sm font-medium hidden sm:inline">LIVE</span>
+              <span className="text-sm font-medium hidden sm:inline">{t("header.live")}</span>
             </Button>
           )}
 
+          <LanguageSwitcher />
           <TimeFormatToggle />
 
           {isLoading ? <AuthButtonsSkeleton /> : <AccountMenu />}

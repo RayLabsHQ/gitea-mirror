@@ -36,6 +36,7 @@ import {
   type SourceProviderKind,
 } from "@/lib/source-providers/kinds";
 import { SOURCE_PROVIDER_ICONS } from "@/lib/source-providers/icons";
+import { useI18n } from "@/hooks/useI18n";
 
 const inputClassName =
   "w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
@@ -94,6 +95,7 @@ export default function AddOrganizationDialog({
   const [instanceUrl, setInstanceUrl] = useState<string>("");
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [error, setError] = useState<string>("");
+  const { t } = useI18n();
 
   const hasSources = !!sources && sources.length > 0;
   const hasMultipleSources = !!sources && sources.length > 1;
@@ -241,11 +243,11 @@ export default function AddOrganizationDialog({
 
       <DialogContent className="w-[calc(100%-2rem)] sm:max-w-[425px] gap-0 gap-y-6 mx-4 sm:mx-0">
         <DialogHeader>
-          <DialogTitle>{addsUsers ? "Add Organization or User" : `Add ${orgNounCapitalized}`}</DialogTitle>
+          <DialogTitle>{addsUsers ? t("orgs.addOrgOrUser") : t("orgs.addOrg", { noun: orgNounCapitalized })}</DialogTitle>
           <DialogDescription>
             {addsUsers
-              ? "Add an organization, or a user to mirror the repositories they own."
-              : `You can add public ${orgNoun}s`}
+              ? t("orgs.addOrgOrUserDesc")
+              : t("orgs.addPublicOrgDesc", { noun: orgNoun })}
           </DialogDescription>
         </DialogHeader>
 
@@ -253,7 +255,7 @@ export default function AddOrganizationDialog({
           <div className="space-y-4">
             <div>
               <label className="block text-sm font-medium mb-1.5">
-                Add from
+                {t("orgs.addFrom")}
               </label>
               <RadioGroup
                 value={mode}

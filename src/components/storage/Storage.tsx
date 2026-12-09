@@ -40,6 +40,7 @@ import { buildGiteaWebUrl } from "@/lib/gitea-url";
 import { formatBytes } from "@/lib/utils/format-bytes";
 import type { StorageOverview, StorageRepository } from "@/lib/repository-storage";
 import type { StorageRefreshProgress } from "@/lib/storage-refresh";
+import { useI18n } from "@/hooks/useI18n";
 
 type StorageApiResponse =
   | ({ success: true; refresh: StorageRefreshProgress | null } & StorageOverview)
@@ -90,20 +91,21 @@ function SplitBar({ git, assets, images, max }: { git: number; assets: number; i
 }
 
 function Legend({ showImages }: { showImages: boolean }) {
+  const { t } = useI18n();
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-normal text-muted-foreground">
       <span className="flex items-center gap-1.5">
         <span className="h-2 w-2 rounded-full bg-primary" />
-        Git + LFS
+        {t("storage.gitAndLfs")}
       </span>
       <span className="flex items-center gap-1.5">
         <span className="h-2 w-2 rounded-full bg-amber-500" />
-        Release assets
+        {t("storage.releaseAssets")}
       </span>
       {showImages && (
         <span className="flex items-center gap-1.5">
           <span className="h-2 w-2 rounded-full bg-blue-500" />
-          Container images
+          {t("storage.containerImages")}
         </span>
       )}
     </div>
@@ -264,6 +266,7 @@ function StorageSkeleton() {
  */
 export function Storage() {
   const { user } = useAuth();
+  const { t } = useI18n();
   const { registerRefreshCallback } = useLiveRefresh();
   const { navigationKey } = useNavigation();
   const { giteaConfig } = useGiteaConfig();
@@ -435,46 +438,52 @@ export function Storage() {
           )}
         >
           <StatusCard
-            title="Total stored"
+            title={t("storage.totalStored")}
             value={formatBytes(totals.total)}
             icon={<HardDrive className="h-4 w-4" />}
-            description="Your mirrors, not the whole destination"
+            description={t("storage.totalStoredDesc")}
             className={showImages ? "col-span-2 xl:col-span-1" : undefined}
           />
           <StatusCard
-            title="Git + LFS"
+            title={t("storage.gitAndLfs")}
             value={formatBytes(totals.destinationSize)}
             icon={<Database className="h-4 w-4" />}
-            description="As the destination reports each mirror"
+            description={t("storage.gitAndLfsDesc")}
           />
           <StatusCard
-            title="Release assets"
+            title={t("storage.releaseAssets")}
             value={formatBytes(totals.releaseAssetsSize)}
             icon={<Package className="h-4 w-4" />}
-            description={`${percent(totals.releaseAssetsSize, totals.total)}% of the total, ${totals.releaseAssetsCount.toLocaleString()} files`}
+            description={t("storage.releaseAssetsDesc", {
+              percent: percent(totals.releaseAssetsSize, totals.total),
+              count: totals.releaseAssetsCount.toLocaleString(),
+            })}
           />
           {showImages && (
             <StatusCard
-              title="Container images"
+              title={t("storage.containerImages")}
               value={formatBytes(totals.containerImagesSize)}
               icon={<Boxes className="h-4 w-4" />}
-              description={`${percent(totals.containerImagesSize, totals.total)}% of the total, ${totals.containerImagesCount.toLocaleString()} ${totals.containerImagesCount === 1 ? "image" : "images"}`}
+              description={t("storage.containerImagesDesc", {
+                percent: percent(totals.containerImagesSize, totals.total),
+                count: totals.containerImagesCount.toLocaleString(),
+              })}
             />
           )}
           <StatusCard
-            title="Measured"
+            title={t("storage.measured")}
             value={`${totals.measured} / ${totals.mirrored}`}
             icon={<ScanSearch className="h-4 w-4" />}
-            description={unmeasured > 0 ? "The rest at their next sync" : "Every mirror is measured"}
+            description={unmeasured > 0 ? t("storage.measuredPending") : t("storage.measuredAll")}
           />
         </div>
 
         <div className="flex flex-col lg:flex-row gap-6">
           <div className="w-full lg:w-1/2">
-            <BarPanel title="By owner" icon={<HardDrive className="h-5 w-5 text-muted-foreground" />} rows={ownerRows} showImages={showImages} />
+            <BarPanel title={t("storage.byOwner")} icon={<HardDrive className="h-5 w-5 text-muted-foreground" />} rows={ownerRows} showImages={showImages} />
           </div>
           <div className="w-full lg:w-1/2">
-            <BarPanel title="Largest repositories" icon={<Database className="h-5 w-5 text-muted-foreground" />} rows={largestRows} showImages={showImages} />
+            <BarPanel title={t("storage.largestRepos")} icon={<Database className="h-5 w-5 text-muted-foreground" />} rows={largestRows} showImages={showImages} />
           </div>
         </div>
 
@@ -484,7 +493,7 @@ export function Storage() {
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <input
                 type="text"
-                placeholder="Search repositories..."
+                placeholder={t("repos.searchPlaceholder")}
                 className="pl-10 pr-3 h-10 w-full rounded-md border border-input bg-background text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
@@ -492,10 +501,10 @@ export function Storage() {
             </div>
             <Select value={ownerFilter} onValueChange={setOwnerFilter}>
               <SelectTrigger className="h-10 w-full sm:w-52">
-                <SelectValue placeholder="All owners" />
+                <SelectValue placeholder={t("storage.allOwners")} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All owners</SelectItem>
+                <SelectItem value="all">{t("storage.allOwners")}</SelectItem>
                 {overview.owners
                   .filter((owner) => owner.owner)
                   .map((owner) => (
@@ -517,35 +526,35 @@ export function Storage() {
             <div className={cn("border rounded-md", showImages ? "min-w-[62rem]" : "min-w-[56rem]")}>
               <div className="h-[45px] flex items-center border-b bg-muted/50 text-sm font-medium">
                 <div className="h-full p-3 flex items-center flex-[2.4] sticky left-0 z-10 bg-background before:absolute before:inset-0 before:-z-10 before:bg-muted/50">
-                  <SortHeader label="Repository" sortKey="fullName" sort={sort} onSort={handleSort} />
+                  <SortHeader label={t("storage.columnRepository")} sortKey="fullName" sort={sort} onSort={handleSort} />
                 </div>
                 <div className="h-full p-3 flex items-center flex-[1.1]">
-                  <SortHeader label="Owner" sortKey="owner" sort={sort} onSort={handleSort} />
+                  <SortHeader label={t("storage.columnOwner")} sortKey="owner" sort={sort} onSort={handleSort} />
                 </div>
                 <div className="h-full p-3 flex items-center justify-end flex-[1]">
-                  <SortHeader label="Git + LFS" sortKey="destinationSize" sort={sort} onSort={handleSort} />
+                  <SortHeader label={t("storage.gitAndLfs")} sortKey="destinationSize" sort={sort} onSort={handleSort} />
                 </div>
                 <div className="h-full p-3 flex items-center justify-end flex-[1.1]">
-                  <SortHeader label="Release assets" sortKey="releaseAssetsSize" sort={sort} onSort={handleSort} />
+                  <SortHeader label={t("storage.releaseAssets")} sortKey="releaseAssetsSize" sort={sort} onSort={handleSort} />
                 </div>
                 <div className="h-full p-3 flex items-center justify-end flex-[0.7]">
-                  <SortHeader label="Files" sortKey="releaseAssetsCount" sort={sort} onSort={handleSort} />
+                  <SortHeader label={t("storage.columnFiles")} sortKey="releaseAssetsCount" sort={sort} onSort={handleSort} />
                 </div>
                 {showImages && (
                   <div className="h-full p-3 flex items-center justify-end flex-[1]">
-                    <SortHeader label="Images" sortKey="containerImagesSize" sort={sort} onSort={handleSort} />
+                    <SortHeader label={t("storage.columnImages")} sortKey="containerImagesSize" sort={sort} onSort={handleSort} />
                   </div>
                 )}
                 <div className="h-full p-3 flex items-center justify-end flex-[1]">
-                  <SortHeader label="Total" sortKey="total" sort={sort} onSort={handleSort} />
+                  <SortHeader label={t("storage.columnTotal")} sortKey="total" sort={sort} onSort={handleSort} />
                 </div>
                 <div className="h-full p-3 flex items-center justify-end flex-[1]">
-                  <SortHeader label="Checked" sortKey="checkedAt" sort={sort} onSort={handleSort} />
+                  <SortHeader label={t("storage.columnChecked")} sortKey="checkedAt" sort={sort} onSort={handleSort} />
                 </div>
               </div>
 
               {visibleRepositories.length === 0 && (
-                <div className="p-6 text-center text-sm text-muted-foreground">No repositories match.</div>
+                <div className="p-6 text-center text-sm text-muted-foreground">{t("storage.noMatch")}</div>
               )}
 
               <div ref={rowListRef} className="relative" style={{ height: rowVirtualizer.getTotalSize() }}>
@@ -637,12 +646,7 @@ export function Storage() {
             </div>
           </div>
           <p className="text-xs text-muted-foreground">
-            Sizes are what the destination reports: Git and LFS together, plus the release assets and container images it
-            stores. Each sync records them from data it already fetches, and container images are measured after a sync that
-            copies something new. Refresh sizes reads all of them from the destination on demand. The Git size a sync records
-            is read before it pulls, so it trails by one sync. Only these mirrors are counted:
-            the destination's own database and search indexes, wikis, files attached to issues and repositories
-            gitea-mirror doesn't manage are not, so its data folder on disk is bigger than the total.
+            {t("storage.footnote")}
           </p>
         </div>
       </div>

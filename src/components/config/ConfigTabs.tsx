@@ -32,6 +32,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { invalidateConfigCache } from '@/hooks/useConfigStatus';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { withBase } from '@/lib/base-path';
+import { useI18n } from '@/hooks/useI18n';
 import { DEFAULT_CONTAINER_IMAGE_KEEP_TAGS, DEFAULT_CONTAINER_IMAGE_LIMIT } from '@/lib/utils/container-image-settings';
 
 type ConfigState = {
@@ -132,6 +133,7 @@ export function ConfigTabs() {
     },
   });
   const { user } = useAuth();
+  const { t } = useI18n();
   const [isLoading, setIsLoading] = useState(true);
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
   // Source and destination locks from the API; null until the config is loaded.
@@ -196,7 +198,7 @@ export function ConfigTabs() {
       );
       if (result.success) {
         toast.success(
-          'Repositories imported. Head to the Repositories page to start mirroring.',
+          t('config.importSuccess'),
         );
         if (result.failedOrgs && result.failedOrgs.length > 0) {
           toast.warning(
@@ -210,12 +212,12 @@ export function ConfigTabs() {
         }
       } else {
         toast.error(
-          `Import failed: ${result.message || 'Unknown error'}`,
+          t('config.importFailed', { message: result.message || t('common.unknownError') }),
         );
       }
     } catch (error) {
       toast.error(
-        `Import failed: ${error instanceof Error ? error.message : String(error)}`,
+        t('config.importFailed', { message: error instanceof Error ? error.message : String(error) }),
       );
     } finally {
       setIsSyncing(false);
@@ -817,14 +819,14 @@ export function ConfigTabs() {
       disabled={isSyncing || !isGitHubConfigValid()}
       title={
         !isGitHubConfigValid()
-          ? 'Connect a source with a token first'
+          ? t('config.importConnectFirst')
           : isSyncing
-          ? 'Import in progress'
-          : 'Read the repositories every source can list'
+          ? t('config.importInProgress')
+          : t('config.importTooltip')
       }
     >
       <RefreshCw className={`mr-1.5 h-3.5 w-3.5${isSyncing ? ' animate-spin' : ''}`} />
-      {isSyncing ? 'Importing...' : 'Import repositories'}
+      {isSyncing ? t('config.importingRepos') : t('config.importRepos')}
     </Button>
   );
 
@@ -850,11 +852,10 @@ export function ConfigTabs() {
       <div className="flex flex-col md:flex-row justify-between gap-y-4 items-start">
         <div className="flex flex-col gap-y-1.5">
           <h1 className="text-2xl font-semibold leading-none tracking-tight">
-            Configuration
+            {t('config.title')}
           </h1>
           <p className="text-sm text-muted-foreground">
-            Connect your sources and destination, and set up automatic
-            mirroring.
+            {t('config.subtitle')}
           </p>
         </div>
         {/* A JSON copy of the settings without tokens, and the way back in (#587). */}
@@ -869,11 +870,11 @@ export function ConfigTabs() {
             asChild
             variant="outline"
             size="sm"
-            title="Download the settings as JSON, without tokens or passwords"
+            title={t('config.exportTooltip')}
           >
             <a href={withBase('/api/config/export')} download>
               <Download className="mr-2 h-4 w-4" />
-              Export settings
+              {t('config.exportSettings')}
             </a>
           </Button>
         </div>
@@ -882,11 +883,11 @@ export function ConfigTabs() {
       {/* Content section - Tabs layout */}
       <Tabs defaultValue="connections" className="space-y-4">
         <TabsList className="grid h-auto w-full grid-cols-3 gap-1 sm:grid-cols-5">
-          <TabsTrigger value="connections">Connections</TabsTrigger>
-          <TabsTrigger value="mirroring">Mirroring</TabsTrigger>
-          <TabsTrigger value="automation">Automation</TabsTrigger>
-          <TabsTrigger value="notifications">Notifications</TabsTrigger>
-          <TabsTrigger value="sso">Access</TabsTrigger>
+          <TabsTrigger value="connections">{t('config.tabConnections')}</TabsTrigger>
+          <TabsTrigger value="mirroring">{t('config.tabMirroring')}</TabsTrigger>
+          <TabsTrigger value="automation">{t('config.tabAutomation')}</TabsTrigger>
+          <TabsTrigger value="notifications">{t('config.tabNotifications')}</TabsTrigger>
+          <TabsTrigger value="sso">{t('config.tabAccess')}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="connections" className="space-y-6">

@@ -8,12 +8,15 @@ import { showErrorToast } from '@/lib/utils';
 import { useAuth } from '@/hooks/useAuth';
 import { Eye, EyeOff } from 'lucide-react';
 import { withBase } from '@/lib/base-path';
+import { useI18n } from '@/hooks/useI18n';
+import { LanguageSwitcher } from '@/components/layout/LanguageSwitcher';
 
 export function SignupForm() {
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const { register } = useAuth();
+  const { t } = useI18n();
 
   async function handleSignup(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -25,13 +28,13 @@ export function SignupForm() {
     const confirmPassword = formData.get('confirmPassword') as string | null;
 
     if (!email || !password || !confirmPassword) {
-      toast.error('Please fill in all fields');
+      toast.error(t('auth.fillAllFields'));
       setIsLoading(false);
       return;
     }
 
     if (password !== confirmPassword) {
-      toast.error('Passwords do not match');
+      toast.error(t('auth.passwordsMismatch'));
       setIsLoading(false);
       return;
     }
@@ -40,7 +43,7 @@ export function SignupForm() {
       // Derive username from email (part before @)
       const username = email.split('@')[0];
       await register(username, email, password);
-      toast.success('Account created successfully! Redirecting to dashboard...');
+      toast.success(t('auth.accountCreated'));
       // Small delay before redirecting to see the success message
       setTimeout(() => {
         window.location.href = withBase('/');
@@ -54,7 +57,10 @@ export function SignupForm() {
 
   return (
     <>
-      <Card className="w-full max-w-md">
+      <Card className="w-full max-w-md relative">
+        <div className="absolute right-4 top-4">
+          <LanguageSwitcher size="sm" />
+        </div>
         <CardHeader className="text-center">
           <div className="flex justify-center mb-4">
             <img
@@ -63,9 +69,9 @@ export function SignupForm() {
               className="h-8 w-10"
             />
           </div>
-          <CardTitle className="text-2xl">Create Admin Account</CardTitle>
+          <CardTitle className="text-2xl">{t('auth.createAdminTitle')}</CardTitle>
           <CardDescription>
-            Set up your administrator account for Gitea Mirror
+            {t('auth.createAdminSubtitle')}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -73,7 +79,7 @@ export function SignupForm() {
             <div className="space-y-4">
               <div>
                 <label htmlFor="email" className="block text-sm font-medium mb-1">
-                  Email
+                  {t('auth.email')}
                 </label>
                 <input
                   id="email"
@@ -81,14 +87,14 @@ export function SignupForm() {
                   type="email"
                   required
                   className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                  placeholder="Enter your email"
+                  placeholder={t('auth.emailPlaceholder')}
                   disabled={isLoading}
                   autoFocus
                 />
               </div>
               <div>
                 <label htmlFor="password" className="block text-sm font-medium mb-1">
-                  Password
+                  {t('auth.password')}
                 </label>
                 <div className="relative">
                   <input
@@ -97,7 +103,7 @@ export function SignupForm() {
                     type={showPassword ? "text" : "password"}
                     required
                     className="w-full rounded-md border border-input bg-background px-3 py-2 pr-10 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                    placeholder="Create a password"
+                    placeholder={t('auth.createPasswordPlaceholder')}
                     disabled={isLoading}
                   />
                   <button
@@ -116,7 +122,7 @@ export function SignupForm() {
               </div>
               <div>
                 <label htmlFor="confirmPassword" className="block text-sm font-medium mb-1">
-                  Confirm Password
+                  {t('auth.confirmPassword')}
                 </label>
                 <div className="relative">
                   <input
@@ -125,7 +131,7 @@ export function SignupForm() {
                     type={showConfirmPassword ? "text" : "password"}
                     required
                     className="w-full rounded-md border border-input bg-background px-3 py-2 pr-10 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                    placeholder="Confirm your password"
+                    placeholder={t('auth.confirmPasswordPlaceholder')}
                     disabled={isLoading}
                   />
                   <button
@@ -147,7 +153,7 @@ export function SignupForm() {
         </CardContent>
         <CardFooter>
           <Button type="submit" form="signup-form" className="w-full" disabled={isLoading}>
-            {isLoading ? 'Creating Account...' : 'Create Admin Account'}
+            {isLoading ? t('auth.creatingAccount') : t('auth.createAdminTitle')}
           </Button>
         </CardFooter>
       </Card>

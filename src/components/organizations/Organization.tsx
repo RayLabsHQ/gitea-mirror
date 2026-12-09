@@ -52,6 +52,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { useI18n } from "@/hooks/useI18n";
+import { translateStatus } from "@/lib/i18n";
 
 export function Organization() {
   const { user } = useAuth();
@@ -67,6 +69,7 @@ export function Organization() {
   const { sourceProvider, sourceUrl, sources } = useConfigStatus();
   const { navigationKey } = useNavigation();
   const { registerRefreshCallback } = useLiveRefresh();
+  const { t, locale } = useI18n();
   const { filter, setFilter } = useFilterParams({
     searchTerm: "",
     membershipRole: "",
@@ -839,7 +842,7 @@ export function Organization() {
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
             <input
               type="text"
-              placeholder="Search organizations..."
+              placeholder={t("orgs.searchPlaceholder")}
               className="pl-10 pr-3 h-10 w-full rounded-md border border-input bg-background text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
               value={filter.searchTerm}
               onChange={(e) =>
@@ -904,7 +907,7 @@ export function Organization() {
               }
             >
               <SelectTrigger className="w-[140px] h-10">
-                <SelectValue placeholder="All statuses" />
+                <SelectValue placeholder={t("status.allStatuses")} />
               </SelectTrigger>
               <SelectContent>
                 {[
@@ -927,8 +930,8 @@ export function Organization() {
                         }`} />
                       )}
                       {status === "all"
-                        ? "All statuses"
-                        : status.charAt(0).toUpperCase() + status.slice(1)}
+                        ? t("status.allStatuses")
+                        : translateStatus(status, locale)}
                     </span>
                   </SelectItem>
                 ))}
@@ -980,7 +983,7 @@ export function Organization() {
             >
               <a href={withBase("/api/organizations/export")} download>
                 <Download className="h-4 w-4 xl:mr-2" />
-                <span className="hidden xl:inline">Export CSV</span>
+                <span className="hidden xl:inline">{t("repos.exportCsv")}</span>
               </a>
             </Button>
 
@@ -991,7 +994,7 @@ export function Organization() {
               className="h-10 px-4"
             >
               <FlipHorizontal className="h-4 w-4 mr-2" />
-              Mirror All
+              {t("repos.mirrorAll")}
             </Button>
           </div>
         </div>

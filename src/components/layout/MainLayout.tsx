@@ -13,6 +13,7 @@ import { WhatsNewDialog } from "./WhatsNewDialog";
 import { useAuth } from "@/hooks/useAuth";
 import { useRepoSync } from "@/hooks/useSyncRepo";
 import { useConfigStatus } from "@/hooks/useConfigStatus";
+import { useI18n } from "@/hooks/useI18n";
 import { stripBasePath, withBase } from "@/lib/base-path";
 
 // Navigation context to signal when navigation happens. It also carries the
@@ -50,6 +51,7 @@ export default function App({ page }: AppProps) {
 function AppWithProviders({ page: initialPage }: AppProps) {
   const { user, isLoading: authLoading } = useAuth();
   const { isLoading: configLoading } = useConfigStatus();
+  const { t } = useI18n();
   const [currentPage, setCurrentPage] = useState<AppProps['page']>(initialPage);
   const [navigationKey, setNavigationKey] = useState(0);
   const [pageScrollElement, setPageScrollElement] = useState<HTMLElement | null>(null);
@@ -125,7 +127,7 @@ function AppWithProviders({ page: initialPage }: AppProps) {
       <main className="flex min-h-screen flex-col items-center justify-center">
         <div className="flex flex-col items-center gap-4">
           <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-          <p className="text-sm text-muted-foreground">Loading...</p>
+          <p className="text-sm text-muted-foreground">{t("common.loading")}</p>
         </div>
       </main>
     );

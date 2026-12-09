@@ -19,6 +19,7 @@ import {
   isBetaDestinationProvider,
 } from "@/lib/destination-kinds";
 import { HostLockNotice } from "./HostLockNotice";
+import { useI18n } from "@/hooks/useI18n";
 import { giteaApi, type GiteaServerInfo } from "@/lib/api";
 import type {
   ConfigLockState,
@@ -72,6 +73,7 @@ const HOSTED_DEFAULT_URLS = new Set(Object.values(DESTINATION_PROVIDER_DEFAULT_U
 
 export function GiteaConfigForm({ config, setConfig, onAutoSave, isAutoSaving, githubUsername, destinationLock, part = "connection" }: GiteaConfigFormProps) {
   const [isLoading, setIsLoading] = useState(false);
+  const { t } = useI18n();
   const [destinationUnlocked, setDestinationUnlocked] = useState(false);
   const destinationLocked = Boolean(destinationLock?.locked) && !destinationUnlocked;
   const provider: DestinationProvider = config.provider ?? "gitea";
@@ -257,7 +259,7 @@ export function GiteaConfigForm({ config, setConfig, onAutoSave, isAutoSaving, g
               disabled={isLoading || !hasAnyToken || (!isPushTarget && !config.url)}
             >
               <PlugZap className="mr-1.5 h-3.5 w-3.5" />
-              {isLoading ? "Testing..." : "Test"}
+              {isLoading ? t("common.testing") : t("common.test")}
             </Button>
           </div>
         }
@@ -299,7 +301,7 @@ export function GiteaConfigForm({ config, setConfig, onAutoSave, isAutoSaving, g
               htmlFor="destination-provider"
               className="text-xs font-medium text-muted-foreground"
             >
-              Destination
+              {t("destination.providerLabel")}
             </Label>
             <Select value={provider} onValueChange={handleProviderChange} disabled={destinationLocked}>
               <SelectTrigger id="destination-provider" className="w-full">

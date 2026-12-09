@@ -92,6 +92,7 @@ import {
   CardSection,
 } from "./settings-ui";
 import { ReleaseTagRulesDialog } from "./ReleaseTagRulesDialog";
+import { useI18n } from "@/hooks/useI18n";
 
 interface GitHubMirrorSettingsProps {
   githubConfig: GitHubConfig;
@@ -137,6 +138,7 @@ export function GitHubMirrorSettings({
   // A GitHub or GitLab destination is pushed by the engine: branches and
   // tags only, so every content switch is off and disabled for it.
   const isPushTarget = isPushDestinationKind(destinationProvider ?? "gitea");
+  const { t } = useI18n();
   const destinationLabel = DESTINATION_PROVIDER_LABELS[destinationProvider ?? "gitea"];
   const pushTargetReason = `Not available for ${destinationLabel} destinations: only branches and tags are pushed`;
   // Star lists, issues, pull requests, labels and milestones all read the
@@ -1134,7 +1136,7 @@ export function GitHubMirrorSettings({
       {part !== "selection" && (
       <SettingsCard
         icon={Archive}
-        title="Mirror Content"
+        title={t("mirror.contentTitle")}
         footer={
           <StatusFooterItem
             icon={Info}

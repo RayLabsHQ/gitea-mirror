@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { withBase } from "@/lib/base-path";
+import { useI18n } from "@/hooks/useI18n";
 import type { SettingsImportSummary } from "@/lib/settings-import";
 
 const IMPORT_API_PATH = withBase("/api/config/import");
@@ -173,6 +174,7 @@ interface ImportSettingsDialogProps {
  * checks; the dialog only shows the preview and the result.
  */
 export function ImportSettingsDialog({ onImported }: ImportSettingsDialogProps) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [fileName, setFileName] = useState<string | null>(null);
   const [file, setFile] = useState<unknown>(null);
@@ -267,7 +269,7 @@ export function ImportSettingsDialog({ onImported }: ImportSettingsDialogProps) 
         }}
       >
         <Upload className="mr-2 h-4 w-4" />
-        Import settings
+        {t("config.importSettings")}
       </Button>
       <Dialog
         open={open}
@@ -279,7 +281,7 @@ export function ImportSettingsDialog({ onImported }: ImportSettingsDialogProps) 
         {/* Header and buttons stay in view; only the middle scrolls. */}
         <DialogContent className="flex max-h-[min(90vh,52rem)] flex-col sm:max-w-[520px]">
           <DialogHeader>
-            <DialogTitle>Import settings</DialogTitle>
+            <DialogTitle>{t("config.importSettings")}</DialogTitle>
             <DialogDescription>
               Restore settings, sources and organization and repository choices from a file made with Export
               settings. You will see what changes before anything is saved. Tokens are not in the file, so you

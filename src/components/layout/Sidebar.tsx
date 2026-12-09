@@ -12,8 +12,19 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { stripBasePath, withBase } from "@/lib/base-path";
+import { useI18n } from "@/hooks/useI18n";
+import type { MessageKey } from "@/lib/i18n";
 
 const DOCS_URL = "https://gitea-mirror.raylabs.io/docs/";
+
+const NAV_LABEL_KEYS: Record<string, MessageKey> = {
+  "/": "nav.dashboard",
+  "/repositories": "nav.repositories",
+  "/organizations": "nav.organizations",
+  "/storage": "nav.storage",
+  "/config": "nav.configuration",
+  "/activity": "nav.activityLog",
+};
 
 interface SidebarProps {
   className?: string;
@@ -26,6 +37,7 @@ interface SidebarProps {
 
 export function Sidebar({ className, onNavigate, isOpen, isCollapsed = false, onClose, onToggleCollapse }: SidebarProps) {
   const [currentPath, setCurrentPath] = useState<string>("");
+  const { t } = useI18n();
 
   useEffect(() => {
     // Hydration happens here
@@ -101,6 +113,8 @@ export function Sidebar({ className, onNavigate, isOpen, isCollapsed = false, on
             {links.map((link, index) => {
               const isActive = currentPath === link.href;
               const Icon = link.icon;
+              const labelKey = NAV_LABEL_KEYS[link.href];
+              const label = labelKey ? t(labelKey) : link.label;
               
               const button = (
                 <button
@@ -126,7 +140,7 @@ export function Sidebar({ className, onNavigate, isOpen, isCollapsed = false, on
                     "transition-all duration-200",
                     isCollapsed ? "md:hidden xl:inline" : "inline"
                   )}>
-                    {link.label}
+                    {label}
                   </span>
                 </button>
               );
@@ -140,7 +154,7 @@ export function Sidebar({ className, onNavigate, isOpen, isCollapsed = false, on
                         {button}
                       </TooltipTrigger>
                       <TooltipContent side="right" className="hidden md:block xl:hidden">
-                        {link.label}
+                        {label}
                       </TooltipContent>
                     </Tooltip>
                   </TooltipProvider>
@@ -179,7 +193,7 @@ export function Sidebar({ className, onNavigate, isOpen, isCollapsed = false, on
                         : "h-5 w-5 md:h-4 md:w-4 mr-3"
                     )} />
                     <span className={cn(isCollapsed ? "md:hidden xl:inline" : "inline")}>
-                      Documentation
+                      {t("nav.documentation")}
                     </span>
                     <ExternalLink
                       aria-hidden="true"
@@ -188,7 +202,7 @@ export function Sidebar({ className, onNavigate, isOpen, isCollapsed = false, on
                   </a>
                 </TooltipTrigger>
                 <TooltipContent side="right" className={cn("hidden", isCollapsed && "md:block xl:hidden")}>
-                  Documentation
+                  {t("nav.documentation")}
                 </TooltipContent>
               </Tooltip>
             </TooltipProvider>
@@ -197,7 +211,7 @@ export function Sidebar({ className, onNavigate, isOpen, isCollapsed = false, on
               isCollapsed ? "md:hidden xl:flex" : "flex"
             )}>
               <span className="text-[10px] font-semibold uppercase tracking-widest text-muted-foreground/70">
-                Theme
+                {t("theme.title")}
               </span>
               <ThemeSwitcher />
             </div>
