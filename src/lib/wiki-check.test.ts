@@ -84,6 +84,13 @@ describe("sourceWikiMissingOnMirror (#684)", () => {
     expect(requests[1].authorization).toBe(`Basic ${Buffer.from("alice:ghp_source").toString("base64")}`);
   });
 
+  test("uses Gitee credentials when probing a Gitee wiki", async () => {
+    expect(
+      await check({ provider: "gitee", token: "gt_secret", username: "alice", repositoryOwner: "acme" })
+    ).toBe(true);
+    expect(requests[1].authorization).toBe(`Basic ${Buffer.from("alice:gt_secret").toString("base64")}`);
+  });
+
   test("does not ask the source when the mirror has a wiki", async () => {
     destinationStatus = 200;
     expect(await check()).toBe(false);

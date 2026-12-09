@@ -163,6 +163,14 @@ describe("mapGiteeRelease", () => {
             browser_download_url: "https://gitee.com/acme/tool/repository/archive/v1.0.0.tar.gz",
           },
           {
+            name: "v1.0.0.zip",
+            browser_download_url: "https://gitee.com/acme/tool/archive/refs/tags/v1.0.0.zip",
+          },
+          {
+            name: "v1.0.0.tar.gz",
+            browser_download_url: "https://gitee.com/acme/tool/archive/refs/tags/v1.0.0.tar.gz",
+          },
+          {
             name: "tool-linux.tar.gz",
             size: 1024,
             browser_download_url: "https://gitee.com/acme/tool/releases/download/v1.0.0/tool-linux.tar.gz",

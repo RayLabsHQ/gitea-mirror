@@ -128,10 +128,10 @@ function isExternalAsset(
 /**
  * Normalize one Gitee release into the shape the release mirror works on.
  *
- * Gitee includes automatic source code archive links (`/repository/archive/...`)
- * in the `assets` array without a filename; entries without a name, without a
- * download URL, or pointing at source code archives are dropped so only
- * uploaded release attachments are mirrored.
+ * Gitee includes automatic source code archive links (`/repository/archive/...`
+ * and `/archive/refs/tags/...`) in the `assets` array; entries without a name,
+ * without a download URL, or pointing at source code archives are dropped so
+ * only uploaded release attachments are mirrored.
  */
 export function mapGiteeRelease(release: GiteeRelease, instanceUrl: string): SourceRelease {
   const createdAt = release.created_at || release.published_at || "";
@@ -148,7 +148,7 @@ export function mapGiteeRelease(release: GiteeRelease, instanceUrl: string): Sou
         (asset) =>
           !!asset?.name &&
           !!asset?.browser_download_url &&
-          !/\/repository\/archive\//i.test(asset.browser_download_url)
+          !/\/(?:repository\/archive|archive\/refs\/tags)\//i.test(asset.browser_download_url)
       )
       .map((asset) => ({
         name: asset.name!,
