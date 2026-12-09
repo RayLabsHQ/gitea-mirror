@@ -869,7 +869,7 @@ export function MirrorOverridesDialog({
                           </SelectTrigger>
                           <SelectContent>
                             <SelectItem value="inherit">{t("inherit")}</SelectItem>
-                            <SelectItem value="all">{tc("all")}</SelectItem>
+                            <SelectItem value="all">{t("allReleases")}</SelectItem>
                             <SelectItem value="stable">{t("stableOnly")}</SelectItem>
                             <SelectItem value="off">{tc("off")}</SelectItem>
                           </SelectContent>

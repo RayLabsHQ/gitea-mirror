@@ -26,7 +26,7 @@ Des comptes GitHub sont bannis, des dépôts passent en privé, des propriétair
 Dans **Configuration → Mise en miroir**, ouvrez **Contenu du miroir** :
 
 - Activez **Métadonnées du dépôt** et choisissez les éléments qui vous intéressent (tickets, pull requests, labels, jalons, wiki). Voyez [comment chaque élément est transféré](/fr/use-cases/mirror-github-issues-pull-requests/), y compris la forme sous laquelle arrivent les pull requests.
-- Activez **Publications et tags** et augmentez la valeur **Derniers à garder** si vous avez besoin d’un historique plus profond de fichiers de publication.
+- Activez **Publications et tags** et augmentez la valeur **Dernières à garder** si vous avez besoin d’un historique plus profond de fichiers de publication.
 - Activez **Objets Git LFS** pour que les binaires suivent le dépôt, à condition que LFS soit activé sur votre instance Gitea. Les vieux dépôts ont parfois des [stockages LFS cassés qui font échouer toute la migration](/fr/use-cases/mirror-git-lfs-repositories/) ; désactivez LFS pour le dépôt concerné quand cela arrive.
 
 ### 2. Créer une organisation « Archive » dans Gitea
@@ -57,7 +57,7 @@ Dans **Configuration → Mise en miroir**, ouvrez **Contenu du miroir** :
 
 - Dans **Configuration → Automatisation**, activez **Synchronisation automatique** et réglez l’intervalle (`1h` garde à jour les dépôts qui bougent vite ; `12h` suffit généralement pour des archives).
 - Activez la carte **Nettoyage des dépôts** et laissez l’action sur **Archiver** pour que tout ce qui est supprimé en amont soit conservé localement, mais marqué en lecture seule.
-- Augmentez la valeur **Derniers à garder** ou lancez de temps en temps une synchronisation manuelle depuis le tableau **Dépôts** quand vous avez besoin de fichiers de publication plus anciens.
+- Augmentez la valeur **Dernières à garder** ou lancez de temps en temps une synchronisation manuelle depuis le tableau **Dépôts** quand vous avez besoin de fichiers de publication plus anciens.
 
 ### 4. Consigner la provenance
 

@@ -905,6 +905,7 @@
         "stable": "stable releases only"
       },
       "stableOnly": "Stable only",
+      "allReleases": "All",
       "tagsOnly": "only {patterns}",
       "tagsExcept": "except {patterns}",
       "wholeNumberFromZero": "Enter a whole number of 0 or more, or leave it empty to inherit.",

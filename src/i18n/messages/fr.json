@@ -490,7 +490,7 @@
         "releasesOnDescription": "Notes de publication et tags, avec les fichiers joints à chaque publication",
         "releasesOffDescription": "Inclut les fichiers de publication et les tags",
         "perRepository": "Par dépôt",
-        "keepLatest": "Derniers à garder",
+        "keepLatest": "Dernières à garder",
         "withAssets": "Avec fichiers",
         "allReleases": "Toutes les publications",
         "releasesToKeep": "Publications à garder",
@@ -501,7 +501,7 @@
         "releaseFilterNeedsSource": "Le filtrage des publications nécessite une source GitHub, Gitea/Forgejo ou Gitee",
         "prereleasesTitle": "Décochez pour ignorer les publications que la source marque comme préversions",
         "prereleases": "Préversions",
-        "prereleasesToKeep": "Préversions à garder",
+        "prereleasesToKeep": "Préversions à conserver",
         "prereleaseLimitTitle": "Laissez vide pour compter les préversions comme toute autre publication, ou 0 pour aucune",
         "prereleasesWithAssets": "Préversions avec fichiers",
         "prereleaseAssetLimitTitle": "Laissez vide pour donner des fichiers aux préversions comme à toute autre publication, ou 0 pour les notes seules",
@@ -881,7 +881,7 @@
       "checkAgain": "Vérifier à nouveau"
     },
     "overrides": {
-      "title": "Options du miroir",
+      "title": "Options de miroir",
       "description": "Remplacez ce qui est mis en miroir pour {kind, select, organization {cette organisation} other {ce dépôt}}. <name>{target}</name> hérite de tout ce qui reste sur Hériter.",
       "inherit": "Hériter",
       "currently": "actuellement {value}",
@@ -905,6 +905,7 @@
         "stable": "publications stables uniquement"
       },
       "stableOnly": "Stables seulement",
+      "allReleases": "Toutes",
       "tagsOnly": "seulement {patterns}",
       "tagsExcept": "sauf {patterns}",
       "wholeNumberFromZero": "Saisissez un nombre entier supérieur ou égal à 0, ou laissez vide pour hériter.",

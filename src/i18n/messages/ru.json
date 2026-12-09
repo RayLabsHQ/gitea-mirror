@@ -905,6 +905,7 @@
         "stable": "только стабильные релизы"
       },
       "stableOnly": "Только стабильные",
+      "allReleases": "Все",
       "tagsOnly": "только {patterns}",
       "tagsExcept": "кроме {patterns}",
       "wholeNumberFromZero": "Введите целое число от 0 или оставьте поле пустым, чтобы наследовать.",

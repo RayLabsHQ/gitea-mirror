@@ -905,6 +905,7 @@
         "stable": "nur stabile Releases"
       },
       "stableOnly": "Nur stabile",
+      "allReleases": "Alle",
       "tagsOnly": "nur {patterns}",
       "tagsExcept": "außer {patterns}",
       "wholeNumberFromZero": "Gib eine ganze Zahl ab 0 ein oder lass das Feld leer, um zu erben.",
