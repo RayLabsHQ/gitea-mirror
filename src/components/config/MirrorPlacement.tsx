@@ -457,7 +457,8 @@ function MirrorPlacementDialog({
                   Use the source name
                 </label>
                 <p className="text-xs text-muted-foreground">
-                  A moved mirror takes its source repository's name, like a new mirror. Off keeps its current name.
+                  A moved mirror takes its source repository's name, like a new mirror. Archived mirrors keep
+                  theirs. Off keeps its current name.
                 </p>
               </div>
               <Switch
@@ -701,6 +702,7 @@ function MoveRow({ move }: { move: PlannedMove }) {
         <ArrowRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60" />
         <Path value={move.to} strong />
         {move.renamed && <Tag>renamed</Tag>}
+        {move.archived && <Tag>archived</Tag>}
         {move.kind === "record" && <Tag>nothing to move</Tag>}
         {via && <Tag subtle>{via}</Tag>}
       </div>
