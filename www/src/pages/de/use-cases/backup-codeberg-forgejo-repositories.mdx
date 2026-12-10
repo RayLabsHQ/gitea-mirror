@@ -18,7 +18,7 @@ Beides startete als Beta und wird inzwischen offiziell unterstützt. Forgejo und
 
 - Gitea Mirror 3.30 oder neuer
 - Die URL der Quellinstanz, zum Beispiel `https://codeberg.org` oder `http://gitea.local:3000`
-- Ein Zugriffstoken auf der Quelle mit `read:repository`, `read:user` und `read:organization`
+- Ein Zugriffstoken auf der Quelle mit `read:repository`, `read:user` und `read:organization`, dazu `read:issue`, um Issues und Pull Requests zu spiegeln
 - Ein Gitea oder Forgejo als Ziel mit API-Token, wie in der [Docker-Anleitung](/de/use-cases/backup-github-repositories/)
 
 ## Schritt für Schritt
@@ -47,7 +47,7 @@ Bei Quellen auf Gitea und Forgejo ist die Git-Seite vollständig: Code, Branches
 
 Releases und ihre Assets werden ebenfalls gespiegelt. Sie werden mit dem Token von der Quellinstanz gelesen, bei einem öffentlichen Repository auch ohne Token.
 
-Issues, Pull Requests, Labels und Meilensteine werden weiterhin nur über die GitHub-API gelesen, deshalb sind diese Schalter bei einer Quelle auf Gitea oder Forgejo deaktiviert. Auch die Erkennung von Force-Pushes gibt es nur bei GitHub. Wenn dir die Issue-Historie wichtig ist, denk daran, wenn du die Richtung des Spiegelns wählst.
+Issues mit ihren Kommentaren, Labels und Meilensteinen sowie Pull Requests mit ihren Commits, geänderten Dateien, Reviews und Kommentaren zu Codezeilen werden ebenfalls gespiegelt, gelesen von der Quellinstanz mit demselben Token. Gitea und Forgejo verlangen dafür `read:issue` auf dem Token, auch bei einem öffentlichen Repository. Ist **Hochgeladene Bilder und Dateien** an, werden die in diese Issues hochgeladenen Dateien ebenfalls in den Mirror kopiert. Sicherheitshinweise, Diskussionen und die Erkennung von Force-Pushes gibt es nur bei GitHub.
 
 ## Forgejo als Ziel
 

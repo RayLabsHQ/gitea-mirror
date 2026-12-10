@@ -37,6 +37,7 @@ concurrency:
 
 env:
   GITEA_PORT: 3333
+  SOURCE_PORT: 3334
   FAKE_GITHUB_PORT: 4580
   GIT_SERVER_PORT: 4590
   APP_PORT: 4321
@@ -158,6 +159,24 @@ jobs:
             gitea admin user create --admin --username e2e_admin --password 'e2eAdminPass123!' \
             --email admin@e2e-test.local --must-change-password=false
 
+          # The second instance, used as a Gitea or Forgejo source, gets the
+          # same admin account.
+          for i in $(seq 1 60); do
+            if curl -sf http://localhost:${{ env.SOURCE_PORT }}/api/healthz > /dev/null 2>&1; then
+              echo "✓ source ${{ matrix.destination }} is ready"
+              break
+            fi
+            if [ $i -eq 60 ]; then
+              echo "ERROR: the source ${{ matrix.destination }} did not become healthy within 120s"
+              docker compose -f tests/e2e/docker-compose.e2e.yml logs source-e2e --tail=30
+              exit 1
+            fi
+            sleep 2
+          done
+          docker compose -f tests/e2e/docker-compose.e2e.yml exec -T -u git source-e2e \
+            gitea admin user create --admin --username e2e_admin --password 'e2eAdminPass123!' \
+            --email admin@e2e-test.local --must-change-password=false
+
       - name: Initialize database
         run: |
           bun run manage-db init
@@ -239,6 +258,7 @@ jobs:
         env:
           APP_URL: http://localhost:${{ env.APP_PORT }}
           GITEA_URL: http://localhost:${{ env.GITEA_PORT }}
+          SOURCE_URL: http://localhost:${{ env.SOURCE_PORT }}
           FAKE_GITHUB_URL: http://localhost:${{ env.FAKE_GITHUB_PORT }}
           GIT_SERVER_URL: http://localhost:${{ env.GIT_SERVER_PORT }}
           CI: true
@@ -278,6 +298,10 @@ jobs:
           echo ""
           echo "── ${{ matrix.destination }} container logs (last 50 lines) ──"
           docker compose -f tests/e2e/docker-compose.e2e.yml logs gitea-e2e --tail=50 2>/dev/null || echo "(no container)"
+
+          echo ""
+          echo "── Source container logs ──"
+          docker compose -f tests/e2e/docker-compose.e2e.yml logs source-e2e --tail=50 2>/dev/null || echo "(no container)"
 
           echo ""
           echo "── Git server logs (last 20 lines) ──"

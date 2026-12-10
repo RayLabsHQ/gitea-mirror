@@ -118,7 +118,7 @@ const sourceProviders: SourceProviderMeta[] = [
     icon: SiGitea,
     badge: isBetaSourceProvider("gitea") ? "BETA" : undefined,
     tokenSettingsPath: "/user/settings/applications",
-    scopes: ["read:repository", "read:user", "read:organization"],
+    scopes: ["read:repository", "read:user", "read:organization", "read:issue"],
   },
   {
     value: "gitee",

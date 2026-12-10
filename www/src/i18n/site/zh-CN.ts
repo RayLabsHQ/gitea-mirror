@@ -69,7 +69,7 @@ const zhCN: SiteText = {
   hero: {
     title: ['您的仓库，', '在您自己的服务器上。'],
     tagline: '把 GitHub 和 GitLab 备份到您自己的 Gitea 或 Forgejo。',
-    lede: 'Gitea Mirror 把仓库复制到您运行的服务器上，并按定时计划保持同步。来自 GitHub 的仓库还会带上 Issue、Pull Request、Release、Wiki 和 LFS。',
+    lede: 'Gitea Mirror 把仓库复制到您运行的服务器上，并按定时计划保持同步。来自 GitHub、Gitea 和 Forgejo 的仓库还会带上 Issue、Pull Request、Release、Wiki 和 LFS。',
     install: '用 Docker 安装',
     github: '在 GitHub 上查看',
     license: '基于 AGPL-3.0 免费开源。',

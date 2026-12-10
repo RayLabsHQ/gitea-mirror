@@ -16,6 +16,8 @@ import {
 
 export const APP_URL = process.env.APP_URL || "http://localhost:4321";
 export const GITEA_URL = process.env.GITEA_URL || "http://localhost:3333";
+/** A second instance of the destination's image, used as a Gitea or Forgejo source. */
+export const SOURCE_URL = process.env.SOURCE_URL || "http://localhost:3334";
 export const FAKE_GITHUB_URL =
   process.env.FAKE_GITHUB_URL || "http://localhost:4580";
 export const GIT_SERVER_URL =

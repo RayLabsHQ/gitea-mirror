@@ -174,10 +174,13 @@ export function buildPullRequestCommentEntries({
   timeline,
   reviewComments,
   mirror,
+  source = "GitHub",
 }: {
   timeline: TimelineEvent[];
   reviewComments: ReviewComment[];
   mirror: MirrorLocation;
+  /** Where the pull request is kept: "GitHub", or a Gitea or Forgejo host (#720). */
+  source?: string;
 }): PullRequestCommentEntry[] {
   type Sortable = PullRequestCommentEntry & { at: number; group: number; created: number; id: number };
   const time = (value: string | null | undefined) => {
@@ -193,7 +196,7 @@ export function buildPullRequestCommentEntries({
       const at = time(event.created_at);
       entries.push({
         key: `comment:${event.id}`,
-        body: `<!-- gh-comment-id:${event.id} -->\n${author(event.user)} commented on GitHub${onDate(event.created_at)}:\n\n${event.body || "No text"}`,
+        body: `<!-- gh-comment-id:${event.id} -->\n${author(event.user)} commented on ${source}${onDate(event.created_at)}:\n\n${event.body || "No text"}`,
         at,
         group: 0,
         created: at,
@@ -207,7 +210,7 @@ export function buildPullRequestCommentEntries({
       const text = event.body?.trim() ? `:\n\n${event.body}` : ".";
       entries.push({
         key: `review:${event.id}`,
-        body: `<!-- gh-review-id:${event.id} -->\n${author(event.user)} ${verb} on GitHub${onDate(event.submitted_at)}${text}`,
+        body: `<!-- gh-review-id:${event.id} -->\n${author(event.user)} ${verb} on ${source}${onDate(event.submitted_at)}${text}`,
         at,
         group: 0,
         created: at,
@@ -223,7 +226,7 @@ export function buildPullRequestCommentEntries({
       comment.pull_request_review_id != null ? reviewSubmitted.get(comment.pull_request_review_id) : undefined;
     const reply = comment.in_reply_to_id != null;
     const where = describeLocation(comment, mirror);
-    const header = `${author(comment.user)} ${reply ? "replied" : "commented"} on ${where} on GitHub${onDate(comment.created_at)}:`;
+    const header = `${author(comment.user)} ${reply ? "replied" : "commented"} on ${where} on ${source}${onDate(comment.created_at)}:`;
     // A reply sits under the comment that shows the diff already.
     const excerpt = reply ? "" : diffExcerpt(comment);
     entries.push({

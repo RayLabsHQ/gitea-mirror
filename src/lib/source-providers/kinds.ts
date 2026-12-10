@@ -46,6 +46,19 @@ export function sourceKindSupportsReleases(kind: unknown): boolean {
 }
 
 /**
+ * Sources whose issues, pull requests, labels and milestones can be copied,
+ * with their comments and uploads. GitHub always could; Gitea and Forgejo
+ * answer the same calls through their own API (#720). Security advisories,
+ * discussions and container images stay GitHub only.
+ */
+export const ISSUE_CAPABLE_SOURCE_KINDS = ["github", "gitea"] as const satisfies readonly SourceProviderKind[];
+
+/** True when a source kind's issues and pull requests can be copied. Unknown values are GitHub rows. */
+export function sourceKindSupportsIssues(kind: unknown): boolean {
+  return (ISSUE_CAPABLE_SOURCE_KINDS as readonly string[]).includes(normalizeSourceProviderKind(kind));
+}
+
+/**
  * Sources with an account to list: repositories, organizations and stars can
  * be discovered, and a repository missing from the listing may have been
  * deleted upstream. A plain git host has none of that.

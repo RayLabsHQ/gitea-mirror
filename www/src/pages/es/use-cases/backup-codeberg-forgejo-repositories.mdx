@@ -18,7 +18,7 @@ Los dos empezaron como beta y ahora tienen soporte completo. Forgejo y Gitea com
 
 - Gitea Mirror 3.30 o posterior
 - La URL de la instancia de origen, por ejemplo `https://codeberg.org` o `http://gitea.local:3000`
-- Un token de acceso en el origen con `read:repository`, `read:user` y `read:organization`
+- Un token de acceso en el origen con `read:repository`, `read:user` y `read:organization`, más `read:issue` para replicar incidencias y pull requests
 - Un Gitea o Forgejo de destino con un token de API, como en la [guía de Docker](/es/use-cases/backup-github-repositories/)
 
 ## Paso a paso
@@ -47,7 +47,7 @@ Para orígenes Gitea y Forgejo, la parte de git está completa: código, ramas, 
 
 Los lanzamientos y sus archivos también se replican, leídos de la instancia de origen con su token, o sin él en el caso de un repositorio público.
 
-Las incidencias, los pull requests, las etiquetas y los hitos se siguen leyendo solo de la API de GitHub, así que esas opciones están desactivadas para un origen Gitea o Forgejo. La detección de force push también es solo para GitHub. Si el historial de incidencias te importa, tenlo en cuenta al elegir en qué dirección replicar.
+Las incidencias con sus comentarios, etiquetas e hitos, y los pull requests con sus commits, archivos cambiados, revisiones y comentarios en líneas de código, también se replican, leídos de la instancia de origen con el mismo token. Gitea y Forgejo piden `read:issue` en el token para esto, incluso en un repositorio público. Con **Imágenes y archivos subidos** activado, los archivos subidos a esas incidencias también se copian a la réplica. Los avisos de seguridad, las discusiones y la detección de force push son solo para GitHub.
 
 ## Forgejo como destino
 

@@ -77,7 +77,7 @@ const en = {
   hero: {
     title: ['Your repos.', 'On your server.'],
     tagline: 'Back up GitHub and GitLab to your own Gitea or Forgejo.',
-    lede: 'Gitea Mirror copies your repositories to a server you run and keeps them in sync on a schedule. From GitHub it also brings issues, pull requests, releases, wikis and LFS.',
+    lede: 'Gitea Mirror copies your repositories to a server you run and keeps them in sync on a schedule. From GitHub, Gitea and Forgejo it also brings issues, pull requests, releases, wikis and LFS.',
     install: 'Install with Docker',
     github: 'View on GitHub',
     license: 'Free and open source under AGPL-3.0.',

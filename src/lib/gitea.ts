@@ -83,7 +83,8 @@ import {
   type ReviewComment,
   type TimelineEvent,
 } from "./pull-request-comments";
-import { createUploadCopier, type UploadCopier } from "./issue-uploads";
+import { createUploadCopier, giteaUploadSource, type UploadCopier, type UploadSource } from "./issue-uploads";
+import { createGiteaMetadataClient, metadataSourceName } from "./source-providers/gitea-metadata";
 import {
   advanceMetadataSyncCursor,
   buildPassProgress,
@@ -1021,6 +1022,27 @@ async function syncExistingMirror({
   });
 }
 
+/**
+ * What the issue, pull request, label and milestone passes read the source
+ * with: Octokit for GitHub, and for a Gitea or Forgejo source its own API with
+ * its own token, along with where its uploads are kept (#720).
+ */
+function metadataReadersFor(
+  connection: SourceConnection,
+  octokit: Octokit | null,
+  repository: Pick<Repository, "isPrivate">
+): { metadataClient: Octokit | null; uploadsFrom?: UploadSource } {
+  if (connection.provider !== "gitea") return { metadataClient: octokit };
+  return {
+    metadataClient: createGiteaMetadataClient(connection),
+    uploadsFrom: giteaUploadSource({
+      instanceUrl: connection.url,
+      token: connection.token,
+      isPrivate: repository.isPrivate,
+    }),
+  };
+}
+
 export const mirrorGithubRepoToGitea = async ({
   octokit,
   repository,
@@ -1078,6 +1100,7 @@ export const mirrorGithubRepoToGitea = async ({
     }
     const repoSourceToken = repoSource ? await sourceAccessToken(repoSource) : "";
     sourceConnection.token = repoSourceToken;
+    const { metadataClient, uploadsFrom } = metadataReadersFor(sourceConnection, octokit, repository);
 
     // Get the correct owner based on the strategy (with organization overrides)
     let repoOwner = await getGiteaRepoOwnerAsync({
@@ -1476,7 +1499,7 @@ export const mirrorGithubRepoToGitea = async ({
     // Milestones go first so the issues and pull requests passes below
     // can assign each item to its milestone (#460).
     let milestoneIds: GiteaMilestoneIds | undefined;
-    const shouldMirrorMilestones = mirrorOptions.mirrorMilestones && octokit !== null;
+    const shouldMirrorMilestones = mirrorOptions.mirrorMilestones && metadataClient !== null;
 
     console.debug(
       `[Metadata] Milestone mirroring check: mirrorMilestones=${mirrorOptions.mirrorMilestones}, isStarred=${repository.isStarred}, starredCodeOnly=${config.githubConfig?.starredCodeOnly}, shouldMirrorMilestones=${shouldMirrorMilestones}`
@@ -1486,7 +1509,7 @@ export const mirrorGithubRepoToGitea = async ({
       try {
         milestoneIds = await mirrorGitRepoMilestonesToGitea({
           config,
-          octokit,
+          octokit: metadataClient,
           repository,
           giteaOwner: repoOwner,
           giteaRepoName: targetRepoName,
@@ -1517,11 +1540,18 @@ export const mirrorGithubRepoToGitea = async ({
     // Copies of GitHub uploads (#682), used by the passes below and the
     // sweep after them.
     const uploads =
-      mirrorOptions.mirrorUploads && octokit !== null
-        ? await createUploadCopier({ config, octokit, repository, giteaOwner: repoOwner, giteaRepoName: targetRepoName })
+      mirrorOptions.mirrorUploads && metadataClient !== null
+        ? await createUploadCopier({
+            config,
+            octokit: uploadsFrom ? null : metadataClient,
+            uploadsFrom,
+            repository,
+            giteaOwner: repoOwner,
+            giteaRepoName: targetRepoName,
+          })
         : undefined;
 
-    const shouldMirrorIssuesThisRun = mirrorOptions.mirrorIssues && octokit !== null;
+    const shouldMirrorIssuesThisRun = mirrorOptions.mirrorIssues && metadataClient !== null;
 
     console.debug(
       `[Metadata] Issue mirroring check: mirrorIssues=${mirrorOptions.mirrorIssues}, isStarred=${repository.isStarred}, starredCodeOnly=${config.githubConfig?.starredCodeOnly}, shouldMirrorIssues=${shouldMirrorIssuesThisRun}`
@@ -1531,7 +1561,7 @@ export const mirrorGithubRepoToGitea = async ({
       try {
         const issuesCursor = await mirrorGitRepoIssuesToGitea({
           config,
-          octokit,
+          octokit: metadataClient,
           milestoneIds,
           repository,
           giteaOwner: repoOwner,
@@ -1576,7 +1606,7 @@ export const mirrorGithubRepoToGitea = async ({
         mirror: { owner: repoOwner, repo: targetRepoName },
         state: metadataState,
         copiesLinks:
-          octokit !== null &&
+          metadataClient !== null &&
           ((mirrorOptions.mirrorPullRequests && mirrorOptions.mirrorPullRequestComments) ||
             mirrorOptions.mirrorDiscussions),
       })
@@ -1584,7 +1614,7 @@ export const mirrorGithubRepoToGitea = async ({
       metadataUpdated = true;
     }
 
-    const shouldMirrorPullRequests = mirrorOptions.mirrorPullRequests && octokit !== null;
+    const shouldMirrorPullRequests = mirrorOptions.mirrorPullRequests && metadataClient !== null;
 
     console.debug(
       `[Metadata] Pull request mirroring check: mirrorPullRequests=${mirrorOptions.mirrorPullRequests}, isStarred=${repository.isStarred}, starredCodeOnly=${config.githubConfig?.starredCodeOnly}, shouldMirrorPullRequests=${shouldMirrorPullRequests}`
@@ -1594,7 +1624,7 @@ export const mirrorGithubRepoToGitea = async ({
       try {
         const pullRequestsCursor = await mirrorGitRepoPullRequestsToGitea({
           config,
-          octokit,
+          octokit: metadataClient,
           milestoneIds,
           repository,
           giteaOwner: repoOwner,
@@ -1710,7 +1740,7 @@ export const mirrorGithubRepoToGitea = async ({
 
     // Labels-only path; issues run above already creates/reconciles labels.
     const shouldMirrorLabels =
-      mirrorOptions.mirrorLabels && !shouldMirrorIssuesThisRun && octokit !== null;
+      mirrorOptions.mirrorLabels && !shouldMirrorIssuesThisRun && metadataClient !== null;
 
     console.debug(
       `[Metadata] Label mirroring check: mirrorLabels=${mirrorOptions.mirrorLabels}, issuesRunning=${shouldMirrorIssuesThisRun}, isStarred=${repository.isStarred}, starredCodeOnly=${config.githubConfig?.starredCodeOnly}, shouldMirrorLabels=${shouldMirrorLabels}`
@@ -1720,7 +1750,7 @@ export const mirrorGithubRepoToGitea = async ({
       try {
         await mirrorGitRepoLabelsToGitea({
           config,
-          octokit,
+          octokit: metadataClient,
           repository,
           giteaOwner: repoOwner,
           giteaRepoName: targetRepoName,
@@ -2111,6 +2141,7 @@ export async function mirrorGitHubRepoToGiteaOrg({
     }
     const repoSourceToken = repoSource ? await sourceAccessToken(repoSource) : "";
     sourceConnection.token = repoSourceToken;
+    const { metadataClient, uploadsFrom } = metadataReadersFor(sourceConnection, octokit, repository);
 
     // Determine the actual repository name to use (handle duplicates for starred repos)
     let targetRepoName = repository.name;
@@ -2427,7 +2458,7 @@ export async function mirrorGitHubRepoToGiteaOrg({
     // Milestones go first so the issues and pull requests passes below
     // can assign each item to its milestone (#460).
     let milestoneIds: GiteaMilestoneIds | undefined;
-    const shouldMirrorMilestones = mirrorOptions.mirrorMilestones && octokit !== null;
+    const shouldMirrorMilestones = mirrorOptions.mirrorMilestones && metadataClient !== null;
 
     console.debug(
       `[Metadata] Milestone mirroring check: mirrorMilestones=${mirrorOptions.mirrorMilestones}, isStarred=${repository.isStarred}, starredCodeOnly=${config.githubConfig?.starredCodeOnly}, shouldMirrorMilestones=${shouldMirrorMilestones}`
@@ -2437,7 +2468,7 @@ export async function mirrorGitHubRepoToGiteaOrg({
       try {
         milestoneIds = await mirrorGitRepoMilestonesToGitea({
           config,
-          octokit,
+          octokit: metadataClient,
           repository,
           giteaOwner: orgName,
           giteaRepoName: targetRepoName,
@@ -2466,11 +2497,18 @@ export async function mirrorGitHubRepoToGiteaOrg({
     // Copies of GitHub uploads (#682), used by the passes below and the
     // sweep after them.
     const uploads =
-      mirrorOptions.mirrorUploads && octokit !== null
-        ? await createUploadCopier({ config, octokit, repository, giteaOwner: orgName, giteaRepoName: targetRepoName })
+      mirrorOptions.mirrorUploads && metadataClient !== null
+        ? await createUploadCopier({
+            config,
+            octokit: uploadsFrom ? null : metadataClient,
+            uploadsFrom,
+            repository,
+            giteaOwner: orgName,
+            giteaRepoName: targetRepoName,
+          })
         : undefined;
 
-    const shouldMirrorIssuesThisRun = mirrorOptions.mirrorIssues && octokit !== null;
+    const shouldMirrorIssuesThisRun = mirrorOptions.mirrorIssues && metadataClient !== null;
 
     console.debug(
       `[Metadata] Issue mirroring check: mirrorIssues=${mirrorOptions.mirrorIssues}, isStarred=${repository.isStarred}, starredCodeOnly=${config.githubConfig?.starredCodeOnly}, shouldMirrorIssues=${shouldMirrorIssuesThisRun}`
@@ -2480,7 +2518,7 @@ export async function mirrorGitHubRepoToGiteaOrg({
       try {
         const issuesCursor = await mirrorGitRepoIssuesToGitea({
           config,
-          octokit,
+          octokit: metadataClient,
           milestoneIds,
           repository,
           giteaOwner: orgName,
@@ -2525,7 +2563,7 @@ export async function mirrorGitHubRepoToGiteaOrg({
         mirror: { owner: orgName, repo: targetRepoName },
         state: metadataState,
         copiesLinks:
-          octokit !== null &&
+          metadataClient !== null &&
           ((mirrorOptions.mirrorPullRequests && mirrorOptions.mirrorPullRequestComments) ||
             mirrorOptions.mirrorDiscussions),
       })
@@ -2533,7 +2571,7 @@ export async function mirrorGitHubRepoToGiteaOrg({
       metadataUpdated = true;
     }
 
-    const shouldMirrorPullRequests = mirrorOptions.mirrorPullRequests && octokit !== null;
+    const shouldMirrorPullRequests = mirrorOptions.mirrorPullRequests && metadataClient !== null;
 
     console.debug(
       `[Metadata] Pull request mirroring check: mirrorPullRequests=${mirrorOptions.mirrorPullRequests}, isStarred=${repository.isStarred}, starredCodeOnly=${config.githubConfig?.starredCodeOnly}, shouldMirrorPullRequests=${shouldMirrorPullRequests}`
@@ -2543,7 +2581,7 @@ export async function mirrorGitHubRepoToGiteaOrg({
       try {
         const pullRequestsCursor = await mirrorGitRepoPullRequestsToGitea({
           config,
-          octokit,
+          octokit: metadataClient,
           milestoneIds,
           repository,
           giteaOwner: orgName,
@@ -2659,7 +2697,7 @@ export async function mirrorGitHubRepoToGiteaOrg({
 
     // Labels-only path; issues run above already creates/reconciles labels.
     const shouldMirrorLabels =
-      mirrorOptions.mirrorLabels && !shouldMirrorIssuesThisRun && octokit !== null;
+      mirrorOptions.mirrorLabels && !shouldMirrorIssuesThisRun && metadataClient !== null;
 
     console.debug(
       `[Metadata] Label mirroring check: mirrorLabels=${mirrorOptions.mirrorLabels}, issuesRunning=${shouldMirrorIssuesThisRun}, isStarred=${repository.isStarred}, starredCodeOnly=${config.githubConfig?.starredCodeOnly}, shouldMirrorLabels=${shouldMirrorLabels}`
@@ -2669,7 +2707,7 @@ export async function mirrorGitHubRepoToGiteaOrg({
       try {
         await mirrorGitRepoLabelsToGitea({
           config,
-          octokit,
+          octokit: metadataClient,
           repository,
           giteaOwner: orgName,
           giteaRepoName: targetRepoName,
@@ -3256,6 +3294,8 @@ interface PullRequestBodyParts {
    * change (#678).
    */
   files: Array<{ filename: string; status?: string; additions: number; deletions: number }> | null | "unavailable";
+  /** Where the pull request is kept: "GitHub", or a Gitea or Forgejo host (#720). */
+  source?: string;
 }
 
 /**
@@ -3286,7 +3326,7 @@ export function isDiffNotAvailable(error: unknown): boolean {
  */
 const isoDate = (timestamp: string) => new Date(timestamp).toISOString().slice(0, 10);
 
-export function buildPullRequestIssueBody({ pr, detail, commits, files }: PullRequestBodyParts): {
+export function buildPullRequestIssueBody({ pr, detail, commits, files, source = "GitHub" }: PullRequestBodyParts): {
   body: string;
   kind: "full" | "partial";
 } {
@@ -3308,7 +3348,7 @@ export function buildPullRequestIssueBody({ pr, detail, commits, files }: PullRe
 
   // Commit history (up to 10 commits)
   if (!commits) {
-    body += `### 📝 Commits\n\n_GitHub did not return the commits this time. The next sync tries again._\n\n`;
+    body += `### 📝 Commits\n\n_${source} did not return the commits this time. The next sync tries again._\n\n`;
   } else if (commits.length > 0) {
     body += `### 📝 Commits (${commits.length}${commits.length >= 10 ? '+' : ''})\n\n`;
     commits.slice(0, 10).forEach(commit => {
@@ -3323,10 +3363,13 @@ export function buildPullRequestIssueBody({ pr, detail, commits, files }: PullRe
 
   // File changes summary
   if (files === "unavailable") {
-    body += `### 📊 Changes\n\n_GitHub cannot show the changed files of this pull request._\n\n`;
+    body += `### 📊 Changes\n\n_${source} cannot show the changed files of this pull request._\n\n`;
   } else if (!files || files.length > 0) {
-    const additions = detail.additions || 0;
-    const deletions = detail.deletions || 0;
+    // Gitea and Forgejo answer 0 for a merged pull request whose branch is
+    // gone; the files listed still carry their counts.
+    const listedFiles = Array.isArray(files) ? files : [];
+    const additions = detail.additions || listedFiles.reduce((sum, file) => sum + (file.additions || 0), 0);
+    const deletions = detail.deletions || listedFiles.reduce((sum, file) => sum + (file.deletions || 0), 0);
     const changedFiles = detail.changed_files || files?.length || 0;
 
     body += `### 📊 Changes\n\n`;
@@ -3334,7 +3377,7 @@ export function buildPullRequestIssueBody({ pr, detail, commits, files }: PullRe
     body += `(+${additions} additions, -${deletions} deletions)\n\n`;
 
     if (!files) {
-      body += `_GitHub did not return the list of changed files this time. The next sync tries again._\n\n`;
+      body += `_${source} did not return the list of changed files this time. The next sync tries again._\n\n`;
     } else {
       // List changed files (up to 20)
       body += `<details>\n<summary>View changed files</summary>\n\n`;
@@ -3354,7 +3397,9 @@ export function buildPullRequestIssueBody({ pr, detail, commits, files }: PullRe
   body += `### 📄 Description\n\n`;
   body += pr.body || '_No description provided_';
   body += `\n\n---\n`;
-  body += `\n<sub>🔄 This issue represents a GitHub Pull Request. `;
+  body += source === "GitHub"
+    ? `\n<sub>🔄 This issue represents a GitHub Pull Request. `
+    : `\n<sub>🔄 This issue represents a pull request on ${source}. `;
   body += `It cannot be merged through Gitea due to API limitations.</sub>`;
 
   return { body, kind };
@@ -3582,6 +3627,8 @@ export const mirrorGitRepoIssuesToGitea = async ({
   }
 
   const [owner, repo] = repository.fullName.split("/");
+  // Where the issues are kept, for the text written with them (#720).
+  const sourceName = metadataSourceName(octokit);
 
   // Incremental sync (#449): once a pass has completed, ask GitHub only
   // for issues updated since then. A new comment, a label, state,
@@ -3874,17 +3921,18 @@ export const mirrorGitRepoIssuesToGitea = async ({
         issue.assignees && issue.assignees.length > 0
           ? `\n\nOriginally assigned to: ${issue.assignees
               .map((a) => `@${a.login}`)
-              .join(", ")} on GitHub.`
+              .join(", ")} on ${sourceName}.`
           : "";
 
       const issueAuthor = issue.user?.login ?? "unknown";
       const issueCreatedOn = formatDateShort(issue.created_at);
-      const issueOriginHeader = `Originally created by @${issueAuthor} on GitHub${
+      const issueOriginHeader = `Originally created by @${issueAuthor} on ${sourceName}${
         issueCreatedOn ? ` (${issueCreatedOn})` : ""
       }.`;
       const issueMarker = `[GH-ISSUE #${issue.number}]`;
       const mirroredTitle = `${issueMarker} ${issue.title}`;
-      const issueBody = `${issueOriginHeader}\nOriginal GitHub issue: ${issue.html_url}${originalAssignees}\n\n${applyIssueMediaOption(issue.body, includeMedia)}`;
+      const issueLinkLabel = sourceName === "GitHub" ? "Original GitHub issue" : "Original issue";
+      const issueBody = `${issueOriginHeader}\n${issueLinkLabel}: ${issue.html_url}${originalAssignees}\n\n${applyIssueMediaOption(issue.body, includeMedia)}`;
 
       const wantedMilestoneId = resolveGiteaMilestoneId(milestoneIds, issue.milestone);
       const issuePayload: any = {
@@ -4180,7 +4228,7 @@ export const mirrorGitRepoIssuesToGitea = async ({
               }
               const commenter = comment.user?.login ?? "unknown";
               const commentDate = formatDateShort(comment.created_at);
-              const commentHeader = `@${commenter} commented on GitHub${
+              const commentHeader = `@${commenter} commented on ${sourceName}${
                 commentDate ? ` (${commentDate})` : ""
               }:`;
               const legacyBody = `${commentHeader}\n\n${applyIssueMediaOption(comment.body, includeMedia)}`;
@@ -5891,6 +5939,8 @@ export async function mirrorGitRepoPullRequestsToGitea({
   }
 
   const [owner, repo] = repository.fullName.split("/");
+  // Where the pull requests are kept, for the text written with them (#720).
+  const sourceName = metadataSourceName(octokit);
 
   // Incremental sync (#449). pulls.list has no `since`, so an
   // incremental pass lists issues updated since the watermark and keeps
@@ -6128,6 +6178,7 @@ export async function mirrorGitRepoPullRequestsToGitea({
       timeline,
       reviewComments: lineComments,
       mirror: mirrorLocation,
+      source: sourceName,
     });
     if (entries.length === 0) return;
 
@@ -6406,7 +6457,7 @@ export async function mirrorGitRepoPullRequestsToGitea({
         const prDetail = detailResult.value;
         const filesUnavailable = filesResult.status === "rejected" && isDiffNotAvailable(filesResult.reason);
         if (filesUnavailable) {
-          console.debug(`[Pull Requests] GitHub cannot show the changed files of PR #${pr.number}`);
+          console.debug(`[Pull Requests] ${sourceName} cannot show the changed files of PR #${pr.number}`);
         }
         const missing: string[] = [];
         for (const [what, result] of [["commits", commitsResult], ["changed files", filesResult]] as const) {
@@ -6416,8 +6467,9 @@ export async function mirrorGitRepoPullRequestsToGitea({
         }
         // An incremental listing came from the issues endpoint, and a
         // retry has no listing at all; the detail response has every field
-        // the pulls.list entry has.
-        if (listedFromIssues || retryOnly) {
+        // the pulls.list entry has. A Gitea or Forgejo source lists pull
+        // requests through its issues endpoint too, without branches (#720).
+        if (listedFromIssues || retryOnly || !(pr as { head?: unknown }).head) {
           pr = prDetail.data as unknown as ListedPullRequest;
         }
         if (retryOnly) {
@@ -6429,11 +6481,12 @@ export async function mirrorGitRepoPullRequestsToGitea({
           detail: prDetail.data,
           commits: commitsResult.status === "fulfilled" ? commitsResult.value.data : null,
           files: filesResult.status === "fulfilled" ? filesResult.value.data : filesUnavailable ? "unavailable" : null,
+          source: sourceName,
         });
         if (missing.length > 0) {
           // Said once; the retries of an issue that stays incomplete are counted in the summary.
           (wasIncomplete ? console.debug : console.warn)(
-            `[Pull Requests] GitHub did not return the ${missing.join(" or the ")} for PR #${pr.number}; ` +
+            `[Pull Requests] ${sourceName} did not return the ${missing.join(" or the ")} for PR #${pr.number}; ` +
               `wrote the rest, tried again later`
           );
         }

@@ -32,6 +32,7 @@ import {
 import type { Repository } from "./db/schema";
 import type { Octokit } from "@octokit/rest";
 import { createGitHubClient, createPublicGitHubClient } from "./github";
+import { createGiteaMetadataClient } from "./source-providers/gitea-metadata";
 import { createMirrorJob } from "./helpers";
 import { recordRateLimitPause } from "./rate-limit-pause";
 import { usesPushEngine } from "./destination-connection";
@@ -1339,6 +1340,22 @@ export async function syncGiteaRepoEnhanced({
         return metadataOctokit;
       };
 
+      // Issues, pull requests, labels and milestones: GitHub through
+      // Octokit, Gitea and Forgejo through their own API with their own
+      // token (#720).
+      const giteaSourceConnection =
+        repoSourceKind === "gitea" && repoSource
+          ? sourceConnectionFromSource(repoSource, { userId: config.userId })
+          : null;
+      let giteaMetadataClient: Octokit | null = null;
+      const ensureMetadataClient = (): Octokit | null => {
+        if (giteaSourceConnection) {
+          giteaMetadataClient ??= createGiteaMetadataClient(giteaSourceConnection);
+          return giteaMetadataClient;
+        }
+        return ensureOctokit();
+      };
+
       // Keep the description and topics in step with GitHub on every sync,
       // not only at migration time. Mirrors created before the description
       // was carried over (#224), or whose upstream description changed since,
@@ -1492,22 +1509,31 @@ export async function syncGiteaRepoEnhanced({
 
       // Milestones go first so the issues and pull requests passes below
       // can assign each item to its milestone (#460).
-      // Copies of GitHub uploads (#682), used by the passes below and the
+      // Copies of uploads (#682, #720), used by the passes below and the
       // sweep after them.
-      const uploadsOctokit = mirrorOptions.mirrorUploads && withSource ? ensureOctokit() : null;
-      const uploads = uploadsOctokit
-        ? await (await import("./issue-uploads")).createUploadCopier({
-            config,
-            octokit: uploadsOctokit,
-            repository,
-            giteaOwner: repoOwner,
-            giteaRepoName: repoName,
-          })
-        : undefined;
+      const uploadsClient = mirrorOptions.mirrorUploads && withSource ? ensureMetadataClient() : null;
+      const issueUploads = uploadsClient ? await import("./issue-uploads") : null;
+      const uploads =
+        uploadsClient && issueUploads
+          ? await issueUploads.createUploadCopier({
+              config,
+              octokit: giteaSourceConnection ? null : uploadsClient,
+              uploadsFrom: giteaSourceConnection
+                ? issueUploads.giteaUploadSource({
+                    instanceUrl: giteaSourceConnection.url,
+                    token: giteaSourceConnection.token,
+                    isPrivate: repository.isPrivate,
+                  })
+                : undefined,
+              repository,
+              giteaOwner: repoOwner,
+              giteaRepoName: repoName,
+            })
+          : undefined;
 
       let milestoneIds: GiteaMilestoneIds | undefined;
       if (shouldMirrorMilestones) {
-        const octokit = ensureOctokit();
+        const octokit = ensureMetadataClient();
         if (!octokit) {
           console.warn(
             `[Sync] Skipping milestone mirroring for ${repository.name}: Missing GitHub token`
@@ -1542,7 +1568,7 @@ export async function syncGiteaRepoEnhanced({
       }
 
       if (shouldMirrorIssuesThisRun) {
-        const octokit = ensureOctokit();
+        const octokit = ensureMetadataClient();
         if (!octokit) {
           console.warn(
             `[Sync] Skipping issue mirroring for ${repository.name}: Missing GitHub token`
@@ -1601,7 +1627,7 @@ export async function syncGiteaRepoEnhanced({
           state: metadataState,
           copiesLinks:
             withSource &&
-            repoIsGitHub &&
+            (repoIsGitHub || giteaSourceConnection !== null) &&
             ((mirrorOptions.mirrorPullRequests && mirrorOptions.mirrorPullRequestComments) ||
               mirrorOptions.mirrorDiscussions),
         })
@@ -1610,7 +1636,7 @@ export async function syncGiteaRepoEnhanced({
       }
 
       if (shouldMirrorPullRequests) {
-        const octokit = ensureOctokit();
+        const octokit = ensureMetadataClient();
         if (!octokit) {
           console.warn(
             `[Sync] Skipping pull request mirroring for ${repository.name}: Missing GitHub token`
@@ -1761,7 +1787,7 @@ export async function syncGiteaRepoEnhanced({
       }
 
       if (shouldMirrorLabels) {
-        const octokit = ensureOctokit();
+        const octokit = ensureMetadataClient();
         if (!octokit) {
           console.warn(
             `[Sync] Skipping label mirroring for ${repository.name}: Missing GitHub token`
