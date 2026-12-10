@@ -408,6 +408,7 @@
         "repositoriesHeading": "Repositorios que replicar",
         "privateLabel": "Repositorios privados",
         "privateDescription": "Replica tus repositorios privados",
+        "privateInfo": "Si está desactivado, los repositorios privados quedan fuera de las importaciones, las organizaciones y los repositorios con estrella. Los ya añadidos se mantienen y siguen sincronizándose. INCLUDE_PRIVATE, si está definida, reemplaza esto en cada reinicio.",
         "collaboratorLabel": "Repositorios como colaborador",
         "collaboratorDescription": "Repositorios en los que colaboras sin ser el propietario",
         "archivedLabel": "Repositorios archivados",

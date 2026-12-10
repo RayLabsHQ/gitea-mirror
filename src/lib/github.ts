@@ -4,7 +4,7 @@ import { Octokit } from "@octokit/rest";
 import { throttling } from "@octokit/plugin-throttling";
 import type { Config } from "@/types/config";
 import { orgForkSkipDecision } from "@/lib/utils/mirror-overrides";
-import { importsArchived } from "@/lib/source-providers/filters";
+import { importsArchived, importsVisibility } from "@/lib/source-providers/filters";
 import {
   applyConditionalRequests,
   conditionalRequestTokenScope,
@@ -491,18 +491,20 @@ export async function getGithubRepoCloneUrl({
  * listing so both import the same repositories.
  */
 export function filterGithubRepositories<
-  T extends { fork?: boolean; archived?: boolean; owner: { login: string; type?: string } },
+  T extends { fork?: boolean; archived?: boolean; private?: boolean; owner: { login: string; type?: string } },
 >(
   repos: T[],
   config: Partial<Config>,
   {
     includeAllOrgsOverride,
     includeArchivedOverride,
+    includeAnyVisibilityOverride,
     orgForkOverrides,
     authenticatedUserLogin,
   }: {
     includeAllOrgsOverride?: boolean;
     includeArchivedOverride?: boolean;
+    includeAnyVisibilityOverride?: boolean;
     orgForkOverrides?: Map<string, boolean>;
     authenticatedUserLogin: string;
   }
@@ -541,7 +543,8 @@ export function filterGithubRepositories<
       repo.owner.type !== "Organization" ||
       allowedOrgs.has(repo.owner.login.toLowerCase());
     const isArchiveAllowed = includeArchived || !repo.archived;
-    return isForkAllowed && !isPersonalRepo && isOrgAllowed && isArchiveAllowed;
+    const isVisibilityAllowed = importsVisibility(!!repo.private, config, includeAnyVisibilityOverride);
+    return isForkAllowed && !isPersonalRepo && isOrgAllowed && isArchiveAllowed && isVisibilityAllowed;
   });
 }
 
@@ -555,6 +558,7 @@ export async function getGithubRepositories({
   includeCollaboratorReposOverride,
   includeAllOrgsOverride,
   includeArchivedOverride,
+  includeAnyVisibilityOverride,
   orgForkOverrides,
   onListed,
 }: {
@@ -571,6 +575,9 @@ export async function getGithubRepositories({
   // Return archived repositories even when includeArchived is off. Used by the
   // cleanup service so an archived source is not treated as a possible orphan.
   includeArchivedOverride?: boolean;
+  // Return private and public repositories whatever includePrivate and
+  // includePublic say. Used by the cleanup service, like the one above.
+  includeAnyVisibilityOverride?: boolean;
   // Per-organization fork pins (normalized org name -> skip forks). A fork
   // owned by a pinned org follows the pin instead of the global skipForks.
   orgForkOverrides?: Map<string, boolean>;
@@ -599,6 +606,7 @@ export async function getGithubRepositories({
     const filteredRepos = filterGithubRepositories(repos, config, {
       includeAllOrgsOverride,
       includeArchivedOverride,
+      includeAnyVisibilityOverride,
       orgForkOverrides,
       // The authenticated user's login — used to identify personally-owned repos
       authenticatedUserLogin: config.githubConfig?.owner ?? "",

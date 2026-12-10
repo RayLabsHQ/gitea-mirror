@@ -31,8 +31,8 @@ interface EnvConfig {
     username?: string;
     token?: string;
     type?: 'personal' | 'organization';
-    privateRepositories?: boolean;
-    publicRepositories?: boolean;
+    includePrivate?: boolean;
+    includePublic?: boolean;
     includeCollaboratorRepos?: boolean;
     mirrorStarred?: boolean;
     skipForks?: boolean;
@@ -242,8 +242,8 @@ function parseEnvConfig(): EnvConfig {
       username: process.env.GITHUB_USERNAME,
       token: process.env.GITHUB_TOKEN,
       type: process.env.GITHUB_TYPE as 'personal' | 'organization',
-      privateRepositories: envFlag('PRIVATE_REPOSITORIES'),
-      publicRepositories: envFlag('PUBLIC_REPOSITORIES'),
+      includePrivate: envFlag('INCLUDE_PRIVATE'),
+      includePublic: envFlag('INCLUDE_PUBLIC'),
       includeCollaboratorRepos: envFlag('INCLUDE_COLLABORATOR_REPOS'),
       mirrorStarred: envFlag('MIRROR_STARRED'),
       skipForks: envFlag('SKIP_FORKS'),
@@ -362,6 +362,26 @@ function parseEnvConfig(): EnvConfig {
 /**
  * Check if environment configuration is available
  */
+/**
+ * PRIVATE_REPOSITORIES and PUBLIC_REPOSITORIES were stored but never applied,
+ * and docker-compose.yml set PRIVATE_REPOSITORIES=false, so honoring them now
+ * would stop private repositories for everyone with a copy of that file. They
+ * stay ignored; INCLUDE_PRIVATE and INCLUDE_PUBLIC do what they promised.
+ */
+function noteRetiredSelectionVariables(): void {
+  const retired = [
+    { name: 'PRIVATE_REPOSITORIES', raw: process.env.PRIVATE_REPOSITORIES?.trim(), kind: 'private', replacement: 'INCLUDE_PRIVATE', ui: ' or turn off Private repositories on the Configuration page' },
+    { name: 'PUBLIC_REPOSITORIES', raw: process.env.PUBLIC_REPOSITORIES?.trim(), kind: 'public', replacement: 'INCLUDE_PUBLIC', ui: '' },
+  ];
+  for (const { name, raw, kind, replacement, ui } of retired) {
+    // Only a value that would have left repositories out is worth a line.
+    if (!raw || raw.toLowerCase() === 'true') continue;
+    console.log(
+      `[ENV Config Loader] ${name}=${raw} is ignored: it never had an effect. Remove it; to leave ${kind} repositories out, set ${replacement}=false${ui}.`
+    );
+  }
+}
+
 function hasEnvConfig(envConfig: EnvConfig): boolean {
   // Check if any GitHub or Gitea config is provided
   return !!(
@@ -382,6 +402,7 @@ export async function initializeConfigFromEnv(): Promise<void> {
   try {
     const envConfig = parseEnvConfig();
     const seeding = environmentSeeding();
+    noteRetiredSelectionVariables();
 
     if (seeding === false) {
       console.log('[ENV Config Loader] ENVIRONMENT_SEEDING=false, skipping initialization');
@@ -477,8 +498,8 @@ export async function initializeConfigFromEnv(): Promise<void> {
       includeForks: !(envConfig.github.skipForks ?? existingConfig?.[0]?.githubConfig?.skipForks ?? false),
       skipForks: envConfig.github.skipForks ?? existingConfig?.[0]?.githubConfig?.skipForks ?? false,
       includeArchived: envConfig.github.includeArchived ?? existingConfig?.[0]?.githubConfig?.includeArchived ?? true,
-      includePrivate: envConfig.github.privateRepositories ?? existingConfig?.[0]?.githubConfig?.includePrivate ?? false,
-      includePublic: envConfig.github.publicRepositories ?? existingConfig?.[0]?.githubConfig?.includePublic ?? true,
+      includePrivate: envConfig.github.includePrivate ?? existingConfig?.[0]?.githubConfig?.includePrivate ?? true,
+      includePublic: envConfig.github.includePublic ?? existingConfig?.[0]?.githubConfig?.includePublic ?? true,
       includeCollaboratorRepos: envConfig.github.includeCollaboratorRepos ?? existingConfig?.[0]?.githubConfig?.includeCollaboratorRepos ?? true,
       // Opt-in org allowlist from INCLUDE_ORGANIZATIONS (comma-separated). Falls
       // back to existing config so the UI-managed list isn't clobbered on restart.

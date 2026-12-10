@@ -816,7 +816,8 @@ export function GitHubMirrorSettings({
             icon={Lock}
             label={t("selection.privateLabel")}
             description={t("selection.privateDescription")}
-            checked={githubConfig.privateRepositories}
+            info={t("selection.privateInfo")}
+            checked={githubConfig.privateRepositories ?? true}
             onCheckedChange={(checked) => handleGitHubChange('privateRepositories', checked)}
           />
 

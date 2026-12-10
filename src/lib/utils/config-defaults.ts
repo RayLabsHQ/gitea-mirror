@@ -92,7 +92,7 @@ export async function createDefaultConfig({ userId, envOverrides = {} }: Default
       includeStarred: false,
       includeForks: true,
       includeArchived: true,
-      includePrivate: false,
+      includePrivate: true,
       includePublic: true,
       includeOrganizations: [],
       starredReposOrg: "starred",

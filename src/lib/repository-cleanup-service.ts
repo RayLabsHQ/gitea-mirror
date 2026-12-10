@@ -293,17 +293,19 @@ async function scanForOrphanedRepositories(config: any): Promise<OrphanScan> {
           );
           allGithubRepos = await listAddedAccountRepositories(sourceProvider, accounts, source.name);
         } else {
-          // Fetch source data. Always include collaborator repos, archived repos
-          // and bypass the organization allowlist here regardless of the user's
-          // import filters, otherwise repos previously mirrored as a collaborator
-          // or from an org the user later removed from the allowlist would be
-          // flagged as orphaned and archived/deleted as soon as the user narrows
-          // those filters.
+          // Fetch source data. Always include collaborator, archived, private
+          // and public repos and bypass the organization allowlist here
+          // regardless of the user's import filters, otherwise repos previously
+          // mirrored as a collaborator, from an org the user later removed from
+          // the allowlist, or of a kind the user later left out, would be
+          // flagged as orphaned and archived/deleted as soon as the user
+          // narrows those filters.
           const [basicAndForkedRepos, starredRepos] = await Promise.all([
             sourceProvider.listRepositories(config, {
               includeCollaboratorReposOverride: true,
               includeAllOrgsOverride: true,
               includeArchivedOverride: true,
+              includeAnyVisibilityOverride: true,
             }),
             unstarCountsAsGone
               ? sourceProvider.listStarredRepositories(config)

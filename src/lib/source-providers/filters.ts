@@ -13,9 +13,30 @@ export function importsArchived(config: Partial<Config>, override?: boolean): bo
   return override ?? config.githubConfig?.includeArchived ?? true;
 }
 
-/** Drops archived repositories unless the import takes them. */
-export function withoutArchived<T extends { isArchived?: boolean }>(repos: T[], config: Partial<Config>): T[] {
-  return importsArchived(config) ? repos : repos.filter((repo) => !repo.isArchived);
+/**
+ * Whether an import takes a repository of this visibility: includePrivate
+ * (the Private repositories switch, INCLUDE_PRIVATE) for private and internal
+ * ones, includePublic (INCLUDE_PUBLIC) for public ones. Neither was applied
+ * before, so both default to true. Cleanup passes `override`.
+ */
+export function importsVisibility(isPrivate: boolean, config: Partial<Config>, override?: boolean): boolean {
+  if (override) return true;
+  return isPrivate
+    ? config.githubConfig?.includePrivate ?? true
+    : config.githubConfig?.includePublic ?? true;
+}
+
+/**
+ * Drops the archived, private or public repositories the import does not
+ * take: for organization and starred listings, which skip the other filters.
+ */
+export function withSelectedKinds<T extends { isArchived?: boolean; isPrivate?: boolean }>(
+  repos: T[],
+  config: Partial<Config>
+): T[] {
+  return repos.filter(
+    (repo) => (importsArchived(config) || !repo.isArchived) && importsVisibility(!!repo.isPrivate, config)
+  );
 }
 
 /**
@@ -28,6 +49,7 @@ export function withoutArchived<T extends { isArchived?: boolean }>(repos: T[], 
  * - includeCollaboratorRepos=false drops personal repos of other users
  * - includeOrganizations, when non-empty, keeps only org repos from listed orgs
  * - includeArchived=false drops archived repos (see importsArchived)
+ * - includePrivate=false or includePublic=false drops that visibility
  * - options.orgForkOverrides pins skipForks per organization: a fork owned by
  *   a pinned org follows the pin instead of the global skipForks
  */
@@ -70,6 +92,7 @@ export function filterSourceRepositories(
     if (!includeCollab && !isOrgRepo && !isOwnRepo) return false;
     if (allowedOrgs.size > 0 && isOrgRepo && !allowedOrgs.has(orgKey)) return false;
     if (!includeArchived && repo.isArchived) return false;
+    if (!importsVisibility(repo.isPrivate, config, options.includeAnyVisibilityOverride)) return false;
 
     return true;
   });

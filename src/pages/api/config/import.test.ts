@@ -480,16 +480,19 @@ describe.skipIf(!isChild)("POST /api/config/import (#587)", () => {
     ]);
   });
 
-  test("includeArchived false from a file of v3.72.0 or earlier is left out (#721)", async () => {
+  test("selection switches saved false by v3.72.0 or earlier are left out (#721)", async () => {
     await seedSourceInstance();
     const file = JSON.parse(await exportText("user-1"));
     file.settings.githubConfig.includeArchived = false;
+    file.settings.githubConfig.includePrivate = false;
 
     file.appVersion = "3.72.0";
     const old = await importFile("user-1", file, { apply: true });
     expect(old.status).toBe(200);
     expect(old.body.summary.skipped.join("\n")).toContain("githubConfig.includeArchived");
+    expect(old.body.summary.skipped.join("\n")).toContain("githubConfig.includePrivate");
     expect((await configOf("user-1")).githubConfig.includeArchived).not.toBe(false);
+    expect((await configOf("user-1")).githubConfig.includePrivate).not.toBe(false);
 
     delete file.appVersion;
     const unversioned = await importFile("user-1", file, { apply: true });
@@ -500,6 +503,7 @@ describe.skipIf(!isChild)("POST /api/config/import (#587)", () => {
     const current = await importFile("user-1", file, { apply: true });
     expect(current.body.summary.skipped.join("\n")).not.toContain("githubConfig.includeArchived");
     expect((await configOf("user-1")).githubConfig.includeArchived).toBe(false);
+    expect((await configOf("user-1")).githubConfig.includePrivate).toBe(false);
   });
 
   test("a __proto__ key in the file is skipped and reaches nothing", async () => {

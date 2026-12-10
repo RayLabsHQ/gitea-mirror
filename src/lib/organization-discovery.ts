@@ -28,7 +28,7 @@ import { triggerNewRepositoriesNotification } from '@/lib/notification-service';
 import type { SourceRecord } from '@/lib/sources';
 import { reportListedRepositories } from '@/lib/source-visibility';
 import { listAccountRepositories, ownerIdOf } from '@/lib/source-providers/account-repositories';
-import { withoutArchived } from '@/lib/source-providers/filters';
+import { withSelectedKinds } from '@/lib/source-providers/filters';
 import { statusOf } from '@/lib/source-providers/github-source';
 import { isBlockReason, NOTHING_IMPORTED } from '@/lib/organization-block';
 import type { SourceAccountById, SourceProvider } from '@/lib/source-providers/types';
@@ -155,7 +155,7 @@ export async function rediscoverRepositoriesForOrganization({
     orgOverrides: organization.mirrorOverrides,
     config,
   });
-  const mirrorableRepos = withoutArchived(orgRepos, config).filter(
+  const mirrorableRepos = withSelectedKinds(orgRepos, config).filter(
     repo => repo.isDisabled !== true && !(skipOrgForks && repo.isForked)
   );
 
