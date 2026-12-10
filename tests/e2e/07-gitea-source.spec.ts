@@ -225,8 +225,10 @@ test.describe("E2E: Gitea or Forgejo source", () => {
 
     expect((await byTitle("[GH-ISSUE #2] Typo in README")).state).toBe("closed");
 
+    // With issues on, labels are created as issues use them, as for GitHub:
+    // "android" is on no issue, so it stays behind.
     const labels = (await giteaApi.listAll(`${repoPath}/labels`)).map((l: any) => l.name);
-    expect(labels).toEqual(expect.arrayContaining(["bug", "android"]));
+    expect(labels.sort()).toEqual(["bug", "pull-request"]);
     const milestones = await giteaApi.listAll(`${repoPath}/milestones?state=all`);
     expect(milestones.map((m: any) => m.title)).toEqual(["v1.0"]);
     expect(milestones[0].description).toBe("First release");

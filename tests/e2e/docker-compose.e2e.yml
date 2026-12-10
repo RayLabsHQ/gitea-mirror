@@ -74,6 +74,9 @@ services:
       - GITEA__database__PATH=/data/gitea/gitea.db
       - GITEA__server__DOMAIN=forge-source
       - GITEA__server__ROOT_URL=https://forge-source/
+      # Gitea 1.27 builds links from the request's Host by default, which
+      # would hand out localhost:3334 clone URLs. Forgejo ignores this key.
+      - GITEA__server__PUBLIC_URL_DETECTION=never
       - GITEA__server__HTTP_PORT=3000
       - GITEA__server__START_SSH_SERVER=false
       - GITEA__security__INSTALL_LOCK=true

@@ -71,8 +71,8 @@ function fakeServers(source: Record<string, unknown>) {
     const json = (payload: unknown, status = 200, headers: Record<string, string> = {}) =>
       new Response(JSON.stringify(payload), { status, headers: { "content-type": "application/json", ...headers } });
 
-    if (url.startsWith(SOURCE)) {
-      const parsed = new URL(url);
+    const parsed = new URL(url);
+    if (parsed.origin === SOURCE) {
       const answer = source[parsed.pathname];
       if (answer === undefined) return json({ message: "not found" }, 404);
       if (Array.isArray(answer)) {
