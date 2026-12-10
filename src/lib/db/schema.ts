@@ -643,6 +643,13 @@ export const configs = sqliteTable("configs", {
     .notNull()
     .default(sql`'{"enabled":false,"provider":"ntfy","notifyOnSyncError":true,"notifyOnSyncSuccess":false,"notifyOnNewRepo":false}'`),
 
+  // Seeded environment variables last applied to this config: name -> HMAC-SHA256
+  // of the value under the encryption key. Never sent to the browser. A set
+  // variable is written again only when its value no
+  // longer matches, so settings changed on the Configuration page survive a
+  // restart (env-config-loader.ts). Null until the loader first runs.
+  envApplied: text("env_applied", { mode: "json" }).$type<Record<string, string>>(),
+
   createdAt: integer("created_at", { mode: "timestamp" })
     .notNull()
     .default(sql`(unixepoch())`),

@@ -88,7 +88,7 @@ docker compose up -d
 
 `docker-compose.yml` is the one to use when you want to configure everything through environment variables rather than the UI. It covers GitHub and Gitea credentials, mirror options, scheduling, cleanup behaviour, header authentication, and custom CA certificates, and it can build the image locally instead of pulling it.
 
-> **Note:** Once a GitHub or Gitea credential is set in the environment, the variables that are set are written into the configuration on every start, so they win over changes made in the web UI. This file sets most of them with a default; remove a line to manage that setting in the UI instead. See [how environment variables are applied](/docs/environment-variables/).
+> **Note:** Once a GitHub or Gitea credential is set in the environment, the variables that are set are written into the configuration on the first start. After that a variable is written again only when you change its value and restart, so changes made in the web UI stay. This file sets most of them with a default, which becomes the starting value. See [how environment variables are applied](/docs/environment-variables/#how-environment-configuration-is-applied).
 
 ### Plain docker run
 
@@ -256,6 +256,8 @@ ingress:
 | `service.port` | `4321` | Service and container port. |
 | `ingress.*` / `route.*` | disabled | Ingress or Gateway API HTTPRoutes, pick one. |
 
+The settings values under `gitea-mirror.*`, such as the source, destination and mirror options, are copied into the database on the first start. After that a value applies again only when you change it and run `helm upgrade`, so changes made in the web UI survive pod restarts. See [how environment variables are applied](/docs/environment-variables/#how-environment-configuration-is-applied).
+
 > **Warning:** Do not scale the Deployment past one replica. The database is a single SQLite file on a `ReadWriteOnce` volume, and a second pod cannot mount or safely share it.
 
 ### Bringing your own Secret
@@ -344,7 +346,7 @@ Available options:
 
 Without an `environmentFile`, both secrets are generated on first start and stored in `dataDir`.
 
-The module has no option for other settings. Any variable from [Environment Variables](/docs/environment-variables/) can go in `environmentFile`, which is the place for tokens. Values that are not secret can also go straight on the service:
+The module has no option for other settings. Any variable from [Environment Variables](/docs/environment-variables/) can go in `environmentFile`, which is the place for tokens. Settings variables, `mirrorIssueConcurrency` and `mirrorPullRequestConcurrency` included, are copied into the database on the first start and after that only when their value changes, so changes made in the web UI survive a rebuild; see [how environment variables are applied](/docs/environment-variables/#how-environment-configuration-is-applied). Values that are not secret can also go straight on the service:
 
 ```nix
 systemd.services.gitea-mirror.environment = {

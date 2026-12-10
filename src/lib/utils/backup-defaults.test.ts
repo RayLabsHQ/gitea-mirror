@@ -259,6 +259,26 @@ if (isChild) {
       });
     });
 
+    test("the env loader applies a backup variable once its value changes", async () => {
+      await createDefaultConfig!({ userId: "user-1" });
+      Object.assign(process.env, LOADER_ENV);
+      setBackupEnv();
+      await initializeConfigFromEnv!();
+      expect(await storedGitea()).toMatchObject({ backupStrategy: "on-force-push", backupRetentionCount: 5 });
+
+      process.env.PRE_SYNC_BACKUP_KEEP_COUNT = "3";
+      await initializeConfigFromEnv!();
+      expect(await storedGitea()).toMatchObject({
+        backupStrategy: "on-force-push",
+        backupRetentionCount: 3,
+        backupRetentionDays: 30,
+      });
+
+      process.env.PRE_SYNC_BACKUP_STRATEGY = "always";
+      await initializeConfigFromEnv!();
+      expect(await storedGitea()).toMatchObject({ backupStrategy: "always", backupBeforeSync: true, backupRetentionCount: 3 });
+    });
+
     test("the env loader keeps a legacy backupBeforeSync: false as disabled", async () => {
       await createDefaultConfig!({ userId: "user-1" });
       const legacy = await storedGitea();

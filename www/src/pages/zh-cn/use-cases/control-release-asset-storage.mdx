@@ -96,7 +96,7 @@ RELEASE_INCLUDE_TAGS=v*   # comma separated globs or /regex/
 RELEASE_EXCLUDE_TAGS=*-rc.*
 ```
 
-`RELEASE_ASSET_LIMIT`、`RELEASE_TYPE`、`RELEASE_PRERELEASE_LIMIT`、`RELEASE_PRERELEASE_ASSET_LIMIT` 和两个标签列表会在首次启动时写入全局设置，和其他镜像选项的方式一样。其余变量请参见[环境变量页面](/docs/environment-variables/)。
+`RELEASE_ASSET_LIMIT`、`RELEASE_TYPE`、`RELEASE_PRERELEASE_LIMIT`、`RELEASE_PRERELEASE_ASSET_LIMIT` 和两个标签列表会在首次启动时写入全局设置，之后只在值改变时重新写入，和其他镜像选项的方式一样。其余变量请参见[环境变量页面](/docs/environment-variables/)。
 
 ## 算一算磁盘空间
 

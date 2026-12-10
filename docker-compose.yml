@@ -61,6 +61,10 @@ services:
       # Optional: ENCRYPTION_SECRET will be auto-generated if not provided
       # - ENCRYPTION_SECRET=${ENCRYPTION_SECRET:-}
       # GitHub/Gitea Mirror Config
+      # These are copied into the settings on the first start. After that a
+      # variable is applied again only when you change its value and restart,
+      # so changes made in the web UI stay. See
+      # https://gitea-mirror.raylabs.io/docs/environment-variables/#how-environment-configuration-is-applied
       - GITHUB_USERNAME=${GITHUB_USERNAME:-}
       - GITHUB_TOKEN=${GITHUB_TOKEN:-}
       - GITHUB_EXCLUDED_ORGS=${GITHUB_EXCLUDED_ORGS:-}

@@ -1,17 +1,24 @@
 /**
- * Environment variable configuration loader
- * Loads configuration from environment variables and populates the database
+ * Environment variable configuration loader.
+ *
+ * Copies the seeded variables into the first user's configuration. The
+ * database is the source of truth: a variable is written on the first start
+ * that has it and after that only when its value changes, so a setting changed
+ * on the Configuration page survives a restart, and editing a variable and
+ * restarting still applies it, once. configs.env_applied keeps a keyed
+ * fingerprint (HMAC-SHA256 under the encryption key) of each value last
+ * applied, never the value.
  */
 
 import { db, configs, users, repositories } from '@/lib/db';
 import { eq, and, sql } from 'drizzle-orm';
 import { v4 as uuidv4 } from 'uuid';
-import { encrypt } from '@/lib/utils/encryption';
+import { encrypt, fingerprint } from '@/lib/utils/encryption';
 import { isSourceProviderKind, type SourceProviderKind } from '@/lib/source-providers/kinds';
 import { DESTINATION_PROVIDER_DEFAULT_URLS, isDestinationProviderKind, type DestinationProviderKind } from '@/lib/destination-kinds';
 import { hasDestinationChanged, hasSourceChanged, loadConfigLocks } from '@/lib/config-locks';
 import type { SourceUpdateInput } from '@/lib/sources';
-import { backupDefaultsFromEnv, storedBackupStrategy } from '@/lib/utils/backup-defaults';
+import { BACKUP_SEEDED_VARIABLES, backupDefaultsFromEnv, backupOverridesFromEnv, storedBackupStrategy } from '@/lib/utils/backup-defaults';
 import { normalizeStarredMaxSizeMb } from '@/lib/utils/starred-size-limit';
 import { normalizePrereleaseAssetLimit, normalizePrereleaseLimit, normalizeReleaseAssetLimit, normalizeReleaseTagPatterns, normalizeReleaseType, splitReleaseTagEntries } from '@/lib/utils/mirror-overrides';
 import {
@@ -138,15 +145,15 @@ interface EnvConfig {
  * every start, so setting a token through the environment turned topics, issue
  * mirroring, scheduling and more back off at each restart.
  */
-function envFlag(name: string): boolean | undefined {
-  const raw = process.env[name]?.trim();
+function envFlag(name: string, env: NodeJS.ProcessEnv = process.env): boolean | undefined {
+  const raw = env[name]?.trim();
   if (!raw) return undefined;
   return raw.toLowerCase() === 'true';
 }
 
 /** A whole number of zero or more. Unset, empty or unusable is undefined, with a warning for the latter. */
-function envNonNegativeInt(name: string): number | undefined {
-  const raw = process.env[name]?.trim();
+function envNonNegativeInt(name: string, env: NodeJS.ProcessEnv = process.env): number | undefined {
+  const raw = env[name]?.trim();
   if (!raw) return undefined;
   const value = Number(raw);
   if (!Number.isInteger(value) || value < 0) {
@@ -157,8 +164,8 @@ function envNonNegativeInt(name: string): number | undefined {
 }
 
 /** True when any of the variables is "true", undefined when none is set. */
-function envFlagAny(...names: string[]): boolean | undefined {
-  const values = names.map(envFlag);
+function envFlagAny(env: NodeJS.ProcessEnv, ...names: string[]): boolean | undefined {
+  const values = names.map((name) => envFlag(name, env));
   if (values.includes(true)) return true;
   return values.includes(false) ? false : undefined;
 }
@@ -168,7 +175,7 @@ function envFlagAny(...names: string[]): boolean | undefined {
  * database at all (#541). "true" copies it even when no connection variable
  * is set, so tokens can stay on the Configuration page while settings such as
  * AUTO_IMPORT_REPOS come from the environment. "false" never copies it.
- * Unset keeps the old rule (see hasEnvConfig). Any other value is treated as
+ * Unset keeps the old rule (see hasConnectionVariable). Any other value is treated as
  * unset with a warning, so a typo such as "1" cannot switch seeding off.
  */
 function environmentSeeding(): boolean | undefined {
@@ -202,32 +209,32 @@ function parseStarredMaxSizeEnv(raw: string | undefined): number | null | undefi
   return normalizeStarredMaxSizeMb(value);
 }
 
-function parseEnvConfig(): EnvConfig {
+function parseEnvConfig(env: NodeJS.ProcessEnv = process.env): EnvConfig {
   // Parse protected repos from comma-separated string
-  const protectedRepos = process.env.CLEANUP_PROTECTED_REPOS 
-    ? process.env.CLEANUP_PROTECTED_REPOS.split(',').map(r => r.trim()).filter(Boolean)
+  const protectedRepos = env.CLEANUP_PROTECTED_REPOS 
+    ? env.CLEANUP_PROTECTED_REPOS.split(',').map(r => r.trim()).filter(Boolean)
     : undefined;
-  const includeOrganizations = process.env.INCLUDE_ORGANIZATIONS
-    ? process.env.INCLUDE_ORGANIZATIONS.split(',').map((org) => org.trim()).filter(Boolean)
+  const includeOrganizations = env.INCLUDE_ORGANIZATIONS
+    ? env.INCLUDE_ORGANIZATIONS.split(',').map((org) => org.trim()).filter(Boolean)
     : undefined;
-  const starredLists = process.env.MIRROR_STARRED_LISTS
-    ? process.env.MIRROR_STARRED_LISTS.split(',').map((list) => list.trim()).filter(Boolean)
+  const starredLists = env.MIRROR_STARRED_LISTS
+    ? env.MIRROR_STARRED_LISTS.split(',').map((list) => list.trim()).filter(Boolean)
     : undefined;
   // Release tag patterns are comma separated, but a comma inside the slash
   // form belongs to the regular expression (^v\d{1,3}\.\d+$), so the split
   // skips commas inside /.../ - the same rules the dialog applies.
-  const releaseIncludeTags = process.env.RELEASE_INCLUDE_TAGS
-    ? splitReleaseTagEntries(process.env.RELEASE_INCLUDE_TAGS)
+  const releaseIncludeTags = env.RELEASE_INCLUDE_TAGS
+    ? splitReleaseTagEntries(env.RELEASE_INCLUDE_TAGS)
     : undefined;
-  const releaseExcludeTags = process.env.RELEASE_EXCLUDE_TAGS
-    ? splitReleaseTagEntries(process.env.RELEASE_EXCLUDE_TAGS)
+  const releaseExcludeTags = env.RELEASE_EXCLUDE_TAGS
+    ? splitReleaseTagEntries(env.RELEASE_EXCLUDE_TAGS)
     : undefined;
   // Skip rules use the release tag pattern syntax; keep tags are plain names.
-  const containerImageSkipTags = process.env.CONTAINER_IMAGE_SKIP_TAGS
-    ? splitReleaseTagEntries(process.env.CONTAINER_IMAGE_SKIP_TAGS)
+  const containerImageSkipTags = env.CONTAINER_IMAGE_SKIP_TAGS
+    ? splitReleaseTagEntries(env.CONTAINER_IMAGE_SKIP_TAGS)
     : undefined;
-  const containerImageKeepTags = process.env.CONTAINER_IMAGE_KEEP_TAGS
-    ? splitContainerImageTags(process.env.CONTAINER_IMAGE_KEEP_TAGS)
+  const containerImageKeepTags = env.CONTAINER_IMAGE_KEEP_TAGS
+    ? splitContainerImageTags(env.CONTAINER_IMAGE_KEEP_TAGS)
     : undefined;
 
   return {
@@ -235,126 +242,126 @@ function parseEnvConfig(): EnvConfig {
       // SOURCE_PROVIDER picks GitHub, GitLab, Gitea/Forgejo, Gitee or Git URL; SOURCE_URL is
       // the instance base URL for all but GitHub. Username and token still come
       // from GITHUB_USERNAME and GITHUB_TOKEN whatever the provider.
-      provider: isSourceProviderKind(process.env.SOURCE_PROVIDER)
-        ? process.env.SOURCE_PROVIDER
+      provider: isSourceProviderKind(env.SOURCE_PROVIDER)
+        ? env.SOURCE_PROVIDER
         : undefined,
-      url: process.env.SOURCE_URL,
-      username: process.env.GITHUB_USERNAME,
-      token: process.env.GITHUB_TOKEN,
-      type: process.env.GITHUB_TYPE as 'personal' | 'organization',
-      includePrivate: envFlag('INCLUDE_PRIVATE'),
-      includePublic: envFlag('INCLUDE_PUBLIC'),
-      includeCollaboratorRepos: envFlag('INCLUDE_COLLABORATOR_REPOS'),
-      mirrorStarred: envFlag('MIRROR_STARRED'),
-      skipForks: envFlag('SKIP_FORKS'),
-      includeArchived: envFlag('INCLUDE_ARCHIVED'),
-      mirrorOrganizations: envFlag('MIRROR_ORGANIZATIONS'),
+      url: env.SOURCE_URL,
+      username: env.GITHUB_USERNAME,
+      token: env.GITHUB_TOKEN,
+      type: env.GITHUB_TYPE as 'personal' | 'organization',
+      includePrivate: envFlag('INCLUDE_PRIVATE', env),
+      includePublic: envFlag('INCLUDE_PUBLIC', env),
+      includeCollaboratorRepos: envFlag('INCLUDE_COLLABORATOR_REPOS', env),
+      mirrorStarred: envFlag('MIRROR_STARRED', env),
+      skipForks: envFlag('SKIP_FORKS', env),
+      includeArchived: envFlag('INCLUDE_ARCHIVED', env),
+      mirrorOrganizations: envFlag('MIRROR_ORGANIZATIONS', env),
       includeOrganizations,
-      preserveOrgStructure: envFlag('PRESERVE_ORG_STRUCTURE'),
-      onlyMirrorOrgs: envFlag('ONLY_MIRROR_ORGS'),
-      starredCodeOnly: envFlag('SKIP_STARRED_ISSUES'),
-      autoMirrorStarred: envFlag('AUTO_MIRROR_STARRED'),
-      starredReposOrg: process.env.STARRED_REPOS_ORG,
+      preserveOrgStructure: envFlag('PRESERVE_ORG_STRUCTURE', env),
+      onlyMirrorOrgs: envFlag('ONLY_MIRROR_ORGS', env),
+      starredCodeOnly: envFlag('SKIP_STARRED_ISSUES', env),
+      autoMirrorStarred: envFlag('AUTO_MIRROR_STARRED', env),
+      starredReposOrg: env.STARRED_REPOS_ORG,
       // An unknown value is ignored rather than stored, so it cannot break the saved settings.
-      starredReposMode: (STARRED_REPOS_MODES as readonly string[]).includes(process.env.STARRED_REPOS_MODE ?? '')
-        ? (process.env.STARRED_REPOS_MODE as 'dedicated-org' | 'preserve-owner' | 'follow-strategy')
+      starredReposMode: (STARRED_REPOS_MODES as readonly string[]).includes(env.STARRED_REPOS_MODE ?? '')
+        ? (env.STARRED_REPOS_MODE as 'dedicated-org' | 'preserve-owner' | 'follow-strategy')
         : undefined,
-      starredDuplicateStrategy: process.env.STARRED_DUPLICATE_STRATEGY as 'suffix' | 'prefix' | 'owner-org',
+      starredDuplicateStrategy: env.STARRED_DUPLICATE_STRATEGY as 'suffix' | 'prefix' | 'owner-org',
       starredLists,
-      starredMaxSizeMb: parseStarredMaxSizeEnv(process.env.STARRED_MAX_SIZE_MB),
-      mirrorStrategy: process.env.MIRROR_STRATEGY as 'preserve' | 'single-org' | 'flat-user' | 'mixed',
+      starredMaxSizeMb: parseStarredMaxSizeEnv(env.STARRED_MAX_SIZE_MB),
+      mirrorStrategy: env.MIRROR_STRATEGY as 'preserve' | 'single-org' | 'flat-user' | 'mixed',
     },
     gitea: {
       // DESTINATION_PROVIDER picks Gitea or Forgejo (pull mirrors, same API),
       // or GitHub or GitLab (push targets served by the push engine).
-      provider: isDestinationProviderKind(process.env.DESTINATION_PROVIDER)
-        ? process.env.DESTINATION_PROVIDER
+      provider: isDestinationProviderKind(env.DESTINATION_PROVIDER)
+        ? env.DESTINATION_PROVIDER
         : undefined,
-      url: process.env.GITEA_URL,
-      externalUrl: process.env.GITEA_EXTERNAL_URL,
-      username: process.env.GITEA_USERNAME,
-      token: process.env.GITEA_TOKEN,
-      organization: process.env.GITEA_ORGANIZATION,
-      visibility: process.env.GITEA_ORG_VISIBILITY as 'public' | 'private' | 'limited' | 'default',
-      mirrorInterval: process.env.GITEA_MIRROR_INTERVAL,
-      lfs: envFlag('GITEA_LFS'),
-      createOrg: envFlag('GITEA_CREATE_ORG'),
-      templateOwner: process.env.GITEA_TEMPLATE_OWNER,
-      templateRepo: process.env.GITEA_TEMPLATE_REPO,
-      addTopics: envFlag('GITEA_ADD_TOPICS'),
-      topicPrefix: process.env.GITEA_TOPIC_PREFIX,
-      preserveVisibility: envFlag('GITEA_PRESERVE_VISIBILITY'),
-      forkStrategy: process.env.GITEA_FORK_STRATEGY as 'skip' | 'reference' | 'full-copy',
+      url: env.GITEA_URL,
+      externalUrl: env.GITEA_EXTERNAL_URL,
+      username: env.GITEA_USERNAME,
+      token: env.GITEA_TOKEN,
+      organization: env.GITEA_ORGANIZATION,
+      visibility: env.GITEA_ORG_VISIBILITY as 'public' | 'private' | 'limited' | 'default',
+      mirrorInterval: env.GITEA_MIRROR_INTERVAL,
+      lfs: envFlag('GITEA_LFS', env),
+      createOrg: envFlag('GITEA_CREATE_ORG', env),
+      templateOwner: env.GITEA_TEMPLATE_OWNER,
+      templateRepo: env.GITEA_TEMPLATE_REPO,
+      addTopics: envFlag('GITEA_ADD_TOPICS', env),
+      topicPrefix: env.GITEA_TOPIC_PREFIX,
+      preserveVisibility: envFlag('GITEA_PRESERVE_VISIBILITY', env),
+      forkStrategy: env.GITEA_FORK_STRATEGY as 'skip' | 'reference' | 'full-copy',
     },
     mirror: {
-      mirrorIssues: envFlag('MIRROR_ISSUES'),
-      mirrorWiki: envFlag('MIRROR_WIKI'),
-      mirrorReleases: envFlag('MIRROR_RELEASES'),
-      mirrorPullRequests: envFlag('MIRROR_PULL_REQUESTS'),
-      mirrorLabels: envFlag('MIRROR_LABELS'),
-      mirrorMilestones: envFlag('MIRROR_MILESTONES'),
-      mirrorSecurityAdvisories: envFlag('MIRROR_SECURITY_ADVISORIES'),
-      mirrorDiscussions: envFlag('MIRROR_DISCUSSIONS'),
-      mirrorMetadata: envFlag('MIRROR_METADATA'),
-      releaseLimit: process.env.RELEASE_LIMIT ? parseInt(process.env.RELEASE_LIMIT, 10) : undefined,
-      releaseAssetLimit: process.env.RELEASE_ASSET_LIMIT ? parseInt(process.env.RELEASE_ASSET_LIMIT, 10) : undefined,
-      prereleaseLimit: process.env.RELEASE_PRERELEASE_LIMIT ? parseInt(process.env.RELEASE_PRERELEASE_LIMIT, 10) : undefined,
-      prereleaseAssetLimit: process.env.RELEASE_PRERELEASE_ASSET_LIMIT ? parseInt(process.env.RELEASE_PRERELEASE_ASSET_LIMIT, 10) : undefined,
-      pruneOldReleaseAssets: envFlag('PRUNE_OLD_RELEASE_ASSETS'),
-      releaseType: process.env.RELEASE_TYPE,
+      mirrorIssues: envFlag('MIRROR_ISSUES', env),
+      mirrorWiki: envFlag('MIRROR_WIKI', env),
+      mirrorReleases: envFlag('MIRROR_RELEASES', env),
+      mirrorPullRequests: envFlag('MIRROR_PULL_REQUESTS', env),
+      mirrorLabels: envFlag('MIRROR_LABELS', env),
+      mirrorMilestones: envFlag('MIRROR_MILESTONES', env),
+      mirrorSecurityAdvisories: envFlag('MIRROR_SECURITY_ADVISORIES', env),
+      mirrorDiscussions: envFlag('MIRROR_DISCUSSIONS', env),
+      mirrorMetadata: envFlag('MIRROR_METADATA', env),
+      releaseLimit: env.RELEASE_LIMIT ? parseInt(env.RELEASE_LIMIT, 10) : undefined,
+      releaseAssetLimit: env.RELEASE_ASSET_LIMIT ? parseInt(env.RELEASE_ASSET_LIMIT, 10) : undefined,
+      prereleaseLimit: env.RELEASE_PRERELEASE_LIMIT ? parseInt(env.RELEASE_PRERELEASE_LIMIT, 10) : undefined,
+      prereleaseAssetLimit: env.RELEASE_PRERELEASE_ASSET_LIMIT ? parseInt(env.RELEASE_PRERELEASE_ASSET_LIMIT, 10) : undefined,
+      pruneOldReleaseAssets: envFlag('PRUNE_OLD_RELEASE_ASSETS', env),
+      releaseType: env.RELEASE_TYPE,
       releaseIncludeTags,
       releaseExcludeTags,
-      mirrorContainerImages: envFlag('MIRROR_CONTAINER_IMAGES'),
-      containerImageLimit: process.env.CONTAINER_IMAGE_LIMIT,
+      mirrorContainerImages: envFlag('MIRROR_CONTAINER_IMAGES', env),
+      containerImageLimit: env.CONTAINER_IMAGE_LIMIT,
       containerImageSkipTags,
       containerImageKeepTags,
-      mirrorUploads: envFlag('MIRROR_UPLOADS'),
-      uploadMaxSizeMb: process.env.UPLOAD_MAX_SIZE_MB,
-      issueConcurrency: process.env.MIRROR_ISSUE_CONCURRENCY ? parseInt(process.env.MIRROR_ISSUE_CONCURRENCY, 10) : undefined,
-      pullRequestConcurrency: process.env.MIRROR_PULL_REQUEST_CONCURRENCY ? parseInt(process.env.MIRROR_PULL_REQUEST_CONCURRENCY, 10) : undefined,
+      mirrorUploads: envFlag('MIRROR_UPLOADS', env),
+      uploadMaxSizeMb: env.UPLOAD_MAX_SIZE_MB,
+      issueConcurrency: env.MIRROR_ISSUE_CONCURRENCY ? parseInt(env.MIRROR_ISSUE_CONCURRENCY, 10) : undefined,
+      pullRequestConcurrency: env.MIRROR_PULL_REQUEST_CONCURRENCY ? parseInt(env.MIRROR_PULL_REQUEST_CONCURRENCY, 10) : undefined,
     },
     schedule: {
       // Any interval variable switches the schedule on, as it always has, even
       // next to SCHEDULE_ENABLED=false. With none of them set, the stored
       // value stays.
       enabled:
-        process.env.GITEA_MIRROR_INTERVAL || process.env.SCHEDULE_INTERVAL || process.env.DELAY
+        env.GITEA_MIRROR_INTERVAL || env.SCHEDULE_INTERVAL || env.DELAY
           ? true
-          : envFlag('SCHEDULE_ENABLED'),
-      interval: process.env.SCHEDULE_INTERVAL || process.env.GITEA_MIRROR_INTERVAL || process.env.DELAY, // Support GITEA_MIRROR_INTERVAL, SCHEDULE_INTERVAL, and old DELAY
-      concurrent: envFlag('SCHEDULE_CONCURRENT'),
-      batchSize: process.env.SCHEDULE_BATCH_SIZE ? parseInt(process.env.SCHEDULE_BATCH_SIZE, 10) : undefined,
-      pauseBetweenBatches: process.env.SCHEDULE_PAUSE_BETWEEN_BATCHES ? parseInt(process.env.SCHEDULE_PAUSE_BETWEEN_BATCHES, 10) : undefined,
-      retryAttempts: process.env.SCHEDULE_RETRY_ATTEMPTS ? parseInt(process.env.SCHEDULE_RETRY_ATTEMPTS, 10) : undefined,
-      retryDelay: process.env.SCHEDULE_RETRY_DELAY ? parseInt(process.env.SCHEDULE_RETRY_DELAY, 10) : undefined,
-      timeout: process.env.SCHEDULE_TIMEOUT ? parseInt(process.env.SCHEDULE_TIMEOUT, 10) : undefined,
-      autoRetry: envFlag('SCHEDULE_AUTO_RETRY'),
-      cleanupBeforeMirror: envFlag('SCHEDULE_CLEANUP_BEFORE_MIRROR'),
-      notifyOnFailure: envFlag('SCHEDULE_NOTIFY_ON_FAILURE'),
-      notifyOnSuccess: envFlag('SCHEDULE_NOTIFY_ON_SUCCESS'),
-      logLevel: process.env.SCHEDULE_LOG_LEVEL as 'error' | 'warn' | 'info' | 'debug',
-      timezone: process.env.SCHEDULE_TIMEZONE,
-      onlyMirrorUpdated: envFlag('SCHEDULE_ONLY_MIRROR_UPDATED'),
-      updateInterval: process.env.SCHEDULE_UPDATE_INTERVAL ? parseInt(process.env.SCHEDULE_UPDATE_INTERVAL, 10) : undefined,
-      skipRecentlyMirrored: envFlag('SCHEDULE_SKIP_RECENTLY_MIRRORED'),
-      recentThreshold: process.env.SCHEDULE_RECENT_THRESHOLD ? parseInt(process.env.SCHEDULE_RECENT_THRESHOLD, 10) : undefined,
+          : envFlag('SCHEDULE_ENABLED', env),
+      interval: env.SCHEDULE_INTERVAL || env.GITEA_MIRROR_INTERVAL || env.DELAY, // Support GITEA_MIRROR_INTERVAL, SCHEDULE_INTERVAL, and old DELAY
+      concurrent: envFlag('SCHEDULE_CONCURRENT', env),
+      batchSize: env.SCHEDULE_BATCH_SIZE ? parseInt(env.SCHEDULE_BATCH_SIZE, 10) : undefined,
+      pauseBetweenBatches: env.SCHEDULE_PAUSE_BETWEEN_BATCHES ? parseInt(env.SCHEDULE_PAUSE_BETWEEN_BATCHES, 10) : undefined,
+      retryAttempts: env.SCHEDULE_RETRY_ATTEMPTS ? parseInt(env.SCHEDULE_RETRY_ATTEMPTS, 10) : undefined,
+      retryDelay: env.SCHEDULE_RETRY_DELAY ? parseInt(env.SCHEDULE_RETRY_DELAY, 10) : undefined,
+      timeout: env.SCHEDULE_TIMEOUT ? parseInt(env.SCHEDULE_TIMEOUT, 10) : undefined,
+      autoRetry: envFlag('SCHEDULE_AUTO_RETRY', env),
+      cleanupBeforeMirror: envFlag('SCHEDULE_CLEANUP_BEFORE_MIRROR', env),
+      notifyOnFailure: envFlag('SCHEDULE_NOTIFY_ON_FAILURE', env),
+      notifyOnSuccess: envFlag('SCHEDULE_NOTIFY_ON_SUCCESS', env),
+      logLevel: env.SCHEDULE_LOG_LEVEL as 'error' | 'warn' | 'info' | 'debug',
+      timezone: env.SCHEDULE_TIMEZONE,
+      onlyMirrorUpdated: envFlag('SCHEDULE_ONLY_MIRROR_UPDATED', env),
+      updateInterval: env.SCHEDULE_UPDATE_INTERVAL ? parseInt(env.SCHEDULE_UPDATE_INTERVAL, 10) : undefined,
+      skipRecentlyMirrored: envFlag('SCHEDULE_SKIP_RECENTLY_MIRRORED', env),
+      recentThreshold: env.SCHEDULE_RECENT_THRESHOLD ? parseInt(env.SCHEDULE_RECENT_THRESHOLD, 10) : undefined,
       // On by default: only an explicit "false" turns it off, and unset keeps
       // what is stored.
-      autoImport: process.env.AUTO_IMPORT_REPOS?.trim() ? process.env.AUTO_IMPORT_REPOS.trim().toLowerCase() !== 'false' : undefined,
-      autoMirror: envFlag('AUTO_MIRROR_REPOS'),
+      autoImport: env.AUTO_IMPORT_REPOS?.trim() ? env.AUTO_IMPORT_REPOS.trim().toLowerCase() !== 'false' : undefined,
+      autoMirror: envFlag('AUTO_MIRROR_REPOS', env),
     },
     cleanup: {
       // CLEANUP_DELETE_IF_NOT_IN_GITHUB=true switches cleanup on too.
-      enabled: envFlagAny('CLEANUP_ENABLED', 'CLEANUP_DELETE_IF_NOT_IN_GITHUB'),
-      retentionDays: process.env.CLEANUP_RETENTION_DAYS ? parseInt(process.env.CLEANUP_RETENTION_DAYS, 10) : undefined,
-      deleteFromGitea: envFlag('CLEANUP_DELETE_FROM_GITEA'),
-      deleteIfNotInGitHub: envFlag('CLEANUP_DELETE_IF_NOT_IN_GITHUB'),
+      enabled: envFlagAny(env, 'CLEANUP_ENABLED', 'CLEANUP_DELETE_IF_NOT_IN_GITHUB'),
+      retentionDays: env.CLEANUP_RETENTION_DAYS ? parseInt(env.CLEANUP_RETENTION_DAYS, 10) : undefined,
+      deleteFromGitea: envFlag('CLEANUP_DELETE_FROM_GITEA', env),
+      deleteIfNotInGitHub: envFlag('CLEANUP_DELETE_IF_NOT_IN_GITHUB', env),
       protectedRepos,
-      dryRun: envFlag('CLEANUP_DRY_RUN'),
-      orphanedRepoAction: process.env.CLEANUP_ORPHANED_REPO_ACTION as 'skip' | 'archive' | 'delete',
-      orphanedRepoGraceDays: envNonNegativeInt('CLEANUP_ORPHANED_REPO_GRACE_DAYS'),
-      batchSize: process.env.CLEANUP_BATCH_SIZE ? parseInt(process.env.CLEANUP_BATCH_SIZE, 10) : undefined,
-      pauseBetweenDeletes: process.env.CLEANUP_PAUSE_BETWEEN_DELETES ? parseInt(process.env.CLEANUP_PAUSE_BETWEEN_DELETES, 10) : undefined,
+      dryRun: envFlag('CLEANUP_DRY_RUN', env),
+      orphanedRepoAction: env.CLEANUP_ORPHANED_REPO_ACTION as 'skip' | 'archive' | 'delete',
+      orphanedRepoGraceDays: envNonNegativeInt('CLEANUP_ORPHANED_REPO_GRACE_DAYS', env),
+      batchSize: env.CLEANUP_BATCH_SIZE ? parseInt(env.CLEANUP_BATCH_SIZE, 10) : undefined,
+      pauseBetweenDeletes: env.CLEANUP_PAUSE_BETWEEN_DELETES ? parseInt(env.CLEANUP_PAUSE_BETWEEN_DELETES, 10) : undefined,
     },
   };
 }
@@ -382,14 +389,107 @@ function noteRetiredSelectionVariables(): void {
   }
 }
 
-function hasEnvConfig(envConfig: EnvConfig): boolean {
-  // Check if any GitHub or Gitea config is provided
+/**
+ * Every variable parseEnvConfig copies into the configuration, plus the
+ * PRE_SYNC_BACKUP_* ones. A list rather than whatever a parse happens to read,
+ * because fallbacks such as GITEA_MIRROR_INTERVAL || SCHEDULE_INTERVAL || DELAY
+ * leave later names unread. env-config-loader.test.ts keeps it in step with
+ * the parser.
+ */
+export const SEEDED_VARIABLES: readonly string[] = [
+  'AUTO_IMPORT_REPOS', 'AUTO_MIRROR_REPOS', 'AUTO_MIRROR_STARRED', 'CLEANUP_BATCH_SIZE',
+  'CLEANUP_DELETE_FROM_GITEA', 'CLEANUP_DELETE_IF_NOT_IN_GITHUB', 'CLEANUP_DRY_RUN',
+  'CLEANUP_ENABLED', 'CLEANUP_ORPHANED_REPO_ACTION', 'CLEANUP_ORPHANED_REPO_GRACE_DAYS',
+  'CLEANUP_PAUSE_BETWEEN_DELETES', 'CLEANUP_PROTECTED_REPOS', 'CLEANUP_RETENTION_DAYS',
+  'CONTAINER_IMAGE_KEEP_TAGS', 'CONTAINER_IMAGE_LIMIT', 'CONTAINER_IMAGE_SKIP_TAGS', 'DELAY',
+  'DESTINATION_PROVIDER', 'GITEA_ADD_TOPICS', 'GITEA_CREATE_ORG', 'GITEA_EXTERNAL_URL',
+  'GITEA_FORK_STRATEGY', 'GITEA_LFS', 'GITEA_MIRROR_INTERVAL', 'GITEA_ORGANIZATION',
+  'GITEA_ORG_VISIBILITY', 'GITEA_PRESERVE_VISIBILITY', 'GITEA_TEMPLATE_OWNER',
+  'GITEA_TEMPLATE_REPO', 'GITEA_TOKEN', 'GITEA_TOPIC_PREFIX', 'GITEA_URL', 'GITEA_USERNAME',
+  'GITHUB_TOKEN', 'GITHUB_TYPE', 'GITHUB_USERNAME', 'INCLUDE_ARCHIVED',
+  'INCLUDE_COLLABORATOR_REPOS', 'INCLUDE_ORGANIZATIONS', 'INCLUDE_PRIVATE', 'INCLUDE_PUBLIC',
+  'MIRROR_CONTAINER_IMAGES', 'MIRROR_DISCUSSIONS', 'MIRROR_ISSUES', 'MIRROR_ISSUE_CONCURRENCY',
+  'MIRROR_LABELS', 'MIRROR_METADATA', 'MIRROR_MILESTONES', 'MIRROR_ORGANIZATIONS',
+  'MIRROR_PULL_REQUESTS', 'MIRROR_PULL_REQUEST_CONCURRENCY', 'MIRROR_RELEASES',
+  'MIRROR_SECURITY_ADVISORIES', 'MIRROR_STARRED', 'MIRROR_STARRED_LISTS', 'MIRROR_STRATEGY',
+  'MIRROR_UPLOADS', 'MIRROR_WIKI', 'ONLY_MIRROR_ORGS', 'PRESERVE_ORG_STRUCTURE',
+  'PRUNE_OLD_RELEASE_ASSETS', 'RELEASE_ASSET_LIMIT', 'RELEASE_EXCLUDE_TAGS',
+  'RELEASE_INCLUDE_TAGS', 'RELEASE_LIMIT', 'RELEASE_PRERELEASE_ASSET_LIMIT',
+  'RELEASE_PRERELEASE_LIMIT', 'RELEASE_TYPE', 'SCHEDULE_AUTO_RETRY', 'SCHEDULE_BATCH_SIZE',
+  'SCHEDULE_CLEANUP_BEFORE_MIRROR', 'SCHEDULE_CONCURRENT', 'SCHEDULE_ENABLED', 'SCHEDULE_INTERVAL',
+  'SCHEDULE_LOG_LEVEL', 'SCHEDULE_NOTIFY_ON_FAILURE', 'SCHEDULE_NOTIFY_ON_SUCCESS',
+  'SCHEDULE_ONLY_MIRROR_UPDATED', 'SCHEDULE_PAUSE_BETWEEN_BATCHES', 'SCHEDULE_RECENT_THRESHOLD',
+  'SCHEDULE_RETRY_ATTEMPTS', 'SCHEDULE_RETRY_DELAY', 'SCHEDULE_SKIP_RECENTLY_MIRRORED',
+  'SCHEDULE_TIMEOUT', 'SCHEDULE_TIMEZONE', 'SCHEDULE_UPDATE_INTERVAL', 'SKIP_FORKS',
+  'SKIP_STARRED_ISSUES', 'SOURCE_PROVIDER', 'SOURCE_URL', 'STARRED_DUPLICATE_STRATEGY',
+  'STARRED_MAX_SIZE_MB', 'STARRED_REPOS_MODE', 'STARRED_REPOS_ORG', 'UPLOAD_MAX_SIZE_MB',
+  ...BACKUP_SEEDED_VARIABLES,
+];
+
+/**
+ * Variables read together, where one decides how another is used: the first
+ * interval set wins and any of them turns the schedule on, PRESERVE_ORG_STRUCTURE
+ * needs GITEA_ORGANIZATION to pick single-org, and so on. When one of a group
+ * changes, the whole group applies again, so the result is what the set
+ * variables say together and not what the changed one says alone.
+ */
+const SEEDED_GROUPS: readonly (readonly string[])[] = [
+  ['SCHEDULE_INTERVAL', 'GITEA_MIRROR_INTERVAL', 'DELAY', 'SCHEDULE_ENABLED'],
+  ['MIRROR_STRATEGY', 'PRESERVE_ORG_STRUCTURE', 'GITEA_ORGANIZATION'],
+  ['CLEANUP_ENABLED', 'CLEANUP_DELETE_IF_NOT_IN_GITHUB'],
+  ['PRE_SYNC_BACKUP_STRATEGY', 'PRE_SYNC_BACKUP_ENABLED'],
+];
+
+export interface SeededEnvironment {
+  /** The environment with every seeded variable that was already applied removed. */
+  view: NodeJS.ProcessEnv;
+  /** Seeded variables set now whose value was not applied before, in list order. */
+  changed: string[];
+  /** The fingerprint of every seeded variable set now: the next env_applied. */
+  fingerprints: Record<string, string>;
+}
+
+/**
+ * Splits the seeded variables into the ones to apply and the ones already
+ * applied. `applied` is the stored env_applied, null for a configuration that
+ * never recorded one: then every set variable is applied, as every start did
+ * before, except the PRE_SYNC_BACKUP_* ones, which never replaced a stored
+ * value and so only start being applied when they change.
+ */
+export function seededEnvironment(
+  applied: Record<string, string> | null | undefined,
+  { hasConfig = true, env = process.env }: { hasConfig?: boolean; env?: NodeJS.ProcessEnv } = {}
+): SeededEnvironment {
+  const view: NodeJS.ProcessEnv = { ...env };
+  const changed: string[] = [];
+  const fingerprints: Record<string, string> = {};
+  const backup = new Set<string>(BACKUP_SEEDED_VARIABLES);
+  for (const name of SEEDED_VARIABLES) {
+    const raw = env[name];
+    if (raw === undefined) continue;
+    const print = fingerprint(raw);
+    fingerprints[name] = print;
+    const alreadyApplied = applied ? applied[name] === print : hasConfig && backup.has(name);
+    if (alreadyApplied) delete view[name];
+    else changed.push(name);
+  }
+  for (const group of SEEDED_GROUPS) {
+    if (!group.some((name) => changed.includes(name))) continue;
+    for (const name of group) {
+      if (env[name] !== undefined) view[name] = env[name];
+    }
+  }
+  return { view, changed, fingerprints };
+}
+
+/** One of the five connection variables that turn seeding on without ENVIRONMENT_SEEDING. */
+function hasConnectionVariable(): boolean {
   return !!(
-    envConfig.github.username ||
-    envConfig.github.token ||
-    envConfig.gitea.url ||
-    envConfig.gitea.username ||
-    envConfig.gitea.token
+    process.env.GITHUB_USERNAME ||
+    process.env.GITHUB_TOKEN ||
+    process.env.GITEA_URL ||
+    process.env.GITEA_USERNAME ||
+    process.env.GITEA_TOKEN
   );
 }
 
@@ -400,7 +500,6 @@ function hasEnvConfig(envConfig: EnvConfig): boolean {
  */
 export async function initializeConfigFromEnv(): Promise<void> {
   try {
-    const envConfig = parseEnvConfig();
     const seeding = environmentSeeding();
     noteRetiredSelectionVariables();
 
@@ -410,12 +509,10 @@ export async function initializeConfigFromEnv(): Promise<void> {
     }
 
     // Without ENVIRONMENT_SEEDING=true, a connection variable has to be set.
-    if (seeding !== true && !hasEnvConfig(envConfig)) {
+    if (seeding !== true && !hasConnectionVariable()) {
       console.log('[ENV Config Loader] No environment configuration found, skipping initialization');
       return;
     }
-
-    console.log('[ENV Config Loader] Found environment configuration, initializing...');
 
     // Get the first user (admin user) — deterministic order so we always pick the
     // same row across restarts even if multiple users exist.
@@ -442,10 +539,33 @@ export async function initializeConfigFromEnv(): Promise<void> {
       .orderBy(sql`${configs.isActive} DESC`, sql`${configs.updatedAt} DESC`)
       .limit(1);
 
+    // Only the variables whose value changed since they were last applied are
+    // written. The rest are left out of the parse, so whatever the
+    // Configuration page stored for them stays.
+    const applied = existingConfig[0]?.envApplied ?? null;
+    const seeded = seededEnvironment(applied, { hasConfig: existingConfig.length > 0 });
+    if (existingConfig[0] && seeded.changed.length === 0) {
+      // A variable removed since: forget it, so setting it again applies.
+      if (JSON.stringify(applied ?? {}) !== JSON.stringify(seeded.fingerprints)) {
+        await db.update(configs).set({ envApplied: seeded.fingerprints }).where(eq(configs.id, existingConfig[0].id));
+      }
+      console.log('[ENV Config Loader] No environment variable changed since it was last applied, keeping the stored configuration');
+      return;
+    }
+    console.log(`[ENV Config Loader] Applying environment variables: ${seeded.changed.join(', ')}`);
+    const envConfig = parseEnvConfig(seeded.view);
+    const envApplied = { ...seeded.fingerprints };
+
     // A source with imported repositories, or a destination with mirrors, is
     // locked: an environment variable that disagrees is ignored with a
     // warning rather than switching hosts underneath existing mirrors. The
-    // Configuration page can still change them, with confirmation.
+    // Configuration page can still change them, with confirmation. An ignored
+    // variable is not recorded as applied, so the warning repeats until the
+    // variable or the Configuration page changes.
+    const keepPrevious = (name: string) => {
+      if (applied?.[name]) envApplied[name] = applied[name];
+      else delete envApplied[name];
+    };
     if (existingConfig[0]) {
       const stored = existingConfig[0];
       const locks = await loadConfigLocks(userId);
@@ -459,12 +579,15 @@ export async function initializeConfigFromEnv(): Promise<void> {
         );
         envConfig.github.provider = undefined;
         envConfig.github.url = undefined;
+        keepPrevious('SOURCE_PROVIDER');
+        keepPrevious('SOURCE_URL');
       }
       if (locks.destination.locked && hasDestinationChanged(stored.giteaConfig?.url, envConfig.gitea.url)) {
         console.warn(
           `[ENV Config Loader] Ignoring GITEA_URL: the destination is locked because ${locks.destination.mirroredCount} repositories are mirrored to it. Change it on the Configuration page.`
         );
         envConfig.gitea.url = undefined;
+        keepPrevious('GITEA_URL');
       }
     }
 
@@ -522,7 +645,8 @@ export async function initializeConfigFromEnv(): Promise<void> {
     // Build Gitea config
     const storedGitea = existingConfig?.[0]?.giteaConfig;
     const backupDefaults = backupDefaultsFromEnv();
-    const backupStrategy = storedBackupStrategy(storedGitea) ?? backupDefaults.backupStrategy;
+    const backupOverrides = backupOverridesFromEnv(seeded.view);
+    const backupStrategy = backupOverrides.backupStrategy ?? storedBackupStrategy(storedGitea) ?? backupDefaults.backupStrategy;
     const giteaConfig = {
       url:
         envConfig.gitea.url ||
@@ -636,14 +760,14 @@ export async function initializeConfigFromEnv(): Promise<void> {
       mirrorMilestones: envConfig.mirror.mirrorMilestones ?? existingConfig?.[0]?.giteaConfig?.mirrorMilestones ?? false,
       mirrorSecurityAdvisories: envConfig.mirror.mirrorSecurityAdvisories ?? existingConfig?.[0]?.giteaConfig?.mirrorSecurityAdvisories ?? false,
       mirrorDiscussions: envConfig.mirror.mirrorDiscussions ?? existingConfig?.[0]?.giteaConfig?.mirrorDiscussions ?? false,
-      // Backup options: keep what is stored so UI-configured settings survive a
-      // restart, and start from PRE_SYNC_BACKUP_* when nothing is (#503).
+      // Backup options: a PRE_SYNC_BACKUP_* variable that changed, then what is
+      // stored, then the variables as starting values (#503).
       backupStrategy,
-      backupWatchBranches: storedGitea?.backupWatchBranches ?? backupDefaults.backupWatchBranches,
-      backupBeforeSync: storedGitea?.backupBeforeSync ?? backupStrategy !== 'disabled',
-      backupRetentionCount: storedGitea?.backupRetentionCount ?? backupDefaults.backupRetentionCount,
-      backupRetentionDays: storedGitea?.backupRetentionDays ?? backupDefaults.backupRetentionDays,
-      backupDirectory: storedGitea?.backupDirectory || backupDefaults.backupDirectory,
+      backupWatchBranches: backupOverrides.backupWatchBranches ?? storedGitea?.backupWatchBranches ?? backupDefaults.backupWatchBranches,
+      backupBeforeSync: backupOverrides.backupBeforeSync ?? storedGitea?.backupBeforeSync ?? backupStrategy !== 'disabled',
+      backupRetentionCount: backupOverrides.backupRetentionCount ?? storedGitea?.backupRetentionCount ?? backupDefaults.backupRetentionCount,
+      backupRetentionDays: backupOverrides.backupRetentionDays ?? storedGitea?.backupRetentionDays ?? backupDefaults.backupRetentionDays,
+      backupDirectory: backupOverrides.backupDirectory || storedGitea?.backupDirectory || backupDefaults.backupDirectory,
       blockSyncOnBackupFailure: existingConfig?.[0]?.giteaConfig?.blockSyncOnBackupFailure ?? true,
     };
 
@@ -690,9 +814,10 @@ export async function initializeConfigFromEnv(): Promise<void> {
       nextRun: existingConfig?.[0]?.cleanupConfig?.nextRun || undefined,
     };
 
+    let configId: string;
     if (existingConfig.length > 0) {
       // Update existing config
-      console.log('[ENV Config Loader] Updating existing configuration with environment variables');
+      configId = existingConfig[0].id;
       await db
         .update(configs)
         .set({
@@ -706,7 +831,7 @@ export async function initializeConfigFromEnv(): Promise<void> {
     } else {
       // Create new config
       console.log('[ENV Config Loader] Creating new configuration from environment variables');
-      const configId = uuidv4();
+      configId = uuidv4();
       await db.insert(configs).values({
         id: configId,
         userId,
@@ -723,7 +848,11 @@ export async function initializeConfigFromEnv(): Promise<void> {
       });
     }
 
-    await syncFirstSourceFromEnv(userId, envConfig);
+    await syncFirstSourceFromEnv(userId, envConfig, githubConfig);
+
+    // Recorded last, so a start that fails partway applies the same
+    // variables again next time.
+    await db.update(configs).set({ envApplied }).where(eq(configs.id, configId));
 
     console.log('[ENV Config Loader] Configuration initialized successfully from environment variables');
   } catch (error) {
@@ -739,7 +868,11 @@ export async function initializeConfigFromEnv(): Promise<void> {
  * githubConfig connection fields (write-through). Never clears values the
  * env did not set.
  */
-async function syncFirstSourceFromEnv(userId: string, envConfig: EnvConfig): Promise<void> {
+async function syncFirstSourceFromEnv(
+  userId: string,
+  envConfig: EnvConfig,
+  written: { provider?: string; url?: string; owner?: string }
+): Promise<void> {
   try {
     const { createSource, listSources, updateSource } = await import('@/lib/sources');
     const existingSources = await listSources(userId);
@@ -747,11 +880,13 @@ async function syncFirstSourceFromEnv(userId: string, envConfig: EnvConfig): Pro
     if (existingSources.length === 0) {
       // Only mint a source row when the environment actually carries a
       // connection; preference-only envs must not create an empty source.
+      // A connection variable that did not change is not in envConfig, so
+      // the rest comes from the configuration just written.
       if (envConfig.github.token || envConfig.github.username) {
         await createSource(userId, {
-          provider: envConfig.github.provider ?? 'github',
-          url: envConfig.github.url,
-          username: envConfig.github.username ?? '',
+          provider: envConfig.github.provider ?? (isSourceProviderKind(written.provider) ? written.provider : 'github'),
+          url: envConfig.github.url ?? written.url,
+          username: envConfig.github.username ?? written.owner ?? '',
           token: envConfig.github.token ?? '',
         });
         console.log('[ENV Config Loader] Created the primary source from environment variables');

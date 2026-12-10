@@ -78,6 +78,7 @@ const TOUCHED = [
   "CONTAINER_IMAGE_LIMIT",
   "CONTAINER_IMAGE_SKIP_TAGS",
   "CONTAINER_IMAGE_KEEP_TAGS",
+  "INCLUDE_ARCHIVED",
 ];
 
 if (isolated) {
@@ -89,7 +90,7 @@ if (isolated) {
 const { createDefaultConfig } = isolated
   ? await import("@/lib/utils/config-defaults")
   : ({} as Partial<typeof import("@/lib/utils/config-defaults")>);
-const { initializeConfigFromEnv } = isolated
+const { initializeConfigFromEnv, SEEDED_VARIABLES } = isolated
   ? await import("@/lib/env-config-loader")
   : ({} as Partial<typeof import("@/lib/env-config-loader")>);
 
@@ -475,6 +476,158 @@ if (isolated) {
       Object.assign(process.env, CREDENTIALS);
       await initializeConfigFromEnv!();
       expect((await stored()).scheduleConfig.autoImport).toBe(false);
+    });
+  });
+  describe("apply only what changed since the last start", () => {
+    beforeEach(() => {
+      sqlite.run("DELETE FROM sources");
+      sqlite.run("DELETE FROM configs");
+      sqlite.run("DELETE FROM users");
+      sqlite.run("INSERT INTO users (id, email) VALUES ('user-1', 'one@example.com')");
+      for (const key of TOUCHED) delete process.env[key];
+      Object.assign(process.env, CREDENTIALS);
+    });
+
+    /** What a user changes on the Configuration page, straight into the stored row. */
+    async function changeOnConfigurationPage(change: (row: any) => Record<string, unknown>) {
+      await db.update(schema.configs).set(change(await stored())).where(eq(schema.configs.userId, "user-1"));
+    }
+
+    test("a restart keeps a change made on the Configuration page", async () => {
+      process.env.AUTO_IMPORT_REPOS = "false";
+      await initializeConfigFromEnv!();
+      expect((await stored()).scheduleConfig.autoImport).toBe(false);
+
+      await changeOnConfigurationPage((row) => ({
+        scheduleConfig: { ...row.scheduleConfig, autoImport: true },
+        githubConfig: { ...row.githubConfig, token: "token-saved-on-the-page", owner: "someone-else" },
+      }));
+      await initializeConfigFromEnv!();
+
+      const row = await stored();
+      expect(row.scheduleConfig.autoImport).toBe(true);
+      expect(row.githubConfig).toMatchObject({ token: "token-saved-on-the-page", owner: "someone-else" });
+    });
+
+    test("a variable whose value changed applies once", async () => {
+      process.env.AUTO_IMPORT_REPOS = "false";
+      process.env.GITEA_ORGANIZATION = "mirrors";
+      await initializeConfigFromEnv!();
+      await changeOnConfigurationPage((row) => ({
+        scheduleConfig: { ...row.scheduleConfig, autoImport: true },
+        githubConfig: { ...row.githubConfig, defaultOrg: "picked-on-the-page" },
+      }));
+
+      process.env.AUTO_IMPORT_REPOS = "FALSE";
+      await initializeConfigFromEnv!();
+      let row = await stored();
+      expect(row.scheduleConfig.autoImport).toBe(false);
+      expect(row.githubConfig.defaultOrg).toBe("picked-on-the-page");
+
+      await changeOnConfigurationPage((row) => ({ scheduleConfig: { ...row.scheduleConfig, autoImport: true } }));
+      await initializeConfigFromEnv!();
+      row = await stored();
+      expect(row.scheduleConfig.autoImport).toBe(true);
+    });
+
+    test("removing a variable changes nothing, and setting it again applies it", async () => {
+      process.env.INCLUDE_ARCHIVED = "false";
+      await initializeConfigFromEnv!();
+      expect(Object.keys((await stored()).envApplied)).toContain("INCLUDE_ARCHIVED");
+
+      delete process.env.INCLUDE_ARCHIVED;
+      await initializeConfigFromEnv!();
+      let row = await stored();
+      expect(row.githubConfig.includeArchived).toBe(false);
+      expect(Object.keys(row.envApplied)).not.toContain("INCLUDE_ARCHIVED");
+
+      await changeOnConfigurationPage((row) => ({ githubConfig: { ...row.githubConfig, includeArchived: true } }));
+      process.env.INCLUDE_ARCHIVED = "false";
+      await initializeConfigFromEnv!();
+      row = await stored();
+      expect(row.githubConfig.includeArchived).toBe(false);
+    });
+
+    test("a configuration from before the record applies every set variable once", async () => {
+      await createDefaultConfig!({ userId: "user-1" });
+      expect((await stored()).envApplied).toBeNull();
+      process.env.INCLUDE_ARCHIVED = "false";
+
+      await initializeConfigFromEnv!();
+      expect((await stored()).githubConfig.includeArchived).toBe(false);
+
+      await changeOnConfigurationPage((row) => ({ githubConfig: { ...row.githubConfig, includeArchived: true } }));
+      await initializeConfigFromEnv!();
+      expect((await stored()).githubConfig.includeArchived).toBe(true);
+    });
+
+    test("stores a keyed fingerprint of each value, never the value or its plain SHA-256", async () => {
+      await initializeConfigFromEnv!();
+      const raw = sqlite.query("SELECT env_applied FROM configs WHERE user_id = 'user-1'").get() as { env_applied: string };
+      expect(raw.env_applied).not.toContain("ghp_test");
+      const applied = JSON.parse(raw.env_applied);
+      expect(Object.keys(applied).sort()).toEqual(Object.keys(CREDENTIALS).sort());
+      expect(applied.GITHUB_TOKEN).toMatch(/^[0-9a-f]{64}$/);
+      expect(applied.GITHUB_TOKEN).not.toBe(new Bun.CryptoHasher("sha256").update("ghp_test").digest("hex"));
+    });
+
+    test("an unchanged interval leaves a schedule turned off on the page off, and a new one turns it on", async () => {
+      process.env.GITEA_MIRROR_INTERVAL = "8h";
+      await initializeConfigFromEnv!();
+      expect((await stored()).scheduleConfig.enabled).toBe(true);
+
+      await changeOnConfigurationPage((row) => ({ scheduleConfig: { ...row.scheduleConfig, enabled: false } }));
+      await initializeConfigFromEnv!();
+      expect((await stored()).scheduleConfig.enabled).toBe(false);
+
+      process.env.GITEA_MIRROR_INTERVAL = "12h";
+      await initializeConfigFromEnv!();
+      expect((await stored()).scheduleConfig).toMatchObject({ enabled: true, interval: "12h" });
+    });
+
+    test("variables read together apply together when one of them changes", async () => {
+      process.env.SCHEDULE_INTERVAL = "4h";
+      process.env.GITEA_MIRROR_INTERVAL = "8h";
+      await initializeConfigFromEnv!();
+      expect((await stored()).scheduleConfig.interval).toBe("4h");
+
+      // SCHEDULE_INTERVAL still wins over GITEA_MIRROR_INTERVAL, unchanged or not.
+      process.env.GITEA_MIRROR_INTERVAL = "12h";
+      await initializeConfigFromEnv!();
+      expect((await stored()).scheduleConfig.interval).toBe("4h");
+
+      process.env.GITEA_ORGANIZATION = "mirrors";
+      await initializeConfigFromEnv!();
+      await changeOnConfigurationPage((row) => ({ githubConfig: { ...row.githubConfig, mirrorStrategy: "flat-user" } }));
+      process.env.PRESERVE_ORG_STRUCTURE = "false";
+      await initializeConfigFromEnv!();
+      expect((await stored()).githubConfig.mirrorStrategy).toBe("single-org");
+    });
+
+    test("a changed token recreates a deleted source with the stored username", async () => {
+      await initializeConfigFromEnv!();
+      sqlite.run("DELETE FROM sources");
+
+      process.env.GITHUB_TOKEN = "ghp_rotated";
+      await initializeConfigFromEnv!();
+
+      const sources = await db.select().from(schema.sources).where(eq(schema.sources.userId, "user-1"));
+      expect(sources).toHaveLength(1);
+      expect(sources[0]).toMatchObject({ provider: "github", username: "octocat" });
+    });
+
+    test("SEEDED_VARIABLES lists every variable the parser reads", () => {
+      const source = readFileSync(join(process.cwd(), "src/lib/env-config-loader.ts"), "utf8");
+      const start = source.indexOf("function parseEnvConfig(");
+      const body = source.slice(start, source.indexOf("\n}\n", start));
+      const read = new Set<string>();
+      for (const match of body.matchAll(/(?<![.\w])env\.([A-Z][A-Z0-9_]+)/g)) read.add(match[1]);
+      for (const call of body.matchAll(/\b(?:envFlag(?:Any)?|envNonNegativeInt)\(([^)]*)\)/g)) {
+        for (const name of call[1].matchAll(/["'`]([A-Z][A-Z0-9_]+)["'`]/g)) read.add(name[1]);
+      }
+      expect(read.size).toBeGreaterThan(80);
+      const listed = SEEDED_VARIABLES!.filter((name) => !name.startsWith("PRE_SYNC_BACKUP_"));
+      expect([...read].sort()).toEqual([...listed].sort());
     });
   });
 }

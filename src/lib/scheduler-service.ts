@@ -951,7 +951,7 @@ async function checkAutoStartConfiguration(): Promise<boolean> {
     for (const config of activeConfigs) {
       // Check if scheduling is enabled.
       // Note: env-config-loader already sets scheduleConfig.enabled=true when
-      // GITEA_MIRROR_INTERVAL is set at startup, so the enabled flag is the
+      // it applies an interval variable, so the enabled flag is the
       // single authoritative gate here. Checking hasMirrorInterval directly
       // would allow a configured interval to trigger auto-start even after the
       // user explicitly disabled scheduling via the UI.
@@ -996,8 +996,8 @@ async function performInitialAutoStart(): Promise<void> {
       const scheduleEnabled = config.scheduleConfig?.enabled === true;
 
       // Only process configs where scheduling is explicitly enabled.
-      // env-config-loader already sets enabled=true when GITEA_MIRROR_INTERVAL
-      // is present, so this single check covers both the UI toggle and the
+      // env-config-loader already sets enabled=true when it applies an interval
+      // variable, so this single check covers both the UI toggle and the
       // env-var boot path without letting a bare interval override a disabled toggle.
       if (!scheduleEnabled) {
         continue;

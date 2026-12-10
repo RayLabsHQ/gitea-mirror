@@ -57,7 +57,7 @@ The website in `www/` uses pnpm, not Bun. See `www/CLAUDE.md`.
   - `container-images.ts`: GitHub container images into the destination's registry, through the registry client in `container-registry.ts`.
   - `push-engine/`: GitHub and GitLab destinations, which keep a bare clone and push it.
   - `scheduler-service.ts`, `repository-cleanup-service.ts`, `cleanup-service.ts`: background work.
-  - `env-config-loader.ts`: copies environment variables into the stored config.
+  - `env-config-loader.ts`: copies environment variables into the stored config on the first start, then only the ones whose value changed (`configs.env_applied` keeps an HMAC-SHA256 of each value applied, keyed with the encryption secret), so the database stays the source of truth.
   - `auth.ts`: Better Auth setup (email and password, SSO, header auth, API keys, OAuth provider).
   - `db/`: `schema.ts` (Drizzle tables and Zod schemas) and `index.ts` (connection and migrations). `adapter.ts` is not imported anywhere.
 - `drizzle/`: SQL migrations, applied by the app on startup.

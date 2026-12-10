@@ -1,0 +1,1 @@
+ALTER TABLE `configs` ADD `env_applied` text;

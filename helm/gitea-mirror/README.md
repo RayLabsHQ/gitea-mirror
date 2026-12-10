@@ -168,6 +168,8 @@ If you enabled persistence with a PVC the data may persist; delete the PVC manua
 
 These values populate a **ConfigMap** (non-secret) and a **Secret** (for tokens and sensitive fields). Environment variables from both are consumed by the container.
 
+The settings ones (source, destination, mirror options, schedule, cleanup) are copied into the database on the first start. After that a value is applied again only when you change it and upgrade the release, so changes made in the web UI survive pod restarts. See [how environment variables are applied](https://gitea-mirror.raylabs.io/docs/environment-variables/#how-environment-configuration-is-applied).
+
 ### Core
 
 | Key | Default | Mapped env |

@@ -209,6 +209,13 @@ describe.skipIf(!isChild)("write-only tokens", () => {
     expect(body.sources[0]).not.toHaveProperty("token");
   });
 
+  test("GET /api/config leaves out the record of applied environment variables", async () => {
+    sqlite.run(`UPDATE configs SET env_applied = '{"GITHUB_TOKEN":"${"f".repeat(64)}"}' WHERE id = 'config-1'`);
+    const { text, body } = await getConfig();
+    expect(body).not.toHaveProperty("envApplied");
+    expect(text).not.toContain("f".repeat(64));
+  });
+
   test("saving the page as loaded keeps every saved secret", async () => {
     const { body } = await getConfig();
     const response = await postConfig(saveBody(body));

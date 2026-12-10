@@ -445,10 +445,12 @@ function configResponse(
   const cleanupConfig = parseStoredJson(row.cleanupConfig) ?? {};
   const uiConfig = mapDbToUiConfig({ ...row, githubConfig, giteaConfig });
   const notificationConfig = parseStoredJson(row.notificationConfig);
+  // The loader's record of applied environment variables stays on the server.
+  const { envApplied: _envApplied, ...stored } = row;
 
   return new Response(
     JSON.stringify({
-      ...row,
+      ...stored,
       ...uiConfig,
       githubConfig: {
         ...uiConfig.githubConfig,

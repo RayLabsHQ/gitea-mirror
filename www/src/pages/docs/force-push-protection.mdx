@@ -165,7 +165,7 @@ The mode is normally set in the UI and stored in the database. Environment varia
 | `PRE_SYNC_BACKUP_RETENTION_DAYS` | Starting retention days | `30` |
 | `PRE_SYNC_BACKUP_GIT_USERNAME` | Username paired with the Gitea token when cloning for a snapshot | `oauth2` |
 
-> **Note:** Saved configuration always wins over the environment. Once the configuration exists, changing these variables has no effect, so change the settings in the UI instead of wondering why a variable is ignored.
+> **Note:** These set the starting values. Once the configuration exists, the saved settings are the ones used, and a variable replaces its setting again only on a restart after you change its value, like the other [seeded variables](/docs/environment-variables/#how-environment-configuration-is-applied). Settings changed in the UI stay across restarts.
 
 The strategy is resolved in this order, stopping at the first match:
 

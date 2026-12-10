@@ -241,6 +241,6 @@ Sessions are cookie-based and validated in the middleware on every request. An A
 
 **Services in-process, not separate workers.** There is no queue broker and no worker fleet. Job state lives in the database and recovery on startup handles interruption, which is simpler to operate than a distributed queue and sufficient for the concurrency this workload needs.
 
-**Configuration in the database, not in files.** Environment variables can seed configuration, but the source of truth is the database so that settings can be changed through the UI without a restart. The consequence is that seeded values overwrite UI changes on every startup, which is why you should manage any given setting through one mechanism or the other.
+**Configuration in the database, not in files.** Environment variables can seed configuration, but the source of truth is the database so that settings can be changed through the UI without a restart. A seeded variable is written on the first start that has it and then only when its value changes: `configs.env_applied` keeps an HMAC-SHA256 of each value last applied, keyed with the encryption secret and never sent to the browser, and the loader leaves the ones that still match out of the parse. A restart never undoes a UI change, and editing a variable still applies it.
 
 **No memory or OS detail in the health response.** The health endpoint is unauthenticated by design so orchestrators can poll it, which means anything it returns is public. Host telemetry is deliberately left out.
