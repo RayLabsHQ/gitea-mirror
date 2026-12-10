@@ -302,19 +302,19 @@ describe("getGithubRepositories - archived repositories", () => {
   const active = makeRepo({ name: "active", ownerLogin: "my-org", ownerType: "Organization" });
   const archived = { ...makeRepo({ name: "archived", ownerLogin: "my-org", ownerType: "Organization" }), archived: true };
 
-  test("default (includeArchived unset) drops archived repos", async () => {
+  test("default (includeArchived unset) keeps archived repos, as before the setting worked", async () => {
     const { octokit } = makeOctokit([active, archived]);
     const repos = await getGithubRepositories({ octokit, config: { githubConfig: {} as any } });
-    expect(repos.map((r) => r.name)).toEqual(["active"]);
+    expect(repos.map((r) => r.name)).toEqual(["active", "archived"]);
   });
 
-  test("includeArchived=true keeps archived repos", async () => {
+  test("includeArchived=false drops archived repos", async () => {
     const { octokit } = makeOctokit([active, archived]);
     const repos = await getGithubRepositories({
       octokit,
-      config: { githubConfig: { includeArchived: true } as any },
+      config: { githubConfig: { includeArchived: false } as any },
     });
-    expect(repos.map((r) => r.name)).toEqual(["active", "archived"]);
+    expect(repos.map((r) => r.name)).toEqual(["active"]);
   });
 
   test("includeArchivedOverride keeps archived repos (cleanup safety)", async () => {

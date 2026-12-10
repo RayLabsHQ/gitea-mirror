@@ -261,7 +261,7 @@ test("mapUiToDbConfig defaults mirrorInterval to 8h without existing config", ()
 test("mapUiToDbConfig preserves non-UI fields from existing config on save", () => {
   const ui = buildMinimalUiConfigs();
   const db = mapUiToDbConfig(ui.githubConfig, ui.giteaConfig, ui.mirrorOptions, ui.advancedOptions, {
-    githubConfig: { type: "organization", includeArchived: true, includePublic: false },
+    githubConfig: { type: "organization", includePublic: false },
     giteaConfig: {
       createOrg: false,
       templateOwner: "templates",
@@ -272,7 +272,6 @@ test("mapUiToDbConfig preserves non-UI fields from existing config on save", () 
     },
   });
   expect(db.githubConfig.type).toBe("organization");
-  expect(db.githubConfig.includeArchived).toBe(true);
   expect(db.githubConfig.includePublic).toBe(false);
   expect(db.giteaConfig.createOrg).toBe(false);
   expect(db.giteaConfig.templateOwner).toBe("templates");
@@ -280,6 +279,18 @@ test("mapUiToDbConfig preserves non-UI fields from existing config on save", () 
   expect(db.giteaConfig.addTopics).toBe(false);
   expect(db.giteaConfig.topicPrefix).toBe("gh-");
   expect(db.giteaConfig.preserveVisibility).toBe(true);
+});
+
+test("includeArchived: the switch wins, then the stored value, then true (#721)", () => {
+  const ui = buildMinimalUiConfigs();
+  const save = (githubConfig: typeof ui.githubConfig, existing?: any) =>
+    mapUiToDbConfig(githubConfig, ui.giteaConfig, ui.mirrorOptions, ui.advancedOptions, existing).githubConfig.includeArchived;
+  expect(save({ ...ui.githubConfig, includeArchived: false }, { githubConfig: { includeArchived: true } })).toBe(false);
+  expect(save({ ...ui.githubConfig, includeArchived: undefined }, { githubConfig: { includeArchived: false } })).toBe(false);
+  expect(save({ ...ui.githubConfig, includeArchived: undefined })).toBe(true);
+
+  expect(mapDbToUiConfig({ githubConfig: {} }).githubConfig.includeArchived).toBe(true);
+  expect(mapDbToUiConfig({ githubConfig: { includeArchived: false } }).githubConfig.includeArchived).toBe(false);
 });
 
 test("mapUiToDbConfig keeps env-configured full-copy forkStrategy when forks are included", () => {

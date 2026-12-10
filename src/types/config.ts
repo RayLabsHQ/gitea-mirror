@@ -94,6 +94,8 @@ export interface GitHubConfig {
   hasToken?: boolean;
   privateRepositories: boolean;
   includeCollaboratorRepos?: boolean;
+  /** Import repositories archived on the source (INCLUDE_ARCHIVED). */
+  includeArchived?: boolean;
   includeOrganizations?: string[];
   mirrorStarred: boolean;
   starredLists?: string[];

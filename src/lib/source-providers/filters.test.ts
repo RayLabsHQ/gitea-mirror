@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { GitRepo } from "@/types/Repository";
-import { filterSourceRepositories } from "./filters";
+import { filterSourceRepositories, withoutArchived } from "./filters";
 
 function repo(overrides: Partial<GitRepo> & { owner: string; name: string }): GitRepo {
   return {
@@ -96,17 +96,17 @@ describe("filterSourceRepositories - archived repositories", () => {
   const archived = repo({ owner: "acme", name: "old-tool", organization: "acme", isArchived: true });
   const repos = [acme, archived];
 
-  test("drops archived repos with the default config", () => {
+  test("keeps archived repos with the default config", () => {
     const kept = filterSourceRepositories(repos, { config: {}, username: "me" });
-    expect(kept.map((r) => r.name)).toEqual(["tool"]);
+    expect(kept.map((r) => r.name).sort()).toEqual(["old-tool", "tool"]);
   });
 
-  test("includeArchived keeps archived repos", () => {
+  test("includeArchived=false drops archived repos", () => {
     const kept = filterSourceRepositories(repos, {
-      config: { githubConfig: { includeArchived: true } as any },
+      config: { githubConfig: { includeArchived: false } as any },
       username: "me",
     });
-    expect(kept.map((r) => r.name).sort()).toEqual(["old-tool", "tool"]);
+    expect(kept.map((r) => r.name)).toEqual(["tool"]);
   });
 
   test("includeArchivedOverride keeps archived repos when includeArchived is off", () => {
@@ -116,6 +116,20 @@ describe("filterSourceRepositories - archived repositories", () => {
       username: "me",
     });
     expect(kept.map((r) => r.name).sort()).toEqual(["old-tool", "tool"]);
+  });
+});
+
+describe("withoutArchived (organization and starred imports)", () => {
+  const archived = repo({ owner: "acme", name: "old-tool", organization: "acme", isArchived: true });
+
+  test("keeps everything unless includeArchived is false", () => {
+    expect(withoutArchived([acme, archived], {}).map((r) => r.name)).toEqual(["tool", "old-tool"]);
+    expect(
+      withoutArchived([acme, archived], { githubConfig: { includeArchived: true } as any }).map((r) => r.name)
+    ).toEqual(["tool", "old-tool"]);
+    expect(
+      withoutArchived([acme, archived], { githubConfig: { includeArchived: false } as any }).map((r) => r.name)
+    ).toEqual(["tool"]);
   });
 });
 

@@ -4,6 +4,21 @@ import { orgForkSkipDecision } from "@/lib/utils/mirror-overrides";
 import type { ListRepositoriesOptions } from "./types";
 
 /**
+ * Whether an import takes repositories archived on the source. INCLUDE_ARCHIVED
+ * was stored but never applied before #721, so archived repositories were
+ * always imported: the default stays true, and only false leaves them out.
+ * Cleanup passes `override` so an archived source is never taken for gone.
+ */
+export function importsArchived(config: Partial<Config>, override?: boolean): boolean {
+  return override ?? config.githubConfig?.includeArchived ?? true;
+}
+
+/** Drops archived repositories unless the import takes them. */
+export function withoutArchived<T extends { isArchived?: boolean }>(repos: T[], config: Partial<Config>): T[] {
+  return importsArchived(config) ? repos : repos.filter((repo) => !repo.isArchived);
+}
+
+/**
  * Apply the repository selection filters from the source config to a list of
  * already mapped repositories. Mirrors the rules getGithubRepositories applies
  * inline for GitHub so GitLab and Gitea sources behave the same way:
@@ -12,7 +27,7 @@ import type { ListRepositoriesOptions } from "./types";
  * - skipPersonalRepos drops repos the configured account owns
  * - includeCollaboratorRepos=false drops personal repos of other users
  * - includeOrganizations, when non-empty, keeps only org repos from listed orgs
- * - includeArchived=false drops archived repos
+ * - includeArchived=false drops archived repos (see importsArchived)
  * - options.orgForkOverrides pins skipForks per organization: a fork owned by
  *   a pinned org follows the pin instead of the global skipForks
  */
@@ -41,8 +56,7 @@ export function filterSourceRepositories(
     includeOrgs.map((org) => org.trim().toLowerCase()).filter(Boolean)
   );
   const me = username.trim().toLowerCase();
-  const includeArchived =
-    options.includeArchivedOverride ?? config.githubConfig?.includeArchived ?? false;
+  const includeArchived = importsArchived(config, options.includeArchivedOverride);
 
   return repos.filter((repo) => {
     const ownerKey = repo.owner.trim().toLowerCase();

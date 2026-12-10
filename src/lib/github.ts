@@ -4,6 +4,7 @@ import { Octokit } from "@octokit/rest";
 import { throttling } from "@octokit/plugin-throttling";
 import type { Config } from "@/types/config";
 import { orgForkSkipDecision } from "@/lib/utils/mirror-overrides";
+import { importsArchived } from "@/lib/source-providers/filters";
 import {
   applyConditionalRequests,
   conditionalRequestTokenScope,
@@ -518,11 +519,7 @@ export function filterGithubRepositories<
   const allowedOrgs = new Set(
     includeOrgs.map((org) => org.trim().toLowerCase()).filter(Boolean),
   );
-  // Archived repositories are skipped unless includeArchived is on. The
-  // cleanup service passes the override so a mirror whose source was
-  // archived later is not looked up again as a possible orphan.
-  const includeArchived =
-    includeArchivedOverride ?? config.githubConfig?.includeArchived ?? false;
+  const includeArchived = importsArchived(config, includeArchivedOverride);
 
   return repos.filter((repo) => {
     const skipForks = forkSkipFor(

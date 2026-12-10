@@ -97,7 +97,7 @@ Standard GitHub Enterprise Cloud on `github.com` needs no override. Use a token 
 | --- | --- | --- |
 | `PRIVATE_REPOSITORIES` | `false` | Include private repositories. |
 | `PUBLIC_REPOSITORIES` | `true` | Include public repositories. |
-| `INCLUDE_ARCHIVED` | `false` | Include archived repositories. When `false`, an import leaves them out. Repositories imported before stay, and keep mirroring and syncing. |
+| `INCLUDE_ARCHIVED` | `true` | Import repositories archived on the source. `false` leaves them out of imports, organizations and starred repositories; ones already added stay and keep syncing. |
 | `INCLUDE_COLLABORATOR_REPOS` | `true` | Include repositories where you are a collaborator rather than the owner. Set to `false` to limit imports to repositories you own. |
 | `SKIP_FORKS` | `false` | Skip forked repositories. |
 | `MIRROR_STARRED` | `false` | Mirror repositories you have starred. |

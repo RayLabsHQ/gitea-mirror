@@ -31,7 +31,7 @@ export const githubConfigSchema = z.object({
   includeStarred: z.boolean().default(false),
   includeForks: z.boolean().default(true),
   skipForks: z.boolean().default(false),
-  includeArchived: z.boolean().default(false),
+  includeArchived: z.boolean().default(true),
   includePrivate: z.boolean().default(true),
   includePublic: z.boolean().default(true),
   includeCollaboratorRepos: z.boolean().default(true),
