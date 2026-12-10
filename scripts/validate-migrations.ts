@@ -1059,7 +1059,38 @@ const latestUpgradeFixtures: Record<string, UpgradeFixture> = {
     seed: seedPre0033Database,
     verify: verify0033Migration,
   },
+  "0034_include_archived_default": {
+    seed: seedPre0034Database,
+    verify: verify0034Migration,
+  },
 };
+
+function seedPre0034Database(db: any) {
+  // Every saved config said includeArchived false, the old default, or had no
+  // value; nothing read it, so archived repositories were imported anyway.
+  db.run("INSERT INTO users (id, email, username, name) VALUES ('u-ia34', 'ia34@example.com', 'ia34', 'Include Archived Thirty-Four')");
+  db.run(
+    "INSERT INTO configs (id, user_id, name, is_active, github_config, gitea_config, schedule_config, cleanup_config) VALUES " +
+      "('cfg-ia34-false', 'u-ia34', 'Default', 1, '{\"owner\":\"octocat\",\"includeArchived\":false,\"skipForks\":true}', '{}', '{}', '{}'), " +
+      "('cfg-ia34-unset', 'u-ia34', 'Other', 0, '{\"owner\":\"octocat\"}', '{}', '{}', '{}')",
+  );
+}
+
+function verify0034Migration(db: any) {
+  const rows = db.query("SELECT id, github_config FROM configs WHERE user_id = 'u-ia34' ORDER BY id").all() as
+    | { id: string; github_config: string }[];
+  const configs = Object.fromEntries(rows.map((row) => [row.id, JSON.parse(row.github_config)]));
+  assert(
+    configs["cfg-ia34-false"]?.includeArchived === true &&
+      configs["cfg-ia34-false"].owner === "octocat" &&
+      configs["cfg-ia34-false"].skipForks === true,
+    `Expected includeArchived to turn true and the rest to stay, got ${JSON.stringify(configs["cfg-ia34-false"])}`,
+  );
+  assert(
+    configs["cfg-ia34-unset"]?.includeArchived === true && configs["cfg-ia34-unset"].owner === "octocat",
+    `Expected a config without includeArchived to get true, got ${JSON.stringify(configs["cfg-ia34-unset"])}`,
+  );
+}
 
 function seedPre0033Database(db: any) {
   // An organization from before its source id was kept (#714): it gets the id

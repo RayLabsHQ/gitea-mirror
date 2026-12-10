@@ -21,7 +21,7 @@ The Configuration page is organized into five tabs: **Connections**, **Mirroring
 
 This is where the two ends of the mirror are set up: the **Sources** card for where repositories come from, and the destination card next to it.
 
-**The Sources card** lists the hosts repositories are pulled from, and you can add more than one. **Add source** opens an editor: pick the host (GitHub, GitLab, Gitea / Forgejo, Gitee or Git URL; Gitee and Git URL carry a BETA pill), the instance URL for a self-hosted instance, the username, and a personal access token, with the scopes it needs listed next to the token field. A GitHub source can use a GitHub App installation instead of a token. Git URL is for hosts that can only be cloned and asks for the host instead. The repository selection options (private, public, archived, forks, repositories where you are only a collaborator, and starred repositories) are in the **Repository Selection** card on the Mirroring tab. The [Sources](/docs/sources/) page covers each host.
+**The Sources card** lists the hosts repositories are pulled from, and you can add more than one. **Add source** opens an editor: pick the host (GitHub, GitLab, Gitea / Forgejo, Gitee or Git URL; Gitee and Git URL carry a BETA pill), the instance URL for a self-hosted instance, the username, and a personal access token, with the scopes it needs listed next to the token field. A GitHub source can use a GitHub App installation instead of a token. Git URL is for hosts that can only be cloned and asks for the host instead. The repository selection options (private, archived, forks, repositories where you are only a collaborator, and starred repositories) are in the **Repository Selection** card on the Mirroring tab. The [Sources](/docs/sources/) page covers each host.
 
 Once a source is connected, **Import repositories** at the bottom of the Sources card reads what every source can list and adds it to the Repositories page, ready to mirror. It does not mirror anything by itself. A Git URL source has nothing to list, so with only Git URL sources the button is hidden and repositories are added one at a time from the Repositories page.
 
@@ -38,6 +38,8 @@ If your Gitea instance is reachable at one URL from the Gitea Mirror process and
 ### Mirroring
 
 This tab decides what is mirrored and where it goes. On the left, **Repository Selection** picks which repositories are imported, and **Mirror Content** picks what travels with the code. On the right, **Organization Structure** holds the mirror strategy, the destination organization, where starred repositories go and the visibility of new organizations, described under [Mirror strategies](#mirror-strategies) below.
+
+**Archived repositories**, in Repository Selection, imports repositories archived on the source along with the rest. It is on by default. Turned off, imports, organizations and starred repositories leave them out; archived repositories already added stay, keep their mirrors and still sync. Repository cleanup reads archived repositories either way, so a source that was archived is never taken for deleted. In the environment it is `INCLUDE_ARCHIVED`.
 
 **Mirror Content** covers issues, pull requests, labels, milestones, security advisories, discussions, uploaded images and files, releases, container images, wiki and LFS objects. Switches that the current source or destination cannot serve are disabled and say why. LFS also needs LFS turned on in Gitea or Forgejo itself: `LFS_START_SERVER = true` in the `[server]` section of `app.ini`.
 

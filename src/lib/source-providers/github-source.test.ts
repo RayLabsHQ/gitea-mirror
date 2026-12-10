@@ -78,6 +78,32 @@ test("GitHub App listing applies the same account filters as the token listing",
   expect(organizations.map((org) => org.name).sort()).toEqual(["acme", "other-org"]);
 });
 
+test("GitHub App listing skips archived repositories unless includeArchived is on", async () => {
+  const provider = new GitHubSourceProvider({ ...connection, token: encodeGitHubAppCredentials({
+    appId: "123", installationId: "456", privateKey: "-----BEGIN PRIVATE KEY-----\ntest\n-----END PRIVATE KEY-----",
+  }) });
+  const repositories = [
+    repo(1, "tool"),
+    { ...repo(2, "old-tool"), archived: true },
+    { ...repo(3, "legacy", "archive-only-org"), archived: true },
+  ];
+  const request = mock(async () => ({ data: { total_count: repositories.length, repositories } }));
+  Object.defineProperty(provider, "octokit", { value: { request } });
+  const config = { githubConfig: { includeArchived: false } } as any;
+
+  expect((await provider.listRepositories(config)).map((item) => item.fullName)).toEqual(["acme/tool"]);
+  expect(
+    (await provider.listRepositories({ githubConfig: { includeArchived: true } } as any)).map((item) => item.fullName)
+  ).toEqual(["acme/tool", "acme/old-tool", "archive-only-org/legacy"]);
+  // Cleanup lists archived repositories too, so they are not looked up as orphans.
+  expect(
+    (await provider.listRepositories(config, { includeArchivedOverride: true })).map((item) => item.fullName)
+  ).toEqual(["acme/tool", "acme/old-tool", "archive-only-org/legacy"]);
+  // An organization with only archived repositories is still discovered.
+  const { organizations } = await provider.listOrganizations(config);
+  expect(organizations.map((org) => org.name).sort()).toEqual(["acme", "archive-only-org"]);
+});
+
 test("a listing reports every repository before the selection rules, with its visibility", async () => {
   const repositories = [
     repo(1, "tool"),

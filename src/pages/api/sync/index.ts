@@ -17,6 +17,7 @@ import { requireAuthenticatedUserId } from "@/lib/auth-guards";
 import { isMirrorableGitHubRepo } from "@/lib/repo-eligibility";
 import { reportListedRepositories, visibilityListener } from "@/lib/source-visibility";
 import { partitionStarredBySizeLimit, starredMaxSizeMbOf } from "@/lib/utils/starred-size-limit";
+import { withoutArchived } from "@/lib/source-providers/filters";
 
 export const POST: APIRoute = async ({ request, locals }) => {
   const authResult = await requireAuthenticatedUserId({ request, locals });
@@ -120,7 +121,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
         // Filtered before the merge, so a repo of your own that you starred
         // is still imported as your own.
         const starredMaxSizeMb = starredMaxSizeMbOf(config.githubConfig);
-        const { kept: starredWithinLimit, tooLarge } = partitionStarredBySizeLimit(starredRepos, starredMaxSizeMb);
+        // Archived starred repositories follow INCLUDE_ARCHIVED like the rest.
+        const { kept: starredWithinLimit, tooLarge } = partitionStarredBySizeLimit(withoutArchived(starredRepos, config), starredMaxSizeMb);
         if (tooLarge.length > 0) {
           console.log(
             `Skipped ${tooLarge.length} starred repositories above the ${starredMaxSizeMb} MB size limit on source ${source.name}`

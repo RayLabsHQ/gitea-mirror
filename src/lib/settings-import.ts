@@ -56,6 +56,7 @@ import { dropMovedNotificationSecrets, sameOrigin, urlOrigin } from "@/lib/utils
 import { nextCleanupRun } from "@/lib/utils/cleanup-schedule";
 import { normalizeMirrorOverrides, parseMirrorOverrides, listOverriddenKeys } from "@/lib/utils/mirror-overrides";
 import { IN_FLIGHT_REPO_STATUSES } from "@/lib/stuck-status-recovery";
+import { compareVersions } from "@/lib/app-version";
 
 /** The import was refused; nothing was changed. */
 export class SettingsImportError extends Error {
@@ -101,6 +102,7 @@ const fileRepositorySchema = z.object({
 const settingsFileSchema = z.object({
   format: z.string(),
   version: z.number(),
+  appVersion: z.string().optional(),
   sources: z.array(fileSourceSchema).max(1_000).default([]),
   settings: z.record(z.string(), z.unknown()).default({}),
   organizations: z.array(fileOrganizationSchema).max(100_000).default([]),
@@ -293,6 +295,22 @@ async function planSettings(
 
   for (const key of Object.keys(file.settings)) {
     if (!known.has(key)) plan.skipped.push(`settings.${key}: not a setting in this version`);
+  }
+
+  // Up to v3.72.0 includeArchived was saved as false but never applied, and
+  // archived repositories were imported anyway (#721). Such a file's value
+  // would turn on a filter its instance never had, so it is left out.
+  const github = file.settings.githubConfig;
+  if (
+    isPlainObject(github) &&
+    github.includeArchived === false &&
+    (!file.appVersion || compareVersions(file.appVersion, "3.72.0") <= 0)
+  ) {
+    const { includeArchived: _ignored, ...rest } = github;
+    file = { ...file, settings: { ...file.settings, githubConfig: rest } };
+    plan.skipped.push(
+      "githubConfig.includeArchived: files from v3.72.0 and earlier saved false without applying it, so archived repositories stay included"
+    );
   }
 
   for (const section of SETTINGS_SECTIONS) {

@@ -829,6 +829,15 @@ export function GitHubMirrorSettings({
           />
 
           <SwitchRow
+            icon={Archive}
+            label={t("selection.archivedLabel")}
+            description={t("selection.archivedDescription")}
+            info={t("selection.archivedInfo")}
+            checked={githubConfig.includeArchived ?? true}
+            onCheckedChange={(checked) => handleGitHubChange('includeArchived', checked)}
+          />
+
+          <SwitchRow
             icon={Star}
             label={t("selection.starredLabel")}
             description={t("selection.starredDescription", { source: sourceLabel })}

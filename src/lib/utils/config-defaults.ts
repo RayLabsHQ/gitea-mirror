@@ -91,7 +91,7 @@ export async function createDefaultConfig({ userId, envOverrides = {} }: Default
       token: githubToken ? encrypt(githubToken) : "",
       includeStarred: false,
       includeForks: true,
-      includeArchived: false,
+      includeArchived: true,
       includePrivate: false,
       includePublic: true,
       includeOrganizations: [],
