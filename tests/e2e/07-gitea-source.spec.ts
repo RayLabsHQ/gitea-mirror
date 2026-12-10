@@ -4,8 +4,10 @@
  * The source is a second instance of the destination's image (source-e2e in
  * docker-compose.e2e.yml), so the Gitea run reads from Gitea and the Forgejo
  * run from Forgejo. The spec builds a repository there through the API, with
- * labels, a milestone, issues, a comment, an uploaded file, and a pull request
- * with a conversation comment and a line comment. It connects the source with
+ * labels, a milestone, issues, a comment, an uploaded file, a pull request
+ * with a conversation comment and a line comment, and a pull request from a
+ * fork that is then deleted, whose changed files Forgejo fails to list
+ * (#727). It connects the source with
  * the read scopes the docs list, mirrors the repository, and checks each item
  * on the destination. A second sync must create nothing new.
  */
@@ -160,6 +162,24 @@ test.describe("E2E: Gitea or Forgejo source", () => {
       body: "One note.",
       comments: [{ path: "src/search.txt", body: "Name this better.", new_position: 2 }],
     });
+
+    // Pull request 4: from a fork, deleted afterwards as forks often are once
+    // merged. Forgejo then answers its changed files with a 500 (#727).
+    const fork = await source(request, "POST", `${repo}/forks`, {});
+    await source(request, "POST", `/repos/${fork.full_name}/contents/docs/fork.txt`, {
+      content: Buffer.from("from a fork\nsecond line\n").toString("base64"),
+      message: "Add notes from a fork",
+      branch: "main",
+      new_branch: "fork-notes",
+    });
+    const forkPull = await source(request, "POST", `${repo}/pulls`, {
+      head: `${fork.owner.login}:fork-notes`,
+      base: "main",
+      title: "Notes from a fork",
+      body: "From a fork.",
+    });
+    expect(forkPull.number).toBe(4);
+    await source(request, "DELETE", `/repos/${fork.full_name}`);
   });
 
   test("Step 2: connect the source with read scopes and mirror the repository", async ({ request }) => {
@@ -202,7 +222,13 @@ test.describe("E2E: Gitea or Forgejo source", () => {
 
   test("Step 3: issues arrive with their labels, milestone, comment and file", async () => {
     const titles = (await issues()).map((i: any) => i.title).sort();
-    expect(titles).toEqual(["[GH-ISSUE #1] Crash on start", "[GH-ISSUE #2] Typo in README", "[PR #3] Add search"]);
+    expect(titles).toEqual([
+      "[GH-ISSUE #1] Crash on start",
+      "[GH-ISSUE #2] Typo in README",
+      "[PR #3] Add search",
+      // Deleting the fork may close the pull request.
+      expect.stringMatching(/^\[PR #4\] (\[CLOSED\] )?Notes from a fork$/),
+    ]);
 
     const crash = await byTitle("[GH-ISSUE #1] Crash on start");
     expect(crash.state).toBe("open");
@@ -252,6 +278,18 @@ test.describe("E2E: Gitea or Forgejo source", () => {
     expect(line, bodies.join("\n---\n")).toBeTruthy();
     expect(line).toContain("`src/search.txt` line 2");
     expect(line).toContain(`on ${SOURCE_HOST}`);
+
+  });
+
+  test("Step 4b: the pull request from the deleted fork arrives with its changed files", async () => {
+    const pull = (await issues()).find((i: any) => /^\[PR #4\]/.test(i.title));
+    expect(pull, "the issue for pull request 4").toBeTruthy();
+    expect(pull.body).toContain("### 📝 Commits (1)");
+    expect(pull.body).toContain("Add notes from a fork");
+    expect(pull.body).toContain("**1 file changed** (+2 additions, -0 deletions)");
+    expect(pull.body).toContain("➕ `docs/fork.txt` (+2 -0)");
+    expect(pull.body).not.toContain("did not return");
+    expect(pull.body).not.toContain("cannot show");
 
     afterFirst = await snapshot();
   });
