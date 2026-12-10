@@ -81,7 +81,7 @@ const sourceProviders: SourceProviderMeta[] = [
     icon: SiGitea,
     badge: isBetaSourceProvider("gitea") ? "BETA" : undefined,
     tokenSettingsPath: "/user/settings/applications",
-    scopes: ["read:repository", "read:user", "read:organization"],
+    scopes: ["read:repository", "read:user", "read:organization", "read:issue"],
   },
   {
     value: "gitee",
@@ -143,7 +143,7 @@ export function useSourceProviderCopy(): Record<SourceProvider, SourceProviderCo
       tokenPlaceholder: t("providers.gitea.tokenPlaceholder"),
       tokenHint: reposHint,
       tokenSteps: [t("providers.gitea.step1"), t("providers.gitea.step2"), t("stepPaste")],
-      help: otherHelp,
+      help: t("help.gitea"),
     },
     gitee: {
       usernamePlaceholder: t("providers.gitee.usernamePlaceholder"),

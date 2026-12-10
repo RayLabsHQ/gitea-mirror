@@ -18,7 +18,7 @@ canonical: "https://gitea-mirror.raylabs.io/zh-cn/use-cases/backup-codeberg-forg
 
 - Gitea Mirror 3.30 或更新版本
 - 源实例的 URL，例如 `https://codeberg.org` 或 `http://gitea.local:3000`
-- 源实例上的一个访问令牌，带 `read:repository`、`read:user` 和 `read:organization`
+- 源实例上的一个访问令牌，带 `read:repository`、`read:user` 和 `read:organization`，要镜像 Issue 和 Pull Request 还需要 `read:issue`
 - 一个带 API 令牌的目标 Gitea 或 Forgejo，和 [Docker 指南](/zh-cn/use-cases/backup-github-repositories/)中一样
 
 ## 操作步骤
@@ -47,7 +47,7 @@ canonical: "https://gitea-mirror.raylabs.io/zh-cn/use-cases/backup-codeberg-forg
 
 Release 及其附件也会被镜像，用源实例的令牌读取；如果是公开仓库，不用令牌也可以。
 
-Issue、Pull Request、标签和里程碑仍然只从 GitHub API 读取，所以对 Gitea 或 Forgejo 源平台，这些开关是禁用的。强制推送检测同样只支持 GitHub。如果 Issue 历史对您很重要，选择镜像方向时请考虑到这一点。
+Issue 及其评论、标签和里程碑，以及 Pull Request 及其提交、变更的文件、评审和代码行评论，也会被镜像，用同一个令牌从源实例读取。Gitea 和 Forgejo 要求令牌为此带有 `read:issue`，公开仓库也一样。开启 **上传的图片和文件** 后，上传到这些 Issue 的文件也会复制到镜像。安全公告、讨论和强制推送检测只支持 GitHub。
 
 ## Forgejo 作为目标平台
 

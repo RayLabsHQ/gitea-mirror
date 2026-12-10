@@ -18,7 +18,7 @@ Les deux ont commencé en bêta et sont désormais pris en charge. Forgejo et Gi
 
 - Gitea Mirror 3.30 ou plus récent
 - L’URL de l’instance source, par exemple `https://codeberg.org` ou `http://gitea.local:3000`
-- Un jeton d’accès sur la source avec `read:repository`, `read:user` et `read:organization`
+- Un jeton d’accès sur la source avec `read:repository`, `read:user` et `read:organization`, plus `read:issue` pour mettre en miroir les tickets et les pull requests
 - Un Gitea ou un Forgejo de destination avec un jeton d’API, comme dans le [guide Docker](/fr/use-cases/backup-github-repositories/)
 
 ## Étape par étape
@@ -47,7 +47,7 @@ Pour les sources Gitea et Forgejo, la partie git est complète : code, branches
 
 Les publications et leurs fichiers sont aussi mis en miroir, lus depuis l’instance source avec son jeton, ou sans jeton pour un dépôt public.
 
-Les tickets, pull requests, labels et jalons ne sont toujours lus que depuis l’API GitHub, ces options sont donc désactivées pour une source Gitea ou Forgejo. La détection des force-push est elle aussi réservée à GitHub. Si l’historique des tickets compte pour vous, gardez-le en tête au moment de choisir le sens de la mise en miroir.
+Les tickets avec leurs commentaires, labels et jalons, et les pull requests avec leurs commits, fichiers modifiés, revues et commentaires sur des lignes de code, sont aussi mis en miroir, lus depuis l’instance source avec le même jeton. Gitea et Forgejo exigent pour cela `read:issue` sur le jeton, même pour un dépôt public. Avec **Images et fichiers envoyés** activé, les fichiers envoyés dans ces tickets sont aussi copiés dans le miroir. Les avis de sécurité, les discussions et la détection des force-push restent réservés à GitHub.
 
 ## Forgejo comme destination
 

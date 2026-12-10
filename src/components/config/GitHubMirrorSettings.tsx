@@ -79,6 +79,7 @@ import {
   normalizeUploadMaxSizeMb,
 } from "@/lib/utils/upload-settings";
 import {
+  sourceKindSupportsIssues,
   sourceKindSupportsReleases,
   SOURCE_PROVIDER_LABELS,
   SOURCE_PROVIDER_ORG_NOUNS,
@@ -142,14 +143,28 @@ export function GitHubMirrorSettings({
   const isPushTarget = isPushDestinationKind(destinationProvider ?? "gitea");
   const destinationLabel = DESTINATION_PROVIDER_LABELS[destinationProvider ?? "gitea"];
   const pushTargetReason = t("content.pushTargetReason", { destination: destinationLabel });
-  // Star lists, issues, pull requests, labels and milestones all read the
-  // GitHub API, so they are only offered for GitHub sources.
+  // Star lists, security advisories, discussions and container images read
+  // the GitHub API, so they are only offered for GitHub sources.
   const sourceProvider = githubConfig.provider ?? "github";
   const hasGithubSource =
     sources && sources.length > 0
       ? sources.some((source) => source.provider === "github")
       : sourceProvider === "github";
   const isGithubSource = hasGithubSource && !isPushTarget;
+  // Issues, pull requests, labels, milestones and uploads are read from
+  // GitHub, Gitea and Forgejo alike (#720).
+  const hasIssueCapableSource =
+    sources && sources.length > 0
+      ? sources.some((source) => sourceKindSupportsIssues(source.provider))
+      : sourceKindSupportsIssues(sourceProvider);
+  const isIssueCapableSource = hasIssueCapableSource && !isPushTarget;
+  // Advisories and discussions only exist on GitHub, so Select all leaves
+  // them as they are for other sources.
+  const metadataSelectable = (key: string) =>
+    isGithubSource || (key !== "securityAdvisories" && key !== "discussions");
+  const allMetadataSelected = Object.entries(mirrorOptions.metadataComponents)
+    .filter(([key]) => metadataSelectable(key))
+    .every(([, on]) => Boolean(on));
   // Releases are listed through the source API, which Gitea and Forgejo
   // expose as well (#440), so they follow their own capability check.
   const hasReleaseCapableSource =
@@ -527,10 +542,9 @@ export function GitHubMirrorSettings({
               variant="ghost"
               size="sm"
               className="h-auto px-2 py-1 text-xs font-normal text-primary hover:text-primary/80"
-              disabled={!isGithubSource}
+              disabled={!isIssueCapableSource}
               onClick={() => {
-                const allSelected = Object.values(mirrorOptions.metadataComponents).every(Boolean);
-                const newValue = !allSelected;
+                const newValue = !allMetadataSelected;
 
                 // Update all metadata components at once
                 onMirrorOptionsChange({
@@ -540,14 +554,16 @@ export function GitHubMirrorSettings({
                     pullRequests: newValue,
                     labels: newValue,
                     milestones: newValue,
-                    securityAdvisories: newValue,
-                    discussions: newValue,
+                    securityAdvisories: isGithubSource
+                      ? newValue
+                      : mirrorOptions.metadataComponents.securityAdvisories,
+                    discussions: isGithubSource ? newValue : mirrorOptions.metadataComponents.discussions,
                     wiki: newValue,
                   },
                 });
               }}
             >
-              {Object.values(mirrorOptions.metadataComponents).every(Boolean) ? t("metadata.deselectAll") : tCommon("selectAll")}
+              {allMetadataSelected ? t("metadata.deselectAll") : tCommon("selectAll")}
             </Button>
           </div>
 
@@ -557,7 +573,7 @@ export function GitHubMirrorSettings({
             <div className="flex items-center space-x-3 py-1 px-1 rounded hover:bg-accent">
               <Checkbox
                 id="metadata-issues-popup"
-                disabled={!isGithubSource}
+                disabled={!isIssueCapableSource}
                 checked={mirrorOptions.metadataComponents.issues}
                 onCheckedChange={(checked) => handleMetadataComponentChange('issues', !!checked)}
               />
@@ -570,7 +586,7 @@ export function GitHubMirrorSettings({
               </Label>
             </div>
 
-            {isGithubSource && mirrorOptions.metadataComponents.issues && (
+            {isIssueCapableSource && mirrorOptions.metadataComponents.issues && (
               <div className="ml-8 space-y-2 border-l pl-3">
                 <div className="flex items-center justify-between gap-2">
                   <Label htmlFor="issue-state-popup" className="text-xs font-normal">
@@ -630,7 +646,7 @@ export function GitHubMirrorSettings({
             <div className="flex items-center space-x-3 py-1 px-1 rounded hover:bg-accent">
               <Checkbox
                 id="metadata-prs-popup"
-                disabled={!isGithubSource}
+                disabled={!isIssueCapableSource}
                 checked={mirrorOptions.metadataComponents.pullRequests}
                 onCheckedChange={(checked) => handleMetadataComponentChange('pullRequests', !!checked)}
               />
@@ -665,7 +681,7 @@ export function GitHubMirrorSettings({
               </Label>
             </div>
 
-            {isGithubSource && mirrorOptions.metadataComponents.pullRequests && (
+            {isIssueCapableSource && mirrorOptions.metadataComponents.pullRequests && (
               <div className="ml-8 space-y-2 border-l pl-3">
                 <div className="flex items-center space-x-2">
                   <Checkbox
@@ -688,7 +704,7 @@ export function GitHubMirrorSettings({
             <div className="flex items-center space-x-3 py-1 px-1 rounded hover:bg-accent">
               <Checkbox
                 id="metadata-labels-popup"
-                disabled={!isGithubSource}
+                disabled={!isIssueCapableSource}
                 checked={mirrorOptions.metadataComponents.labels}
                 onCheckedChange={(checked) => handleMetadataComponentChange('labels', !!checked)}
               />
@@ -704,7 +720,7 @@ export function GitHubMirrorSettings({
             <div className="flex items-center space-x-3 py-1 px-1 rounded hover:bg-accent">
               <Checkbox
                 id="metadata-milestones-popup"
-                disabled={!isGithubSource}
+                disabled={!isIssueCapableSource}
                 checked={mirrorOptions.metadataComponents.milestones}
                 onCheckedChange={(checked) => handleMetadataComponentChange('milestones', !!checked)}
               />
@@ -1138,7 +1154,7 @@ export function GitHubMirrorSettings({
             label={
               isPushTarget
                 ? t("content.footerPushTarget", { destination: destinationLabel })
-                : isGithubSource
+                : isIssueCapableSource
                   ? t("content.footerGithub")
                   : isReleaseCapableSource
                     ? t("content.footerReleases")
@@ -1410,7 +1426,9 @@ export function GitHubMirrorSettings({
                 ? pushTargetReason
                 : isGithubSource
                   ? t("content.metadataGithubDescription")
-                  : t("content.metadataOtherDescription")
+                  : isIssueCapableSource
+                    ? t("content.metadataGiteaDescription")
+                    : t("content.metadataOtherDescription")
             }
             disabled={isPushTarget}
             checked={mirrorOptions.mirrorMetadata}
@@ -1425,17 +1443,17 @@ export function GitHubMirrorSettings({
             description={
               isPushTarget
                 ? pushTargetReason
-                : !isGithubSource
-                  ? t("content.uploadsNeedGithub")
+                : !isIssueCapableSource
+                  ? t("content.uploadsNeedIssueSource")
                   : mirrorOptions.uploads
                     ? t("content.uploadsOnDescription", { destination: destinationLabel })
                     : t("content.uploadsOffDescription")
             }
-            disabled={isPushTarget || !isGithubSource}
+            disabled={isPushTarget || !isIssueCapableSource}
             checked={!!mirrorOptions.uploads}
             onCheckedChange={(checked) => handleMirrorChange('uploads', checked)}
             subContent={
-              mirrorOptions.uploads && isGithubSource && !isPushTarget ? (
+              mirrorOptions.uploads && isIssueCapableSource ? (
                 <div className="max-w-md space-y-1 rounded-lg border bg-muted/30 p-3 pt-2">
                   <div className="flex items-center justify-between gap-3">
                     <label htmlFor="upload-max-size" className="text-[13px]">

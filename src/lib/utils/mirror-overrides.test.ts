@@ -863,6 +863,7 @@ describe("getMirrorOverrideGating - release limit follows releases", () => {
 
 import {
   GITHUB_ONLY_METADATA_KEYS,
+  ISSUE_METADATA_KEYS,
   resolveMirrorOptions as resolveOptionsForSource,
 } from "./mirror-overrides";
 import { sourceKindSupportsReleases } from "@/lib/source-providers/kinds";
@@ -882,28 +883,36 @@ describe("resolveMirrorOptions for non-GitHub sources", () => {
     },
   } as any;
 
-  test("a GitLab repository keeps code, wiki and LFS but no GitHub API metadata", () => {
+  test("a GitLab repository keeps code, wiki and LFS but no issue metadata", () => {
     const resolved = resolveOptionsForSource({
       config,
       repository: { isStarred: false, mirrorOverrides: null, sourceProvider: "gitlab" } as any,
     });
     expect(resolved.lfs).toBe(true);
     expect(resolved.wiki).toBe(true);
-    for (const key of GITHUB_ONLY_METADATA_KEYS) {
+    for (const key of [...ISSUE_METADATA_KEYS, ...GITHUB_ONLY_METADATA_KEYS]) {
       expect(resolved[key]).toBe(false);
     }
   });
 
   test("the clamp outranks a per repository override", () => {
-    const resolved = resolveOptionsForSource({
+    for (const sourceProvider of ["gitlab", "gitee", "git"]) {
+      const resolved = resolveOptionsForSource({
+        config,
+        repository: {
+          isStarred: false,
+          mirrorOverrides: { mirrorIssues: true, mirrorDiscussions: true },
+          sourceProvider,
+        } as any,
+      });
+      expect(resolved.mirrorIssues).toBe(false);
+      expect(resolved.mirrorDiscussions).toBe(false);
+    }
+    const gitea = resolveOptionsForSource({
       config,
-      repository: {
-        isStarred: false,
-        mirrorOverrides: { mirrorIssues: true },
-        sourceProvider: "gitea",
-      } as any,
+      repository: { isStarred: false, mirrorOverrides: { mirrorDiscussions: true }, sourceProvider: "gitea" } as any,
     });
-    expect(resolved.mirrorIssues).toBe(false);
+    expect(gitea.mirrorDiscussions).toBe(false);
   });
 
   test("rows without a source provider are GitHub rows and stay untouched", () => {
@@ -915,30 +924,54 @@ describe("resolveMirrorOptions for non-GitHub sources", () => {
     expect(resolved.mirrorReleases).toBe(true);
   });
 
-  // #440: Gitea and Forgejo expose releases through their own API, so the
-  // release switch is no longer part of the GitHub only clamp.
-  test("a Gitea repository keeps releases while the GitHub only metadata is clamped", () => {
+  // #440: Gitea and Forgejo expose releases through their own API, and
+  // since #720 issues, pull requests, labels and milestones as well; only
+  // advisories, discussions and container images stay GitHub only.
+  test("a Gitea repository keeps releases and issue metadata, and loses what only GitHub has", () => {
     const resolved = resolveOptionsForSource({
-      config,
+      config: {
+        giteaConfig: {
+          ...config.giteaConfig,
+          mirrorSecurityAdvisories: true,
+          mirrorDiscussions: true,
+          mirrorUploads: true,
+          mirrorContainerImages: true,
+        },
+      } as any,
       repository: { isStarred: false, mirrorOverrides: null, sourceProvider: "gitea" } as any,
     });
     expect(resolved.mirrorReleases).toBe(true);
     expect(resolved.releaseLimit).toBe(5);
-    expect(resolved.mirrorIssues).toBe(false);
-    expect(resolved.mirrorPullRequests).toBe(false);
-    expect(resolved.mirrorLabels).toBe(false);
-    expect(resolved.mirrorMilestones).toBe(false);
-    expect(resolved.mirrorMetadata).toBe(false);
+    expect(resolved.mirrorMetadata).toBe(true);
+    expect(resolved.mirrorIssues).toBe(true);
+    expect(resolved.mirrorPullRequests).toBe(true);
+    expect(resolved.mirrorLabels).toBe(true);
+    expect(resolved.mirrorMilestones).toBe(true);
+    expect(resolved.mirrorUploads).toBe(true);
+    for (const key of GITHUB_ONLY_METADATA_KEYS) {
+      expect(resolved[key]).toBe(false);
+    }
   });
 
-  test("forgejo and codeberg spellings resolve to the Gitea kind and keep releases", () => {
+  test("forgejo and codeberg spellings resolve to the Gitea kind and keep releases and issues", () => {
     for (const sourceProvider of ["forgejo", "codeberg"]) {
       const resolved = resolveOptionsForSource({
         config,
         repository: { isStarred: false, mirrorOverrides: null, sourceProvider } as any,
       });
       expect(resolved.mirrorReleases).toBe(true);
-      expect(resolved.mirrorIssues).toBe(false);
+      expect(resolved.mirrorIssues).toBe(true);
+    }
+  });
+
+  test("a Gitee repository keeps releases but no issue metadata", () => {
+    const resolved = resolveOptionsForSource({
+      config,
+      repository: { isStarred: false, mirrorOverrides: null, sourceProvider: "gitee" } as any,
+    });
+    expect(resolved.mirrorReleases).toBe(true);
+    for (const key of ISSUE_METADATA_KEYS) {
+      expect(resolved[key]).toBe(false);
     }
   });
 
@@ -952,7 +985,7 @@ describe("resolveMirrorOptions for non-GitHub sources", () => {
       } as any,
     });
     expect(resolved.mirrorReleases).toBe(false);
-    for (const key of GITHUB_ONLY_METADATA_KEYS) {
+    for (const key of [...ISSUE_METADATA_KEYS, ...GITHUB_ONLY_METADATA_KEYS]) {
       expect(resolved[key]).toBe(false);
     }
   });

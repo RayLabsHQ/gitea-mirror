@@ -46,8 +46,11 @@ describe("gitea.ts migrate sites", () => {
     expect(count(source, "octokit: Octokit | null;")).toBeGreaterThanOrEqual(4);
     // Releases no longer gate on a GitHub client here: both mirror paths hand
     // the decision to mirrorRepositoryReleases, which picks the source's own
-    // release path (#440). Everything else still needs Octokit.
-    expect(count(source, "&& octokit !== null;")).toBe(8);
+    // release path (#440). Milestones, issues, pull requests and labels read
+    // GitHub through Octokit or a Gitea source through its own API (#720).
+    expect(count(source, "const { metadataClient, uploadsFrom } = metadataReadersFor(sourceConnection, octokit, repository);")).toBe(2);
+    expect(count(source, "&& metadataClient !== null;")).toBe(8);
+    expect(count(source, "&& octokit !== null;")).toBe(0);
   });
 
   test("both mirror paths route releases through the repository's own source", () => {
@@ -115,10 +118,11 @@ describe("discovery and housekeeping go through the source provider", () => {
     expect(source).toContain("const sourceKind = normalizeSourceProviderKind(repository.sourceProvider);");
     expect(source).toContain('if (sourceKind !== "github") {');
     // Releases have their own gate: GitHub and Gitea/Forgejo can list them,
-    // GitLab cannot, so they left the GitHub only set (#440).
-    expect(source).toContain(
-      'export const GITHUB_ONLY_METADATA_KEYS = [\n  "mirrorMetadata",'
-    );
+    // GitLab cannot, so they left the GitHub only set (#440). Issues, pull
+    // requests, labels and milestones have theirs since #720.
+    expect(source).toContain('export const ISSUE_METADATA_KEYS = [\n  "mirrorMetadata",');
+    expect(source).toContain("if (!sourceKindSupportsIssues(sourceKind)) {");
+    expect(source).toContain('export const GITHUB_ONLY_METADATA_KEYS = [\n  "mirrorSecurityAdvisories",');
     expect(source).toContain("if (!sourceKindSupportsReleases(sourceKind)) {");
   });
 

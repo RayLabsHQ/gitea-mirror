@@ -38,6 +38,7 @@ APP_PORT="${APP_PORT:-4321}"
 GIT_SERVER_PORT="${GIT_SERVER_PORT:-4590}"
 
 GITEA_URL="http://localhost:${GITEA_PORT}"
+SOURCE_URL="http://localhost:3334"
 FAKE_GITHUB_URL="http://localhost:${FAKE_GITHUB_PORT}"
 APP_URL="http://localhost:${APP_PORT}"
 GIT_SERVER_URL="http://localhost:${GIT_SERVER_PORT}"
@@ -293,6 +294,15 @@ echo "[gitea] ✓ Gitea is ready (version: ${GITEA_VERSION:-unknown})"
 $COMPOSE_CMD -f "$COMPOSE_FILE" exec -T -u git gitea-e2e \
   gitea admin user create --admin --username e2e_admin --password 'e2eAdminPass123!' \
   --email admin@e2e-test.local --must-change-password=false 2>&1 | tail -1 || true
+
+# The second instance, a Gitea or Forgejo source for 07-gitea-source.spec.ts.
+for i in $(seq 1 60); do
+  curl -sf "${SOURCE_URL}/api/healthz" &>/dev/null && break
+  sleep 2
+done
+$COMPOSE_CMD -f "$COMPOSE_FILE" exec -T -u git source-e2e \
+  gitea admin user create --admin --username e2e_admin --password 'e2eAdminPass123!' \
+  --email admin@e2e-test.local --must-change-password=false 2>&1 | tail -1 || true
 echo ""
 
 # ─── Step 4: Start fake GitHub API ──────────────────────────────────────────
@@ -412,6 +422,7 @@ mkdir -p "$SCRIPT_DIR/test-results"
 set +e
 APP_URL="$APP_URL" \
   GITEA_URL="$GITEA_URL" \
+  SOURCE_URL="$SOURCE_URL" \
   FAKE_GITHUB_URL="$FAKE_GITHUB_URL" \
   npx playwright test \
     --config "$SCRIPT_DIR/playwright.config.ts" \

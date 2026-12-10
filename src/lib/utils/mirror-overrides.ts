@@ -8,6 +8,7 @@ import type {
 import { mirrorOverridesSchema } from "@/lib/db/schema";
 import {
   normalizeSourceProviderKind,
+  sourceKindSupportsIssues,
   sourceKindSupportsReleases,
 } from "@/lib/source-providers/kinds";
 import { isPushDestinationKind, normalizeDestinationProviderKind } from "@/lib/destination-kinds";
@@ -694,18 +695,19 @@ export const STARRED_CLAMPED_KEYS = [
 ] as const satisfies readonly MirrorOverrideKey[];
 
 /**
- * Flags that only work for GitHub sources.
+ * Flags that need a source whose issues and pull requests can be read.
  *
- * Issue, pull request, label and milestone mirroring read the GitHub API. A
- * repository from GitLab or Gitea gets code, wiki and LFS through the Gitea
- * pull mirror, so the resolver forces these off for it regardless of what any
- * tier asked for.
+ * Issue, pull request, label and milestone mirroring, with comments and
+ * uploads, read the GitHub API, or a Gitea or Forgejo source's own (#720). A
+ * repository from GitLab, Gitee or a plain git host gets code, wiki and LFS
+ * through the Gitea pull mirror, so the resolver forces these off for it
+ * regardless of what any tier asked for.
  *
  * `mirrorReleases` is deliberately not in this list since #440: releases are
- * gated on `sourceKindSupportsReleases` instead, which also allows Gitea and
- * Forgejo sources. GitLab still ends up with releases off, through that gate.
+ * gated on `sourceKindSupportsReleases` instead, which also allows Gitee.
+ * GitLab still ends up with releases off, through that gate.
  */
-export const GITHUB_ONLY_METADATA_KEYS = [
+export const ISSUE_METADATA_KEYS = [
   "mirrorMetadata",
   "mirrorIssues",
   "mirrorIssueComments",
@@ -714,9 +716,13 @@ export const GITHUB_ONLY_METADATA_KEYS = [
   "mirrorPullRequestComments",
   "mirrorLabels",
   "mirrorMilestones",
+  "mirrorUploads",
+] as const satisfies readonly MirrorOverrideKey[];
+
+/** Flags that only work for GitHub sources: what Gitea and Forgejo have no API for. */
+export const GITHUB_ONLY_METADATA_KEYS = [
   "mirrorSecurityAdvisories",
   "mirrorDiscussions",
-  "mirrorUploads",
   "mirrorContainerImages",
 ] as const satisfies readonly MirrorOverrideKey[];
 
@@ -1354,9 +1360,16 @@ export function resolveMirrorOptions({
     }
   }
 
-  // Metadata mirroring needs the GitHub API. Rows without a source
-  // provider predate the column and came from GitHub.
+  // Issues and pull requests need a source API that lists them, GitHub's
+  // or a Gitea or Forgejo instance's (#720); advisories, discussions and
+  // container images need GitHub's. Rows without a source provider predate
+  // the column and came from GitHub.
   const sourceKind = normalizeSourceProviderKind(repository.sourceProvider);
+  if (!sourceKindSupportsIssues(sourceKind)) {
+    for (const key of ISSUE_METADATA_KEYS) {
+      resolved[key] = false;
+    }
+  }
   if (sourceKind !== "github") {
     for (const key of GITHUB_ONLY_METADATA_KEYS) {
       resolved[key] = false;

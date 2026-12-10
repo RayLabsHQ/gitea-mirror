@@ -58,7 +58,7 @@ GitLab 的群组可以嵌套，Gitea 不行。当策略为 **保留结构** 时�
 
 Git 这一侧是完整的。代码、所有分支和标签、启用时的 Wiki，以及 LFS 对象，GitLab 和 GitHub 一样都会被镜像；定时同步、自动导入、清理上游已删除的项目、加星项目和私有项目也都能正常工作。
 
-元数据这一侧目前只支持 GitHub。Issue、合并请求、标签、里程碑和 Release 还不会从 GitLab API 读取，所以这些开关在配置页面中是禁用的，镜像步骤也会跳过它们。强制推送检测同样依赖 GitHub API，对 GitLab 源平台不可用。[Issue 和 Pull Request 指南](/zh-cn/use-cases/mirror-github-issues-pull-requests/)只适用于 GitHub 源平台。
+元数据这一侧目前还不支持 GitLab。Issue、合并请求、标签、里程碑和 Release 还不会从 GitLab API 读取，所以这些开关在配置页面中是禁用的，镜像步骤也会跳过它们。强制推送检测同样依赖 GitHub API，对 GitLab 源平台不可用。[Issue 和 Pull Request 指南](/zh-cn/use-cases/mirror-github-issues-pull-requests/)不适用于 GitLab 源平台。
 
 ## 同时使用多个源平台
 

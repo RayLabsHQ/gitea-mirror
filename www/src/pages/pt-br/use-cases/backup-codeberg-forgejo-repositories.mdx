@@ -18,7 +18,7 @@ Os dois começaram como beta e agora são suportados. O Forgejo e o Gitea compar
 
 - Gitea Mirror 3.30 ou mais recente
 - A URL da instância de origem, por exemplo `https://codeberg.org` ou `http://gitea.local:3000`
-- Um token de acesso na origem com `read:repository`, `read:user` e `read:organization`
+- Um token de acesso na origem com `read:repository`, `read:user` e `read:organization`, mais `read:issue` para espelhar issues e pull requests
 - Um Gitea ou Forgejo de destino com um token de API, como no [roteiro com Docker](/pt-br/use-cases/backup-github-repositories/)
 
 ## Passo a passo
@@ -47,7 +47,7 @@ Para origens Gitea e Forgejo, o lado do Git está completo: código, branches, t
 
 As releases e os arquivos delas também são espelhados, lidos da instância de origem com o token dela, ou sem token no caso de um repositório público.
 
-Issues, pull requests, etiquetas e marcos ainda são lidos só da API do GitHub, então esses interruptores ficam desativados para uma origem Gitea ou Forgejo. A detecção de force push também é só do GitHub. Se o histórico de issues importa para você, leve isso em conta ao escolher a direção do espelhamento.
+Issues com seus comentários, etiquetas e marcos, e pull requests com seus commits, arquivos alterados, revisões e comentários em linhas de código, também são espelhados, lidos da instância de origem com o mesmo token. O Gitea e o Forgejo pedem `read:issue` no token para isso, mesmo num repositório público. Com **Imagens e arquivos enviados** ligado, os arquivos enviados a essas issues também são copiados para o espelho. Avisos de segurança, discussões e a detecção de force push são só do GitHub.
 
 ## O Forgejo como destino
 

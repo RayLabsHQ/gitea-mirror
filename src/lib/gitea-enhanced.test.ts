@@ -3254,6 +3254,82 @@ describe("Enhanced Gitea Operations", () => {
         sourceRows.splice(0, sourceRows.length, ...originalRows);
       }
     });
+
+    test("reads a Gitea source's issues, pull requests, labels and milestones from that instance (#720)", async () => {
+      const originalRows = sourceRows.splice(0, sourceRows.length, {
+        id: "source-gitea",
+        userId: "user123",
+        name: "Forgejo",
+        provider: "gitea",
+        url: "https://git.example.com",
+        username: "",
+        token: "source-token",
+        enabled: true,
+        createdAt: new Date(0),
+        updatedAt: new Date(0),
+      });
+      try {
+        const config = {
+          userId: "user123",
+          githubConfig: { username: "testuser", token: "github-token", privateRepositories: false, mirrorStarred: false },
+          giteaConfig: {
+            url: "https://gitea.example.com",
+            token: "encrypted-token",
+            defaultOwner: "testuser",
+            mirrorReleases: false,
+            mirrorMetadata: true,
+            mirrorIssues: true,
+            mirrorPullRequests: true,
+            mirrorLabels: true,
+            mirrorMilestones: true,
+          },
+        } as unknown as Partial<Config>;
+        const repository = {
+          id: "repo720",
+          name: "mirror-repo",
+          fullName: "group/mirror-repo",
+          owner: "group",
+          cloneUrl: "https://git.example.com/group/mirror-repo.git",
+          isPrivate: false,
+          isStarred: false,
+          status: repoStatusEnum.parse("mirrored"),
+          visibility: "public",
+          userId: "user123",
+          sourceId: "source-gitea",
+          sourceProvider: "gitea",
+          sourceUrl: "https://git.example.com",
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        } as unknown as Repository;
+
+        const result = await syncGiteaRepoEnhanced(
+          { config, repository },
+          {
+            getGiteaRepoOwnerAsync: mockGetGiteaRepoOwnerAsync,
+            mirrorGitHubReleasesToGitea: mockMirrorGitHubReleasesToGitea,
+            mirrorGiteaSourceReleasesToGitea: mockMirrorGiteaSourceReleasesToGitea,
+            mirrorGitRepoIssuesToGitea: mockMirrorGitRepoIssuesToGitea,
+            mirrorGitRepoPullRequestsToGitea: mockMirrorGitRepoPullRequestsToGitea,
+            mirrorGitRepoLabelsToGitea: mockMirrorGitRepoLabelsToGitea,
+            mirrorGitRepoMilestonesToGitea: mockMirrorGitRepoMilestonesToGitea,
+            syncRepositoryMetadataToGitea: mockSyncRepositoryMetadataToGitea,
+          }
+        );
+
+        expect(result).toEqual({ success: true });
+        const { metadataSourceName } = await import("./source-providers/gitea-metadata");
+        for (const pass of [mockMirrorGitRepoMilestonesToGitea, mockMirrorGitRepoIssuesToGitea, mockMirrorGitRepoPullRequestsToGitea]) {
+          expect(pass).toHaveBeenCalledTimes(1);
+          expect(metadataSourceName((pass.mock.calls[0] as any[])[0].octokit)).toBe("git.example.com");
+        }
+        // Issues bring their labels along.
+        expect(mockMirrorGitRepoLabelsToGitea).not.toHaveBeenCalled();
+        // Topics and description stay with the GitHub client, which a Gitea source has none of.
+        expect((mockSyncRepositoryMetadataToGitea.mock.calls[0] as any[])[0].octokit).toBeNull();
+      } finally {
+        sourceRows.splice(0, sourceRows.length, ...originalRows);
+      }
+    });
   });
 
   describe("transferGiteaRepo", () => {

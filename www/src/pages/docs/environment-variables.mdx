@@ -98,7 +98,7 @@ The variable names are historical: `GITHUB_USERNAME` and `GITHUB_TOKEN` hold the
 | `SOURCE_URL` | per source | Base URL of the GitLab, Gitea / Forgejo or Gitee instance (`https://gitlab.com`, `https://codeberg.org`, or `https://gitee.com`). Ignored for GitHub, which uses `GH_API_URL`. |
 | `GITLAB_PAGE_SIZE` | `100` | How many projects a GitLab listing asks for at a time, from 10 to 100. Gitea Mirror starts at 100 and drops to 50, 20, then 10 when a page times out, which costs about 30 s per step on every import. Set a lower value for a slow GitLab so it starts there; it still steps down below it. |
 | `GITHUB_USERNAME` | none | Your username on the source host. |
-| `GITHUB_TOKEN` | none | Personal access token for the source host. GitHub needs `repo` and `read:org`, GitLab `read_api` and `read_repository`, Gitea / Forgejo `read:repository`, `read:user` and `read:organization`, Gitee `projects`, `user_info` and `groups`. |
+| `GITHUB_TOKEN` | none | Personal access token for the source host. GitHub needs `repo` and `read:org`, GitLab `read_api` and `read_repository`, Gitea / Forgejo `read:repository`, `read:user` and `read:organization` (and `read:issue` to mirror issues and pull requests), Gitee `projects`, `user_info` and `groups`. |
 | `GH_API_URL` | `https://api.github.com` | GitHub API base URL. Point this at GitHub Enterprise Server (`https://ghe.example.com/api/v3`) or Enterprise Cloud with data residency (`https://api.TENANT.ghe.com`). |
 | `GITHUB_API_URL` | none | Alternate name for `GH_API_URL`, checked second. Prefer `GH_API_URL`, since `GITHUB_API_URL` is set automatically inside GitHub Actions and can collide. |
 
@@ -209,7 +209,7 @@ Seeded variables: written into the configuration on the first start, then only w
 
 > **Note:** Concurrency above `1` speeds up metadata mirroring but issues and pull requests may be created out of chronological order, since Gitea assigns numbers on creation. Set both to `1` if exact ordering matters more than throughput.
 
-Issues, pull requests, labels, milestones and security advisories are read from the GitHub API and need a GitHub source. Releases are read from the source's own API, so they mirror from GitHub and from Gitea/Forgejo sources, but not from GitLab. With a GitHub or GitLab destination none of the metadata options apply, and neither do wiki and LFS: push targets receive branches and tags only.
+Issues, pull requests, labels and milestones are read from the source's own API and need a GitHub or Gitea/Forgejo source. Security advisories, discussions and container images need a GitHub source. Releases are read from the source's own API too, so they mirror from GitHub, Gitea/Forgejo and Gitee sources, but not from GitLab. With a GitHub or GitLab destination none of the metadata options apply, and neither do wiki and LFS: push targets receive branches and tags only.
 
 ## Scheduling
 

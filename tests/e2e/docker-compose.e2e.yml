@@ -11,6 +11,12 @@
 # accepts it). Port 80 serves the same files over http for checks from the
 # host.
 #
+# source-e2e is a second instance of the same image, used as a Gitea or
+# Forgejo source (07-gitea-source.spec.ts). The app reads its API at
+# http://localhost:3334. Its ROOT_URL is https://forge-source/, a name the git
+# server answers to and proxies, so the clone URLs it reports reach it over
+# https from the destination.
+#
 # Usage: docker compose -f tests/e2e/docker-compose.e2e.yml up -d
 
 services:
@@ -58,6 +64,40 @@ services:
     networks:
       - e2e-net
 
+  source-e2e:
+    image: ${E2E_DESTINATION_IMAGE:-docker.io/gitea/gitea:1.27}
+    container_name: source-e2e
+    environment:
+      - USER_UID=1000
+      - USER_GID=1000
+      - GITEA__database__DB_TYPE=sqlite3
+      - GITEA__database__PATH=/data/gitea/gitea.db
+      - GITEA__server__DOMAIN=forge-source
+      - GITEA__server__ROOT_URL=https://forge-source/
+      # Gitea 1.27 builds links from the request's Host by default, which
+      # would hand out localhost:3334 clone URLs. Forgejo ignores this key.
+      - GITEA__server__PUBLIC_URL_DETECTION=never
+      - GITEA__server__HTTP_PORT=3000
+      - GITEA__server__START_SSH_SERVER=false
+      - GITEA__security__INSTALL_LOCK=true
+      - GITEA__service__REQUIRE_SIGNIN_VIEW=false
+      - GITEA__log__MODE=console
+      - GITEA__log__LEVEL=Warn
+    ports:
+      - "3334:3000"
+    volumes:
+      - e2e-source-data:/data
+    healthcheck:
+      test: ["CMD", "wget", "--no-verbose", "--tries=1", "--spider", "http://localhost:3000/api/healthz"]
+      interval: 3s
+      timeout: 5s
+      retries: 40
+      start_period: 5s
+    tmpfs:
+      - /tmp
+    networks:
+      - e2e-net
+
   git-server:
     image: docker.io/caddy:2-alpine
     container_name: git-server
@@ -75,6 +115,10 @@ services:
           root * /repos
           file_server
         }
+        https://forge-source {
+          tls internal
+          reverse_proxy source-e2e:3000
+        }
         EOF
         exec caddy run --config /etc/caddy/Caddyfile
     volumes:
@@ -88,7 +132,9 @@ services:
       retries: 30
       start_period: 2s
     networks:
-      - e2e-net
+      e2e-net:
+        aliases:
+          - forge-source
 
 networks:
   e2e-net:
@@ -96,4 +142,6 @@ networks:
 
 volumes:
   e2e-gitea-data:
+    driver: local
+  e2e-source-data:
     driver: local

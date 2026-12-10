@@ -499,8 +499,8 @@
         "title": "Contenido de la réplica",
         "footerPushTarget": "Los destinos {destination} solo reciben ramas y tags",
         "footerGithub": "Las pull requests se replican como incidencias por los límites de la API de Gitea",
-        "footerReleases": "Los lanzamientos se replican. Las incidencias, pull requests, etiquetas, hitos y avisos de seguridad necesitan un origen GitHub",
-        "footerOther": "Las incidencias, pull requests y lanzamientos solo se replican para orígenes GitHub",
+        "footerReleases": "Los lanzamientos se replican. Las incidencias, pull requests, etiquetas e hitos necesitan un origen GitHub, Gitea o Forgejo",
+        "footerOther": "Las incidencias y pull requests se replican desde orígenes GitHub, Gitea y Forgejo, y los lanzamientos también desde Gitee",
         "heading": "Contenido y datos",
         "codeLabel": "Código fuente y ramas",
         "codeDescription": "Siempre incluido en cada réplica",
@@ -545,13 +545,14 @@
         "lfsDescription": "Requiere LFS activado en tu servidor Gitea y Git v2.1.2+",
         "metadataLabel": "Metadatos del repositorio",
         "metadataGithubDescription": "Incidencias, pull requests, etiquetas, hitos, avisos de seguridad y wiki",
-        "metadataOtherDescription": "Solo wiki. Las incidencias, pull requests, etiquetas, hitos y avisos de seguridad necesitan un origen GitHub",
+        "metadataGiteaDescription": "Incidencias, pull requests, etiquetas, hitos y wiki. Los avisos de seguridad y los debates necesitan un origen GitHub",
+        "metadataOtherDescription": "Solo wiki. Las incidencias, pull requests, etiquetas e hitos necesitan un origen GitHub, Gitea o Forgejo",
         "uploadsLabel": "Imágenes y archivos subidos",
-        "uploadsNeedGithub": "Necesita un origen GitHub: los archivos subidos se copian desde GitHub",
+        "uploadsNeedIssueSource": "Necesita un origen GitHub, Gitea o Forgejo: los archivos subidos se copian desde allí",
         "uploadsOnDescription": "Se copian en la incidencia o el comentario donde aparecen en {destination}, que luego enlaza a la copia",
-        "uploadsOffDescription": "Las imágenes y archivos subidos a incidencias, pull requests, debates y avisos se quedan en GitHub",
+        "uploadsOffDescription": "Las imágenes y archivos subidos a incidencias, pull requests, debates y avisos se quedan en el origen",
         "largestFile": "Archivo más grande (MB)",
-        "uploadsHelp": "Los archivos más grandes conservan su enlace de GitHub."
+        "uploadsHelp": "Los archivos más grandes conservan su enlace original."
       }
     },
     "tabs": {
@@ -583,9 +584,10 @@
       "sourceLabel": "Origen",
       "help": {
         "github": "De dónde se obtienen tus repositorios",
-        "gitlab": "Se replican el código, los tags, la wiki y LFS. Las incidencias, las merge requests y los lanzamientos requieren un origen GitHub.",
+        "gitlab": "Se replican el código, los tags, la wiki y LFS. Las incidencias, las merge requests y los lanzamientos no se leen de GitLab.",
+        "gitea": "Se replican el código, los tags, los lanzamientos, las incidencias, las pull requests, las etiquetas, los hitos, la wiki y LFS.",
         "git": "Beta. Cualquier host que se pueda clonar por http(s). Añade cada repositorio por su URL de clonación en la página Repositorios. Se replican las ramas y los tags; no hay nada que listar, así que no hay importación automática, lanzamientos ni incidencias.",
-        "other": "Se replican el código, los tags, los lanzamientos, la wiki y LFS. Las incidencias y las pull requests requieren un origen GitHub."
+        "other": "Se replican el código, los tags, los lanzamientos, la wiki y LFS. Las incidencias y las pull requests requieren un origen GitHub, Gitea o Forgejo."
       },
       "tokenHintRepos": "Necesario para repositorios privados, organizaciones y repositorios con estrella",
       "stepPaste": "Pega el token aquí",

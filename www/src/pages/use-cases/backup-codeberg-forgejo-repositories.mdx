@@ -17,7 +17,7 @@ Both started out as a beta and are now supported. Forgejo and Gitea share the sa
 
 - Gitea Mirror 3.30 or newer
 - The source instance URL, for example `https://codeberg.org` or `http://gitea.local:3000`
-- An access token on the source with `read:repository`, `read:user` and `read:organization`
+- An access token on the source with `read:repository`, `read:user` and `read:organization`, plus `read:issue` to mirror issues and pull requests
 - A destination Gitea or Forgejo with an API token, as in the [Docker playbook](/use-cases/backup-github-repositories/)
 
 ## Step-by-step
@@ -46,7 +46,7 @@ For Gitea and Forgejo sources the git side is complete: code, branches, tags, th
 
 Releases and their assets are mirrored too, read from the source instance with its token, or without one for a public repository.
 
-Issues, pull requests, labels and milestones are still read from the GitHub API only, so those switches are disabled for a Gitea or Forgejo source. Force push detection is GitHub only as well. If issue history matters to you, keep that in mind when choosing which direction to mirror.
+Issues with their comments, labels and milestones, and pull requests with their commits, changed files, reviews and comments on lines of code, are mirrored too, read from the source instance with the same token. Gitea and Forgejo want `read:issue` on it for these, even for a public repository. With **Uploaded images and files** on, files uploaded to those issues are copied to the mirror as well. Security advisories, discussions and force push detection are GitHub only.
 
 ## Forgejo as the destination
 

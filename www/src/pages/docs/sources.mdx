@@ -58,7 +58,7 @@ The card lists the scopes it needs and links to the token page of the selected i
 | --- | --- | --- |
 | GitHub | Settings, Developer settings, Personal access tokens (classic) | `repo`, `read:org` |
 | GitLab | Preferences, Access tokens | `read_api`, `read_repository` |
-| Gitea / Forgejo | Settings, Applications | `read:repository`, `read:user`, `read:organization` |
+| Gitea / Forgejo | Settings, Applications | `read:repository`, `read:user`, `read:organization`, and `read:issue` to mirror issues and pull requests |
 | Gitee | Settings, Personal access tokens | `projects`, `user_info`, `groups` |
 
 The card asks for `admin:org` on GitHub; `read:org`, one of its checkboxes, is all the app uses. [Tokens and permissions](/docs/tokens/) explains each scope.
@@ -83,13 +83,19 @@ The code itself is copied by the destination: Gitea and Forgejo pull from the so
 | Starred repositories | yes | yes | yes | yes | no |
 | Private repositories | yes | yes | yes | yes | yes, with a login |
 | Add a single repository by URL | yes | yes | yes | yes | yes |
-| Issues, pull requests, labels, milestones, security advisories, discussions | yes | no | no | no | no |
+| Issues, pull requests, labels, milestones | yes | no | yes | no | no |
+| Uploaded images and files in issues | yes | no | yes | no | no |
+| Security advisories, discussions | yes | no | no | no | no |
 | Releases with assets | yes | no | yes | yes | no |
 | Container images | yes | no | no | no | no |
 | Star lists | yes | no | no | no | no |
 | Force push detection | yes | no | no | no | no |
 
-The GitHub only rows read the GitHub API. With another source the corresponding switches in the mirror settings are disabled and say why. Releases are the exception: Gitea, Forgejo and Gitee expose them through their own APIs, so a Gitea, Forgejo, Codeberg or Gitee source mirrors releases and their assets with that instance's token, or anonymously for a public repository. A Forgejo release asset can also be a link to any address. Those are downloaded without your token, only from public addresses, and only up to 512 MB and 15 minutes; anything else is skipped with a warning in the log. Wiki and LFS also depend on the destination: they travel to Gitea and Forgejo, not to GitHub or GitLab. See [Destinations](/docs/destinations/).
+The GitHub only rows read the GitHub API. With another source the corresponding switches in the mirror settings are disabled and say why.
+
+Issues, pull requests, labels and milestones also come from Gitea, Forgejo and Codeberg sources, read from that instance's API and written the same way as GitHub's: comments, pull requests with their commits, changed files, reviews and comments on lines of code, and files uploaded to them when **Uploaded images and files** is on. The text names the instance instead of GitHub, as in `Originally created by @alice on codeberg.org`, and titles keep the `[GH-ISSUE #n]` and `[PR #n]` prefixes, which is how Gitea Mirror finds the issues it made. Requests for a review are not copied, since nobody reviewed anything yet. Gitea and Forgejo want `read:issue` on the token for issues, labels and milestones even when the repository is public; without it the log says the scope is missing and the rest of the mirror goes on. Without a token, public repositories are read anonymously.
+
+Releases are another exception: Gitea, Forgejo and Gitee expose them through their own APIs, so a Gitea, Forgejo, Codeberg or Gitee source mirrors releases and their assets with that instance's token, or anonymously for a public repository. A Forgejo release asset can also be a link to any address. Those are downloaded without your token, only from public addresses, and only up to 512 MB and 15 minutes; anything else is skipped with a warning in the log. Wiki and LFS also depend on the destination: they travel to Gitea and Forgejo, not to GitHub or GitLab. See [Destinations](/docs/destinations/).
 
 ## Adding repositories
 
@@ -145,6 +151,6 @@ These variables set up the first source, and create it when there is none. Add m
 
 ## Not yet
 
-- Issues, pull requests, merge requests, labels, milestones, security advisories, discussions and container images are read from GitHub only.
+- Issues and pull requests are read from GitHub, Gitea, Forgejo and Codeberg only, not from GitLab or Gitee. Security advisories, discussions and container images are read from GitHub only.
 - Releases from GitLab are not mirrored. Gitea, Forgejo, Codeberg and Gitee sources do mirror releases.
 - The import filters on the card apply to all sources at once, and when one GitHub source hits its rate limit, the other GitHub sources of the same user pause with it.

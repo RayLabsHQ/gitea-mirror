@@ -34,6 +34,11 @@
  * read its account) is warned about once while the app runs, not for every
  * repository and sync.
  *
+ * Gitea and Forgejo sources (#720) keep uploads at `/attachments/<uuid>` on
+ * their own host; the reader makes those links full links, and
+ * `giteaUploadSource` finds them, along with any GitHub uploads their texts
+ * link. Log lines name the host the file is kept on.
+ *
  * Private repositories: github.com hands their uploads to the source's token,
  * redirecting to a signed storage link that needs none. The token goes along
  * only for a private repository, only to github.com (guardedFetch drops it when
@@ -42,7 +47,8 @@
  * public, and anyone can comment there: a link to some private upload the
  * token can read must not be copied where the commenter can see it. For the
  * same reason the sweep only edits what the mirror's own account wrote, not
- * anything that carries the markers.
+ * anything that carries the markers. A Gitea or Forgejo source's token goes
+ * along the same way: for a private repository, to its own host only.
  */
 import path from "node:path";
 import { STATUS_CODES } from "node:http";
@@ -79,6 +85,8 @@ export type UploadTarget =
 export interface GitHubUpload {
   /** The URL as it appears in the text. */
   url: string;
+  /** Where the file is kept, for log lines: GitHub when absent, or a Gitea or Forgejo host. */
+  from?: string;
   /** What the attachment name starts with: GitHub's id for the upload. */
   key: string;
   /** Whether `key` already ends in a file extension. */
@@ -124,6 +132,25 @@ const EXTENSION_BY_TYPE: Record<string, string> = {
   "text/csv": ".csv",
   "text/markdown": ".md",
 };
+
+/**
+ * The extension of the file name a download gives, as Gitea and Forgejo name
+ * an attachment (`inline; filename="log.txt"`), for types the table above
+ * does not know.
+ */
+function dispositionExtension(header: string | null): string | undefined {
+  if (!header) return undefined;
+  const encoded = header.match(/filename\*\s*=\s*[^']*'[^']*'([^;]+)/i)?.[1];
+  let name = header.match(/filename\s*=\s*"?([^";]+)"?/i)?.[1];
+  if (encoded) {
+    try {
+      name = decodeURIComponent(encoded.trim());
+    } catch {
+      // Keep the plain name.
+    }
+  }
+  return name?.trim().match(EXTENSION)?.[0].toLowerCase();
+}
 
 function safeName(value: string): string {
   let decoded = value;
@@ -181,6 +208,91 @@ export function findGitHubUploads(text: string | null | undefined): GitHubUpload
   return [...found.values()];
 }
 
+/** Where a pass's uploads are kept, and how to find and fetch them. */
+export interface UploadSource {
+  /** "GitHub", or the host of a Gitea or Forgejo source, for log lines. */
+  name: string;
+  /** The distinct uploads a text links, in the order they appear. */
+  find(text: string | null | undefined): GitHubUpload[];
+  /** The Authorization header to download an upload with, when it needs one. */
+  authorization(upload: GitHubUpload): string | undefined;
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+/**
+ * The uploads of a Gitea or Forgejo source (#720): attachments on its own
+ * host, which the reader turned into full links, and GitHub uploads its texts
+ * link, which are public. The token goes along only for a private
+ * repository, only to the source's host, as for GitHub.
+ */
+export function giteaUploadSource({
+  instanceUrl,
+  token,
+  isPrivate,
+}: {
+  instanceUrl: string;
+  token: string;
+  isPrivate?: boolean | null;
+}): UploadSource {
+  const host = new URL(instanceUrl).host;
+  const attachment = new RegExp(
+    String.raw`https?:\/\/${escapeRegExp(host)}(?:\/[\w.~-]+)*\/attachments\/(${UUID})`,
+    "gi"
+  );
+  const authorization = isPrivate === true && token.trim() ? `token ${token.trim()}` : undefined;
+  return {
+    name: host,
+    find(text) {
+      if (!text) return [];
+      const found = new Map<string, { at: number; upload: GitHubUpload }>();
+      outsideCode(text, (part) => {
+        for (const match of part.matchAll(attachment)) {
+          if (!found.has(match[0])) {
+            found.set(match[0], {
+              at: match.index ?? 0,
+              upload: { url: match[0], key: match[1].toLowerCase(), hasExtension: false, from: host },
+            });
+          }
+        }
+        for (const match of part.matchAll(UPLOAD_URL)) {
+          const upload = parseGitHubUpload(match[0]);
+          if (upload && !found.has(upload.url)) found.set(upload.url, { at: match.index ?? 0, upload });
+        }
+        return part;
+      });
+      return [...found.values()].sort((a, b) => a.at - b.at).map(({ upload }) => upload);
+    },
+    authorization: (upload) => (upload.from === host ? authorization : undefined),
+  };
+}
+
+/** GitHub's uploads, with the source's token for a private repository's own; see the top of the file. */
+async function githubUploadSource(
+  octokit: Octokit | null,
+  repository: { fullName: string; isPrivate?: boolean | null }
+): Promise<UploadSource> {
+  let githubAuthorization: string | undefined;
+  if (octokit && repository.isPrivate === true) {
+    const sourceAuth = (await octokit.auth().catch(() => null)) as { type?: string; token?: string } | null;
+    if (sourceAuth?.type !== "unauthenticated" && sourceAuth?.token) {
+      githubAuthorization = `token ${sourceAuth.token}`;
+    }
+  }
+  return {
+    name: "GitHub",
+    find: findGitHubUploads,
+    authorization: (upload) =>
+      githubAuthorization &&
+      upload.url.startsWith("https://github.com/") &&
+      (!upload.repository || upload.repository === repository.fullName.toLowerCase())
+        ? githubAuthorization
+        : undefined,
+  };
+}
+
 /** The attachment holding a copy of `upload`, if the target has one. */
 export function findCopy(
   upload: GitHubUpload,
@@ -212,14 +324,27 @@ export function attachmentLink(asset: DestinationAttachment): string | null {
 /** The text with each upload that has a copy linked to the copy instead. */
 export function linkCopies(text: string, copies: Map<string, string>): string {
   if (copies.size === 0) return text;
-  return outsideCode(text, (part) =>
-    part.replace(UPLOAD_URL, (match) => {
+  // Links on a Gitea or Forgejo source (#720) end in the attachment's uuid,
+  // so they are matched as written, up to the end of the uuid.
+  const others = [...copies.keys()].filter((url) => !parseGitHubUpload(url));
+  const other = others.length
+    ? new RegExp(
+        `(?:${others
+          .sort((a, b) => b.length - a.length)
+          .map(escapeRegExp)
+          .join("|")})(?![\\w-])`,
+        "g"
+      )
+    : null;
+  return outsideCode(text, (part) => {
+    const linked = part.replace(UPLOAD_URL, (match) => {
       const upload = parseGitHubUpload(match);
       const link = upload ? copies.get(upload.url) : undefined;
       // Put back what parseGitHubUpload trimmed off the end.
       return upload && link ? `${link}${match.slice(upload.url.length)}` : match;
-    })
-  );
+    });
+    return other ? linked.replace(other, (match) => copies.get(match) ?? match) : linked;
+  });
 }
 
 /** Gitea's and Forgejo's attachment settings, from /settings/attachment. */
@@ -272,15 +397,23 @@ export interface UploadCopyCounts {
  * range. The debug line names the link, so whoever reads it can open it and
  * see the problem is on GitHub's side.
  */
-const UNAVAILABLE_ON_GITHUB: Record<number, { reason: SkipReason; words: string }> = {
-  404: { reason: "gone", words: "GitHub has no file at this link; it was deleted, or it is private (404)" },
-  410: { reason: "gone", words: "GitHub deleted the file (410)" },
-  416: {
-    reason: "broken",
-    words: "the file is broken on GitHub itself; GitHub answers 416 for it to everyone, browsers included",
-  },
-  451: { reason: "takenDown", words: "GitHub took the file down for legal reasons, such as a DMCA notice (451)" },
-};
+function unavailableAt(status: number, from: string): { reason: SkipReason; words: string } | undefined {
+  switch (status) {
+    case 404:
+      return { reason: "gone", words: `${from} has no file at this link; it was deleted, or it is private (404)` };
+    case 410:
+      return { reason: "gone", words: `${from} deleted the file (410)` };
+    case 416:
+      return {
+        reason: "broken",
+        words: `the file is broken on ${from} itself; ${from} answers 416 for it to everyone, browsers included`,
+      };
+    case 451:
+      return { reason: "takenDown", words: `${from} took the file down for legal reasons, such as a DMCA notice (451)` };
+    default:
+      return undefined;
+  }
+}
 
 /**
  * Problems with the destination itself already warned about since the app
@@ -303,13 +436,13 @@ function warnOnce(key: string, message: string): void {
  * gets its standard name: servers send their own reason text or, over
  * HTTP/2, none (#695 showed Azure's "The range specified is invalid...").
  */
-function downloadFailure(status: number): string {
+function downloadFailure(status: number, from = "GitHub"): string {
   const name = STATUS_CODES[status];
   const code = name ? `${status} ${name}` : String(status);
-  if (status === 401 || status === 403) return `GitHub refused the download (${code})`;
-  if (status === 429) return `GitHub is limiting requests right now (${code})`;
-  if (status >= 500) return `GitHub had a problem on its side (${code})`;
-  return `GitHub answered ${code}`;
+  if (status === 401 || status === 403) return `${from} refused the download (${code})`;
+  if (status === 429) return `${from} is limiting requests right now (${code})`;
+  if (status >= 500) return `${from} had a problem on its side (${code})`;
+  return `${from} answered ${code}`;
 }
 
 /** The message in a Gitea or Forgejo error body, or the start of the body. */
@@ -330,6 +463,8 @@ function countOf(n: number): string {
 export interface UploadSummaryDetails {
   /** Gitea or Forgejo. */
   destination: string;
+  /** Where the uploads are kept: GitHub when absent, or a Gitea or Forgejo host (#720). */
+  source?: string;
   /** How many issues and comments the sweep pointed at copies. */
   edited?: number;
   /** Why copies failed, in words, with how many failed for each reason. */
@@ -346,22 +481,22 @@ export interface UploadSummaryDetails {
  */
 export function describeUploadCounts(
   counts: UploadCopyCounts,
-  { destination, edited = 0, failures = new Map(), incomplete = false, sizeLimit }: UploadSummaryDetails
+  { destination, source = "GitHub", edited = 0, failures = new Map(), incomplete = false, sizeLimit }: UploadSummaryDetails
 ): string | null {
   const parts: string[] = [];
   const items = edited === 1 ? "1 issue or comment" : `${edited} issues and comments`;
   if (counts.copied > 0) {
     parts.push(
-      `Copied ${countOf(counts.copied)} uploaded on GitHub to ${destination} (${formatSize(counts.bytes)})` +
+      `Copied ${countOf(counts.copied)} uploaded on ${source} to ${destination} (${formatSize(counts.bytes)})` +
         (edited > 0 ? ` and pointed ${items} at the copies` : "")
     );
   } else if (edited > 0) {
     parts.push(`Pointed ${items} at copies made earlier`);
   }
   const kept = [
-    counts.takenDown && `${counts.takenDown} taken down by GitHub for legal reasons`,
-    counts.gone && `${counts.gone} no longer on GitHub`,
-    counts.broken && `${counts.broken} broken on GitHub itself`,
+    counts.takenDown && `${counts.takenDown} taken down by ${source} for legal reasons`,
+    counts.gone && `${counts.gone} no longer on ${source}`,
+    counts.broken && `${counts.broken} broken on ${source} itself`,
     counts.tooLarge && `${counts.tooLarge} too large${sizeLimit ? ` (over ${sizeLimit})` : ""}`,
     counts.notAllowed && `${counts.notAllowed} of a type ${destination} does not accept`,
     counts.attachmentsOff && `${counts.attachmentsOff} because attachments are turned off on ${destination}`,
@@ -369,7 +504,7 @@ export function describeUploadCounts(
   const keptTotal =
     counts.takenDown + counts.gone + counts.broken + counts.tooLarge + counts.notAllowed + counts.attachmentsOff;
   if (keptTotal > 0) {
-    parts.push(`${countOf(keptTotal)} ${keptTotal === 1 ? "stays" : "stay"} linked to GitHub: ${kept.join(", ")}`);
+    parts.push(`${countOf(keptTotal)} ${keptTotal === 1 ? "stays" : "stay"} linked to ${source}: ${kept.join(", ")}`);
   }
   if (counts.failed > 0) {
     const reasons = [...failures];
@@ -411,6 +546,8 @@ export interface UploadCopier {
 export interface UploadCopierOptions {
   config: Partial<Config>;
   octokit: Octokit | null;
+  /** Where the uploads are kept; GitHub, through `octokit`, when absent. */
+  uploadsFrom?: UploadSource;
   /** The source repository: whether it is private decides if the token goes along. */
   repository: { fullName: string; isPrivate?: boolean | null };
   giteaOwner: string;
@@ -450,6 +587,7 @@ interface SweptComment {
 export async function createUploadCopier({
   config,
   octokit,
+  uploadsFrom,
   repository: source,
   giteaOwner,
   giteaRepoName,
@@ -469,13 +607,7 @@ export async function createUploadCopier({
     (normalizeUploadMaxSizeMb(config.giteaConfig.uploadMaxSizeMb) ?? DEFAULT_UPLOAD_MAX_SIZE_MB) * 1024 * 1024;
 
   // Only a private repository's uploads need the token; see the top of the file.
-  let githubAuthorization: string | undefined;
-  if (octokit && source.isPrivate === true) {
-    const sourceAuth = (await octokit.auth().catch(() => null)) as { type?: string; token?: string } | null;
-    if (sourceAuth?.type !== "unauthenticated" && sourceAuth?.token) {
-      githubAuthorization = `token ${sourceAuth.token}`;
-    }
-  }
+  const uploadSource = uploadsFrom ?? (await githubUploadSource(octokit, source));
 
   let settings: Promise<AttachmentSettings> | undefined;
   const loadSettings = () =>
@@ -526,7 +658,7 @@ export async function createUploadCopier({
   const skip = (upload: GitHubUpload, reason: SkipReason, message: string) => {
     skipped.set(upload.url, reason);
     counts[reason]++;
-    console.debug(`[Uploads] Kept the GitHub link for ${upload.url}: ${message}`);
+    console.debug(`[Uploads] Kept the ${upload.from ?? "GitHub"} link for ${upload.url}: ${message}`);
   };
 
   /** Downloads one upload, attaches it to the target, and returns the attachment. */
@@ -536,7 +668,7 @@ export async function createUploadCopier({
     if (!destination.enabled) {
       warnOnce(
         `attachments-off ${instance}`,
-        `[Uploads] Attachments are turned off on ${destinationName}, so uploaded files stay linked to GitHub. ` +
+        `[Uploads] Attachments are turned off on ${destinationName}, so uploaded files stay linked to ${uploadSource.name}. ` +
           `They are turned on with ENABLED = true under [attachment] in ${destinationName}'s app.ini`
       );
       skip(upload, "attachmentsOff", `attachments are turned off on ${destinationName}`);
@@ -544,6 +676,8 @@ export async function createUploadCopier({
     }
     const maxBytes = Math.min(ownLimit, destination.maxBytes ?? Infinity);
     sizeLimit = maxBytes;
+    const from = upload.from ?? "GitHub";
+    const authorization = uploadSource.authorization(upload);
 
     let tempDir: string | undefined;
     let body: MultipartFileBody | undefined;
@@ -556,14 +690,7 @@ export async function createUploadCopier({
           const response = await guardedFetch(
             upload.url,
             {
-              headers: {
-                Accept: "*/*",
-                ...(githubAuthorization &&
-                upload.url.startsWith("https://github.com/") &&
-                (!upload.repository || upload.repository === source.fullName.toLowerCase())
-                  ? { Authorization: githubAuthorization }
-                  : {}),
-              },
+              headers: { Accept: "*/*", ...(authorization ? { Authorization: authorization } : {}) },
               signal,
             },
             { fetchImpl: doFetch }
@@ -579,11 +706,12 @@ export async function createUploadCopier({
             }
             const extension =
               finalPath.match(EXTENSION)?.[0].toLowerCase() ??
-              EXTENSION_BY_TYPE[contentType.split(";")[0].trim().toLowerCase()];
+              EXTENSION_BY_TYPE[contentType.split(";")[0].trim().toLowerCase()] ??
+              dispositionExtension(response.headers.get("content-disposition"));
             if (!extension) {
               throw new UploadSkipped(
                 "notAllowed",
-                `GitHub did not say what kind of file it is (${contentType || "no type given"}), so it would have no file extension on ${destinationName}`
+                `${from} did not say what kind of file it is (${contentType || "no type given"}), so it would have no file extension on ${destinationName}`
               );
             }
             name = `${upload.key}${extension}`;
@@ -601,11 +729,11 @@ export async function createUploadCopier({
         filePath
       );
       if (!download.ok) {
-        const unavailable = UNAVAILABLE_ON_GITHUB[download.status];
+        const unavailable = unavailableAt(download.status, from);
         if (unavailable) {
           skip(upload, unavailable.reason, unavailable.words);
         } else {
-          const why = downloadFailure(download.status);
+          const why = downloadFailure(download.status, from);
           failed(target, why, `Could not download ${upload.url}: ${why}`);
         }
         return null;
@@ -647,12 +775,12 @@ export async function createUploadCopier({
       } else if (error instanceof DownloadLimitError && /^Larger than/.test(error.message)) {
         skip(upload, "tooLarge", `the file is ${error.message.replace(/^Larger/, "larger")}, the size limit for copies`);
       } else if (error instanceof OutboundUrlError) {
-        skip(upload, "gone", `GitHub sent the download to an address the app does not fetch from (${error.message})`);
+        skip(upload, "gone", `${from} sent the download to an address the app does not fetch from (${error.message})`);
       } else {
         const message = error instanceof Error ? error.message : String(error);
         const why =
           error instanceof DownloadLimitError
-            ? "the download from GitHub stalled or took too long"
+            ? `the download from ${from} stalled or took too long`
             : `of an error (${message})`;
         failed(target, why, `Could not copy ${upload.url}: ${message}`);
       }
@@ -664,7 +792,7 @@ export async function createUploadCopier({
   };
 
   const rewrite = async (text: string, target: UploadTarget): Promise<string> => {
-    const uploads = findGitHubUploads(text);
+    const uploads = uploadSource.find(text);
     if (uploads.length === 0) return text;
     let assets = target.assets;
     if (!Array.isArray(assets)) {
@@ -713,6 +841,7 @@ export async function createUploadCopier({
     const summarize = (pointed = 0, incomplete = false) => {
       const summary = describeUploadCounts(counts, {
         destination: destinationName,
+        source: uploadSource.name,
         edited: pointed,
         failures,
         incomplete,
@@ -767,7 +896,7 @@ export async function createUploadCopier({
     };
     const relinkIssue = async (issue: SweptIssue) => {
       seen.issues.add(issue.number);
-      if (!byMirror(issue) || !MIRRORED_ISSUE_TITLE.test(issue.title ?? "") || findGitHubUploads(issue.body).length === 0) {
+      if (!byMirror(issue) || !MIRRORED_ISSUE_TITLE.test(issue.title ?? "") || uploadSource.find(issue.body).length === 0) {
         return;
       }
       await relink({ kind: "issue", number: issue.number, assets: issue.assets }, String(issue.body), `${base}/issues/${issue.number}`);
@@ -775,7 +904,7 @@ export async function createUploadCopier({
     const relinkComment = async (comment: SweptComment) => {
       seen.comments.add(comment.id);
       const body = String(comment.body ?? "");
-      if (!byMirror(comment) || !MIRRORED_COMMENT.test(body) || findGitHubUploads(body).length === 0) return;
+      if (!byMirror(comment) || !MIRRORED_COMMENT.test(body) || uploadSource.find(body).length === 0) return;
       await relink({ kind: "comment", id: comment.id, assets: comment.assets }, body, `${base}/issues/comments/${comment.id}`);
     };
     /** One item by itself: its data, null when it is gone, undefined when it could not be read. */

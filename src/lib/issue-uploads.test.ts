@@ -15,6 +15,7 @@ import {
   createUploadCopier,
   describeUploadCounts,
   findGitHubUploads,
+  giteaUploadSource,
   linkCopies,
   parseGitHubUpload,
   type DestinationAttachment,
@@ -54,6 +55,17 @@ interface FakeComment {
   updatedAt: number;
 }
 
+const FORGE = "https://forge.example.com";
+const FORGE_TOKEN = "forge-source-token";
+
+/** A file kept on the Forgejo source, served the way Forgejo serves attachments. */
+interface FakeForgeFile {
+  name: string;
+  contentType?: string;
+  /** Answer 404 unless the source's token comes along. */
+  private?: boolean;
+}
+
 interface FakeUpload {
   status?: number;
   contentType?: string;
@@ -64,12 +76,14 @@ interface FakeUpload {
 
 function fakeWorld({
   uploads = {},
+  forgeFiles = {},
   issues = [],
   comments = [],
   settings = { enabled: true, allowed_types: ".gif,.jpeg,.jpg,.mp4,.png,.txt,.zip", max_size: 100 },
   accountStatus = 200,
 }: {
   uploads?: Record<string, FakeUpload>;
+  forgeFiles?: Record<string, FakeForgeFile>;
   issues?: FakeIssue[];
   comments?: FakeComment[];
   settings?: { enabled: boolean; allowed_types: string; max_size: number };
@@ -94,6 +108,20 @@ function fakeWorld({
         return new Response("Not Found", { status: 404 });
       }
       return new Response(null, { status: 302, headers: { location: `${STORAGE}/1/${url.pathname.split("/").pop()}?sig=1` } });
+    }
+    if (url.origin === FORGE) {
+      const file = forgeFiles[url.pathname.split("/").pop()!];
+      if (!file || (file.private && headers.get("authorization") !== `token ${FORGE_TOKEN}`)) {
+        return new Response("Not Found", { status: 404 });
+      }
+      return new Response(new Uint8Array(4), {
+        status: 200,
+        headers: {
+          "content-type": file.contentType ?? "application/octet-stream",
+          "content-disposition": `inline; filename="${file.name}"; filename*=UTF-8''${encodeURIComponent(file.name)}`,
+          "content-length": "4",
+        },
+      });
     }
     if (url.origin === STORAGE) {
       const upload = uploads[url.pathname.split("/").pop()!]!;
@@ -387,6 +415,72 @@ describe.skipIf(!isChild)("copying uploads", () => {
 
     expect(await uploads.rewrite(UPLOAD_A, { kind: "issue", number: 1, assets: [] })).toBe(UPLOAD_A);
     expect(world.requests.every((request) => origin(request.url) === GITEA)).toBe(true);
+  });
+});
+
+describe.skipIf(!isChild)("uploads from a Gitea or Forgejo source (#720)", () => {
+  const forgeLink = (uuid: string) => `${FORGE}/attachments/${uuid}`;
+  const issue = (): FakeIssue => ({ number: 1, title: "[GH-ISSUE #1] Crash", body: "", assets: [], updatedAt: Date.now() });
+
+  async function forgeCopier(world: ReturnType<typeof fakeWorld>, isPrivate: boolean) {
+    globalThis.fetch = world.handler as typeof fetch;
+    return createUploadCopier({
+      config,
+      octokit: null,
+      uploadsFrom: giteaUploadSource({ instanceUrl: FORGE, token: FORGE_TOKEN, isPrivate }),
+      repository: { fullName: "acme/demo", isPrivate },
+      giteaOwner: "mirror",
+      giteaRepoName: "demo",
+      fetchImpl: world.handler as typeof fetch,
+    });
+  }
+
+  it("finds the source's attachments and GitHub uploads, in order, and none on other hosts or in code", () => {
+    const source = giteaUploadSource({ instanceUrl: FORGE, token: FORGE_TOKEN, isPrivate: false });
+    const found = source.find(
+      `![a](${UPLOAD_A}) [log](${forgeLink(UUID_B)}) ${FORGE}/acme/demo/attachments/${UUID_A} ` +
+        `https://other.example.com/attachments/${UUID_A} \`${forgeLink(UUID_A)}\``
+    );
+    expect(found.map((upload) => [upload.url, upload.key, upload.from])).toEqual([
+      [UPLOAD_A, UUID_A, undefined],
+      [forgeLink(UUID_B), UUID_B, "forge.example.com"],
+      [`${FORGE}/acme/demo/attachments/${UUID_A}`, UUID_A, "forge.example.com"],
+    ]);
+    expect(source.name).toBe("forge.example.com");
+  });
+
+  it("copies an attachment, naming it from the file name Forgejo gives, with the token for a private repository only", async () => {
+    const world = fakeWorld({
+      forgeFiles: { [UUID_B]: { name: "eden_log.txt.old.zip", private: true } },
+      issues: [issue()],
+    });
+    const uploads = await forgeCopier(world, true);
+    const text = await uploads.rewrite(`[log](${forgeLink(UUID_B)})`, { kind: "issue", number: 1, assets: [] });
+    expect(world.issues[0].assets.map((asset) => asset.name)).toEqual([`${UUID_B}.zip`]);
+    expect(text).toBe(`[log](/attachments/${world.issues[0].assets[0].uuid})`);
+    const forge = world.requests.find((request) => origin(request.url) === FORGE);
+    expect(forge?.authorization).toBe(`token ${FORGE_TOKEN}`);
+
+    // A public repository's links get no token, so a private file stays linked.
+    const publicWorld = fakeWorld({ forgeFiles: { [UUID_B]: { name: "log.zip", private: true } }, issues: [issue()] });
+    const lines = captureLogs();
+    const publicCopier = await forgeCopier(publicWorld, false);
+    expect(await publicCopier.rewrite(forgeLink(UUID_B), { kind: "issue", number: 1, assets: [] })).toBe(forgeLink(UUID_B));
+    expect(publicWorld.requests.filter((request) => request.authorization === `token ${FORGE_TOKEN}`)).toEqual([]);
+    expect(lines.debug.join("\n")).toContain(
+      `Kept the forge.example.com link for ${forgeLink(UUID_B)}: forge.example.com has no file at this link`
+    );
+  });
+
+  it("names the source in the summary line", () => {
+    const summary = describeUploadCounts(
+      { copied: 1, bytes: 2048, tooLarge: 0, notAllowed: 0, attachmentsOff: 0, gone: 1, takenDown: 0, broken: 0, failed: 0 },
+      { destination: "Forgejo", source: "forge.example.com" }
+    );
+    expect(summary).toBe(
+      "Copied 1 file uploaded on forge.example.com to Forgejo (2 KB). " +
+        "1 file stays linked to forge.example.com: 1 no longer on forge.example.com. LOG_LEVEL=debug lists each file"
+    );
   });
 });
 

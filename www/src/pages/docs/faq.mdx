@@ -10,7 +10,7 @@ description: Common questions about Gitea Mirror, from what it mirrors and how o
 
 ### What is Gitea Mirror?
 
-A self-hosted web app that copies repositories from GitHub, GitLab, Gitea, Forgejo, Gitee (beta) or any git URL into a Gitea or Forgejo server you run, and keeps them in sync on a schedule. From GitHub it also copies issues, pull requests, releases, wikis and LFS objects; other sources carry less, see below. It can also push copies to GitHub or GitLab, in beta.
+A self-hosted web app that copies repositories from GitHub, GitLab, Gitea, Forgejo, Gitee (beta) or any git URL into a Gitea or Forgejo server you run, and keeps them in sync on a schedule. From GitHub, Gitea and Forgejo it also copies issues, pull requests, releases, wikis and LFS objects; other sources carry less, see below. It can also push copies to GitHub or GitLab, in beta.
 
 ### Is it free?
 
@@ -48,7 +48,7 @@ It is a community project with no support contract, no SLA and no compliance cer
 
 ### Does it mirror issues, pull requests and releases?
 
-From GitHub, yes: issues with their comments, labels and milestones, pull requests, releases with their files, wikis, security advisories, discussions and container images, each behind a switch in **Mirror Content** on the Mirroring tab. Gitea, Forgejo and Codeberg sources also mirror releases and their files. GitLab sources carry the code, the wiki and LFS objects. Git URL sources carry the code. The [table on the Sources page](/docs/sources/#what-each-source-can-mirror) lists every combination.
+From GitHub, yes: issues with their comments, labels and milestones, pull requests, releases with their files, wikis, security advisories, discussions and container images, each behind a switch in **Mirror Content** on the Mirroring tab. Gitea, Forgejo and Codeberg sources also mirror issues with their comments, labels and milestones, pull requests, uploaded files, and releases with their files. GitLab sources carry the code, the wiki and LFS objects. Git URL sources carry the code. The [table on the Sources page](/docs/sources/#what-each-source-can-mirror) lists every combination.
 
 ### How do pull requests show up?
 
@@ -68,7 +68,7 @@ Yes, on Gitea and Forgejo destinations. Turn on LFS in **Mirror Content**, and t
 
 ### Can it mirror private repositories?
 
-Yes, everything the token can see. Use a GitHub classic token with `repo` and `read:org`, a GitLab token with `read_api` and `read_repository`, or a Gitea or Forgejo token with `read:repository`, `read:user` and `read:organization`. GitLab internal projects are mirrored as private. See [Tokens and permissions](/docs/tokens/).
+Yes, everything the token can see. Use a GitHub classic token with `repo` and `read:org`, a GitLab token with `read_api` and `read_repository`, or a Gitea or Forgejo token with `read:repository`, `read:user` and `read:organization`, plus `read:issue` for issues and pull requests. GitLab internal projects are mirrored as private. See [Tokens and permissions](/docs/tokens/).
 
 ### Can it push to GitHub or GitLab?
 

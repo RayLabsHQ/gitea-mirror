@@ -69,7 +69,7 @@ const de: SiteText = {
   hero: {
     title: ['Deine Repos.', 'Auf deinem Server.'],
     tagline: 'Sichere GitHub und GitLab in deinem eigenen Gitea oder Forgejo.',
-    lede: 'Gitea Mirror kopiert deine Repositories auf einen Server, den du betreibst, und hält sie nach Zeitplan synchron. Von GitHub bringt es außerdem Issues, Pull Requests, Releases, Wikis und LFS mit.',
+    lede: 'Gitea Mirror kopiert deine Repositories auf einen Server, den du betreibst, und hält sie nach Zeitplan synchron. Von GitHub, Gitea und Forgejo bringt es außerdem Issues, Pull Requests, Releases, Wikis und LFS mit.',
     install: 'Mit Docker installieren',
     github: 'Auf GitHub ansehen',
     license: 'Kostenlos und Open Source unter AGPL-3.0.',

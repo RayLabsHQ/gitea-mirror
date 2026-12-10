@@ -40,7 +40,7 @@ A personal access token with `read_api` and `read_repository`. Without a token, 
 
 ## Gitea, Forgejo and Codeberg sources
 
-An access token with `read:repository`, `read:user` and `read:organization` (in Gitea and Forgejo: Settings, Applications). Without a token, only the configured user's public repositories and stars are visible. Releases are read with this token too.
+An access token with `read:repository`, `read:user` and `read:organization` (in Gitea and Forgejo: Settings, Applications), plus `read:issue` to mirror issues, pull requests, labels and milestones. Gitea and Forgejo check that scope even for public repositories, so a token without it stops those copies, and the log names the missing scope. Without a token, only the configured user's public repositories and stars are visible. Releases are read with this token too.
 
 ## Gitee source (beta)
 
