@@ -12,7 +12,7 @@ canonical: "https://gitea-mirror.raylabs.io/de/use-cases/sync-github-to-self-hos
 
 Vielleicht arbeitest du jeden Tag auf GitHub mit anderen zusammen, willst aber eine Kopie in einem Gitea im eigenen LAN, die du selbst kontrollierst. Gitea Mirror verbindet beides: Es verfolgt Besitzer, erkennt neue Repositories automatisch, spiegelt Metadaten und hält eine lokale Instanz nur Minuten hinter dem Original, ganz ohne selbst geschriebene Cron-Jobs.
 
-GitHub nach Gitea ist der Standardweg und am besten getestet. Liegt dein Code woanders, funktioniert dasselbe Setup mit einer [GitLab-Quelle](/de/use-cases/mirror-gitlab-to-gitea/) oder einer [Quelle auf Codeberg, Forgejo oder Gitea](/de/use-cases/backup-codeberg-forgejo-repositories/). Der Unterschied: Issues und Pull Requests werden nur von GitHub gelesen, Releases nur von GitHub, Gitea und Forgejo.
+GitHub nach Gitea ist der Standardweg und am besten getestet. Liegt dein Code woanders, funktioniert dasselbe Setup mit einer [GitLab-Quelle](/de/use-cases/mirror-gitlab-to-gitea/) oder einer [Quelle auf Codeberg, Forgejo oder Gitea](/de/use-cases/backup-codeberg-forgejo-repositories/). Der Unterschied: Releases werden nicht von GitLab gelesen, Sicherheitshinweise, Diskussionen und Container-Images nur von GitHub.
 
 ## Voraussetzungen
 

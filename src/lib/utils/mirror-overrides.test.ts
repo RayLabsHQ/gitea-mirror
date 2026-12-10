@@ -883,20 +883,43 @@ describe("resolveMirrorOptions for non-GitHub sources", () => {
     },
   } as any;
 
-  test("a GitLab repository keeps code, wiki and LFS but no issue metadata", () => {
+  test("a Gitee or plain git repository keeps code, wiki and LFS but no issue metadata", () => {
+    for (const sourceProvider of ["gitee", "git"]) {
+      const resolved = resolveOptionsForSource({
+        config,
+        repository: { isStarred: false, mirrorOverrides: null, sourceProvider } as any,
+      });
+      expect(resolved.lfs).toBe(true);
+      expect(resolved.wiki).toBe(true);
+      for (const key of [...ISSUE_METADATA_KEYS, ...GITHUB_ONLY_METADATA_KEYS]) {
+        expect(resolved[key]).toBe(false);
+      }
+    }
+  });
+
+  // #726: GitLab answers the issue, pull request, label and milestone calls
+  // through its own API.
+  test("a GitLab repository keeps issue metadata, and loses releases and what only GitHub has", () => {
     const resolved = resolveOptionsForSource({
-      config,
+      config: { giteaConfig: { ...config.giteaConfig, mirrorUploads: true, mirrorDiscussions: true } } as any,
       repository: { isStarred: false, mirrorOverrides: null, sourceProvider: "gitlab" } as any,
     });
     expect(resolved.lfs).toBe(true);
     expect(resolved.wiki).toBe(true);
-    for (const key of [...ISSUE_METADATA_KEYS, ...GITHUB_ONLY_METADATA_KEYS]) {
+    expect(resolved.mirrorMetadata).toBe(true);
+    expect(resolved.mirrorIssues).toBe(true);
+    expect(resolved.mirrorPullRequests).toBe(true);
+    expect(resolved.mirrorLabels).toBe(true);
+    expect(resolved.mirrorMilestones).toBe(true);
+    expect(resolved.mirrorUploads).toBe(true);
+    expect(resolved.mirrorReleases).toBe(false);
+    for (const key of GITHUB_ONLY_METADATA_KEYS) {
       expect(resolved[key]).toBe(false);
     }
   });
 
   test("the clamp outranks a per repository override", () => {
-    for (const sourceProvider of ["gitlab", "gitee", "git"]) {
+    for (const sourceProvider of ["gitee", "git"]) {
       const resolved = resolveOptionsForSource({
         config,
         repository: {
@@ -908,11 +931,13 @@ describe("resolveMirrorOptions for non-GitHub sources", () => {
       expect(resolved.mirrorIssues).toBe(false);
       expect(resolved.mirrorDiscussions).toBe(false);
     }
-    const gitea = resolveOptionsForSource({
-      config,
-      repository: { isStarred: false, mirrorOverrides: { mirrorDiscussions: true }, sourceProvider: "gitea" } as any,
-    });
-    expect(gitea.mirrorDiscussions).toBe(false);
+    for (const sourceProvider of ["gitea", "gitlab"]) {
+      const resolved = resolveOptionsForSource({
+        config,
+        repository: { isStarred: false, mirrorOverrides: { mirrorDiscussions: true }, sourceProvider } as any,
+      });
+      expect(resolved.mirrorDiscussions).toBe(false);
+    }
   });
 
   test("rows without a source provider are GitHub rows and stay untouched", () => {
@@ -975,7 +1000,7 @@ describe("resolveMirrorOptions for non-GitHub sources", () => {
     }
   });
 
-  test("a GitLab repository still has releases and every other metadata flag clamped", () => {
+  test("a GitLab repository has releases clamped even when its override asks for them", () => {
     const resolved = resolveOptionsForSource({
       config,
       repository: {
@@ -985,7 +1010,7 @@ describe("resolveMirrorOptions for non-GitHub sources", () => {
       } as any,
     });
     expect(resolved.mirrorReleases).toBe(false);
-    for (const key of [...ISSUE_METADATA_KEYS, ...GITHUB_ONLY_METADATA_KEYS]) {
+    for (const key of GITHUB_ONLY_METADATA_KEYS) {
       expect(resolved[key]).toBe(false);
     }
   });

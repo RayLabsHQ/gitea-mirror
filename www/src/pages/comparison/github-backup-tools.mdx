@@ -26,7 +26,7 @@ A copy somewhere else covers losing access, takedowns and outages. Against mista
 | Cost | Free, plus your hardware | Subscription | Included with GitHub | Free |
 | Who runs it | You | The provider | You | You |
 | Code, branches, tags | Yes | Yes | Yes | Yes |
-| Issues, pull requests, releases | Yes, from GitHub | Usually | Through exports | No |
+| Issues, pull requests, releases | Yes, from GitHub, Gitea and Forgejo, and from GitLab all but releases | Usually | Through exports | No |
 | New repositories found on their own | Yes | Usually | No | No |
 | Browse the copy | Gitea's web interface | The provider's interface | Archive files | Bare repositories |
 | Works for GitLab and Codeberg | Yes | Depends on the provider | No | Yes, code only |
@@ -35,7 +35,7 @@ A copy somewhere else covers losing access, takedowns and outages. Against mista
 
 ## Gitea Mirror
 
-A self-hosted web app. It creates pull mirrors on a Gitea or Forgejo server you run, keeps them in sync on a schedule, and copies wikis and LFS objects. From GitHub it also copies issues, pull requests, labels, milestones and releases, and from Gitea and Forgejo releases. Sources are GitHub, GitLab, Gitea, Forgejo and Codeberg, plus plain git hosts in beta. It can also push copies to GitHub or GitLab, in beta.
+A self-hosted web app. It creates pull mirrors on a Gitea or Forgejo server you run, keeps them in sync on a schedule, and copies wikis and LFS objects. From GitHub, Gitea and Forgejo it also copies issues, pull requests, labels, milestones and releases, and from GitLab all of those but releases. Sources are GitHub, GitLab, Gitea, Forgejo and Codeberg, plus plain git hosts in beta. It can also push copies to GitHub or GitLab, in beta.
 
 **Good fit:** homelabs, independent developers and small teams who already run Gitea or Forgejo, or are happy to.
 
@@ -51,7 +51,7 @@ A self-hosted web app. It creates pull mirrors on a Gitea or Forgejo server you 
 
 - You run the server, the backups of its data directory and the updates.
 - Community support only: no SLA and no compliance certifications.
-- Issues and pull requests are read from GitHub, Gitea and Forgejo, not from GitLab. Pull requests arrive as issues, because Gitea's API can't import existing pull requests.
+- Issues and pull requests are read from GitHub, GitLab, Gitea and Forgejo. Pull requests and merge requests arrive as issues, because Gitea's API can't import existing pull requests.
 
 ## Hosted backup services
 

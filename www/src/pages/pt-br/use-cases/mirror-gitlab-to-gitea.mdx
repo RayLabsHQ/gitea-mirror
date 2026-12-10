@@ -33,7 +33,7 @@ Se você já importou repositórios do GitHub, a lista mostra um aviso de bloque
 
 No GitLab, vá em **Preferências → Tokens de acesso** e adicione um token com `read_api` e `read_repository`. Cole-o no campo de token e clique em **Testar**. O teste chama a instância selecionada com esse token e diz se ele consegue ver a sua conta.
 
-Para projetos públicos você pode dispensar o token. Sem ele, o Gitea Mirror só vê os projetos públicos do usuário configurado, mais os projetos com estrela dele, e adicionar um único projeto público pela URL continua funcionando.
+Para projetos públicos você pode dispensar o token. Sem ele, o Gitea Mirror só vê os projetos públicos do usuário configurado, mais os projetos com estrela dele, e adicionar um único projeto público pela URL continua funcionando. Issues e merge requests precisam do token, porém: o GitLab só mostra os comentários, etiquetas e marcos deles a um token, mesmo em projetos públicos.
 
 ### 3. Importe os projetos
 
@@ -58,7 +58,9 @@ Dois detalhes menores:
 
 O lado do Git está completo. Código, todos os branches e tags, a wiki quando ativada e os objetos LFS são espelhados para o GitLab exatamente como para o GitHub, e sincronização agendada, importação automática, limpeza de projetos excluídos na origem, projetos com estrela e projetos privados funcionam.
 
-O lado dos metadados ainda não cobre o GitLab. Issues, merge requests, etiquetas, marcos e releases ainda não são lidos da API do GitLab, então esses interruptores ficam desativados na página de configuração e a etapa de espelhamento os pula. A detecção de force push também depende da API do GitHub e não está disponível para origens GitLab. O [roteiro de issues e pull requests](/pt-br/use-cases/mirror-github-issues-pull-requests/) não se aplica a origens GitLab.
+Issues e merge requests também vêm. As issues trazem seus comentários, etiquetas e marcos, e os merge requests suas branches, commits, arquivos alterados, comentários, aprovações e comentários em linhas de código. Eles são lidos da API do GitLab com o token da origem e escritos no Gitea do mesmo jeito que os do GitHub, nomeando a instância: `Originally created by @alice on gitlab.com`. Cada merge request vira uma issue com o título `[PR #n]`, ao lado das issues com o título `[GH-ISSUE #n]`, então a issue #5 e o merge request !5 chegam os dois. Issues confidenciais e notas internas ficam de fora, porque no GitLab só os membros do projeto as veem e o espelho pode ser público. Com **Imagens e arquivos enviados** ligado, os arquivos enviados em issues e merge requests também são copiados para o espelho. Ligue **Issues**, **Pull requests**, **Etiquetas** e **Marcos** em **Metadados do repositório**, na aba Espelhamento; o [roteiro de issues e pull requests](/pt-br/use-cases/mirror-github-issues-pull-requests/) também vale para origens GitLab.
+
+As releases ainda não são lidas do GitLab. A detecção de force push depende da API do GitHub e não está disponível para origens GitLab.
 
 ## Várias origens ao mesmo tempo
 
@@ -93,9 +95,9 @@ Sim. Uma conta pode conectar várias origens, então adicione o GitLab ao lado d
 
 Um GitLab auto-hospedado movimentado pode precisar de mais de 30 segundos para montar uma página com 100 projetos. O Gitea Mirror então pede 50, 20 e por fim 10 de cada vez, e a importação termina, mas toda execução paga primeiro por esses tempos esgotados. Defina `GITLAB_PAGE_SIZE=20` (ou o valor que responder rápido para você) para começar direto daí.
 
-### Os merge requests vão ser espelhados algum dia?
+### Os merge requests são espelhados?
 
-Ler os merge requests da API do GitLab é o próximo passo natural agora que o caminho do código está estável. Acompanhe as [issues no GitHub](https://github.com/RayLabsHQ/gitea-mirror/issues) para ver o progresso.
+Sim. Cada merge request vira uma issue com o título `[PR #n]`, com suas branches, commits, arquivos alterados, comentários, aprovações e comentários em linhas, porque o Gitea não consegue guardar um pull request de outro servidor. Ligue **Pull requests** em **Metadados do repositório**, e a próxima sincronização os traz.
 
 ## Guias relacionados
 

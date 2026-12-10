@@ -12,7 +12,7 @@ canonical: "https://gitea-mirror.raylabs.io/zh-cn/use-cases/sync-github-to-self-
 
 您可能每天仍在 GitHub 上协作，同时又想在局域网里有一份自己掌控的 Gitea 副本。Gitea Mirror 把两者连接起来：它跟踪所属者、自动发现仓库、镜像元数据，让本地实例只比上游落后几分钟，不需要手写 cron 任务。
 
-从 GitHub 到 Gitea 是默认路径，也是测试最充分的路径。如果您的代码在别处，同样的设置也适用于 [GitLab 源平台](/zh-cn/use-cases/mirror-gitlab-to-gitea/)或 [Codeberg、Forgejo 或 Gitea 源平台](/zh-cn/use-cases/backup-codeberg-forgejo-repositories/)，区别在于 Issue 和 Pull Request 只从 GitHub 读取，Release 只从 GitHub、Gitea 和 Forgejo 读取。
+从 GitHub 到 Gitea 是默认路径，也是测试最充分的路径。如果您的代码在别处，同样的设置也适用于 [GitLab 源平台](/zh-cn/use-cases/mirror-gitlab-to-gitea/)或 [Codeberg、Forgejo 或 Gitea 源平台](/zh-cn/use-cases/backup-codeberg-forgejo-repositories/)，区别在于不会从 GitLab 读取 Release，安全公告、讨论和容器镜像只从 GitHub 读取。
 
 ## 准备工作
 

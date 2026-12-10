@@ -27,27 +27,24 @@
  */
 import type { Octokit } from "@octokit/rest";
 import { SourceApiError, sourceFetch, withQuery } from "./http";
+import {
+  byTime,
+  isoTime,
+  listEndpoint,
+  markdownText,
+  metadataClient,
+  type Params,
+  type Query,
+} from "./metadata-client";
 import type { SourceConnection } from "./types";
+
+export { metadataSourceName } from "./metadata-client";
 
 /** Gitea caps page size at MAX_RESPONSE_ITEMS, 50 by default. */
 const PAGE_SIZE = 50;
 const MAX_PAGES = 1000;
 /** Pull requests whose reviews are kept from the conversation call for the line comments call. */
 const REVIEW_CACHE_SIZE = 32;
-
-const SOURCE_NAME = Symbol.for("gitea-mirror.metadata-source-name");
-
-/**
- * Where the issues a metadata client reads are kept, for the text written
- * with them: "GitHub", or the host of a Gitea or Forgejo instance.
- */
-export function metadataSourceName(client: unknown): string {
-  const name = (client as { [SOURCE_NAME]?: unknown } | null | undefined)?.[SOURCE_NAME];
-  return typeof name === "string" ? name : "GitHub";
-}
-
-type Query = Record<string, string | number | boolean | undefined>;
-type Params = Record<string, any>;
 
 interface GiteaUser {
   login?: string;
@@ -180,10 +177,6 @@ const UUID = String.raw`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
 /** An upload linked by path, as Gitea and Forgejo write a pasted file. */
 const ATTACHMENT_PATH = new RegExp(String.raw`(^|[\s("'=])(\/(?:[\w.~-]+\/)*attachments\/${UUID})`, "gi");
 
-function markdownText(text: string): string {
-  return text.replace(/([\\[\]])/g, "\\$1");
-}
-
 /**
  * A text from the source with its upload links made full links, and the
  * files the text does not link listed at the end. Null stays null when there
@@ -204,19 +197,6 @@ export function sourceText(
     .map((asset) => `- [${markdownText(asset.name || asset.uuid!)}](${asset.browser_download_url})`)
     .join("\n");
   return `${text}${text.trim() ? "\n\n" : ""}**Attachments**\n\n${list}`;
-}
-
-/** A time as GitHub writes it, in UTC without milliseconds. */
-function isoTime(value: string | null | undefined): string | null {
-  if (!value) return null;
-  const ms = Date.parse(value);
-  return Number.isFinite(ms) ? new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z") : null;
-}
-
-function byTime(field: string, direction: unknown) {
-  const sign = direction === "asc" ? 1 : -1;
-  return (a: Params, b: Params) =>
-    sign * ((Date.parse(a[field]) || 0) - (Date.parse(b[field]) || 0) || (a.number ?? a.id ?? 0) - (b.number ?? b.id ?? 0));
 }
 
 const REVIEW_STATES: Record<string, string> = {
@@ -429,13 +409,6 @@ class MetadataReader {
   }
 }
 
-type Endpoint = ((params: Params) => Promise<{ data: any }>) & { readAll?: (params: Params) => Promise<any[]> };
-
-/** A list endpoint: read whole by `paginate`, and by a direct call too. */
-function listEndpoint(readAll: (params: Params) => Promise<any[]>): Endpoint {
-  return Object.assign(async (params: Params) => ({ data: await readAll(params) }), { readAll });
-}
-
 /**
  * An Octokit stand-in for one Gitea or Forgejo source, with the members the
  * issue, pull request, label and milestone passes use.
@@ -530,72 +503,64 @@ export function createGiteaMetadataClient(connection: SourceConnection): Octokit
   const sortedIssues = (listed: Params[], params: Params) =>
     listed.sort(byTime(params.sort === "updated" ? "updated_at" : "created_at", params.direction ?? "desc"));
 
-  const client = {
-    [SOURCE_NAME]: new URL(connection.url).host,
-    paginate: async (endpoint: Endpoint, params?: Params, map?: (response: { data: any[] }, done: () => void) => any[]) => {
-      const items = endpoint.readAll ? await endpoint.readAll(params ?? {}) : (await endpoint(params ?? {})).data;
-      return map ? map({ data: items }, () => {}) : items;
+  return metadataClient(new URL(connection.url).host, {
+    issues: {
+      listForRepo: listEndpoint(async (params) => {
+        const listed = await reader.list<GiteaIssue>(`${reader.repoPath(params)}/issues`, {
+          state: params.state ?? "open",
+          since: params.since,
+        });
+        return sortedIssues(listed.map((issue) => reader.issue(issue)), params);
+      }),
+      listComments: listEndpoint(async (params) => {
+        const comments = await reader.list<GiteaComment>(
+          `${reader.repoPath(params)}/issues/${Number(params.issue_number)}/comments`
+        );
+        return comments.map((comment) => reader.comment(comment)).sort(byTime("created_at", "asc"));
+      }),
+      listEventsForTimeline: listEndpoint(timeline),
+      listLabelsForRepo: listEndpoint(async (params) =>
+        reader.labels(await reader.list<GiteaLabel>(`${reader.repoPath(params)}/labels`))
+      ),
+      listMilestones: listEndpoint(async (params) => {
+        const milestones = await reader.list<GiteaMilestone>(`${reader.repoPath(params)}/milestones`, {
+          state: params.state ?? "open",
+        });
+        return milestones.map((milestone) => reader.milestone(milestone)).filter(Boolean);
+      }),
     },
-    rest: {
-      issues: {
-        listForRepo: listEndpoint(async (params) => {
-          const listed = await reader.list<GiteaIssue>(`${reader.repoPath(params)}/issues`, {
-            state: params.state ?? "open",
-            since: params.since,
-          });
-          return sortedIssues(listed.map((issue) => reader.issue(issue)), params);
-        }),
-        listComments: listEndpoint(async (params) => {
-          const comments = await reader.list<GiteaComment>(
-            `${reader.repoPath(params)}/issues/${Number(params.issue_number)}/comments`
-          );
-          return comments.map((comment) => reader.comment(comment)).sort(byTime("created_at", "asc"));
-        }),
-        listEventsForTimeline: listEndpoint(timeline),
-        listLabelsForRepo: listEndpoint(async (params) =>
-          reader.labels(await reader.list<GiteaLabel>(`${reader.repoPath(params)}/labels`))
-        ),
-        listMilestones: listEndpoint(async (params) => {
-          const milestones = await reader.list<GiteaMilestone>(`${reader.repoPath(params)}/milestones`, {
-            state: params.state ?? "open",
-          });
-          return milestones.map((milestone) => reader.milestone(milestone)).filter(Boolean);
-        }),
+    pulls: {
+      list: listEndpoint(async (params) => {
+        const listed = await reader.list<GiteaIssue>(`${reader.repoPath(params)}/issues`, {
+          state: params.state ?? "open",
+          type: "pulls",
+        });
+        return sortedIssues(listed.map((issue) => reader.listedPullRequest(issue)), params);
+      }),
+      get: async (params: Params) => {
+        const { data } = await reader.get<GiteaPullRequest>(`${reader.repoPath(params)}/pulls/${Number(params.pull_number)}`);
+        return { data: reader.pullRequest(data) };
       },
-      pulls: {
-        list: listEndpoint(async (params) => {
-          const listed = await reader.list<GiteaIssue>(`${reader.repoPath(params)}/issues`, {
-            state: params.state ?? "open",
-            type: "pulls",
-          });
-          return sortedIssues(listed.map((issue) => reader.listedPullRequest(issue)), params);
-        }),
-        get: async (params: Params) => {
-          const { data } = await reader.get<GiteaPullRequest>(`${reader.repoPath(params)}/pulls/${Number(params.pull_number)}`);
-          return { data: reader.pullRequest(data) };
-        },
-        listCommits: listEndpoint(oldestCommits),
-        listFiles: listEndpoint(async (params) => {
-          const files = await reader.list<GiteaChangedFile>(
-            `${reader.repoPath(params)}/pulls/${Number(params.pull_number)}/files`,
-            {},
-            Math.max(1, Number(params.per_page) || 30)
-          );
-          return files.map((file) => ({
-            filename: file.filename,
-            previous_filename: file.previous_filename,
-            status: FILE_STATUSES[String(file.status)] ?? String(file.status ?? "modified"),
-            additions: file.additions ?? 0,
-            deletions: file.deletions ?? 0,
-            changes: file.changes ?? (file.additions ?? 0) + (file.deletions ?? 0),
-          }));
-        }),
-        listReviewComments: listEndpoint(reviewComments),
-      },
-      repos: {
-        get: async (params: Params) => reader.get<Record<string, unknown>>(reader.repoPath(params)).then(({ data }) => ({ data })),
-      },
+      listCommits: listEndpoint(oldestCommits),
+      listFiles: listEndpoint(async (params) => {
+        const files = await reader.list<GiteaChangedFile>(
+          `${reader.repoPath(params)}/pulls/${Number(params.pull_number)}/files`,
+          {},
+          Math.max(1, Number(params.per_page) || 30)
+        );
+        return files.map((file) => ({
+          filename: file.filename,
+          previous_filename: file.previous_filename,
+          status: FILE_STATUSES[String(file.status)] ?? String(file.status ?? "modified"),
+          additions: file.additions ?? 0,
+          deletions: file.deletions ?? 0,
+          changes: file.changes ?? (file.additions ?? 0) + (file.deletions ?? 0),
+        }));
+      }),
+      listReviewComments: listEndpoint(reviewComments),
     },
-  };
-  return client as unknown as Octokit;
+    repos: {
+      get: async (params: Params) => reader.get<Record<string, unknown>>(reader.repoPath(params)).then(({ data }) => ({ data })),
+    },
+  });
 }

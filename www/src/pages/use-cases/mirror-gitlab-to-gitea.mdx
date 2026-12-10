@@ -32,7 +32,7 @@ If you already imported repositories from GitHub, the dropdown shows a lock note
 
 In GitLab go to **Preferences → Access tokens** and add a token with `read_api` and `read_repository`. Paste it into the token field and click **Test**. The test calls the selected instance with that token and tells you whether it can see your account.
 
-You can skip the token for public projects. Without one, Gitea Mirror only sees the public projects of the configured user, plus their starred projects, and adding a single public project by URL still works.
+You can skip the token for public projects. Without one, Gitea Mirror only sees the public projects of the configured user, plus their starred projects, and adding a single public project by URL still works. Issues and merge requests need the token, though: GitLab shows their comments, labels and milestones only to a token, even on public projects.
 
 ### 3. Import projects
 
@@ -57,7 +57,9 @@ Two smaller details:
 
 The git side is complete. Code, every branch and tag, the wiki when enabled, and LFS objects are mirrored for GitLab exactly as for GitHub, and scheduled sync, auto import, cleanup of projects deleted upstream, starred projects and private projects all work.
 
-The metadata side does not cover GitLab yet. Issues, merge requests, labels, milestones and releases are not read from the GitLab API yet, so those switches are disabled on the Configuration page and the mirror step skips them. Force push detection also depends on the GitHub API and is unavailable for GitLab sources. The [issue and pull request playbook](/use-cases/mirror-github-issues-pull-requests/) does not apply to GitLab sources.
+Issues and merge requests come across too. Issues bring their comments, labels and milestones, and merge requests their branches, commits, changed files, comments, approvals and comments on lines of code. They are read from the GitLab API with the source's token and written into Gitea the way GitHub's are, naming the instance: `Originally created by @alice on gitlab.com`. Each merge request becomes an issue titled `[PR #n]`, next to the issues titled `[GH-ISSUE #n]`, so issue #5 and merge request !5 both arrive. Confidential issues and internal notes stay behind, since only project members see them on GitLab and the mirror may be public. With **Uploaded images and files** on, files uploaded to issues and merge requests are copied into the mirror as well. Turn on **Issues**, **Pull Requests**, **Labels** and **Milestones** under **Repository metadata** on the Mirroring tab; the [issue and pull request playbook](/use-cases/mirror-github-issues-pull-requests/) applies to GitLab sources too.
+
+Releases are not read from GitLab yet. Force push detection depends on the GitHub API and is unavailable for GitLab sources.
 
 ## Several sources at once
 
@@ -92,9 +94,9 @@ Yes. An account can connect several sources, so add GitLab next to GitHub in the
 
 A busy self-hosted GitLab can need more than 30 seconds to build a page of 100 projects. Gitea Mirror then asks for 50, 20 and finally 10 at a time, so the import finishes, but every run pays for those timeouts first. Set `GITLAB_PAGE_SIZE=20` (or whatever answers quickly for you) to start there instead.
 
-### Will merge requests ever be mirrored?
+### Are merge requests mirrored?
 
-Reading merge requests from the GitLab API is the natural next step after the code path settled. Watch the [GitHub issues](https://github.com/RayLabsHQ/gitea-mirror/issues) for progress.
+Yes. Each merge request becomes an issue titled `[PR #n]`, with its branches, commits, changed files, comments, approvals and line comments, because Gitea cannot hold a pull request from another host. Turn on **Pull Requests** under **Repository metadata**, and the next sync brings them.
 
 ## Related guides
 

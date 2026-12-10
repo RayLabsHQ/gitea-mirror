@@ -499,8 +499,8 @@
         "title": "Mirror Content",
         "footerPushTarget": "{destination} destinations receive branches and tags only",
         "footerGithub": "Pull requests are mirrored as issues due to Gitea API limits",
-        "footerReleases": "Releases are mirrored. Issues, pull requests, labels and milestones need a GitHub, Gitea or Forgejo source",
-        "footerOther": "Issues and pull requests are mirrored from GitHub, Gitea and Forgejo sources, releases also from Gitee",
+        "footerReleases": "Releases are mirrored. Issues, pull requests, labels and milestones need a GitHub, GitLab, Gitea or Forgejo source",
+        "footerOther": "Issues and pull requests are mirrored from GitHub, GitLab, Gitea and Forgejo sources, releases from GitHub, Gitea, Forgejo and Gitee",
         "heading": "Content & data",
         "codeLabel": "Source code & branches",
         "codeDescription": "Always included in every mirror",
@@ -546,9 +546,9 @@
         "metadataLabel": "Repository metadata",
         "metadataGithubDescription": "Issues, pull requests, labels, milestones, security advisories and wiki",
         "metadataGiteaDescription": "Issues, pull requests, labels, milestones and wiki. Security advisories and discussions need a GitHub source",
-        "metadataOtherDescription": "Wiki only. Issues, pull requests, labels and milestones need a GitHub, Gitea or Forgejo source",
+        "metadataOtherDescription": "Wiki only. Issues, pull requests, labels and milestones need a GitHub, GitLab, Gitea or Forgejo source",
         "uploadsLabel": "Uploaded images and files",
-        "uploadsNeedIssueSource": "Needs a GitHub, Gitea or Forgejo source: uploads are copied from there",
+        "uploadsNeedIssueSource": "Needs a GitHub, GitLab, Gitea or Forgejo source: uploads are copied from there",
         "uploadsOnDescription": "Copied into the issue or comment they appear in on {destination}, which then links the copy",
         "uploadsOffDescription": "Images and files uploaded to issues, pull requests, discussions and advisories stay on the source",
         "largestFile": "Largest file (MB)",
@@ -584,10 +584,10 @@
       "sourceLabel": "Source",
       "help": {
         "github": "Where your repositories are pulled from",
-        "gitlab": "Code, tags, wiki and LFS are mirrored. Issues, merge requests and releases are not read from GitLab.",
+        "gitlab": "Code, tags, issues, merge requests, labels, milestones, wiki and LFS are mirrored. Releases are not read from GitLab.",
         "gitea": "Code, tags, releases, issues, pull requests, labels, milestones, wiki and LFS are mirrored.",
         "git": "Beta. Any host that can be cloned over http(s). Add each repository by its clone URL on the Repositories page. Branches and tags are mirrored; there is nothing to list, so no auto-import, releases or issues.",
-        "other": "Code, tags, releases, wiki and LFS are mirrored. Issues and pull requests need a GitHub, Gitea or Forgejo source."
+        "other": "Code, tags, releases, wiki and LFS are mirrored. Issues and pull requests need a GitHub, GitLab, Gitea or Forgejo source."
       },
       "tokenHintRepos": "Needed for private repos, organizations, and starred repositories",
       "stepPaste": "Paste the token here",
@@ -602,7 +602,7 @@
         "gitlab": {
           "usernamePlaceholder": "Your GitLab username",
           "tokenPlaceholder": "Your GitLab personal access token",
-          "tokenHint": "Needed for private projects, groups, and starred projects",
+          "tokenHint": "Needed for private projects, groups, starred projects, and comments, labels and milestones",
           "step1": "GitLab → Preferences → Access tokens",
           "step2": "Add new token with the scopes below"
         },

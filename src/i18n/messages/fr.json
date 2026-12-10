@@ -499,8 +499,8 @@
         "title": "Contenu du miroir",
         "footerPushTarget": "Les destinations {destination} ne reçoivent que les branches et les tags",
         "footerGithub": "Les pull requests sont mises en miroir comme tickets en raison des limites de l’API Gitea",
-        "footerReleases": "Les publications sont mises en miroir. Les tickets, pull requests, labels et jalons nécessitent une source GitHub, Gitea ou Forgejo",
-        "footerOther": "Les tickets et pull requests sont mis en miroir depuis les sources GitHub, Gitea et Forgejo, les publications aussi depuis Gitee",
+        "footerReleases": "Les publications sont mises en miroir. Les tickets, pull requests, labels et jalons nécessitent une source GitHub, GitLab, Gitea ou Forgejo",
+        "footerOther": "Les tickets et pull requests sont mis en miroir depuis les sources GitHub, GitLab, Gitea et Forgejo, les publications depuis GitHub, Gitea, Forgejo et Gitee",
         "heading": "Contenu et données",
         "codeLabel": "Code source et branches",
         "codeDescription": "Toujours inclus dans chaque miroir",
@@ -546,9 +546,9 @@
         "metadataLabel": "Métadonnées du dépôt",
         "metadataGithubDescription": "Tickets, pull requests, labels, jalons, avis de sécurité et wiki",
         "metadataGiteaDescription": "Tickets, pull requests, labels, jalons et wiki. Les avis de sécurité et les discussions nécessitent une source GitHub",
-        "metadataOtherDescription": "Wiki seulement. Les tickets, pull requests, labels et jalons nécessitent une source GitHub, Gitea ou Forgejo",
+        "metadataOtherDescription": "Wiki seulement. Les tickets, pull requests, labels et jalons nécessitent une source GitHub, GitLab, Gitea ou Forgejo",
         "uploadsLabel": "Images et fichiers envoyés",
-        "uploadsNeedIssueSource": "Nécessite une source GitHub, Gitea ou Forgejo : les fichiers envoyés sont copiés depuis celle-ci",
+        "uploadsNeedIssueSource": "Nécessite une source GitHub, GitLab, Gitea ou Forgejo : les fichiers envoyés sont copiés depuis celle-ci",
         "uploadsOnDescription": "Copiés dans le ticket ou le commentaire où ils apparaissent sur {destination}, qui pointe alors vers la copie",
         "uploadsOffDescription": "Les images et fichiers envoyés dans les tickets, pull requests, discussions et avis restent sur la source",
         "largestFile": "Fichier le plus gros (Mo)",
@@ -584,10 +584,10 @@
       "sourceLabel": "Source",
       "help": {
         "github": "L’endroit d’où vos dépôts sont récupérés",
-        "gitlab": "Le code, les tags, le wiki et LFS sont mis en miroir. Les tickets, les merge requests et les publications ne sont pas lus depuis GitLab.",
+        "gitlab": "Le code, les tags, les tickets, les merge requests, les labels, les jalons, le wiki et LFS sont mis en miroir. Les publications ne sont pas lues depuis GitLab.",
         "gitea": "Le code, les tags, les publications, les tickets, les pull requests, les labels, les jalons, le wiki et LFS sont mis en miroir.",
         "git": "Bêta. Tout hôte clonable en http(s). Ajoutez chaque dépôt par son URL de clonage sur la page Dépôts. Les branches et les tags sont mis en miroir ; il n’y a rien à lister, donc ni import automatique, ni publications, ni tickets.",
-        "other": "Le code, les tags, les publications, le wiki et LFS sont mis en miroir. Les tickets et les pull requests nécessitent une source GitHub, Gitea ou Forgejo."
+        "other": "Le code, les tags, les publications, le wiki et LFS sont mis en miroir. Les tickets et les pull requests nécessitent une source GitHub, GitLab, Gitea ou Forgejo."
       },
       "tokenHintRepos": "Nécessaire pour les dépôts privés, les organisations et les dépôts étoilés",
       "stepPaste": "Collez le jeton ici",
@@ -602,7 +602,7 @@
         "gitlab": {
           "usernamePlaceholder": "Votre nom d’utilisateur GitLab",
           "tokenPlaceholder": "Votre jeton d’accès personnel GitLab",
-          "tokenHint": "Nécessaire pour les projets privés, les groupes et les projets étoilés",
+          "tokenHint": "Nécessaire pour les projets privés, les groupes, les projets étoilés, et les commentaires, labels et jalons",
           "step1": "GitLab → Préférences → Jetons d’accès",
           "step2": "Ajoutez un nouveau jeton avec les portées ci-dessous"
         },

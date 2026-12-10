@@ -61,7 +61,7 @@ Gitea Mirror applies its interval to every mirror on each sync, so changing it b
 
 Mirroring metadata starts with the next sync. Select the repositories on the Repositories page and click **Sync**. For a full pass from the start, use **Re-run Metadata**, which clears what the app remembers about each repository's metadata and starts a sync.
 
-Security advisories and discussions need a GitHub source; issues, pull requests, labels, milestones and releases also work with Gitea and Forgejo sources. Push destinations (GitHub, GitLab) get no metadata at all.
+Security advisories and discussions need a GitHub source; issues, pull requests, labels, milestones and releases also work with Gitea and Forgejo sources, and all but releases with GitLab sources. A GitLab source without a token copies issues and merge requests without their comments, labels and milestones, which GitLab shows only to a token. Push destinations (GitHub, GitLab) get no metadata at all.
 
 ## A wiki is missing on the mirror
 

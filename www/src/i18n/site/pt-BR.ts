@@ -69,7 +69,7 @@ const ptBR: SiteText = {
   hero: {
     title: ['Seus repos.', 'No seu servidor.'],
     tagline: 'Faça backup do GitHub e do GitLab no seu próprio Gitea ou Forgejo.',
-    lede: 'O Gitea Mirror copia seus repositórios para um servidor que você administra e os mantém sincronizados conforme um agendamento. Do GitHub, do Gitea e do Forgejo, ele também traz issues, pull requests, releases, wikis e LFS.',
+    lede: 'O Gitea Mirror copia seus repositórios para um servidor que você administra e os mantém sincronizados conforme um agendamento. Ele também traz wikis e LFS, issues e pull requests do GitHub, GitLab, Gitea e Forgejo, e releases do GitHub, Gitea e Forgejo.',
     install: 'Instalar com Docker',
     github: 'Ver no GitHub',
     license: 'Gratuito e de código aberto sob a AGPL-3.0.',

@@ -33,7 +33,7 @@ Si vous avez déjà importé des dépôts depuis GitHub, la liste déroulante af
 
 Dans GitLab, allez dans **Préférences → Jetons d’accès** et ajoutez un jeton avec `read_api` et `read_repository`. Collez-le dans le champ du jeton et cliquez sur **Tester**. Le test appelle l’instance sélectionnée avec ce jeton et vous dit s’il peut voir votre compte.
 
-Vous pouvez vous passer du jeton pour des projets publics. Sans jeton, Gitea Mirror ne voit que les projets publics de l’utilisateur configuré, plus ses projets étoilés, et l’ajout d’un projet public unique par URL fonctionne toujours.
+Vous pouvez vous passer du jeton pour des projets publics. Sans jeton, Gitea Mirror ne voit que les projets publics de l’utilisateur configuré, plus ses projets étoilés, et l’ajout d’un projet public unique par URL fonctionne toujours. Les tickets et les merge requests ont toutefois besoin du jeton : GitLab ne montre leurs commentaires, labels et jalons qu’à un jeton, même pour les projets publics.
 
 ### 3. Importer les projets
 
@@ -58,7 +58,9 @@ Deux détails plus mineurs :
 
 La partie git est complète. Le code, chaque branche et chaque tag, le wiki s’il est activé et les objets LFS sont mis en miroir pour GitLab exactement comme pour GitHub, et la synchronisation planifiée, l’import automatique, le nettoyage des projets supprimés en amont, les projets étoilés et les projets privés fonctionnent tous.
 
-La partie métadonnées ne couvre pas encore GitLab. Les tickets, merge requests, labels, jalons et publications ne sont pas encore lus depuis l’API GitLab : ces options sont donc désactivées sur la page Configuration et l’étape de mise en miroir les ignore. La détection des force-push dépend elle aussi de l’API GitHub et n’est pas disponible pour les sources GitLab. Le [guide des tickets et des pull requests](/fr/use-cases/mirror-github-issues-pull-requests/) ne s’applique pas aux sources GitLab.
+Les tickets et les merge requests suivent aussi. Les tickets arrivent avec leurs commentaires, labels et jalons, les merge requests avec leurs branches, commits, fichiers modifiés, commentaires, approbations et commentaires sur des lignes de code. Ils sont lus depuis l’API GitLab avec le jeton de la source et écrits dans Gitea comme ceux de GitHub, en nommant l’instance : `Originally created by @alice on gitlab.com`. Chaque merge request devient un ticket intitulé `[PR #n]`, à côté des tickets intitulés `[GH-ISSUE #n]`, si bien que le ticket #5 et la merge request !5 arrivent tous les deux. Les tickets confidentiels et les notes internes restent sur GitLab, car seuls les membres du projet les voient et le miroir peut être public. Avec **Images et fichiers envoyés** activé, les fichiers envoyés dans les tickets et les merge requests sont aussi copiés dans le miroir. Activez **Tickets**, **Pull requests**, **Labels** et **Jalons** sous **Métadonnées du dépôt**, dans l’onglet Mise en miroir ; le [guide des tickets et des pull requests](/fr/use-cases/mirror-github-issues-pull-requests/) s’applique aussi aux sources GitLab.
+
+Les publications ne sont pas encore lues depuis GitLab. La détection des force-push dépend de l’API GitHub et n’est pas disponible pour les sources GitLab.
 
 ## Plusieurs sources à la fois
 
@@ -93,9 +95,9 @@ Oui. Un compte peut connecter plusieurs sources : ajoutez GitLab à côté de G
 
 Un GitLab auto-hébergé chargé peut avoir besoin de plus de 30 secondes pour construire une page de 100 projets. Gitea Mirror en demande alors 50, puis 20 et enfin 10 à la fois : l’import se termine, mais chaque exécution paie d’abord ces délais d’expiration. Réglez `GITLAB_PAGE_SIZE=20` (ou la valeur qui répond rapidement chez vous) pour commencer directement à ce niveau.
 
-### Les merge requests seront-elles un jour mises en miroir ?
+### Les merge requests sont-elles mises en miroir ?
 
-Lire les merge requests depuis l’API GitLab est l’étape suivante naturelle, maintenant que la partie code est stabilisée. Suivez les [tickets GitHub](https://github.com/RayLabsHQ/gitea-mirror/issues) pour voir l’avancement.
+Oui. Chaque merge request devient un ticket intitulé `[PR #n]`, avec ses branches, commits, fichiers modifiés, commentaires, approbations et commentaires de lignes, car Gitea ne peut pas accueillir une pull request venue d’un autre hôte. Activez **Pull requests** sous **Métadonnées du dépôt**, et la synchronisation suivante les apporte.
 
 ## Guides associés
 

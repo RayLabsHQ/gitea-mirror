@@ -15,6 +15,7 @@ import {
   createUploadCopier,
   describeUploadCounts,
   findGitHubUploads,
+  gitLabUploadSource,
   giteaUploadSource,
   linkCopies,
   parseGitHubUpload,
@@ -66,6 +67,17 @@ interface FakeForgeFile {
   private?: boolean;
 }
 
+const GITLAB = "https://gitlab.example.com";
+const GITLAB_TOKEN = "gitlab-source-token";
+
+/** A file uploaded to a GitLab project, by its secret. */
+interface FakeGitLabFile {
+  /** Answer 404 unless the source's token comes along. */
+  private?: boolean;
+  /** GitLab before 17.4: no API route, and the web link serves the file. */
+  oldGitLab?: boolean;
+}
+
 interface FakeUpload {
   status?: number;
   contentType?: string;
@@ -77,6 +89,7 @@ interface FakeUpload {
 function fakeWorld({
   uploads = {},
   forgeFiles = {},
+  gitlabFiles = {},
   issues = [],
   comments = [],
   settings = { enabled: true, allowed_types: ".gif,.jpeg,.jpg,.mp4,.png,.txt,.zip", max_size: 100 },
@@ -84,6 +97,7 @@ function fakeWorld({
 }: {
   uploads?: Record<string, FakeUpload>;
   forgeFiles?: Record<string, FakeForgeFile>;
+  gitlabFiles?: Record<string, FakeGitLabFile>;
   issues?: FakeIssue[];
   comments?: FakeComment[];
   settings?: { enabled: boolean; allowed_types: string; max_size: number };
@@ -121,6 +135,19 @@ function fakeWorld({
           "content-disposition": `inline; filename="${file.name}"; filename*=UTF-8''${encodeURIComponent(file.name)}`,
           "content-length": "4",
         },
+      });
+    }
+    if (url.origin === GITLAB) {
+      // gitlab.com hands uploads out through the API only; GitLab before
+      // 17.4 has no such route and serves the web link.
+      const match = url.pathname.match(/^(\/api\/v4\/projects\/[^/]+)?.*\/uploads\/([0-9a-f]+)\/[^/]+$/);
+      const file = match ? gitlabFiles[match[2]] : undefined;
+      const viaApi = Boolean(match?.[1]);
+      const allowed = file && (!file.private || headers.get("authorization") === `Bearer ${GITLAB_TOKEN}`);
+      if (!file || !allowed || viaApi === Boolean(file.oldGitLab)) return new Response("Not Found", { status: 404 });
+      return new Response(new Uint8Array(4), {
+        status: 200,
+        headers: { "content-type": "application/octet-stream", "content-length": "4" },
       });
     }
     if (url.origin === STORAGE) {
@@ -481,6 +508,86 @@ describe.skipIf(!isChild)("uploads from a Gitea or Forgejo source (#720)", () =>
       "Copied 1 file uploaded on forge.example.com to Forgejo (2 KB). " +
         "1 file stays linked to forge.example.com: 1 no longer on forge.example.com. LOG_LEVEL=debug lists each file"
     );
+  });
+});
+
+describe.skipIf(!isChild)("uploads from a GitLab source (#726)", () => {
+  const SECRET_A = "0123456789abcdef0123456789abcdef";
+  const SECRET_B = "fedcba9876543210fedcba9876543210";
+  const projectLink = (secret: string, name: string) => `${GITLAB}/group/sub/demo/uploads/${secret}/${name}`;
+  const issue = (): FakeIssue => ({ number: 1, title: "[GH-ISSUE #1] Crash", body: "", assets: [], updatedAt: Date.now() });
+
+  async function gitLabCopier(world: ReturnType<typeof fakeWorld>, isPrivate: boolean) {
+    globalThis.fetch = world.handler as typeof fetch;
+    return createUploadCopier({
+      config,
+      octokit: null,
+      uploadsFrom: gitLabUploadSource({ instanceUrl: GITLAB, token: GITLAB_TOKEN, isPrivate }),
+      repository: { fullName: "group/sub/demo", isPrivate },
+      giteaOwner: "mirror",
+      giteaRepoName: "demo",
+      fetchImpl: world.handler as typeof fetch,
+    });
+  }
+
+  it("finds the project's uploads and GitHub uploads, in order, to download through the API", () => {
+    const source = gitLabUploadSource({ instanceUrl: GITLAB, token: GITLAB_TOKEN, isPrivate: false });
+    const found = source.find(
+      `![a](${projectLink(SECRET_A, "a.png")}) [b](${GITLAB}/-/project/42/uploads/${SECRET_B}/b%20c.zip) ![gh](${UPLOAD_A}) ` +
+        `https://other.example.com/group/demo/uploads/${SECRET_A}/x.png \`${projectLink(SECRET_B, "code.png")}\``
+    );
+    expect(found.map((upload) => [upload.url, upload.key, upload.from, upload.downloadUrls])).toEqual([
+      [
+        projectLink(SECRET_A, "a.png"),
+        SECRET_A,
+        "gitlab.example.com",
+        [`${GITLAB}/api/v4/projects/group%2Fsub%2Fdemo/uploads/${SECRET_A}/a.png`, projectLink(SECRET_A, "a.png")],
+      ],
+      [
+        `${GITLAB}/-/project/42/uploads/${SECRET_B}/b%20c.zip`,
+        SECRET_B,
+        "gitlab.example.com",
+        [`${GITLAB}/api/v4/projects/42/uploads/${SECRET_B}/b%20c.zip`, `${GITLAB}/-/project/42/uploads/${SECRET_B}/b%20c.zip`],
+      ],
+      [UPLOAD_A, UUID_A, undefined, undefined],
+    ]);
+    expect(source.name).toBe("gitlab.example.com");
+
+    // An instance under a path keeps it in the API address.
+    const nested = gitLabUploadSource({ instanceUrl: "https://example.com/gitlab/", token: "", isPrivate: false });
+    expect(nested.find(`https://example.com/gitlab/group/demo/uploads/${SECRET_A}/a.png`)[0].downloadUrls?.[0]).toBe(
+      `https://example.com/gitlab/api/v4/projects/group%2Fdemo/uploads/${SECRET_A}/a.png`
+    );
+  });
+
+  it("copies an upload through the API, with the token for a private repository only", async () => {
+    const world = fakeWorld({ gitlabFiles: { [SECRET_A]: { private: true } }, issues: [issue()] });
+    const uploads = await gitLabCopier(world, true);
+    const text = await uploads.rewrite(`![shot](${projectLink(SECRET_A, "shot.png")})`, { kind: "issue", number: 1, assets: [] });
+    expect(world.issues[0].assets.map((asset) => asset.name)).toEqual([`${SECRET_A}.png`]);
+    expect(text).toBe(`![shot](/attachments/${world.issues[0].assets[0].uuid})`);
+    const download = world.requests.find((request) => origin(request.url) === GITLAB);
+    expect(download?.url).toBe(`${GITLAB}/api/v4/projects/group%2Fsub%2Fdemo/uploads/${SECRET_A}/shot.png`);
+    expect(download?.authorization).toBe(`Bearer ${GITLAB_TOKEN}`);
+
+    // A public repository's links get no token, so a private file stays linked.
+    const publicWorld = fakeWorld({ gitlabFiles: { [SECRET_A]: { private: true } }, issues: [issue()] });
+    const publicCopier = await gitLabCopier(publicWorld, false);
+    const link = projectLink(SECRET_A, "shot.png");
+    expect(await publicCopier.rewrite(link, { kind: "issue", number: 1, assets: [] })).toBe(link);
+    expect(publicWorld.requests.filter((request) => origin(request.url) === GITLAB && request.authorization)).toEqual([]);
+  });
+
+  it("falls back to the web link on GitLab before 17.4, which has no API route for uploads", async () => {
+    const world = fakeWorld({ gitlabFiles: { [SECRET_B]: { oldGitLab: true } }, issues: [issue()] });
+    const uploads = await gitLabCopier(world, false);
+    const text = await uploads.rewrite(`[log](${projectLink(SECRET_B, "send.log.zip")})`, { kind: "issue", number: 1, assets: [] });
+    expect(world.issues[0].assets.map((asset) => asset.name)).toEqual([`${SECRET_B}.zip`]);
+    expect(text).toBe(`[log](/attachments/${world.issues[0].assets[0].uuid})`);
+    expect(world.requests.filter((request) => origin(request.url) === GITLAB).map((request) => request.url)).toEqual([
+      `${GITLAB}/api/v4/projects/group%2Fsub%2Fdemo/uploads/${SECRET_B}/send.log.zip`,
+      projectLink(SECRET_B, "send.log.zip"),
+    ]);
   });
 });
 

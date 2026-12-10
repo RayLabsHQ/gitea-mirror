@@ -48,10 +48,10 @@ export function sourceKindSupportsReleases(kind: unknown): boolean {
 /**
  * Sources whose issues, pull requests, labels and milestones can be copied,
  * with their comments and uploads. GitHub always could; Gitea and Forgejo
- * answer the same calls through their own API (#720). Security advisories,
- * discussions and container images stay GitHub only.
+ * (#720) and GitLab (#726) answer the same calls through their own API.
+ * Security advisories, discussions and container images stay GitHub only.
  */
-export const ISSUE_CAPABLE_SOURCE_KINDS = ["github", "gitea"] as const satisfies readonly SourceProviderKind[];
+export const ISSUE_CAPABLE_SOURCE_KINDS = ["github", "gitea", "gitlab"] as const satisfies readonly SourceProviderKind[];
 
 /** True when a source kind's issues and pull requests can be copied. Unknown values are GitHub rows. */
 export function sourceKindSupportsIssues(kind: unknown): boolean {

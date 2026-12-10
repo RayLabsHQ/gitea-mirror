@@ -33,7 +33,7 @@ Hast du schon Repositories von GitHub importiert, zeigt das Dropdown stattdessen
 
 Geh in GitLab zu **Einstellungen → Zugriffstoken** und leg ein Token mit `read_api` und `read_repository` an. Füg es ins Token-Feld ein und klicke auf **Testen**. Der Test ruft die gewählte Instanz mit diesem Token auf und sagt dir, ob es dein Konto sehen kann.
 
-Für öffentliche Projekte kannst du das Token weglassen. Ohne Token sieht Gitea Mirror nur die öffentlichen Projekte des eingetragenen Benutzers und die Projekte, die er mit Stern markiert hat. Ein einzelnes öffentliches Projekt per URL hinzuzufügen funktioniert trotzdem.
+Für öffentliche Projekte kannst du das Token weglassen. Ohne Token sieht Gitea Mirror nur die öffentlichen Projekte des eingetragenen Benutzers und die Projekte, die er mit Stern markiert hat. Ein einzelnes öffentliches Projekt per URL hinzuzufügen funktioniert trotzdem. Für Issues und Merge Requests brauchst du das Token allerdings: GitLab zeigt deren Kommentare, Labels und Meilensteine nur mit einem Token, auch bei öffentlichen Projekten.
 
 ### 3. Projekte importieren
 
@@ -58,7 +58,9 @@ Zwei kleinere Details:
 
 Die Git-Seite ist vollständig. Code, alle Branches und Tags, das Wiki (wenn aktiviert) und LFS-Objekte werden bei GitLab genauso gespiegelt wie bei GitHub, und Synchronisierung nach Zeitplan, automatischer Import, Bereinigung upstream gelöschter Projekte, Projekte mit Stern und private Projekte funktionieren alle.
 
-Metadaten von GitLab gibt es noch nicht. Issues, Merge Requests, Labels, Meilensteine und Releases werden noch nicht über die GitLab-API gelesen, deshalb sind diese Schalter auf der Seite Konfiguration deaktiviert, und der Mirror-Schritt überspringt sie. Auch die Erkennung von Force-Pushes hängt an der GitHub-API und steht für GitLab-Quellen nicht zur Verfügung. Die [Anleitung zu Issues und Pull Requests](/de/use-cases/mirror-github-issues-pull-requests/) gilt nicht für GitLab-Quellen.
+Auch Issues und Merge Requests kommen mit. Issues bringen ihre Kommentare, Labels und Meilensteine mit, Merge Requests ihre Branches, Commits, geänderten Dateien, Kommentare, Freigaben und Kommentare zu einzelnen Codezeilen. Sie werden mit dem Token der Quelle über die GitLab-API gelesen und so in Gitea geschrieben wie die von GitHub, nur mit der Instanz im Text: `Originally created by @alice on gitlab.com`. Jeder Merge Request wird ein Issue mit dem Titel `[PR #n]`, neben den Issues mit dem Titel `[GH-ISSUE #n]`, sodass Issue #5 und Merge Request !5 beide ankommen. Vertrauliche Issues und interne Notizen bleiben zurück, weil auf GitLab nur Projektmitglieder sie sehen und der Mirror öffentlich sein kann. Mit **Hochgeladene Bilder und Dateien** werden in Issues und Merge Requests hochgeladene Dateien ebenfalls in den Mirror kopiert. Schalte **Issues**, **Pull Requests**, **Labels** und **Meilensteine** unter **Repository-Metadaten** im Tab Spiegelung ein; die [Anleitung zu Issues und Pull Requests](/de/use-cases/mirror-github-issues-pull-requests/) gilt auch für GitLab-Quellen.
+
+Releases werden noch nicht von GitLab gelesen. Die Erkennung von Force-Pushes hängt an der GitHub-API und steht für GitLab-Quellen nicht zur Verfügung.
 
 ## Mehrere Quellen gleichzeitig
 
@@ -93,9 +95,9 @@ Ja. Ein Konto kann mehrere Quellen verbinden, füg GitLab also auf der Seite Kon
 
 Ein ausgelastetes selbst gehostetes GitLab kann mehr als 30 Sekunden brauchen, um eine Seite mit 100 Projekten zu erzeugen. Gitea Mirror fragt dann nach 50, 20 und schließlich 10 auf einmal, sodass der Import durchläuft, aber jeder Lauf zahlt zuerst für diese Timeouts. Setz `GITLAB_PAGE_SIZE=20` (oder einen Wert, bei dem deine Instanz schnell antwortet), um gleich dort anzufangen.
 
-### Werden Merge Requests irgendwann gespiegelt?
+### Werden Merge Requests gespiegelt?
 
-Merge Requests über die GitLab-API zu lesen ist der naheliegende nächste Schritt, nachdem sich der Code-Pfad eingespielt hat. Den Fortschritt verfolgst du in den [GitHub-Issues](https://github.com/RayLabsHQ/gitea-mirror/issues).
+Ja. Jeder Merge Request wird ein Issue mit dem Titel `[PR #n]`, mit seinen Branches, Commits, geänderten Dateien, Kommentaren, Freigaben und Zeilenkommentaren, weil Gitea keinen Pull Request von einem anderen Host aufnehmen kann. Schalte **Pull Requests** unter **Repository-Metadaten** ein, dann bringt der nächste Sync sie mit.
 
 ## Weitere Anleitungen
 

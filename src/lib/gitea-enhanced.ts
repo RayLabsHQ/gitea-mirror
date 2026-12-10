@@ -32,7 +32,6 @@ import {
 import type { Repository } from "./db/schema";
 import type { Octokit } from "@octokit/rest";
 import { createGitHubClient, createPublicGitHubClient } from "./github";
-import { createGiteaMetadataClient } from "./source-providers/gitea-metadata";
 import { createMirrorJob } from "./helpers";
 import { recordRateLimitPause } from "./rate-limit-pause";
 import { usesPushEngine } from "./destination-connection";
@@ -64,7 +63,7 @@ import {
 } from "./mirror-sync-health";
 import { triggerMirrorSyncStalledNotification } from "./notification-service";
 import { sourceWikiMissingOnMirror, WIKI_AFTER_MIRROR_HINT } from "./wiki-check";
-import { sanitizeRepoNameAlphaDashDot, type GiteaMilestoneIds } from "./gitea";
+import { metadataReadersFor, noteSourceWithoutIssues, sanitizeRepoNameAlphaDashDot, type GiteaMilestoneIds } from "./gitea";
 import {
   parseRepositoryMetadataState,
   serializeRepositoryMetadataState,
@@ -1250,6 +1249,7 @@ export async function syncGiteaRepoEnhanced({
         config,
         repository,
       });
+      noteSourceWithoutIssues(config, repository);
 
       // Gitea and Forgejo copy a wiki only when they create the mirror, so a
       // wiki the source gained later never arrives (#684). Said on every sync
@@ -1341,20 +1341,13 @@ export async function syncGiteaRepoEnhanced({
       };
 
       // Issues, pull requests, labels and milestones: GitHub through
-      // Octokit, Gitea and Forgejo through their own API with their own
-      // token (#720).
-      const giteaSourceConnection =
-        repoSourceKind === "gitea" && repoSource
-          ? sourceConnectionFromSource(repoSource, { userId: config.userId })
+      // Octokit, Gitea, Forgejo and GitLab through their own API with their
+      // own token (#720, #726). Making the reader costs no request.
+      const sourceReaders =
+        repoSource && (repoSourceKind === "gitea" || repoSourceKind === "gitlab")
+          ? metadataReadersFor(sourceConnectionFromSource(repoSource, { userId: config.userId }), null, repository)
           : null;
-      let giteaMetadataClient: Octokit | null = null;
-      const ensureMetadataClient = (): Octokit | null => {
-        if (giteaSourceConnection) {
-          giteaMetadataClient ??= createGiteaMetadataClient(giteaSourceConnection);
-          return giteaMetadataClient;
-        }
-        return ensureOctokit();
-      };
+      const ensureMetadataClient = (): Octokit | null => sourceReaders?.metadataClient ?? ensureOctokit();
 
       // Keep the description and topics in step with GitHub on every sync,
       // not only at migration time. Mirrors created before the description
@@ -1517,14 +1510,8 @@ export async function syncGiteaRepoEnhanced({
         uploadsClient && issueUploads
           ? await issueUploads.createUploadCopier({
               config,
-              octokit: giteaSourceConnection ? null : uploadsClient,
-              uploadsFrom: giteaSourceConnection
-                ? issueUploads.giteaUploadSource({
-                    instanceUrl: giteaSourceConnection.url,
-                    token: giteaSourceConnection.token,
-                    isPrivate: repository.isPrivate,
-                  })
-                : undefined,
+              octokit: sourceReaders ? null : uploadsClient,
+              uploadsFrom: sourceReaders?.uploadsFrom,
               repository,
               giteaOwner: repoOwner,
               giteaRepoName: repoName,
@@ -1627,7 +1614,7 @@ export async function syncGiteaRepoEnhanced({
           state: metadataState,
           copiesLinks:
             withSource &&
-            (repoIsGitHub || giteaSourceConnection !== null) &&
+            (repoIsGitHub || sourceReaders !== null) &&
             ((mirrorOptions.mirrorPullRequests && mirrorOptions.mirrorPullRequestComments) ||
               mirrorOptions.mirrorDiscussions),
         })

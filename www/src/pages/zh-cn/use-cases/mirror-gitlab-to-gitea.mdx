@@ -33,7 +33,7 @@ Gitea Mirror 最初是一个从 GitHub 到 Gitea 的工具，这至今仍是默�
 
 在 GitLab 中进入 **Preferences → Access tokens**，添加一个带 `read_api` 和 `read_repository` 的令牌。把它粘贴到令牌字段中，点击 **测试**。测试会用这个令牌调用所选的实例，并告诉您它能否看到您的账号。
 
-公开项目可以不用令牌。没有令牌时，Gitea Mirror 只能看到所配置用户的公开项目及其加星项目，通过 URL 添加单个公开项目也依然可行。
+公开项目可以不用令牌。没有令牌时，Gitea Mirror 只能看到所配置用户的公开项目及其加星项目，通过 URL 添加单个公开项目也依然可行。不过 Issue 和合并请求需要令牌：即使是公开项目，GitLab 也只向令牌展示它们的评论、标签和里程碑。
 
 ### 3. 导入项目
 
@@ -58,7 +58,9 @@ GitLab 的群组可以嵌套，Gitea 不行。当策略为 **保留结构** 时�
 
 Git 这一侧是完整的。代码、所有分支和标签、启用时的 Wiki，以及 LFS 对象，GitLab 和 GitHub 一样都会被镜像；定时同步、自动导入、清理上游已删除的项目、加星项目和私有项目也都能正常工作。
 
-元数据这一侧目前还不支持 GitLab。Issue、合并请求、标签、里程碑和 Release 还不会从 GitLab API 读取，所以这些开关在配置页面中是禁用的，镜像步骤也会跳过它们。强制推送检测同样依赖 GitHub API，对 GitLab 源平台不可用。[Issue 和 Pull Request 指南](/zh-cn/use-cases/mirror-github-issues-pull-requests/)不适用于 GitLab 源平台。
+Issue 和合并请求也会同步过来。Issue 带有评论、标签和里程碑，合并请求带有分支、提交、变更文件、评论、批准以及针对代码行的评论。它们使用源平台的令牌从 GitLab API 读取，并像 GitHub 的一样写入 Gitea，文中注明实例：`Originally created by @alice on gitlab.com`。每个合并请求都会成为标题为 `[PR #n]` 的 Issue，与标题为 `[GH-ISSUE #n]` 的 Issue 并列，所以 Issue #5 和合并请求 !5 都会同步过来。机密 Issue 和内部备注不会同步，因为在 GitLab 上只有项目成员能看到它们，而镜像可能是公开的。开启 **上传的图片和文件** 后，上传到 Issue 和合并请求中的文件也会复制到镜像中。在 **镜像设置** 标签页的 **仓库元数据** 下开启 **Issue**、**Pull Request**、**标签** 和 **里程碑**；[Issue 和 Pull Request 指南](/zh-cn/use-cases/mirror-github-issues-pull-requests/)同样适用于 GitLab 源平台。
+
+Release 还不会从 GitLab 读取。强制推送检测依赖 GitHub API，对 GitLab 源平台不可用。
 
 ## 同时使用多个源平台
 
@@ -93,9 +95,9 @@ GITHUB_TOKEN=glpat-...
 
 一个繁忙的自托管 GitLab 生成一页 100 个项目可能需要 30 秒以上。这时 Gitea Mirror 会改为每次请求 50 个、20 个，最后 10 个，所以导入最终能完成，但每次运行都要先付出这些超时的代价。设置 `GITLAB_PAGE_SIZE=20`（或者任何在您那里响应够快的值），直接从这个数量开始。
 
-### 以后会镜像合并请求吗？
+### 会镜像合并请求吗？
 
-在代码镜像稳定之后，从 GitLab API 读取合并请求是顺理成章的下一步。请关注 [GitHub Issue](https://github.com/RayLabsHQ/gitea-mirror/issues) 了解进展。
+会。每个合并请求都会成为标题为 `[PR #n]` 的 Issue，带有分支、提交、变更文件、评论、批准和行评论，因为 Gitea 无法接收来自其他平台的 Pull Request。在 **仓库元数据** 下开启 **Pull Request**，下一次同步就会把它们带过来。
 
 ## 相关指南
 
