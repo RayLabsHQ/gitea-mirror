@@ -33,7 +33,7 @@ Si ya importaste repositorios desde GitHub, el desplegable muestra un aviso de b
 
 En GitLab, ve a **Preferencias → Tokens de acceso** y añade un token con `read_api` y `read_repository`. Pégalo en el campo del token y haz clic en **Probar**. La prueba llama a la instancia elegida con ese token y te dice si puede ver tu cuenta.
 
-Para proyectos públicos puedes prescindir del token. Sin él, Gitea Mirror solo ve los proyectos públicos del usuario configurado, más sus proyectos con estrella, y añadir un único proyecto público por URL sigue funcionando.
+Para proyectos públicos puedes prescindir del token. Sin él, Gitea Mirror solo ve los proyectos públicos del usuario configurado, más sus proyectos con estrella, y añadir un único proyecto público por URL sigue funcionando. Las incidencias y los merge requests sí necesitan el token: GitLab solo muestra sus comentarios, etiquetas e hitos a un token, incluso en proyectos públicos.
 
 ### 3. Importa los proyectos
 
@@ -58,7 +58,9 @@ Dos detalles menores:
 
 La parte de git está completa. El código, todas las ramas y tags, la wiki cuando está activada y los objetos LFS se replican desde GitLab exactamente igual que desde GitHub, y funcionan la sincronización programada, la importación automática, la limpieza de proyectos eliminados en el original, los proyectos con estrella y los proyectos privados.
 
-La parte de metadatos todavía no cubre GitLab. Las incidencias, los merge requests, las etiquetas, los hitos y los lanzamientos todavía no se leen de la API de GitLab, así que esas opciones están desactivadas en la página de configuración y el paso de réplica las omite. La detección de force push también depende de la API de GitHub y no está disponible para orígenes GitLab. La [guía de incidencias y pull requests](/es/use-cases/mirror-github-issues-pull-requests/) no se aplica a orígenes GitLab.
+Las incidencias y los merge requests también llegan. Las incidencias traen sus comentarios, etiquetas e hitos, y los merge requests sus ramas, commits, archivos cambiados, comentarios, aprobaciones y comentarios en líneas de código. Se leen de la API de GitLab con el token del origen y se escriben en Gitea igual que los de GitHub, nombrando la instancia: `Originally created by @alice on gitlab.com`. Cada merge request se convierte en una incidencia titulada `[PR #n]`, junto a las incidencias tituladas `[GH-ISSUE #n]`, así que la incidencia #5 y el merge request !5 llegan los dos. Las incidencias confidenciales y las notas internas se quedan fuera, porque en GitLab solo las ven los miembros del proyecto y la réplica puede ser pública. Con **Imágenes y archivos subidos** activado, los archivos subidos a incidencias y merge requests también se copian a la réplica. Activa **Incidencias**, **Pull requests**, **Etiquetas** e **Hitos** en **Metadatos del repositorio**, en la pestaña Réplica; la [guía de incidencias y pull requests](/es/use-cases/mirror-github-issues-pull-requests/) también se aplica a orígenes GitLab.
+
+Los lanzamientos todavía no se leen de GitLab. La detección de force push depende de la API de GitHub y no está disponible para orígenes GitLab.
 
 ## Varios orígenes a la vez
 
@@ -93,9 +95,9 @@ Sí. Una cuenta puede conectar varios orígenes, así que añade GitLab junto a 
 
 Un GitLab autoalojado con mucha carga puede tardar más de 30 segundos en generar una página de 100 proyectos. Gitea Mirror pide entonces 50, 20 y por último 10 a la vez, así que la importación termina, pero cada ejecución paga primero esos tiempos de espera agotados. Define `GITLAB_PAGE_SIZE=20` (o el valor que te responda rápido) para empezar directamente ahí.
 
-### ¿Se replicarán algún día los merge requests?
+### ¿Se replican los merge requests?
 
-Leer los merge requests de la API de GitLab es el siguiente paso natural ahora que la parte del código está asentada. Sigue las [incidencias de GitHub](https://github.com/RayLabsHQ/gitea-mirror/issues) para ver el avance.
+Sí. Cada merge request se convierte en una incidencia titulada `[PR #n]`, con sus ramas, commits, archivos cambiados, comentarios, aprobaciones y comentarios en líneas, porque Gitea no puede guardar un pull request de otro servidor. Activa **Pull requests** en **Metadatos del repositorio** y la siguiente sincronización los trae.
 
 ## Guías relacionadas
 

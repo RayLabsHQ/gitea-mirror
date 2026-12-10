@@ -3330,6 +3330,85 @@ describe("Enhanced Gitea Operations", () => {
         sourceRows.splice(0, sourceRows.length, ...originalRows);
       }
     });
+
+    test("reads a GitLab source's issues, merge requests, labels and milestones from GitLab, and no releases (#726)", async () => {
+      const originalRows = sourceRows.splice(0, sourceRows.length, {
+        id: "source-gitlab",
+        userId: "user123",
+        name: "GitLab",
+        provider: "gitlab",
+        url: "https://gitlab.example.com",
+        username: "alice",
+        token: "source-token",
+        enabled: true,
+        createdAt: new Date(0),
+        updatedAt: new Date(0),
+      });
+      try {
+        const config = {
+          userId: "user123",
+          githubConfig: { username: "testuser", token: "github-token", privateRepositories: false, mirrorStarred: false },
+          giteaConfig: {
+            url: "https://gitea.example.com",
+            token: "encrypted-token",
+            defaultOwner: "testuser",
+            mirrorReleases: true,
+            mirrorMetadata: true,
+            mirrorIssues: true,
+            mirrorPullRequests: true,
+            mirrorLabels: true,
+            mirrorMilestones: true,
+          },
+        } as unknown as Partial<Config>;
+        const repository = {
+          id: "repo726",
+          name: "mirror-repo",
+          fullName: "group/sub/mirror-repo",
+          owner: "group",
+          url: "https://gitlab.example.com/group/sub/mirror-repo",
+          cloneUrl: "https://gitlab.example.com/group/sub/mirror-repo.git",
+          isPrivate: false,
+          isStarred: false,
+          status: repoStatusEnum.parse("mirrored"),
+          visibility: "public",
+          userId: "user123",
+          sourceId: "source-gitlab",
+          sourceProvider: "gitlab",
+          sourceUrl: "https://gitlab.example.com",
+          sourceRepoId: "4321",
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        } as unknown as Repository;
+
+        const result = await syncGiteaRepoEnhanced(
+          { config, repository },
+          {
+            getGiteaRepoOwnerAsync: mockGetGiteaRepoOwnerAsync,
+            mirrorGitHubReleasesToGitea: mockMirrorGitHubReleasesToGitea,
+            mirrorGiteaSourceReleasesToGitea: mockMirrorGiteaSourceReleasesToGitea,
+            mirrorGitRepoIssuesToGitea: mockMirrorGitRepoIssuesToGitea,
+            mirrorGitRepoPullRequestsToGitea: mockMirrorGitRepoPullRequestsToGitea,
+            mirrorGitRepoLabelsToGitea: mockMirrorGitRepoLabelsToGitea,
+            mirrorGitRepoMilestonesToGitea: mockMirrorGitRepoMilestonesToGitea,
+            syncRepositoryMetadataToGitea: mockSyncRepositoryMetadataToGitea,
+          }
+        );
+
+        expect(result).toEqual({ success: true });
+        const { metadataSourceName } = await import("./source-providers/metadata-client");
+        for (const pass of [mockMirrorGitRepoMilestonesToGitea, mockMirrorGitRepoIssuesToGitea, mockMirrorGitRepoPullRequestsToGitea]) {
+          expect(pass).toHaveBeenCalledTimes(1);
+          expect(metadataSourceName((pass.mock.calls[0] as any[])[0].octokit)).toBe("gitlab.example.com");
+        }
+        expect(mockMirrorGitRepoLabelsToGitea).not.toHaveBeenCalled();
+        // GitLab releases are not read.
+        expect(mockMirrorGitHubReleasesToGitea).not.toHaveBeenCalled();
+        expect(mockMirrorGiteaSourceReleasesToGitea).not.toHaveBeenCalled();
+        expect((mockSyncRepositoryMetadataToGitea.mock.calls[0] as any[])[0].octokit).toBeNull();
+      } finally {
+        sourceRows.splice(0, sourceRows.length, ...originalRows);
+      }
+    });
   });
 
   describe("transferGiteaRepo", () => {

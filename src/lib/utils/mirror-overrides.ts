@@ -698,8 +698,8 @@ export const STARRED_CLAMPED_KEYS = [
  * Flags that need a source whose issues and pull requests can be read.
  *
  * Issue, pull request, label and milestone mirroring, with comments and
- * uploads, read the GitHub API, or a Gitea or Forgejo source's own (#720). A
- * repository from GitLab, Gitee or a plain git host gets code, wiki and LFS
+ * uploads, read the GitHub API, or a Gitea, Forgejo (#720) or GitLab (#726)
+ * source's own. A repository from Gitee or a plain git host gets code, wiki and LFS
  * through the Gitea pull mirror, so the resolver forces these off for it
  * regardless of what any tier asked for.
  *
@@ -719,7 +719,7 @@ export const ISSUE_METADATA_KEYS = [
   "mirrorUploads",
 ] as const satisfies readonly MirrorOverrideKey[];
 
-/** Flags that only work for GitHub sources: what Gitea and Forgejo have no API for. */
+/** Flags that only work for GitHub sources: what Gitea, Forgejo and GitLab have no API for. */
 export const GITHUB_ONLY_METADATA_KEYS = [
   "mirrorSecurityAdvisories",
   "mirrorDiscussions",
@@ -1360,8 +1360,8 @@ export function resolveMirrorOptions({
     }
   }
 
-  // Issues and pull requests need a source API that lists them, GitHub's
-  // or a Gitea or Forgejo instance's (#720); advisories, discussions and
+  // Issues and pull requests need a source API that lists them: GitHub's,
+  // a Gitea or Forgejo instance's (#720) or GitLab's (#726); advisories, discussions and
   // container images need GitHub's. Rows without a source provider predate
   // the column and came from GitHub.
   const sourceKind = normalizeSourceProviderKind(repository.sourceProvider);

@@ -37,7 +37,13 @@
  * Gitea and Forgejo sources (#720) keep uploads at `/attachments/<uuid>` on
  * their own host; the reader makes those links full links, and
  * `giteaUploadSource` finds them, along with any GitHub uploads their texts
- * link. Log lines name the host the file is kept on.
+ * link. GitLab sources (#726) keep them at `<project>/uploads/<secret>/<name>`,
+ * which `gitLabUploadSource` finds; gitlab.com only hands them out through its
+ * API, so they are downloaded from there. A link gives only the secret and
+ * the file name: both addresses are built from the mirrored project, so a
+ * link into another project, or a name that climbs out of the uploads path,
+ * cannot point the token anywhere else. Log lines name the host the file is
+ * kept on.
  *
  * Private repositories: github.com hands their uploads to the source's token,
  * redirecting to a signed storage link that needs none. The token goes along
@@ -48,7 +54,8 @@
  * token can read must not be copied where the commenter can see it. For the
  * same reason the sweep only edits what the mirror's own account wrote, not
  * anything that carries the markers. A Gitea or Forgejo source's token goes
- * along the same way: for a private repository, to its own host only.
+ * along the same way: for a private repository, to its own host only, and so
+ * does a GitLab source's.
  */
 import path from "node:path";
 import { STATUS_CODES } from "node:http";
@@ -93,6 +100,8 @@ export interface GitHubUpload {
   hasExtension: boolean;
   /** For the older links that name one, the repository, as `owner/repo` in lower case. */
   repository?: string;
+  /** Where to download it from, tried in order, when not from `url`: a GitLab upload goes through the API (#726). */
+  downloadUrls?: string[];
 }
 
 const UUID = String.raw`[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}`;
@@ -267,6 +276,91 @@ export function giteaUploadSource({
     },
     authorization: (upload) => (upload.from === host ? authorization : undefined),
   };
+}
+
+/**
+ * The uploads of a GitLab source (#726): `<project>/uploads/<secret>/<name>`
+ * on its own host, which the reader turned into full links, and GitHub uploads
+ * its texts link. The link stays what the text says; the download goes
+ * through the API's /projects/:id/uploads/:secret/:name (GitLab 17.4 and
+ * later; gitlab.com refuses the web link without a session) and then the web
+ * link, for older GitLab. The token goes along only for a private
+ * repository, only to the source's host.
+ */
+export function gitLabUploadSource({
+  instanceUrl,
+  token,
+  isPrivate,
+  project,
+  projectUrl,
+}: {
+  instanceUrl: string;
+  token: string;
+  isPrivate?: boolean | null;
+  /** The mirrored project, by its id or its full path. */
+  project: string;
+  /** The mirrored project's web address. */
+  projectUrl: string;
+}): UploadSource {
+  const base = new URL(instanceUrl.replace(/\/+$/, ""));
+  const host = base.host;
+  const basePath = base.pathname.replace(/\/+$/, "");
+  const upload = new RegExp(
+    String.raw`https?:\/\/${escapeRegExp(host)}((?:\/[\w.~%-]+)+?)\/uploads\/([0-9a-f]{16,64})\/([^\s)"'<>\]]+)`,
+    "gi"
+  );
+  const authorization = isPrivate === true && token.trim() ? `Bearer ${token.trim()}` : undefined;
+  const apiBase = `${base.origin}${basePath}/api/v4/projects/${encodeURIComponent(project)}/uploads`;
+  const webBase = `${projectUrl.replace(/\/+$/, "")}/uploads`;
+  return {
+    name: host,
+    find(text) {
+      if (!text) return [];
+      const found = new Map<string, { at: number; upload: GitHubUpload }>();
+      outsideCode(text, (part) => {
+        for (const match of part.matchAll(upload)) {
+          const name = uploadFileName(match[3]);
+          if (!name || found.has(match[0])) continue;
+          // The link's own project is not used: the secret is looked up in
+          // this project, so a link into another one is simply not found.
+          const file = `${match[2].toLowerCase()}/${encodeURIComponent(name)}`;
+          found.set(match[0], {
+            at: match.index ?? 0,
+            upload: {
+              url: match[0],
+              key: match[2].toLowerCase(),
+              hasExtension: false,
+              from: host,
+              downloadUrls: [`${apiBase}/${file}`, `${webBase}/${file}`],
+            },
+          });
+        }
+        for (const match of part.matchAll(UPLOAD_URL)) {
+          const parsed = parseGitHubUpload(match[0]);
+          if (parsed && !found.has(parsed.url)) found.set(parsed.url, { at: match.index ?? 0, upload: parsed });
+        }
+        return part;
+      });
+      return [...found.values()].sort((a, b) => a.at - b.at).map(({ upload }) => upload);
+    },
+    authorization: (upload) => (upload.from === host ? authorization : undefined),
+  };
+}
+
+/**
+ * A GitLab upload's file name, decoded, when it is one plain path segment.
+ * Anything else (`..`, a slash, a query, encoded or not) is not an upload
+ * and stays as written.
+ */
+function uploadFileName(raw: string): string | null {
+  let name: string;
+  try {
+    name = decodeURIComponent(raw);
+  } catch {
+    return null;
+  }
+  if (!name || name === "." || name === ".." || /[/\\?#\u0000-\u001f]/.test(name)) return null;
+  return name;
 }
 
 /** GitHub's uploads, with the source's token for a private repository's own; see the top of the file. */
@@ -687,14 +781,22 @@ export async function createUploadCopier({
       let name = upload.key;
       const download = await downloadWithLimits(
         async (signal) => {
-          const response = await guardedFetch(
-            upload.url,
-            {
-              headers: { Accept: "*/*", ...(authorization ? { Authorization: authorization } : {}) },
-              signal,
-            },
-            { fetchImpl: doFetch }
-          );
+          // A GitLab upload has two addresses to try; the first that is
+          // not a 404 answers.
+          const urls = upload.downloadUrls?.length ? upload.downloadUrls : [upload.url];
+          let response!: Response;
+          for (const [index, url] of urls.entries()) {
+            response = await guardedFetch(
+              url,
+              {
+                headers: { Accept: "*/*", ...(authorization ? { Authorization: authorization } : {}) },
+                signal,
+              },
+              { fetchImpl: doFetch }
+            );
+            if (response.status !== 404 || index === urls.length - 1) break;
+            await response.body?.cancel().catch(() => {});
+          }
           if (!response.ok) return response;
           const contentType = response.headers.get("content-type") ?? "";
           if (!upload.hasExtension) {

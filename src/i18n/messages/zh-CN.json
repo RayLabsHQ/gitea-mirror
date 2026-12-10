@@ -499,8 +499,8 @@
         "title": "镜像内容",
         "footerPushTarget": "{destination} 目标平台仅接收分支和标签",
         "footerGithub": "由于 Gitea API 的限制，Pull Request 将以 Issue 形式镜像",
-        "footerReleases": "Release 会被镜像。Issue、Pull Request、标签和里程碑需要 GitHub、Gitea 或 Forgejo 源平台",
-        "footerOther": "Issue 和 Pull Request 从 GitHub、Gitea 和 Forgejo 源平台镜像，Release 也支持 Gitee",
+        "footerReleases": "Release 会被镜像。Issue、Pull Request、标签和里程碑需要 GitHub、GitLab、Gitea 或 Forgejo 源平台",
+        "footerOther": "Issue 和 Pull Request 从 GitHub、GitLab、Gitea 和 Forgejo 源平台镜像，Release 从 GitHub、Gitea、Forgejo 和 Gitee 镜像",
         "heading": "内容与数据",
         "codeLabel": "源代码与分支",
         "codeDescription": "每个镜像始终包含",
@@ -546,9 +546,9 @@
         "metadataLabel": "仓库元数据",
         "metadataGithubDescription": "Issue、Pull Request、标签、里程碑、安全公告和 Wiki",
         "metadataGiteaDescription": "Issue、Pull Request、标签、里程碑和 Wiki。安全公告和讨论需要 GitHub 源平台",
-        "metadataOtherDescription": "仅 Wiki。Issue、Pull Request、标签和里程碑需要 GitHub、Gitea 或 Forgejo 源平台",
+        "metadataOtherDescription": "仅 Wiki。Issue、Pull Request、标签和里程碑需要 GitHub、GitLab、Gitea 或 Forgejo 源平台",
         "uploadsLabel": "上传的图片和文件",
-        "uploadsNeedIssueSource": "需要 GitHub、Gitea 或 Forgejo 源平台：上传内容从源平台复制",
+        "uploadsNeedIssueSource": "需要 GitHub、GitLab、Gitea 或 Forgejo 源平台：上传内容从源平台复制",
         "uploadsOnDescription": "复制到其在 {destination} 上所在的 Issue 或评论中，并改为链接该副本",
         "uploadsOffDescription": "上传到 Issue、Pull Request、讨论和安全公告中的图片和文件保留在源平台上",
         "largestFile": "最大文件（MB）",
@@ -584,10 +584,10 @@
       "sourceLabel": "源平台类型",
       "help": {
         "github": "拉取仓库的源平台",
-        "gitlab": "支持同步代码、标签、Wiki 和 LFS；不会从 GitLab 读取 Issue、合并请求和 Release。",
+        "gitlab": "支持同步代码、Tag、Issue、合并请求、标签、里程碑、Wiki 和 LFS；不会从 GitLab 读取 Release。",
         "gitea": "支持同步代码、Tag、Release、Issue、Pull Request、标签、里程碑、Wiki 和 LFS。",
         "git": "测试版。支持任意可通过 http(s) 克隆的 Git 主机，请在仓库页通过克隆 URL 逐个添加。仅同步分支与标签，不支持自动导入、Release 或 Issue。",
-        "other": "支持同步代码、标签、Release、Wiki 和 LFS；Issue 和 Pull Request 需要 GitHub、Gitea 或 Forgejo 源。"
+        "other": "支持同步代码、标签、Release、Wiki 和 LFS；Issue 和 Pull Request 需要 GitHub、GitLab、Gitea 或 Forgejo 源。"
       },
       "tokenHintRepos": "访问私有仓库、组织和已加星仓库时需要",
       "stepPaste": "将令牌粘贴到此处",
@@ -602,7 +602,7 @@
         "gitlab": {
           "usernamePlaceholder": "GitLab 用户名",
           "tokenPlaceholder": "GitLab 个人访问令牌",
-          "tokenHint": "访问私有项目、群组和已加星项目时需要",
+          "tokenHint": "访问私有项目、群组、已加星项目，以及评论、标签和里程碑时需要",
           "step1": "GitLab → 偏好设置 → 访问令牌",
           "step2": "使用下方的作用域添加新令牌"
         },

@@ -29,6 +29,8 @@ export interface SourceFetchInit {
   method?: string;
   headers?: Record<string, string>;
   timeoutMs?: number;
+  /** Statuses the caller expects and handles, logged at debug instead of warn. */
+  quietStatuses?: number[];
 }
 
 export interface SourceFetchResult<T> {
@@ -41,7 +43,7 @@ export async function sourceFetch<T>(
   url: string,
   init: SourceFetchInit = {}
 ): Promise<SourceFetchResult<T>> {
-  const { method = "GET", headers = {}, timeoutMs = DEFAULT_SOURCE_TIMEOUT_MS } = init;
+  const { method = "GET", headers = {}, timeoutMs = DEFAULT_SOURCE_TIMEOUT_MS, quietStatuses = [] } = init;
 
   // Source URLs are stored by signed in users, so they go through the same
   // outbound guard as every other user supplied URL: link local and
@@ -64,7 +66,8 @@ export async function sourceFetch<T>(
     // never goes into the message, which can reach API clients.
     const detail = summarizeErrorBody(body);
     if (detail) {
-      console.warn(`[Source] ${method} ${url} failed with status ${response.status}: ${detail}`);
+      const log = quietStatuses.includes(response.status) ? console.debug : console.warn;
+      log(`[Source] ${method} ${url} failed with status ${response.status}: ${detail}`);
     }
     throw new SourceApiError(
       `Request to ${url} failed with status ${response.status}`,

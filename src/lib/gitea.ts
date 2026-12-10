@@ -27,7 +27,7 @@ import {
 } from "./source-providers";
 import { GiteaSourceProvider } from "./source-providers/gitea-source";
 import { GiteeSourceProvider } from "./source-providers/gitee-source";
-import { SOURCE_PROVIDER_LABELS } from "./source-providers/kinds";
+import { SOURCE_PROVIDER_LABELS, normalizeSourceProviderKind, sourceKindSupportsIssues } from "./source-providers/kinds";
 import type { SourceConnection, SourceRelease } from "./source-providers/types";
 import {
   decryptSourceToken,
@@ -83,8 +83,9 @@ import {
   type ReviewComment,
   type TimelineEvent,
 } from "./pull-request-comments";
-import { createUploadCopier, giteaUploadSource, type UploadCopier, type UploadSource } from "./issue-uploads";
+import { createUploadCopier, gitLabUploadSource, giteaUploadSource, type UploadCopier, type UploadSource } from "./issue-uploads";
 import { createGiteaMetadataClient, metadataSourceName } from "./source-providers/gitea-metadata";
+import { createGitLabMetadataClient } from "./source-providers/gitlab-metadata";
 import {
   advanceMetadataSyncCursor,
   buildPassProgress,
@@ -1024,23 +1025,62 @@ async function syncExistingMirror({
 
 /**
  * What the issue, pull request, label and milestone passes read the source
- * with: Octokit for GitHub, and for a Gitea or Forgejo source its own API with
- * its own token, along with where its uploads are kept (#720).
+ * with: Octokit for GitHub, and for a Gitea, Forgejo (#720) or GitLab (#726)
+ * source its own API with its own token, along with where its uploads are
+ * kept. Other sources have no reader here.
  */
-function metadataReadersFor(
+export function metadataReadersFor(
   connection: SourceConnection,
   octokit: Octokit | null,
-  repository: Pick<Repository, "isPrivate">
+  repository: Pick<Repository, "isPrivate" | "fullName"> & Partial<Pick<Repository, "sourceRepoId" | "url">>
 ): { metadataClient: Octokit | null; uploadsFrom?: UploadSource } {
-  if (connection.provider !== "gitea") return { metadataClient: octokit };
-  return {
-    metadataClient: createGiteaMetadataClient(connection),
-    uploadsFrom: giteaUploadSource({
-      instanceUrl: connection.url,
-      token: connection.token,
-      isPrivate: repository.isPrivate,
-    }),
-  };
+  const uploads = { instanceUrl: connection.url, token: connection.token, isPrivate: repository.isPrivate };
+  if (connection.provider === "gitea") {
+    return { metadataClient: createGiteaMetadataClient(connection), uploadsFrom: giteaUploadSource(uploads) };
+  }
+  if (connection.provider === "gitlab") {
+    const base = connection.url.replace(/\/+$/, "");
+    const project = {
+      project: repository.sourceRepoId || repository.fullName,
+      projectUrl: repository.url?.startsWith(`${base}/`) ? repository.url : `${base}/${repository.fullName}`,
+    };
+    return {
+      metadataClient: createGitLabMetadataClient(connection, project),
+      uploadsFrom: gitLabUploadSource({ ...uploads, ...project }),
+    };
+  }
+  return { metadataClient: octokit };
+}
+
+/** Repositories told while the app runs that their source has no issues to copy. */
+const toldWithoutIssues = new Set<string>();
+
+/**
+ * Says so when issues or pull requests are turned on for a repository whose
+ * source cannot give them (Gitee, a plain git URL): at info the first time
+ * for each repository while the app runs, then at debug. Before #726 a
+ * GitLab mirror's empty issues looked like something had failed.
+ */
+export function noteSourceWithoutIssues(
+  config: Partial<Config>,
+  repository: Pick<Repository, "fullName" | "sourceProvider"> & Partial<Pick<Repository, "id" | "mirrorOverrides">>
+): void {
+  const kind = normalizeSourceProviderKind(repository.sourceProvider);
+  if (sourceKindSupportsIssues(kind)) return;
+  const overrides = (repository.mirrorOverrides ?? {}) as Record<string, unknown>;
+  const asked = (key: "mirrorMetadata" | "mirrorIssues" | "mirrorPullRequests") =>
+    Boolean(overrides[key] ?? config.giteaConfig?.[key]);
+  if (!asked("mirrorMetadata") || !(asked("mirrorIssues") || asked("mirrorPullRequests"))) return;
+  const line =
+    `[Metadata] Issues and pull requests are not copied from ${SOURCE_PROVIDER_LABELS[kind]} sources, ` +
+    "only from GitHub, Gitea, Forgejo and GitLab, so this mirror gets the code alone";
+  const key = repository.id ?? repository.fullName;
+  if (toldWithoutIssues.has(key)) {
+    console.debug(line);
+  } else {
+    toldWithoutIssues.add(key);
+    console.log(line);
+  }
 }
 
 export const mirrorGithubRepoToGitea = async ({
@@ -1365,6 +1405,7 @@ export const mirrorGithubRepoToGitea = async ({
       config,
       repository,
     });
+    noteSourceWithoutIssues(config, repository);
 
     // The stored visibility is as old as the last listing of the source. A
     // repository that turned private since then must not get a public mirror
@@ -2325,6 +2366,7 @@ export async function mirrorGitHubRepoToGiteaOrg({
       config,
       repository,
     });
+    noteSourceWithoutIssues(config, repository);
 
     // The stored visibility is as old as the last listing of the source. A
     // repository that turned private since then must not get a public mirror

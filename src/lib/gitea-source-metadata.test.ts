@@ -4,12 +4,25 @@
  * read through createGiteaMetadataClient, and the destination is a fake Gitea.
  * Both are one swapped global fetch, so the file runs in its own process.
  */
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, mock, test } from "bun:test";
 import type { Config } from "@/types/config";
 import type { Repository } from "@/lib/db/schema";
 import { runsIsolated } from "@/tests/isolated";
 
 const isChild = runsIsolated(import.meta.path);
+
+// The outbound guard looks up every host name, and these hosts do not exist.
+// Real lookups of them answer slowly when the machine is busy, which stalled
+// this file past its timeout in a full run, so they fail at once instead.
+if (isChild) {
+  const dns = await import("node:dns/promises");
+  mock.module("node:dns/promises", () => ({
+    ...dns,
+    lookup: async (hostname: string) => {
+      throw Object.assign(new Error(`getaddrinfo ENOTFOUND ${hostname}`), { code: "ENOTFOUND" });
+    },
+  }));
+}
 
 const { mirrorGitRepoIssuesToGitea, mirrorGitRepoPullRequestsToGitea, mirrorGitRepoMilestonesToGitea } = isChild
   ? await import("@/lib/gitea")

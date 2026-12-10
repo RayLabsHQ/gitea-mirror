@@ -499,8 +499,8 @@
         "title": "Contenido de la réplica",
         "footerPushTarget": "Los destinos {destination} solo reciben ramas y tags",
         "footerGithub": "Las pull requests se replican como incidencias por los límites de la API de Gitea",
-        "footerReleases": "Los lanzamientos se replican. Las incidencias, pull requests, etiquetas e hitos necesitan un origen GitHub, Gitea o Forgejo",
-        "footerOther": "Las incidencias y pull requests se replican desde orígenes GitHub, Gitea y Forgejo, y los lanzamientos también desde Gitee",
+        "footerReleases": "Los lanzamientos se replican. Las incidencias, pull requests, etiquetas e hitos necesitan un origen GitHub, GitLab, Gitea o Forgejo",
+        "footerOther": "Las incidencias y pull requests se replican desde orígenes GitHub, GitLab, Gitea y Forgejo, y los lanzamientos desde GitHub, Gitea, Forgejo y Gitee",
         "heading": "Contenido y datos",
         "codeLabel": "Código fuente y ramas",
         "codeDescription": "Siempre incluido en cada réplica",
@@ -546,9 +546,9 @@
         "metadataLabel": "Metadatos del repositorio",
         "metadataGithubDescription": "Incidencias, pull requests, etiquetas, hitos, avisos de seguridad y wiki",
         "metadataGiteaDescription": "Incidencias, pull requests, etiquetas, hitos y wiki. Los avisos de seguridad y los debates necesitan un origen GitHub",
-        "metadataOtherDescription": "Solo wiki. Las incidencias, pull requests, etiquetas e hitos necesitan un origen GitHub, Gitea o Forgejo",
+        "metadataOtherDescription": "Solo wiki. Las incidencias, pull requests, etiquetas e hitos necesitan un origen GitHub, GitLab, Gitea o Forgejo",
         "uploadsLabel": "Imágenes y archivos subidos",
-        "uploadsNeedIssueSource": "Necesita un origen GitHub, Gitea o Forgejo: los archivos subidos se copian desde allí",
+        "uploadsNeedIssueSource": "Necesita un origen GitHub, GitLab, Gitea o Forgejo: los archivos subidos se copian desde allí",
         "uploadsOnDescription": "Se copian en la incidencia o el comentario donde aparecen en {destination}, que luego enlaza a la copia",
         "uploadsOffDescription": "Las imágenes y archivos subidos a incidencias, pull requests, debates y avisos se quedan en el origen",
         "largestFile": "Archivo más grande (MB)",
@@ -584,10 +584,10 @@
       "sourceLabel": "Origen",
       "help": {
         "github": "De dónde se obtienen tus repositorios",
-        "gitlab": "Se replican el código, los tags, la wiki y LFS. Las incidencias, las merge requests y los lanzamientos no se leen de GitLab.",
+        "gitlab": "Se replican el código, los tags, las incidencias, las merge requests, las etiquetas, los hitos, la wiki y LFS. Los lanzamientos no se leen de GitLab.",
         "gitea": "Se replican el código, los tags, los lanzamientos, las incidencias, las pull requests, las etiquetas, los hitos, la wiki y LFS.",
         "git": "Beta. Cualquier host que se pueda clonar por http(s). Añade cada repositorio por su URL de clonación en la página Repositorios. Se replican las ramas y los tags; no hay nada que listar, así que no hay importación automática, lanzamientos ni incidencias.",
-        "other": "Se replican el código, los tags, los lanzamientos, la wiki y LFS. Las incidencias y las pull requests requieren un origen GitHub, Gitea o Forgejo."
+        "other": "Se replican el código, los tags, los lanzamientos, la wiki y LFS. Las incidencias y las pull requests requieren un origen GitHub, GitLab, Gitea o Forgejo."
       },
       "tokenHintRepos": "Necesario para repositorios privados, organizaciones y repositorios con estrella",
       "stepPaste": "Pega el token aquí",
@@ -602,7 +602,7 @@
         "gitlab": {
           "usernamePlaceholder": "Tu nombre de usuario de GitLab",
           "tokenPlaceholder": "Tu token de acceso personal de GitLab",
-          "tokenHint": "Necesario para proyectos privados, grupos y proyectos con estrella",
+          "tokenHint": "Necesario para proyectos privados, grupos, proyectos con estrella, y comentarios, etiquetas e hitos",
           "step1": "GitLab → Preferencias → Tokens de acceso",
           "step2": "Añade un token nuevo con los ámbitos de abajo"
         },

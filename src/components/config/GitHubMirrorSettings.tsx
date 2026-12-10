@@ -152,7 +152,7 @@ export function GitHubMirrorSettings({
       : sourceProvider === "github";
   const isGithubSource = hasGithubSource && !isPushTarget;
   // Issues, pull requests, labels, milestones and uploads are read from
-  // GitHub, Gitea and Forgejo alike (#720).
+  // GitHub, Gitea, Forgejo (#720) and GitLab (#726) alike.
   const hasIssueCapableSource =
     sources && sources.length > 0
       ? sources.some((source) => sourceKindSupportsIssues(source.provider))

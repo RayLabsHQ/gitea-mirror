@@ -499,8 +499,8 @@
         "title": "Mirror-Inhalt",
         "footerPushTarget": "{destination}-Ziele erhalten nur Branches und Tags",
         "footerGithub": "Pull Requests werden wegen Einschränkungen der Gitea-API als Issues gespiegelt",
-        "footerReleases": "Releases werden gespiegelt. Issues, Pull Requests, Labels und Meilensteine brauchen eine GitHub-, Gitea- oder Forgejo-Quelle",
-        "footerOther": "Issues und Pull Requests werden von GitHub-, Gitea- und Forgejo-Quellen gespiegelt, Releases auch von Gitee",
+        "footerReleases": "Releases werden gespiegelt. Issues, Pull Requests, Labels und Meilensteine brauchen eine GitHub-, GitLab-, Gitea- oder Forgejo-Quelle",
+        "footerOther": "Issues und Pull Requests werden von GitHub-, GitLab-, Gitea- und Forgejo-Quellen gespiegelt, Releases von GitHub, Gitea, Forgejo und Gitee",
         "heading": "Inhalte & Daten",
         "codeLabel": "Quellcode & Branches",
         "codeDescription": "In jedem Mirror immer enthalten",
@@ -546,9 +546,9 @@
         "metadataLabel": "Repository-Metadaten",
         "metadataGithubDescription": "Issues, Pull Requests, Labels, Meilensteine, Sicherheitshinweise und Wiki",
         "metadataGiteaDescription": "Issues, Pull Requests, Labels, Meilensteine und Wiki. Sicherheitshinweise und Diskussionen brauchen eine GitHub-Quelle",
-        "metadataOtherDescription": "Nur Wiki. Issues, Pull Requests, Labels und Meilensteine brauchen eine GitHub-, Gitea- oder Forgejo-Quelle",
+        "metadataOtherDescription": "Nur Wiki. Issues, Pull Requests, Labels und Meilensteine brauchen eine GitHub-, GitLab-, Gitea- oder Forgejo-Quelle",
         "uploadsLabel": "Hochgeladene Bilder und Dateien",
-        "uploadsNeedIssueSource": "Braucht eine GitHub-, Gitea- oder Forgejo-Quelle: Uploads werden von dort kopiert",
+        "uploadsNeedIssueSource": "Braucht eine GitHub-, GitLab-, Gitea- oder Forgejo-Quelle: Uploads werden von dort kopiert",
         "uploadsOnDescription": "In das Issue oder den Kommentar auf {destination} kopiert, in dem sie vorkommen, der dann auf die Kopie verlinkt",
         "uploadsOffDescription": "Bilder und Dateien, die in Issues, Pull Requests, Diskussionen und Hinweisen hochgeladen wurden, bleiben auf der Quelle",
         "largestFile": "Größte Datei (MB)",
@@ -584,10 +584,10 @@
       "sourceLabel": "Quelle",
       "help": {
         "github": "Woher deine Repositories geholt werden",
-        "gitlab": "Code, Tags, Wiki und LFS werden gespiegelt. Issues, Merge Requests und Releases werden nicht von GitLab gelesen.",
+        "gitlab": "Code, Tags, Issues, Merge Requests, Labels, Meilensteine, Wiki und LFS werden gespiegelt. Releases werden nicht von GitLab gelesen.",
         "gitea": "Code, Tags, Releases, Issues, Pull Requests, Labels, Meilensteine, Wiki und LFS werden gespiegelt.",
         "git": "Beta. Jeder Host, der sich über http(s) klonen lässt. Füge jedes Repository über seine Klon-URL auf der Seite „Repositories“ hinzu. Branches und Tags werden gespiegelt; es gibt nichts aufzulisten, also keinen automatischen Import, keine Releases und keine Issues.",
-        "other": "Code, Tags, Releases, Wiki und LFS werden gespiegelt. Issues und Pull Requests brauchen eine GitHub-, Gitea- oder Forgejo-Quelle."
+        "other": "Code, Tags, Releases, Wiki und LFS werden gespiegelt. Issues und Pull Requests brauchen eine GitHub-, GitLab-, Gitea- oder Forgejo-Quelle."
       },
       "tokenHintRepos": "Nötig für private Repositories, Organisationen und Repositories mit Stern",
       "stepPaste": "Füge das Token hier ein",
@@ -602,7 +602,7 @@
         "gitlab": {
           "usernamePlaceholder": "Dein GitLab-Benutzername",
           "tokenPlaceholder": "Dein persönliches GitLab-Zugriffstoken",
-          "tokenHint": "Nötig für private Projekte, Gruppen und Projekte mit Stern",
+          "tokenHint": "Nötig für private Projekte, Gruppen, Projekte mit Stern sowie Kommentare, Labels und Meilensteine",
           "step1": "GitLab → Einstellungen → Zugriffstoken",
           "step2": "Füge ein neues Token mit den Bereichen unten hinzu"
         },

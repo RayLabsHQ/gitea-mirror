@@ -209,7 +209,7 @@ Seeded variables: written into the configuration on the first start, then only w
 
 > **Note:** Concurrency above `1` speeds up metadata mirroring but issues and pull requests may be created out of chronological order, since Gitea assigns numbers on creation. Set both to `1` if exact ordering matters more than throughput.
 
-Issues, pull requests, labels and milestones are read from the source's own API and need a GitHub or Gitea/Forgejo source. Security advisories, discussions and container images need a GitHub source. Releases are read from the source's own API too, so they mirror from GitHub, Gitea/Forgejo and Gitee sources, but not from GitLab. With a GitHub or GitLab destination none of the metadata options apply, and neither do wiki and LFS: push targets receive branches and tags only.
+Issues, pull requests, labels and milestones are read from the source's own API and need a GitHub, GitLab or Gitea/Forgejo source. Security advisories, discussions and container images need a GitHub source. Releases are read from the source's own API too, so they mirror from GitHub, Gitea/Forgejo and Gitee sources, but not from GitLab. With a GitHub or GitLab destination none of the metadata options apply, and neither do wiki and LFS: push targets receive branches and tags only.
 
 ## Scheduling
 

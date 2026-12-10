@@ -499,8 +499,8 @@
         "title": "Conteúdo do espelho",
         "footerPushTarget": "Destinos {destination} recebem só branches e tags",
         "footerGithub": "Pull requests são espelhados como issues devido aos limites da API do Gitea",
-        "footerReleases": "Releases são espelhadas. Issues, pull requests, etiquetas e marcos precisam de uma origem GitHub, Gitea ou Forgejo",
-        "footerOther": "Issues e pull requests são espelhados de origens GitHub, Gitea e Forgejo, e releases também do Gitee",
+        "footerReleases": "Releases são espelhadas. Issues, pull requests, etiquetas e marcos precisam de uma origem GitHub, GitLab, Gitea ou Forgejo",
+        "footerOther": "Issues e pull requests são espelhados de origens GitHub, GitLab, Gitea e Forgejo, e releases de GitHub, Gitea, Forgejo e Gitee",
         "heading": "Conteúdo e dados",
         "codeLabel": "Código-fonte e branches",
         "codeDescription": "Sempre incluído em todo espelho",
@@ -546,9 +546,9 @@
         "metadataLabel": "Metadados do repositório",
         "metadataGithubDescription": "Issues, pull requests, etiquetas, marcos, avisos de segurança e wiki",
         "metadataGiteaDescription": "Issues, pull requests, etiquetas, marcos e wiki. Avisos de segurança e discussões precisam de uma origem GitHub",
-        "metadataOtherDescription": "Só wiki. Issues, pull requests, etiquetas e marcos precisam de uma origem GitHub, Gitea ou Forgejo",
+        "metadataOtherDescription": "Só wiki. Issues, pull requests, etiquetas e marcos precisam de uma origem GitHub, GitLab, Gitea ou Forgejo",
         "uploadsLabel": "Imagens e arquivos enviados",
-        "uploadsNeedIssueSource": "Precisa de uma origem GitHub, Gitea ou Forgejo: os uploads são copiados de lá",
+        "uploadsNeedIssueSource": "Precisa de uma origem GitHub, GitLab, Gitea ou Forgejo: os uploads são copiados de lá",
         "uploadsOnDescription": "Copiados para a issue ou o comentário em que aparecem no {destination}, que então aponta para a cópia",
         "uploadsOffDescription": "Imagens e arquivos enviados em issues, pull requests, discussões e avisos ficam na origem",
         "largestFile": "Maior arquivo (MB)",
@@ -584,10 +584,10 @@
       "sourceLabel": "Origem",
       "help": {
         "github": "De onde seus repositórios são obtidos",
-        "gitlab": "Código, tags, wiki e LFS são espelhados. Issues, merge requests e releases não são lidos do GitLab.",
+        "gitlab": "Código, tags, issues, merge requests, etiquetas, marcos, wiki e LFS são espelhados. Releases não são lidos do GitLab.",
         "gitea": "Código, tags, releases, issues, pull requests, etiquetas, marcos, wiki e LFS são espelhados.",
         "git": "Beta. Qualquer host que possa ser clonado por http(s). Adicione cada repositório pela URL de clone na página Repositórios. Branches e tags são espelhados; não há nada a listar, então não há importação automática, releases nem issues.",
-        "other": "Código, tags, releases, wiki e LFS são espelhados. Issues e pull requests precisam de uma origem GitHub, Gitea ou Forgejo."
+        "other": "Código, tags, releases, wiki e LFS são espelhados. Issues e pull requests precisam de uma origem GitHub, GitLab, Gitea ou Forgejo."
       },
       "tokenHintRepos": "Necessário para repositórios privados, organizações e repositórios com estrela",
       "stepPaste": "Cole o token aqui",
@@ -602,7 +602,7 @@
         "gitlab": {
           "usernamePlaceholder": "Seu nome de usuário do GitLab",
           "tokenPlaceholder": "Seu token de acesso pessoal do GitLab",
-          "tokenHint": "Necessário para projetos privados, grupos e projetos com estrela",
+          "tokenHint": "Necessário para projetos privados, grupos, projetos com estrela, e comentários, etiquetas e marcos",
           "step1": "GitLab → Preferências → Tokens de acesso",
           "step2": "Adicione um novo token com os escopos abaixo"
         },
