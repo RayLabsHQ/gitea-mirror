@@ -34,7 +34,7 @@ import { isRateLimitError, rateLimitGateKey, rateLimitedUntil } from '@/lib/rate
 import type { SourceRecord } from '@/lib/sources';
 import { refreshVisibilityFromSources, reportListedRepositories, visibilityListener } from '@/lib/source-visibility';
 import { exceedsStarredSizeLimit, partitionStarredBySizeLimit, starredMaxSizeMbOf } from '@/lib/utils/starred-size-limit';
-import { withoutArchived } from '@/lib/source-providers/filters';
+import { withSelectedKinds } from '@/lib/source-providers/filters';
 import { formatLogTime } from "@/lib/log-time";
 
 let schedulerInterval: NodeJS.Timeout | null = null;
@@ -252,8 +252,8 @@ async function importRepositoriesFromSources(
       // Starred repositories above the size limit are not imported (#637).
       // Filtered before the merge, so a repo of your own that you starred is
       // still imported as your own.
-      // Archived starred repositories follow INCLUDE_ARCHIVED like the rest.
-      const { kept: starredWithinLimit, tooLarge } = partitionStarredBySizeLimit(withoutArchived(starredRepos, config), starredMaxSizeMb);
+      // Archived, private and public starred repositories follow the selection like the rest.
+      const { kept: starredWithinLimit, tooLarge } = partitionStarredBySizeLimit(withSelectedKinds(starredRepos, config), starredMaxSizeMb);
       if (tooLarge.length > 0) {
         console.debug(`[Scheduler] Skipped ${tooLarge.length} starred repositories above the ${starredMaxSizeMb} MB size limit on source ${source.name} for user ${userId}`);
       }

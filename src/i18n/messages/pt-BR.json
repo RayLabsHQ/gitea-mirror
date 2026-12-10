@@ -408,6 +408,7 @@
         "repositoriesHeading": "Repositórios a espelhar",
         "privateLabel": "Repositórios privados",
         "privateDescription": "Espelhar seus repositórios privados",
+        "privateInfo": "Desativado, os repositórios privados ficam de fora das importações, das organizações e dos repositórios com estrela. Os já adicionados continuam e seguem sincronizando. INCLUDE_PRIVATE, quando definida, substitui isto a cada reinício.",
         "collaboratorLabel": "Repositórios como colaborador",
         "collaboratorDescription": "Repositórios em que você colabora sem ser o proprietário",
         "archivedLabel": "Repositórios arquivados",

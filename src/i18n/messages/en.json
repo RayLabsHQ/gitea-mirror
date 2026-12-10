@@ -408,6 +408,7 @@
         "repositoriesHeading": "Repositories to mirror",
         "privateLabel": "Private repositories",
         "privateDescription": "Mirror your private repositories",
+        "privateInfo": "When off, private repos are left out of imports, organizations and starred repos. The ones already added stay and keep syncing. INCLUDE_PRIVATE, when set, replaces this on every restart.",
         "collaboratorLabel": "Collaborator repositories",
         "collaboratorDescription": "Repos where you collaborate but are not the owner",
         "archivedLabel": "Archived repositories",

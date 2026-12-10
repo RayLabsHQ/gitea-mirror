@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { GitRepo } from "@/types/Repository";
-import { filterSourceRepositories, withoutArchived } from "./filters";
+import { filterSourceRepositories, withSelectedKinds } from "./filters";
 
 function repo(overrides: Partial<GitRepo> & { owner: string; name: string }): GitRepo {
   return {
@@ -119,16 +119,51 @@ describe("filterSourceRepositories - archived repositories", () => {
   });
 });
 
-describe("withoutArchived (organization and starred imports)", () => {
+describe("filterSourceRepositories - private and public repositories", () => {
+  const secret = repo({ owner: "acme", name: "secret", organization: "acme", isPrivate: true });
+  const repos = [acme, secret];
+
+  test("keeps both by default", () => {
+    expect(filterSourceRepositories(repos, { config: {}, username: "me" }).map((r) => r.name)).toEqual(["tool", "secret"]);
+  });
+
+  test("includePrivate=false drops private repos, includePublic=false drops public ones", () => {
+    const only = (githubConfig: object) =>
+      filterSourceRepositories(repos, { config: { githubConfig } as any, username: "me" }).map((r) => r.name);
+    expect(only({ includePrivate: false })).toEqual(["tool"]);
+    expect(only({ includePublic: false })).toEqual(["secret"]);
+  });
+
+  test("includeAnyVisibilityOverride keeps both (cleanup)", () => {
+    const kept = filterSourceRepositories(repos, {
+      config: { githubConfig: { includePrivate: false, includePublic: false } as any },
+      options: { includeAnyVisibilityOverride: true },
+      username: "me",
+    });
+    expect(kept.map((r) => r.name)).toEqual(["tool", "secret"]);
+  });
+});
+
+describe("withSelectedKinds (organization and starred imports)", () => {
   const archived = repo({ owner: "acme", name: "old-tool", organization: "acme", isArchived: true });
+  const secret = repo({ owner: "acme", name: "secret", organization: "acme", isPrivate: true });
+
+  test("applies includePrivate and includePublic too", () => {
+    expect(
+      withSelectedKinds([acme, secret], { githubConfig: { includePrivate: false } as any }).map((r) => r.name)
+    ).toEqual(["tool"]);
+    expect(
+      withSelectedKinds([acme, secret], { githubConfig: { includePublic: false } as any }).map((r) => r.name)
+    ).toEqual(["secret"]);
+  });
 
   test("keeps everything unless includeArchived is false", () => {
-    expect(withoutArchived([acme, archived], {}).map((r) => r.name)).toEqual(["tool", "old-tool"]);
+    expect(withSelectedKinds([acme, archived], {}).map((r) => r.name)).toEqual(["tool", "old-tool"]);
     expect(
-      withoutArchived([acme, archived], { githubConfig: { includeArchived: true } as any }).map((r) => r.name)
+      withSelectedKinds([acme, archived], { githubConfig: { includeArchived: true } as any }).map((r) => r.name)
     ).toEqual(["tool", "old-tool"]);
     expect(
-      withoutArchived([acme, archived], { githubConfig: { includeArchived: false } as any }).map((r) => r.name)
+      withSelectedKinds([acme, archived], { githubConfig: { includeArchived: false } as any }).map((r) => r.name)
     ).toEqual(["tool"]);
   });
 });

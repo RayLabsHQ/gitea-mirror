@@ -186,7 +186,7 @@ These values populate a **ConfigMap** (non-secret) and a **Secret** (for tokens 
 | `gitea-mirror.github.username` | `""` | `GITHUB_USERNAME` |
 | `gitea-mirror.github.token` | `""` | `GITHUB_TOKEN` (Secret) |
 | `gitea-mirror.github.type` | `personal` | `GITHUB_TYPE` |
-| `gitea-mirror.github.privateRepositories` | `true` | `PRIVATE_REPOSITORIES` |
+| `gitea-mirror.github.privateRepositories` | `true` | `INCLUDE_PRIVATE` |
 | `gitea-mirror.github.skipForks` | `false` | `SKIP_FORKS` |
 | `gitea-mirror.github.starredCodeOnly` | `false` | `SKIP_STARRED_ISSUES` |
 | `gitea-mirror.github.mirrorStarred` | `false` | `MIRROR_STARRED` |

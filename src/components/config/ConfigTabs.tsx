@@ -56,7 +56,7 @@ export function ConfigTabs() {
       url: '',
       username: '',
       token: '',
-      privateRepositories: false,
+      privateRepositories: true,
       mirrorStarred: false,
       starredLists: [],
       starredMaxSizeMb: null,

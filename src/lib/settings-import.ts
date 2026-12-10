@@ -297,20 +297,21 @@ async function planSettings(
     if (!known.has(key)) plan.skipped.push(`settings.${key}: not a setting in this version`);
   }
 
-  // Up to v3.72.0 includeArchived was saved as false but never applied, and
-  // archived repositories were imported anyway (#721). Such a file's value
-  // would turn on a filter its instance never had, so it is left out.
+  // Up to v3.72.0 includeArchived, includePrivate and includePublic were
+  // saved, usually as false for the first two, but never applied: archived,
+  // private and public repositories were all imported (#721). Such a file's
+  // false would turn on a filter its instance never had, so it is left out.
   const github = file.settings.githubConfig;
-  if (
-    isPlainObject(github) &&
-    github.includeArchived === false &&
-    (!file.appVersion || compareVersions(file.appVersion, "3.72.0") <= 0)
-  ) {
-    const { includeArchived: _ignored, ...rest } = github;
-    file = { ...file, settings: { ...file.settings, githubConfig: rest } };
-    plan.skipped.push(
-      "githubConfig.includeArchived: files from v3.72.0 and earlier saved false without applying it, so archived repositories stay included"
-    );
+  if (isPlainObject(github) && (!file.appVersion || compareVersions(file.appVersion, "3.72.0") <= 0)) {
+    const kept = { ...github };
+    for (const key of ["includeArchived", "includePrivate", "includePublic"] as const) {
+      if (kept[key] !== false) continue;
+      delete kept[key];
+      plan.skipped.push(
+        `githubConfig.${key}: files from v3.72.0 and earlier saved false without applying it, so those repositories stay included`
+      );
+    }
+    file = { ...file, settings: { ...file.settings, githubConfig: kept } };
   }
 
   for (const section of SETTINGS_SECTIONS) {

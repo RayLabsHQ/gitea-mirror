@@ -8,7 +8,7 @@
  * Runs against the real schema in an in-memory SQLite database that replaces
  * @/lib/db through mock.module, so the file runs in its own process.
  */
-import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 import { Database } from "bun:sqlite";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { eq } from "drizzle-orm";
@@ -51,6 +51,9 @@ const TOUCHED = [
   "GITEA_ADD_TOPICS",
   "MIRROR_ISSUES",
   "PRIVATE_REPOSITORIES",
+  "PUBLIC_REPOSITORIES",
+  "INCLUDE_PRIVATE",
+  "INCLUDE_PUBLIC",
   "SKIP_FORKS",
   "SCHEDULE_ENABLED",
   "SCHEDULE_SKIP_RECENTLY_MIRRORED",
@@ -153,13 +156,41 @@ if (isolated) {
     test("set to true turn a switch on, in any case", async () => {
       await createDefaultConfig!({ userId: "user-1" });
       process.env.MIRROR_ISSUES = "TRUE";
-      process.env.PRIVATE_REPOSITORIES = "true";
+      process.env.INCLUDE_PRIVATE = "true";
 
       await initializeConfigFromEnv!();
 
       const row = await stored();
       expect(row.giteaConfig).toMatchObject({ mirrorIssues: true, mirrorMetadata: true });
       expect(row.githubConfig.includePrivate).toBe(true);
+    });
+
+    test("INCLUDE_PRIVATE and INCLUDE_PUBLIC set to false leave those repositories out (#721)", async () => {
+      await createDefaultConfig!({ userId: "user-1" });
+      expect((await stored()).githubConfig).toMatchObject({ includePrivate: true, includePublic: true });
+      process.env.INCLUDE_PRIVATE = "false";
+      process.env.INCLUDE_PUBLIC = "false";
+
+      await initializeConfigFromEnv!();
+
+      expect((await stored()).githubConfig).toMatchObject({ includePrivate: false, includePublic: false });
+    });
+
+    test("PRIVATE_REPOSITORIES and PUBLIC_REPOSITORIES are ignored, with a line when false (#721)", async () => {
+      await createDefaultConfig!({ userId: "user-1" });
+      process.env.PRIVATE_REPOSITORIES = "false";
+      process.env.PUBLIC_REPOSITORIES = "false";
+      const log = spyOn(console, "log");
+      try {
+        await initializeConfigFromEnv!();
+        const lines = log.mock.calls.map((call) => String(call[0]));
+        expect(lines.some((line) => line.includes("PRIVATE_REPOSITORIES=false is ignored") && line.includes("INCLUDE_PRIVATE=false"))).toBe(true);
+        expect(lines.some((line) => line.includes("PUBLIC_REPOSITORIES=false is ignored") && line.includes("INCLUDE_PUBLIC=false"))).toBe(true);
+      } finally {
+        log.mockRestore();
+      }
+
+      expect((await stored()).githubConfig).toMatchObject({ includePrivate: true, includePublic: true });
     });
 
     test("an interval variable still switches the schedule on, next to SCHEDULE_ENABLED=false", async () => {

@@ -408,6 +408,7 @@
         "repositoriesHeading": "要镜像的仓库",
         "privateLabel": "私有仓库",
         "privateDescription": "镜像您的私有仓库",
+        "privateInfo": "关闭后，导入、组织和已加星仓库都会跳过私有仓库。已添加的仓库仍会保留并继续同步。如设置了 INCLUDE_PRIVATE，每次重启都会以它为准。",
         "collaboratorLabel": "协作仓库",
         "collaboratorDescription": "您参与协作但并非所属者的仓库",
         "archivedLabel": "已归档仓库",

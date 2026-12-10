@@ -408,6 +408,7 @@
         "repositoriesHeading": "Dépôts à mettre en miroir",
         "privateLabel": "Dépôts privés",
         "privateDescription": "Mettre en miroir vos dépôts privés",
+        "privateInfo": "Désactivé, les dépôts privés sont exclus des imports, des organisations et des dépôts étoilés. Ceux déjà ajoutés restent et continuent d’être synchronisés. INCLUDE_PRIVATE, si elle est définie, remplace ce réglage à chaque redémarrage.",
         "collaboratorLabel": "Dépôts de collaboration",
         "collaboratorDescription": "Dépôts auxquels vous collaborez sans en être propriétaire",
         "archivedLabel": "Dépôts archivés",

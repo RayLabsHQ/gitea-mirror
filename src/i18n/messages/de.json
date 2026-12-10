@@ -408,6 +408,7 @@
         "repositoriesHeading": "Zu spiegelnde Repositories",
         "privateLabel": "Private Repositories",
         "privateDescription": "Deine privaten Repositories spiegeln",
+        "privateInfo": "Wenn aus, lassen Importe, Organisationen und Repositories mit Stern private Repositories weg. Bereits hinzugefügte bleiben und werden weiter synchronisiert. INCLUDE_PRIVATE ersetzt dies, wenn gesetzt, bei jedem Neustart.",
         "collaboratorLabel": "Repositories als Mitwirkender",
         "collaboratorDescription": "Repositories, an denen du mitarbeitest, ohne Besitzer zu sein",
         "archivedLabel": "Archivierte Repositories",

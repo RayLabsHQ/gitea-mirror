@@ -1063,7 +1063,39 @@ const latestUpgradeFixtures: Record<string, UpgradeFixture> = {
     seed: seedPre0034Database,
     verify: verify0034Migration,
   },
+  "0035_include_private_public_default": {
+    seed: seedPre0035Database,
+    verify: verify0035Migration,
+  },
 };
+
+function seedPre0035Database(db: any) {
+  // Most saved configs said includePrivate false (the old default, and what
+  // docker-compose.yml set), which was never applied.
+  db.run("INSERT INTO users (id, email, username, name) VALUES ('u-ip35', 'ip35@example.com', 'ip35', 'Include Private Thirty-Five')");
+  db.run(
+    "INSERT INTO configs (id, user_id, name, is_active, github_config, gitea_config, schedule_config, cleanup_config) VALUES " +
+      "('cfg-ip35-false', 'u-ip35', 'Default', 1, '{\"owner\":\"octocat\",\"includePrivate\":false,\"includePublic\":false,\"includeArchived\":false}', '{}', '{}', '{}'), " +
+      "('cfg-ip35-unset', 'u-ip35', 'Other', 0, '{\"owner\":\"octocat\"}', '{}', '{}', '{}')",
+  );
+}
+
+function verify0035Migration(db: any) {
+  const rows = db.query("SELECT id, github_config FROM configs WHERE user_id = 'u-ip35' ORDER BY id").all() as
+    | { id: string; github_config: string }[];
+  const configs = Object.fromEntries(rows.map((row) => [row.id, JSON.parse(row.github_config)]));
+  for (const id of ["cfg-ip35-false", "cfg-ip35-unset"]) {
+    assert(
+      configs[id]?.includePrivate === true && configs[id].includePublic === true && configs[id].owner === "octocat",
+      `Expected includePrivate and includePublic to be true and the rest to stay in ${id}, got ${JSON.stringify(configs[id])}`,
+    );
+  }
+  // An includeArchived false set after 0034 (by INCLUDE_ARCHIVED=false or the switch) is left alone.
+  assert(
+    configs["cfg-ip35-false"].includeArchived === false,
+    `Expected includeArchived to stay false, got ${JSON.stringify(configs["cfg-ip35-false"])}`,
+  );
+}
 
 function seedPre0034Database(db: any) {
   // Every saved config said includeArchived false, the old default, or had no

@@ -23,6 +23,8 @@ export interface ListRepositoriesOptions {
   includeAllOrgsOverride?: boolean;
   /** Return archived repositories even when `includeArchived` is off. */
   includeArchivedOverride?: boolean;
+  /** Return private and public repositories whatever `includePrivate` and `includePublic` say. */
+  includeAnyVisibilityOverride?: boolean;
   /**
    * Per-organization fork pins (normalized org name -> skip forks), from
    * `loadOrganizationForkPolicies`. An org-repository fork follows its org's

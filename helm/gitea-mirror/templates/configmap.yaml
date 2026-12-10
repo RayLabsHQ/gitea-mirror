@@ -15,7 +15,7 @@ data:
   # GitHub Config
   GITHUB_USERNAME: {{ $gm.github.username | quote }}
   GITHUB_TYPE: {{ $gm.github.type | quote }}
-  PRIVATE_REPOSITORIES: {{ $gm.github.privateRepositories | quote }}
+  INCLUDE_PRIVATE: {{ $gm.github.privateRepositories | quote }}
   MIRROR_STARRED: {{ $gm.github.mirrorStarred | quote }}
   SKIP_FORKS: {{ $gm.github.skipForks | quote }}
   SKIP_STARRED_ISSUES: {{ $gm.github.starredCodeOnly | quote }}

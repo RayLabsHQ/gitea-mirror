@@ -281,7 +281,7 @@ test("mapUiToDbConfig preserves non-UI fields from existing config on save", () 
   expect(db.giteaConfig.preserveVisibility).toBe(true);
 });
 
-test("includeArchived: the switch wins, then the stored value, then true (#721)", () => {
+test("includeArchived and privateRepositories: the switch wins, then the stored value, then true (#721)", () => {
   const ui = buildMinimalUiConfigs();
   const save = (githubConfig: typeof ui.githubConfig, existing?: any) =>
     mapUiToDbConfig(githubConfig, ui.giteaConfig, ui.mirrorOptions, ui.advancedOptions, existing).githubConfig.includeArchived;
@@ -290,6 +290,9 @@ test("includeArchived: the switch wins, then the stored value, then true (#721)"
   expect(save({ ...ui.githubConfig, includeArchived: undefined })).toBe(true);
 
   expect(mapDbToUiConfig({ githubConfig: {} }).githubConfig.includeArchived).toBe(true);
+  // The Private repositories switch defaults to on as well, and keeps a stored false.
+  expect(mapDbToUiConfig({ githubConfig: {} }).githubConfig.privateRepositories).toBe(true);
+  expect(mapDbToUiConfig({ githubConfig: { includePrivate: false } }).githubConfig.privateRepositories).toBe(false);
   expect(mapDbToUiConfig({ githubConfig: { includeArchived: false } }).githubConfig.includeArchived).toBe(false);
 });
 

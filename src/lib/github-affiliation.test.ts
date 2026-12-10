@@ -317,6 +317,15 @@ describe("getGithubRepositories - archived repositories", () => {
     expect(repos.map((r) => r.name)).toEqual(["active"]);
   });
 
+  test("includePrivate=false drops private repos unless the cleanup override is passed", async () => {
+    const secret = { ...makeRepo({ name: "secret", ownerLogin: "my-org", ownerType: "Organization" }), private: true };
+    const config = { githubConfig: { includePrivate: false } as any };
+    const listed = async (override?: boolean) =>
+      (await getGithubRepositories({ octokit: makeOctokit([active, secret]).octokit, config, includeAnyVisibilityOverride: override })).map((r) => r.name);
+    expect(await listed()).toEqual(["active"]);
+    expect(await listed(true)).toEqual(["active", "secret"]);
+  });
+
   test("includeArchivedOverride keeps archived repos (cleanup safety)", async () => {
     const { octokit } = makeOctokit([active, archived]);
     const repos = await getGithubRepositories({

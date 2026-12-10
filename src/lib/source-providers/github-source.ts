@@ -170,6 +170,7 @@ export class GitHubSourceProvider implements SourceProvider {
       const filtered = filterGithubRepositories(repos, config, {
         includeAllOrgsOverride: options.includeAllOrgsOverride,
         includeArchivedOverride: options.includeArchivedOverride,
+        includeAnyVisibilityOverride: options.includeAnyVisibilityOverride,
         orgForkOverrides: options.orgForkOverrides,
         authenticatedUserLogin: this.connection.username || config.githubConfig?.owner || "",
       });
@@ -181,6 +182,7 @@ export class GitHubSourceProvider implements SourceProvider {
       includeCollaboratorReposOverride: options.includeCollaboratorReposOverride,
       includeAllOrgsOverride: options.includeAllOrgsOverride,
       includeArchivedOverride: options.includeArchivedOverride,
+      includeAnyVisibilityOverride: options.includeAnyVisibilityOverride,
       orgForkOverrides: options.orgForkOverrides,
       onListed: options.onListed
         ? (all, info) => options.onListed!(this.stamp(all), info)
@@ -202,7 +204,7 @@ export class GitHubSourceProvider implements SourceProvider {
     if (parseGitHubAppCredentials(this.connection.token)) {
       // Every installation org is listed, like the token path's org listing;
       // the allowlist only narrows which repositories get imported.
-      return this.listRepositories(config, { includeAllOrgsOverride: true, includeArchivedOverride: true }).then((repos) => ({
+      return this.listRepositories(config, { includeAllOrgsOverride: true, includeArchivedOverride: true, includeAnyVisibilityOverride: true }).then((repos) => ({
         organizations: [...new Set(repos.map((repo) => repo.organization).filter((name): name is string => !!name))]
           .filter((name) => !skipOrgNames?.has(name))
           .map((name) => ({ name, avatarUrl: "", membershipRole: "member" as const, isIncluded: false, status: "imported" as const, repositoryCount: repos.filter((repo) => repo.organization === name).length, createdAt: new Date(), updatedAt: new Date() })),

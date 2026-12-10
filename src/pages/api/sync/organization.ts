@@ -25,7 +25,7 @@ import {
 import { selectNewRepositories } from "@/lib/repository-renames";
 import { resolveOrganizationSkipForks } from "@/lib/utils/mirror-overrides";
 import { listAccountRepositories, ownerIdOf } from "@/lib/source-providers/account-repositories";
-import { withoutArchived } from "@/lib/source-providers/filters";
+import { withSelectedKinds } from "@/lib/source-providers/filters";
 import type { OrganizationKind } from "@/lib/db/schema";
 import { requireAuthenticatedUserId } from "@/lib/auth-guards";
 
@@ -309,7 +309,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     // Both existing-org branches above returned, so this organization is new
     // and has no overrides: the fork policy resolves from the global switch.
     const skipOrgForks = resolveOrganizationSkipForks({ orgOverrides: null, config });
-    const mirrorableRepos = withoutArchived(orgRepos, config).filter(
+    const mirrorableRepos = withSelectedKinds(orgRepos, config).filter(
       (repo) => repo.isDisabled !== true && !(skipOrgForks && repo.isForked)
     );
 

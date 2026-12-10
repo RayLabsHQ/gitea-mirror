@@ -119,7 +119,7 @@ export function mapUiToDbConfig(
     includeForks: !advancedOptions.skipForks, // Note: UI has skipForks, DB has includeForks
     skipForks: advancedOptions.skipForks, // Add skipForks field
     includeArchived: githubConfig.includeArchived ?? existing?.githubConfig?.includeArchived ?? true,
-    includePublic: existing?.githubConfig?.includePublic ?? true, // Not in UI; preserve stored value
+    includePublic: existing?.githubConfig?.includePublic ?? true, // Not in UI (INCLUDE_PUBLIC); preserve stored value
     
     // Organization related fields — opt-in allowlist (empty = all org repos)
     includeOrganizations: normalizeOrgList(githubConfig.includeOrganizations),
@@ -256,7 +256,7 @@ export function mapDbToUiConfig(dbConfig: any): {
     url: dbConfig.githubConfig?.url || "",
     username: dbConfig.githubConfig?.owner || "", // Map owner to username
     token: dbConfig.githubConfig?.token || "",
-    privateRepositories: dbConfig.githubConfig?.includePrivate || false, // Map includePrivate to privateRepositories
+    privateRepositories: dbConfig.githubConfig?.includePrivate ?? true, // Map includePrivate to privateRepositories
     includeCollaboratorRepos: dbConfig.githubConfig?.includeCollaboratorRepos ?? true,
     includeArchived: dbConfig.githubConfig?.includeArchived ?? true,
     includeOrganizations: normalizeOrgList(dbConfig.githubConfig?.includeOrganizations),

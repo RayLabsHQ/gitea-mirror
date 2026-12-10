@@ -39,7 +39,7 @@ If your Gitea instance is reachable at one URL from the Gitea Mirror process and
 
 This tab decides what is mirrored and where it goes. On the left, **Repository Selection** picks which repositories are imported, and **Mirror Content** picks what travels with the code. On the right, **Organization Structure** holds the mirror strategy, the destination organization, where starred repositories go and the visibility of new organizations, described under [Mirror strategies](#mirror-strategies) below.
 
-**Archived repositories**, in Repository Selection, imports repositories archived on the source along with the rest. It is on by default. Turned off, imports, organizations and starred repositories leave them out; archived repositories already added stay, keep their mirrors and still sync. Repository cleanup reads archived repositories either way, so a source that was archived is never taken for deleted. In the environment it is `INCLUDE_ARCHIVED`.
+**Private repositories** and **Archived repositories**, in Repository Selection, import private (and internal) repositories and repositories archived on the source along with the rest. Both are on by default. Turned off, imports, organizations and starred repositories leave those repositories out; ones already added stay, keep their mirrors and still sync. Repository cleanup reads every repository either way, so a source you left out is never taken for deleted. In the environment they are `INCLUDE_PRIVATE` and `INCLUDE_ARCHIVED`, and `INCLUDE_PUBLIC=false` leaves public repositories out, to mirror only private ones.
 
 **Mirror Content** covers issues, pull requests, labels, milestones, security advisories, discussions, uploaded images and files, releases, container images, wiki and LFS objects. Switches that the current source or destination cannot serve are disabled and say why. LFS also needs LFS turned on in Gitea or Forgejo itself: `LFS_START_SERVER = true` in the `[server]` section of `app.ini`.
 
@@ -256,7 +256,7 @@ services:
 
       - GITHUB_USERNAME=your-username
       - GITHUB_TOKEN=${GITHUB_TOKEN}
-      - PRIVATE_REPOSITORIES=true
+      - INCLUDE_PRIVATE=true
       - MIRROR_STARRED=true
 
       - GITEA_URL=https://gitea.example.com
