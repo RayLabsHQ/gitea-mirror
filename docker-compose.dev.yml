@@ -80,6 +80,10 @@ services:
       - BASE_URL=${BASE_URL:-/}
       - BETTER_AUTH_SECRET=dev-secret-key
       # GitHub/Gitea Mirror Config
+      # These are copied into the settings on the first start. After that a
+      # variable is applied again only when you change its value and restart,
+      # so changes made in the web UI stay. See
+      # https://gitea-mirror.raylabs.io/docs/environment-variables/#how-environment-configuration-is-applied
       - GITHUB_USERNAME=${GITHUB_USERNAME:-your-github-username}
       - GITHUB_TOKEN=${GITHUB_TOKEN:-your-github-token}
       - GITHUB_EXCLUDED_ORGS=${GITHUB_EXCLUDED_ORGS:-}

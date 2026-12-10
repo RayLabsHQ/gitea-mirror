@@ -1067,7 +1067,34 @@ const latestUpgradeFixtures: Record<string, UpgradeFixture> = {
     seed: seedPre0035Database,
     verify: verify0035Migration,
   },
+  "0036_config_env_applied": {
+    seed: seedPre0036Database,
+    verify: verify0036Migration,
+  },
 };
+
+function seedPre0036Database(db: any) {
+  // A config from before the loader recorded what it applied: the first start
+  // after the upgrade applies every set variable once, as before.
+  db.run("INSERT INTO users (id, email, username, name) VALUES ('u-ea36', 'ea36@example.com', 'ea36', 'Env Applied Thirty-Six')");
+  db.run(
+    "INSERT INTO configs (id, user_id, name, is_active, github_config, gitea_config, schedule_config, cleanup_config) " +
+      "VALUES ('cfg-ea36', 'u-ea36', 'Default', 1, '{\"owner\":\"octocat\"}', '{}', '{}', '{}')",
+  );
+}
+
+function verify0036Migration(db: any) {
+  const column = (db.query("PRAGMA table_info(configs)").all() as TableInfoRow[]).find((c) => c.name === "env_applied");
+  assert(column, "Expected configs.env_applied to exist after migration");
+  assert(column.notnull === 0 && column.dflt_value === null, "Expected configs.env_applied to be nullable with no default");
+  const row = db.query("SELECT github_config, env_applied FROM configs WHERE id = 'cfg-ea36'").get() as
+    | { github_config: string; env_applied: string | null }
+    | null;
+  assert(
+    row?.env_applied === null && JSON.parse(row.github_config).owner === "octocat",
+    `Expected the existing config to keep its settings and have nothing recorded yet, got ${JSON.stringify(row)}`,
+  );
+}
 
 function seedPre0035Database(db: any) {
   // Most saved configs said includePrivate false (the old default, and what

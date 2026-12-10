@@ -4,9 +4,11 @@ import type { BackupStrategy, BackupWatchBranches } from "@/types/config";
  * Backup settings from the PRE_SYNC_BACKUP_* variables.
  *
  * They seed a new configuration's backup fields, so the variables decide the
- * starting values; once a value is stored it wins over the environment
- * (#503). Kept apart from repo-backup.ts, which tests replace with
- * mock.module, so the config code that imports this always gets the real one.
+ * starting values. After that the stored value is the one used, and the
+ * environment loader writes a variable again only when its value changes, like
+ * every other seeded variable (backupOverridesFromEnv). Kept apart from
+ * repo-backup.ts, which tests replace with mock.module, so the config code
+ * that imports this always gets the real one.
  */
 
 const BACKUP_STRATEGIES = new Set<string>([
@@ -50,12 +52,12 @@ export function storedBackupStrategy(
  * PRE_SYNC_BACKUP_STRATEGY, then the legacy PRE_SYNC_BACKUP_ENABLED, where any
  * true value means "always". Undefined when neither is set to something usable.
  */
-export function backupStrategyFromEnv(): BackupStrategy | undefined {
-  const strategy = process.env.PRE_SYNC_BACKUP_STRATEGY?.trim().toLowerCase();
+export function backupStrategyFromEnv(env: NodeJS.ProcessEnv = process.env): BackupStrategy | undefined {
+  const strategy = env.PRE_SYNC_BACKUP_STRATEGY?.trim().toLowerCase();
   if (isBackupStrategy(strategy)) {
     return strategy;
   }
-  const enabled = process.env.PRE_SYNC_BACKUP_ENABLED;
+  const enabled = env.PRE_SYNC_BACKUP_ENABLED;
   if (enabled !== undefined) {
     return TRUE_VALUES.has(enabled.trim().toLowerCase()) ? "always" : "disabled";
   }
@@ -63,8 +65,8 @@ export function backupStrategyFromEnv(): BackupStrategy | undefined {
 }
 
 /** PRE_SYNC_BACKUP_BRANCHES: "default" watches only the default branch (#657). */
-export function backupWatchBranchesFromEnv(): BackupWatchBranches {
-  return process.env.PRE_SYNC_BACKUP_BRANCHES?.trim().toLowerCase() === "default" ? "default" : "all";
+export function backupWatchBranchesFromEnv(env: NodeJS.ProcessEnv = process.env): BackupWatchBranches {
+  return env.PRE_SYNC_BACKUP_BRANCHES?.trim().toLowerCase() === "default" ? "default" : "all";
 }
 
 export interface BackupDefaults {
@@ -89,4 +91,33 @@ export function backupDefaultsFromEnv(): BackupDefaults {
     backupRetentionDays: positiveInt(process.env.PRE_SYNC_BACKUP_RETENTION_DAYS, 30),
     backupDirectory: process.env.PRE_SYNC_BACKUP_DIR?.trim() || undefined,
   };
+}
+
+/** The PRE_SYNC_BACKUP_* variables the environment loader copies into the configuration. */
+export const BACKUP_SEEDED_VARIABLES = [
+  "PRE_SYNC_BACKUP_STRATEGY",
+  "PRE_SYNC_BACKUP_ENABLED",
+  "PRE_SYNC_BACKUP_BRANCHES",
+  "PRE_SYNC_BACKUP_KEEP_COUNT",
+  "PRE_SYNC_BACKUP_RETENTION_DAYS",
+  "PRE_SYNC_BACKUP_DIR",
+] as const;
+
+/**
+ * Only the backup fields whose variables `env` sets. The loader passes the
+ * variables that changed since they were last applied, so these replace the
+ * stored values and an unchanged one leaves the stored value alone.
+ */
+export function backupOverridesFromEnv(env: NodeJS.ProcessEnv): Partial<BackupDefaults> {
+  const overrides: Partial<BackupDefaults> = {};
+  const strategy = backupStrategyFromEnv(env);
+  if (strategy) {
+    overrides.backupStrategy = strategy;
+    overrides.backupBeforeSync = strategy !== "disabled";
+  }
+  if (env.PRE_SYNC_BACKUP_BRANCHES?.trim()) overrides.backupWatchBranches = backupWatchBranchesFromEnv(env);
+  if (env.PRE_SYNC_BACKUP_KEEP_COUNT?.trim()) overrides.backupRetentionCount = positiveInt(env.PRE_SYNC_BACKUP_KEEP_COUNT, 5);
+  if (env.PRE_SYNC_BACKUP_RETENTION_DAYS?.trim()) overrides.backupRetentionDays = positiveInt(env.PRE_SYNC_BACKUP_RETENTION_DAYS, 30);
+  if (env.PRE_SYNC_BACKUP_DIR?.trim()) overrides.backupDirectory = env.PRE_SYNC_BACKUP_DIR.trim();
+  return overrides;
 }

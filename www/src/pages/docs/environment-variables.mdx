@@ -14,19 +14,28 @@ Variables fall into two groups.
 
 **Process variables** are read directly by the running server: the host, port, base path, secrets, and auth URLs. They take effect immediately and have no UI equivalent.
 
-**Seeded variables** are copied into the database. On startup, if any of `GITHUB_USERNAME`, `GITHUB_TOKEN`, `GITEA_URL`, `GITEA_USERNAME`, or `GITEA_TOKEN` is set, Gitea Mirror parses the whole environment configuration and writes it to the first user's configuration row. If no user account exists yet, nothing is written and it tries again on the next start.
+**Seeded variables** are copied into the first user's configuration in the database, and the database is the source of truth from then on. A seeded variable is written on the first start that has it, and after that only when its value changes:
 
-To keep your tokens on the Configuration page and still set a few things through the environment, such as `AUTO_IMPORT_REPOS`, set `ENVIRONMENT_SEEDING=true`.
+- **First start.** Every seeded variable that is set is written. Ones you leave unset get the defaults listed below.
+- **Restart with the same values.** Nothing is written, so whatever you changed on the Configuration page stays.
+- **Change a value and restart.** That variable is written once and replaces what the Configuration page saved for it. The others are left alone. Adding a variable counts as a change.
+- **Remove a variable.** Nothing changes. The setting keeps its value, and the Configuration page manages it from then on.
+
+So you can set things up through the environment, change them later in the UI, and still change one by editing its variable and restarting. To tell what changed, Gitea Mirror keeps a fingerprint of each value it applied, an HMAC-SHA256 keyed with the encryption secret, never the value itself. If the encryption secret changes, every set variable is applied once more. A few variables are read together and apply together when one of them changes: `SCHEDULE_INTERVAL`, `GITEA_MIRROR_INTERVAL`, `DELAY` and `SCHEDULE_ENABLED`; `MIRROR_STRATEGY`, `PRESERVE_ORG_STRUCTURE` and `GITEA_ORGANIZATION`; `CLEANUP_ENABLED` and `CLEANUP_DELETE_IF_NOT_IN_GITHUB`; `PRE_SYNC_BACKUP_STRATEGY` and `PRE_SYNC_BACKUP_ENABLED`.
+
+Seeding runs when any of `GITHUB_USERNAME`, `GITHUB_TOKEN`, `GITEA_URL`, `GITEA_USERNAME`, or `GITEA_TOKEN` is set. If no user account exists yet, nothing is written and it tries again on the next start. To keep your tokens on the Configuration page and still set a few things through the environment, such as `AUTO_IMPORT_REPOS`, set `ENVIRONMENT_SEEDING=true`.
 
 | Variable | Default | Description |
 | --- | --- | --- |
 | `ENVIRONMENT_SEEDING` | none | `true` copies seeded variables even when none of the five variables above is set. `false` never copies them, even when those are set. Unset, or any other value, keeps the rule above. |
 
-> **Warning:** A seeded variable that is set is written again on every startup, so it wins over changes you make in the UI. A variable you leave unset (or empty) is not written, and the value saved on the Configuration page stays. Manage a given setting either through the environment or through the UI, not both. `docker-compose.yml` sets most of these variables with a default, so with that file they are always set: remove a line to manage that setting in the UI.
+> **Note:** Before v3.73.0, every seeded variable that was set was written on every start, so it won over changes made in the UI. The first start after upgrading still writes every set variable once, then only changes. The `PRE_SYNC_BACKUP_*` variables are the exception: they never replaced saved settings, so they start applying the next time their value changes.
 
 > **Note:** A true/false variable is true when set to `true` (in any case) and false for any other value. `AUTO_IMPORT_REPOS` is the reverse: only `false` turns it off. The defaults listed below apply on a first start, when nothing is stored yet.
 
 ## Core
+
+Process variables: read by the server on every start, so a change takes effect at the next restart.
 
 | Variable | Default | Description |
 | --- | --- | --- |
@@ -44,6 +53,8 @@ To keep your tokens on the Configuration page and still set a few things through
 > **Note:** `DATABASE_URL` accepts the `sqlite://` scheme, the legacy `file:` scheme, or a plain path. Relative paths resolve against the process working directory and the parent directory is created if it is missing. Point it at a mounted volume to relocate the database. gitea-mirror only supports SQLite, so any other scheme, such as `postgresql://`, is ignored with a warning and the default location is used.
 
 ## Authentication and secrets
+
+Process variables: read by the server on every start, so a change takes effect at the next restart.
 
 | Variable | Default | Description |
 | --- | --- | --- |
@@ -74,6 +85,8 @@ For deployments behind a reverse proxy that already authenticates users.
 > **Warning:** Enable this only when a trusted proxy strips these headers from inbound client requests. Otherwise any client can set them and sign in as any user.
 
 ## Source
+
+Seeded variables: written into the configuration on the first start, then only when a value changes, see [above](#how-environment-configuration-is-applied). `GITLAB_PAGE_SIZE`, `GH_API_URL`, `GITHUB_API_URL` and `GITHUB_EXCLUDED_ORGS` are process variables, read on every start.
 
 ### Connection
 
@@ -124,6 +137,8 @@ Standard GitHub Enterprise Cloud on `github.com` needs no override. Use a token 
 
 ## Destination
 
+Seeded variables: written into the configuration on the first start, then only when a value changes, see [above](#how-environment-configuration-is-applied). `GITEA_SKIP_TLS_VERIFY` and the push engine's `MIRROR_CLONE_DIR` and `PUSH_CONCURRENCY` are process variables, read on every start.
+
 ### Connection
 
 The `GITEA_*` names are kept for every destination kind, so an existing deployment only has to add `DESTINATION_PROVIDER`. See [Destinations](/docs/destinations/).
@@ -162,6 +177,8 @@ Only used when `DESTINATION_PROVIDER` is `github` or `gitlab`.
 
 ## Mirror content
 
+Seeded variables: written into the configuration on the first start, then only when a value changes, see [above](#how-environment-configuration-is-applied).
+
 | Variable | Default | Description |
 | --- | --- | --- |
 | `MIRROR_METADATA` | `false` | The metadata switch on the Configuration page. Turning on any of the five options below turns it on too. Through the environment it does not switch those five off: set them to `false` instead. |
@@ -196,6 +213,8 @@ Issues, pull requests, labels, milestones and security advisories are read from 
 
 ## Scheduling
 
+Seeded variables: written into the configuration on the first start, then only when a value changes, see [above](#how-environment-configuration-is-applied).
+
 | Variable | Default | Description |
 | --- | --- | --- |
 | `SCHEDULE_ENABLED` | `false` | Enable automatic mirroring. Also enabled implicitly whenever `SCHEDULE_INTERVAL`, `GITEA_MIRROR_INTERVAL`, or `DELAY` is set. |
@@ -223,7 +242,7 @@ Notification providers themselves (ntfy, Apprise, Gotify, and generic webhook) a
 
 ## Cleanup
 
-Cleanup covers both trimming the activity log and handling repositories that no longer exist on the source. See [Cleanup and reconcile](/docs/cleanup-and-reconcile/).
+Cleanup covers both trimming the activity log and handling repositories that no longer exist on the source. See [Cleanup and reconcile](/docs/cleanup-and-reconcile/). Seeded variables: written into the configuration on the first start, then only when a value changes, see [above](#how-environment-configuration-is-applied).
 
 | Variable | Default | Description |
 | --- | --- | --- |
@@ -246,7 +265,7 @@ Cleanup has several safety behaviors worth knowing:
 
 ## Force-push protection
 
-These set the starting values for [force-push protection](/docs/force-push-protection/#environment-variables), which is normally configured in the UI.
+These set the starting values for [force-push protection](/docs/force-push-protection/#environment-variables), which is normally configured in the UI. Like the other seeded variables, a value you change replaces the saved setting at the next start, see [above](#how-environment-configuration-is-applied). `PRE_SYNC_BACKUP_GIT_USERNAME` is a process variable, read each time a snapshot is taken.
 
 | Variable | Default | Description |
 | --- | --- | --- |
@@ -259,6 +278,8 @@ These set the starting values for [force-push protection](/docs/force-push-prote
 | `PRE_SYNC_BACKUP_GIT_USERNAME` | `oauth2` | Username paired with the Gitea token when cloning for a snapshot. |
 
 ## TLS
+
+Process variables: read by the server on every start, so a change takes effect at the next restart.
 
 | Variable | Default | Description |
 | --- | --- | --- |

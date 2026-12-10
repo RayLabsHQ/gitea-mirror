@@ -23,6 +23,22 @@ function getEncryptionKey(): Buffer {
   return crypto.pbkdf2Sync(secret, salt, ITERATIONS, KEY_LENGTH, 'sha256');
 }
 
+let fingerprintKey: { secret: string; key: Buffer } | undefined;
+
+/**
+ * An HMAC-SHA256 of a value under the encryption key, to tell later whether a
+ * value changed without storing it. Being keyed, a stored fingerprint cannot
+ * be used to test guesses without the secret. The key is derived once per
+ * secret, since the derivation is deliberately slow.
+ */
+export function fingerprint(value: string): string {
+  const secret = process.env.ENCRYPTION_SECRET || process.env.JWT_SECRET || process.env.BETTER_AUTH_SECRET || "";
+  if (fingerprintKey?.secret !== secret) {
+    fingerprintKey = { secret, key: getEncryptionKey() };
+  }
+  return crypto.createHmac("sha256", fingerprintKey.key).update(value).digest("hex");
+}
+
 export interface EncryptedData {
   encrypted: string;
   iv: string;

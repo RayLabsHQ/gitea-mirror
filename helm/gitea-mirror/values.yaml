@@ -111,6 +111,9 @@ serviceAccount:
   labels: {}
   automountServiceAccountToken: false
 
+# Settings below (source, destination, mirror options, schedule, cleanup) are
+# copied into the database on the first start, then only when a value changes,
+# so changes made in the web UI survive restarts.
 gitea-mirror:
   existingSecret: ""
   nodeEnv: production
