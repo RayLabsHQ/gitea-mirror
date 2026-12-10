@@ -1040,12 +1040,13 @@ export function metadataReadersFor(
   }
   if (connection.provider === "gitlab") {
     const base = connection.url.replace(/\/+$/, "");
+    const project = {
+      project: repository.sourceRepoId || repository.fullName,
+      projectUrl: repository.url?.startsWith(`${base}/`) ? repository.url : `${base}/${repository.fullName}`,
+    };
     return {
-      metadataClient: createGitLabMetadataClient(connection, {
-        project: repository.sourceRepoId || repository.fullName,
-        projectUrl: repository.url?.startsWith(`${base}/`) ? repository.url : `${base}/${repository.fullName}`,
-      }),
-      uploadsFrom: gitLabUploadSource(uploads),
+      metadataClient: createGitLabMetadataClient(connection, project),
+      uploadsFrom: gitLabUploadSource({ ...uploads, ...project }),
     };
   }
   return { metadataClient: octokit };

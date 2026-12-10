@@ -39,7 +39,10 @@
  * `giteaUploadSource` finds them, along with any GitHub uploads their texts
  * link. GitLab sources (#726) keep them at `<project>/uploads/<secret>/<name>`,
  * which `gitLabUploadSource` finds; gitlab.com only hands them out through its
- * API, so they are downloaded from there. Log lines name the host the file is
+ * API, so they are downloaded from there. A link gives only the secret and
+ * the file name: both addresses are built from the mirrored project, so a
+ * link into another project, or a name that climbs out of the uploads path,
+ * cannot point the token anywhere else. Log lines name the host the file is
  * kept on.
  *
  * Private repositories: github.com hands their uploads to the source's token,
@@ -288,10 +291,16 @@ export function gitLabUploadSource({
   instanceUrl,
   token,
   isPrivate,
+  project,
+  projectUrl,
 }: {
   instanceUrl: string;
   token: string;
   isPrivate?: boolean | null;
+  /** The mirrored project, by its id or its full path. */
+  project: string;
+  /** The mirrored project's web address. */
+  projectUrl: string;
 }): UploadSource {
   const base = new URL(instanceUrl.replace(/\/+$/, ""));
   const host = base.host;
@@ -301,12 +310,8 @@ export function gitLabUploadSource({
     "gi"
   );
   const authorization = isPrivate === true && token.trim() ? `Bearer ${token.trim()}` : undefined;
-  const apiUrl = (projectPath: string, secret: string, name: string) => {
-    const inProject = projectPath.startsWith(basePath) ? projectPath.slice(basePath.length) : projectPath;
-    const byId = inProject.match(/^\/-\/project\/(\d+)$/);
-    const project = byId ? byId[1] : encodeURIComponent(inProject.replace(/^\//, ""));
-    return `${base.origin}${basePath}/api/v4/projects/${project}/uploads/${secret}/${name}`;
-  };
+  const apiBase = `${base.origin}${basePath}/api/v4/projects/${encodeURIComponent(project)}/uploads`;
+  const webBase = `${projectUrl.replace(/\/+$/, "")}/uploads`;
   return {
     name: host,
     find(text) {
@@ -314,18 +319,21 @@ export function gitLabUploadSource({
       const found = new Map<string, { at: number; upload: GitHubUpload }>();
       outsideCode(text, (part) => {
         for (const match of part.matchAll(upload)) {
-          if (!found.has(match[0])) {
-            found.set(match[0], {
-              at: match.index ?? 0,
-              upload: {
-                url: match[0],
-                key: match[2].toLowerCase(),
-                hasExtension: false,
-                from: host,
-                downloadUrls: [apiUrl(match[1], match[2], match[3]), match[0]],
-              },
-            });
-          }
+          const name = uploadFileName(match[3]);
+          if (!name || found.has(match[0])) continue;
+          // The link's own project is not used: the secret is looked up in
+          // this project, so a link into another one is simply not found.
+          const file = `${match[2].toLowerCase()}/${encodeURIComponent(name)}`;
+          found.set(match[0], {
+            at: match.index ?? 0,
+            upload: {
+              url: match[0],
+              key: match[2].toLowerCase(),
+              hasExtension: false,
+              from: host,
+              downloadUrls: [`${apiBase}/${file}`, `${webBase}/${file}`],
+            },
+          });
         }
         for (const match of part.matchAll(UPLOAD_URL)) {
           const parsed = parseGitHubUpload(match[0]);
@@ -337,6 +345,22 @@ export function gitLabUploadSource({
     },
     authorization: (upload) => (upload.from === host ? authorization : undefined),
   };
+}
+
+/**
+ * A GitLab upload's file name, decoded, when it is one plain path segment.
+ * Anything else (`..`, a slash, a query, encoded or not) is not an upload
+ * and stays as written.
+ */
+function uploadFileName(raw: string): string | null {
+  let name: string;
+  try {
+    name = decodeURIComponent(raw);
+  } catch {
+    return null;
+  }
+  if (!name || name === "." || name === ".." || /[/\\?#\u0000-\u001f]/.test(name)) return null;
+  return name;
 }
 
 /** GitHub's uploads, with the source's token for a private repository's own; see the top of the file. */
