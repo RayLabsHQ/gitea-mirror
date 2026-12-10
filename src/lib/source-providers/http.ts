@@ -25,6 +25,17 @@ export function isSourceNotFound(error: unknown): boolean {
   return error instanceof SourceApiError && error.status === 404;
 }
 
+/** A source answer larger than the caller reads; the request is aborted. */
+export class SourceTooLargeError extends Error {
+  constructor(
+    public readonly url: string,
+    public readonly maxBytes: number
+  ) {
+    super(`Response from ${url} is larger than ${maxBytes} bytes`);
+    this.name = "SourceTooLargeError";
+  }
+}
+
 export interface SourceFetchInit {
   method?: string;
   headers?: Record<string, string>;
@@ -55,27 +66,7 @@ export async function sourceFetch<T>(
     signal: AbortSignal.timeout(timeoutMs),
   });
 
-  if (!response.ok) {
-    let body = "";
-    try {
-      body = await response.text();
-    } catch {
-      // The status is what matters; the body is only for diagnostics.
-    }
-    // The body stays on the error for logs and callers that inspect it and
-    // never goes into the message, which can reach API clients.
-    const detail = summarizeErrorBody(body);
-    if (detail) {
-      const log = quietStatuses.includes(response.status) ? console.debug : console.warn;
-      log(`[Source] ${method} ${url} failed with status ${response.status}: ${detail}`);
-    }
-    throw new SourceApiError(
-      `Request to ${url} failed with status ${response.status}`,
-      response.status,
-      url,
-      body
-    );
-  }
+  if (!response.ok) await failed(response, method, url, quietStatuses);
 
   if (response.status === 204) {
     return { data: undefined as T, response };
@@ -85,7 +76,77 @@ export async function sourceFetch<T>(
   return { data, response };
 }
 
-function summarizeErrorBody(body: string): string {
+/**
+ * GET a text answer from a source host and hand it over in pieces as it
+ * arrives, so a large one is never held whole. More than `maxBytes` aborts
+ * the request with SourceTooLargeError; a non-2xx status throws
+ * SourceApiError, as sourceFetch does.
+ */
+export async function sourceFetchText(
+  url: string,
+  init: SourceFetchInit & { maxBytes: number; onText: (text: string) => void }
+): Promise<void> {
+  const { headers = {}, timeoutMs = DEFAULT_SOURCE_TIMEOUT_MS, quietStatuses = [], maxBytes, onText } = init;
+  // Aborting is what closes the connection; cancelling the reader does not
+  // in Bun, and a large answer would keep downloading behind it.
+  const abort = new AbortController();
+  const response = await safeFetch(url, {
+    method: "GET",
+    headers: { Accept: "text/plain", ...headers },
+    signal: AbortSignal.any([abort.signal, AbortSignal.timeout(timeoutMs)]),
+  });
+  if (!response.ok) await failed(response, "GET", url, quietStatuses);
+
+  const tooLarge = () => {
+    abort.abort();
+    return new SourceTooLargeError(url, maxBytes);
+  };
+  if (Number(response.headers.get("content-length") ?? 0) > maxBytes) throw tooLarge();
+  if (!response.body) return;
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > maxBytes) throw tooLarge();
+      onText(decoder.decode(value, { stream: true }));
+    }
+    onText(decoder.decode());
+  } catch (error) {
+    abort.abort();
+    throw error;
+  }
+}
+
+/** Log a failed answer and throw it as SourceApiError. */
+async function failed(response: Response, method: string, url: string, quietStatuses: number[]): Promise<never> {
+  let body = "";
+  try {
+    body = await response.text();
+  } catch {
+    // The status is what matters; the body is only for diagnostics.
+  }
+  // The body stays on the error for logs and callers that inspect it and
+  // never goes into the message, which can reach API clients.
+  const detail = summarizeErrorBody(body);
+  if (detail) {
+    const log = quietStatuses.includes(response.status) ? console.debug : console.warn;
+    log(`[Source] ${method} ${url} failed with status ${response.status}: ${detail}`);
+  }
+  throw new SourceApiError(`Request to ${url} failed with status ${response.status}`, response.status, url, body);
+}
+
+const HTML_ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+
+/**
+ * What a failed answer says, short. An HTML page, such as the one Forgejo
+ * shows when it crashes or a bot check in front of it, is named by its title
+ * rather than logged as markup (#727).
+ */
+export function summarizeErrorBody(body: string): string {
   if (!body) return "";
   try {
     const parsed = JSON.parse(body) as { message?: unknown; error?: unknown };
@@ -93,6 +154,18 @@ function summarizeErrorBody(body: string): string {
     if (typeof message === "string") return message.slice(0, 200);
   } catch {
     // Not JSON.
+  }
+  if (/^\s*<(!doctype html|html)[\s>]/i.test(body)) {
+    const title = body
+      .match(/<title[^>]*>([^<]*)<\/title>/i)?.[1]
+      ?.replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (entity, name: string) => {
+        if (name[0] !== "#") return HTML_ENTITIES[name.toLowerCase()] ?? entity;
+        const code = name[1] === "x" || name[1] === "X" ? Number.parseInt(name.slice(2), 16) : Number(name.slice(1));
+        return Number.isFinite(code) && code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : entity;
+      })
+      .replace(/\s+/g, " ")
+      .trim();
+    return title ? `an HTML page titled "${title.slice(0, 160)}"` : "an HTML page";
   }
   return body.slice(0, 200);
 }

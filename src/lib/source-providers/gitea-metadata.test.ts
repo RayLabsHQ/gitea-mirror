@@ -7,7 +7,7 @@
  * The global fetch is swapped; the file runs in its own process so no other
  * file's module mocks reach the HTTP helpers.
  */
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { runsIsolated } from "@/tests/isolated";
 
 const isChild = runsIsolated(import.meta.path);
@@ -15,6 +15,8 @@ const isChild = runsIsolated(import.meta.path);
 const { createGiteaMetadataClient, metadataSourceName, sourceText } = isChild
   ? await import("./gitea-metadata")
   : ({} as typeof import("./gitea-metadata"));
+const { isDiffNotAvailable } = isChild ? await import("@/lib/gitea") : ({} as typeof import("@/lib/gitea"));
+const { SourceApiError } = isChild ? await import("./http") : ({} as typeof import("./http"));
 
 const SOURCE = "https://forge.example.com";
 const API = `${SOURCE}/api/v1/repos/acme/demo`;
@@ -41,6 +43,7 @@ function fakeForgejo(routes: Record<string, Listing | unknown>) {
     expect(init?.headers?.Authorization ?? init?.headers?.authorization).toBe("token source-token");
     const route = routes[url.pathname];
     if (route === undefined) return new Response(JSON.stringify({ message: "not found" }), { status: 404 });
+    if (typeof route === "function") return (route as (url: URL) => Response)(url);
     if (route && typeof route === "object" && "items" in (route as Listing)) {
       const listing = route as Listing;
       const limit = Number(url.searchParams.get("limit") ?? 50);
@@ -307,6 +310,142 @@ describe.skipIf(!isChild)("Gitea and Forgejo metadata client", () => {
     expect(data).toHaveLength(100);
     expect(data.slice(0, 4).map((file: any) => file.status)).toEqual(["added", "removed", "renamed", "modified"]);
     expect(requests.map((url) => url.searchParams.get("limit"))).toEqual(["50", "50"]);
+  });
+
+  describe("when Forgejo fails to list a pull request's files or commits (#727)", () => {
+    /** What Forgejo answers when the request panics, as it does once the head repository is deleted. */
+    const crash = () =>
+      new Response("<!DOCTYPE html><html><head><title>Internal server error - Forge</title></head></html>", {
+        status: 500,
+        headers: { "content-type": "text/html; charset=utf-8" },
+      });
+    const DIFF = [
+      "diff --git a/src/new.ts b/src/new.ts",
+      "new file mode 100644",
+      "--- /dev/null",
+      "+++ b/src/new.ts",
+      "@@ -0,0 +1,2 @@",
+      "+one",
+      "+two",
+      "diff --git a/README.md b/README.md",
+      "--- a/README.md",
+      "+++ b/README.md",
+      "@@ -1,2 +1,2 @@",
+      "-old",
+      "+new",
+      " kept",
+      "",
+    ].join("\n");
+
+    function quietLogs() {
+      const warn = spyOn(console, "warn").mockImplementation(() => {});
+      const debug = spyOn(console, "debug").mockImplementation(() => {});
+      return {
+        warn,
+        restore: () => {
+          warn.mockRestore();
+          debug.mockRestore();
+        },
+      };
+    }
+
+    test("reads the changed files from the pull request's diff, without a warning", async () => {
+      const requests = fakeForgejo({
+        "/api/v1/repos/acme/demo/pulls/9/files": crash,
+        "/api/v1/repos/acme/demo/pulls/9.diff": () => new Response(DIFF, { headers: { "content-type": "text/plain" } }),
+      });
+      const logs = quietLogs();
+      try {
+        const { data } = await client().rest.pulls.listFiles({ owner: "acme", repo: "demo", pull_number: 9, per_page: 100 });
+        expect(data as unknown).toEqual([
+          { filename: "src/new.ts", status: "added", additions: 2, deletions: 0, changes: 2 },
+          { filename: "README.md", status: "modified", additions: 1, deletions: 1, changes: 2 },
+        ]);
+        expect(logs.warn).not.toHaveBeenCalled();
+      } finally {
+        logs.restore();
+      }
+      expect(requests.map((url) => url.pathname)).toEqual([
+        "/api/v1/repos/acme/demo/pulls/9/files",
+        "/api/v1/repos/acme/demo/pulls/9.diff",
+      ]);
+    });
+
+    test("a diff too large to read is a final answer, as GitHub's diff that is not available", async () => {
+      fakeForgejo({
+        "/api/v1/repos/acme/demo/pulls/9/files": crash,
+        "/api/v1/repos/acme/demo/pulls/9.diff": () =>
+          new Response("diff --git a/x b/x\n", { headers: { "content-length": String(65 * 1024 * 1024) } }),
+      });
+      const logs = quietLogs();
+      try {
+        const failure = await client()
+          .rest.pulls.listFiles({ owner: "acme", repo: "demo", pull_number: 9, per_page: 100 })
+          .catch((error: unknown) => error);
+        expect(isDiffNotAvailable(failure)).toBe(true);
+      } finally {
+        logs.restore();
+      }
+    });
+
+    test("a diff that fails too leaves the files error, to try again next sync", async () => {
+      fakeForgejo({ "/api/v1/repos/acme/demo/pulls/9/files": crash, "/api/v1/repos/acme/demo/pulls/9.diff": crash });
+      const logs = quietLogs();
+      try {
+        const failure = await client()
+          .rest.pulls.listFiles({ owner: "acme", repo: "demo", pull_number: 9, per_page: 100 })
+          .catch((error: unknown) => error);
+        expect(failure).toBeInstanceOf(SourceApiError);
+        expect((failure as InstanceType<typeof SourceApiError>).url).toContain("/pulls/9/files");
+        expect(isDiffNotAvailable(failure)).toBe(false);
+      } finally {
+        logs.restore();
+      }
+    });
+
+    test("other failures are not worked around", async () => {
+      const requests = fakeForgejo({}); // 404 for the files
+      const failure = await client()
+        .rest.pulls.listFiles({ owner: "acme", repo: "demo", pull_number: 9, per_page: 100 })
+        .catch((error: unknown) => error);
+      expect((failure as InstanceType<typeof SourceApiError>).status).toBe(404);
+      expect(requests).toHaveLength(1);
+    });
+
+    test("reads the commits from a comparison of the merge base and head, oldest first", async () => {
+      const commit = (n: number) => ({ sha: `sha${n}`, html_url: `${SOURCE}/acme/demo/commit/sha${n}`, commit: { message: `commit ${n}` } });
+      const requests = fakeForgejo({
+        "/api/v1/repos/acme/demo/pulls/11/commits": crash,
+        "/api/v1/repos/acme/demo/pulls/11": { number: 11, merge_base: "base0", head: { ref: "refs/pull/11/head", sha: "sha3" } },
+        "/api/v1/repos/acme/demo/compare/base0...sha3": { total_commits: 3, commits: [commit(3), commit(2), commit(1)] },
+      });
+      const logs = quietLogs();
+      try {
+        const { data } = await client().rest.pulls.listCommits({ owner: "acme", repo: "demo", pull_number: 11, per_page: 2 });
+        expect(data.map((c: any) => c.sha)).toEqual(["sha1", "sha2"]);
+        expect(logs.warn).not.toHaveBeenCalled();
+      } finally {
+        logs.restore();
+      }
+      const compare = requests.find((url) => url.pathname.includes("/compare/"));
+      expect(compare?.searchParams.get("files")).toBe("false");
+    });
+
+    test("without a merge base the commits error stays", async () => {
+      fakeForgejo({
+        "/api/v1/repos/acme/demo/pulls/11/commits": crash,
+        "/api/v1/repos/acme/demo/pulls/11": { number: 11, head: { ref: "refs/pull/11/head", sha: "sha3" } },
+      });
+      const logs = quietLogs();
+      try {
+        const failure = await client()
+          .rest.pulls.listCommits({ owner: "acme", repo: "demo", pull_number: 11, per_page: 2 })
+          .catch((error: unknown) => error);
+        expect((failure as InstanceType<typeof SourceApiError>).url).toContain("/pulls/11/commits");
+      } finally {
+        logs.restore();
+      }
+    });
   });
 
   test("a pull request's conversation is its comments and reviews, without review requests", async () => {

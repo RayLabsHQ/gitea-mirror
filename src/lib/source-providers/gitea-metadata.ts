@@ -20,13 +20,18 @@
  *   line that already has one is a reply to the first.
  * - Commits come newest first and are put oldest first, as GitHub lists them.
  * - Changed files say "changed" for modified and "deleted" for removed.
+ * - Forgejo fails with a 500 to list the changed files of a pull request
+ *   whose head repository was deleted, and Gitea did before 1.23.8 (#727).
+ *   They are then read from the pull request's diff, and its commits, should
+ *   they fail too, from a comparison of its merge base and head.
  * - Texts link uploads by path (`/attachments/<uuid>`). The links are made
  *   full links to the source, so they keep working in the mirror, and the
  *   files of an issue or comment that its text does not link are listed at
  *   the end, since the source shows them under it.
  */
 import type { Octokit } from "@octokit/rest";
-import { SourceApiError, sourceFetch, withQuery } from "./http";
+import { DiffFileCounter } from "./diff-files";
+import { SourceApiError, SourceTooLargeError, sourceFetch, sourceFetchText, withQuery } from "./http";
 import {
   byTime,
   isoTime,
@@ -45,6 +50,10 @@ const PAGE_SIZE = 50;
 const MAX_PAGES = 1000;
 /** Pull requests whose reviews are kept from the conversation call for the line comments call. */
 const REVIEW_CACHE_SIZE = 32;
+/** Server errors a read with a fallback handles itself, so they are logged at debug. */
+const SERVER_ERRORS = [500, 502, 503, 504];
+/** The largest diff read in place of a pull request's changed files list. */
+const MAX_DIFF_BYTES = 64 * 1024 * 1024;
 
 interface GiteaUser {
   login?: string;
@@ -131,6 +140,7 @@ interface GiteaReviewComment {
 interface GiteaBranch {
   label?: string;
   ref?: string;
+  sha?: string;
 }
 
 interface GiteaPullRequest {
@@ -146,6 +156,7 @@ interface GiteaPullRequest {
   merged_by?: GiteaUser | null;
   head?: GiteaBranch | null;
   base?: GiteaBranch | null;
+  merge_base?: string;
   labels?: GiteaLabel[] | null;
   milestone?: GiteaMilestone | null;
   additions?: number;
@@ -228,6 +239,18 @@ function missingScope(error: unknown, host: string): SourceApiError | null {
   );
 }
 
+/**
+ * The error GitHub answers when it cannot make a pull request's diff, which
+ * the pull request pass takes as a final answer rather than a gap to retry
+ * (isDiffNotAvailable in gitea.ts).
+ */
+function diffNotAvailable(message: string): Error {
+  return Object.assign(new Error(message), {
+    status: 422,
+    response: { data: { errors: [{ resource: "PullRequest", field: "diff", code: "not_available" }] } },
+  });
+}
+
 class MetadataReader {
   readonly origin: string;
   private readonly apiRoot: string;
@@ -247,22 +270,78 @@ class MetadataReader {
     return `/repos/${encodeURIComponent(String(params.owner))}/${encodeURIComponent(String(params.repo))}`;
   }
 
-  async get<T>(path: string, query: Query = {}) {
+  async get<T>(path: string, query: Query = {}, quietStatuses?: number[]) {
     try {
-      return await sourceFetch<T>(withQuery(`${this.apiRoot}${path}`, query), { headers: this.headers() });
+      return await sourceFetch<T>(withQuery(`${this.apiRoot}${path}`, query), { headers: this.headers(), quietStatuses });
     } catch (error) {
       throw missingScope(error, new URL(this.origin).host) ?? error;
     }
   }
 
+  /**
+   * A pull request's changed files from its diff, for when the files
+   * endpoint failed with `failure` (#727). A diff that cannot be read either
+   * leaves that failure to retry; one too large to read is said to be not
+   * available, as GitHub says of a diff it cannot make, so it is not tried
+   * again every sync.
+   */
+  async filesFromDiff(pullPath: string, failure: SourceApiError) {
+    const counter = new DiffFileCounter();
+    try {
+      await sourceFetchText(`${this.apiRoot}${pullPath}.diff`, {
+        headers: this.headers(),
+        maxBytes: MAX_DIFF_BYTES,
+        timeoutMs: 5 * 60_000,
+        onText: (text) => counter.push(text),
+      });
+    } catch (error) {
+      if (error instanceof SourceTooLargeError) {
+        throw diffNotAvailable(`${failure.message}, and its diff is larger than ${MAX_DIFF_BYTES / 1024 / 1024} MB`);
+      }
+      console.debug(
+        `[Metadata] Could not read ${pullPath}.diff either: ${error instanceof Error ? error.message : String(error)}`
+      );
+      throw failure;
+    }
+    console.debug(`[Metadata] Read the changed files of ${pullPath} from its diff (the files list failed with ${failure.status})`);
+    return counter.end();
+  }
+
+  /**
+   * A pull request's commits from a comparison of its merge base and head,
+   * for when the commits endpoint failed with `failure`, which Forgejo does
+   * when the base branch of an unmerged pull request is gone. Newest first,
+   * as the commits endpoint lists them.
+   */
+  async commitsFromCompare(pullPath: string, repoPath: string, failure: SourceApiError): Promise<GiteaCommit[]> {
+    try {
+      const { data: pull } = await this.get<GiteaPullRequest>(pullPath);
+      const base = pull.merge_base;
+      const head = pull.head?.sha;
+      if (!base || !head) throw failure;
+      const { data } = await this.get<{ commits?: GiteaCommit[] }>(
+        `${repoPath}/compare/${encodeURIComponent(base)}...${encodeURIComponent(head)}`,
+        { files: false, verification: false }
+      );
+      if (!Array.isArray(data?.commits)) throw failure;
+      console.debug(`[Metadata] Read the commits of ${pullPath} from a comparison (the commits list failed with ${failure.status})`);
+      return data.commits;
+    } catch (error) {
+      if (error !== failure) {
+        console.debug(`[Metadata] Could not compare the commits of ${pullPath} either: ${error instanceof Error ? error.message : String(error)}`);
+      }
+      throw failure;
+    }
+  }
+
   /** Every page of a list, or the first `maxItems` items. */
-  async list<T>(path: string, query: Query = {}, maxItems?: number): Promise<T[]> {
+  async list<T>(path: string, query: Query = {}, maxItems?: number, quietStatuses?: number[]): Promise<T[]> {
     const items: T[] = [];
     let previousFirst: unknown;
     for (let page = 1; page <= MAX_PAGES; page += 1) {
       const limit = maxItems === undefined ? PAGE_SIZE : Math.min(PAGE_SIZE, maxItems - items.length);
       if (limit <= 0) break;
-      const { data, response } = await this.get<T[]>(path, { ...query, limit, page });
+      const { data, response } = await this.get<T[]>(path, { ...query, limit, page }, quietStatuses);
       if (!Array.isArray(data) || data.length === 0) break;
       // Some lists, like an issue's comments, ignore paging and answer
       // everything every time.
@@ -481,18 +560,25 @@ export function createGiteaMetadataClient(connection: SourceConnection): Octokit
   /** The oldest `count` commits, oldest first, as GitHub lists them. */
   const oldestCommits = async (params: Params) => {
     const count = Math.max(1, Math.min(PAGE_SIZE, Number(params.per_page) || 30));
-    const path = `${reader.repoPath(params)}/pulls/${Number(params.pull_number)}/commits`;
+    const pullPath = `${reader.repoPath(params)}/pulls/${Number(params.pull_number)}`;
+    const path = `${pullPath}/commits`;
     const query = { verification: false, files: false, limit: count };
-    const first = await reader.get<GiteaCommit[]>(path, { ...query, page: 1 });
-    let commits = Array.isArray(first.data) ? first.data : [];
-    const total = Number(first.response.headers.get("x-total-count") ?? Number.NaN);
-    if (Number.isFinite(total) && total > count) {
-      // Newest first: the oldest ones are on the last two pages.
-      const page = (n: number) =>
-        reader.get<GiteaCommit[]>(path, { ...query, page: n }).then(({ data }) => (Array.isArray(data) ? data : []));
-      const lastPage = Math.ceil(total / count);
-      const [previous, last] = await Promise.all([lastPage === 2 ? commits : page(lastPage - 1), page(lastPage)]);
-      commits = [...previous, ...last].slice(-count);
+    let commits: GiteaCommit[];
+    try {
+      const first = await reader.get<GiteaCommit[]>(path, { ...query, page: 1 }, SERVER_ERRORS);
+      commits = Array.isArray(first.data) ? first.data : [];
+      const total = Number(first.response.headers.get("x-total-count") ?? Number.NaN);
+      if (Number.isFinite(total) && total > count) {
+        // Newest first: the oldest ones are on the last two pages.
+        const page = (n: number) =>
+          reader.get<GiteaCommit[]>(path, { ...query, page: n }).then(({ data }) => (Array.isArray(data) ? data : []));
+        const lastPage = Math.ceil(total / count);
+        const [previous, last] = await Promise.all([lastPage === 2 ? commits : page(lastPage - 1), page(lastPage)]);
+        commits = [...previous, ...last].slice(-count);
+      }
+    } catch (error) {
+      if (!(error instanceof SourceApiError) || error.status < 500) throw error;
+      commits = (await reader.commitsFromCompare(pullPath, reader.repoPath(params), error)).slice(-count);
     }
     return commits
       .slice()
@@ -543,11 +629,21 @@ export function createGiteaMetadataClient(connection: SourceConnection): Octokit
       },
       listCommits: listEndpoint(oldestCommits),
       listFiles: listEndpoint(async (params) => {
-        const files = await reader.list<GiteaChangedFile>(
-          `${reader.repoPath(params)}/pulls/${Number(params.pull_number)}/files`,
-          {},
-          Math.max(1, Number(params.per_page) || 30)
-        );
+        const pullPath = `${reader.repoPath(params)}/pulls/${Number(params.pull_number)}`;
+        let files: GiteaChangedFile[];
+        try {
+          files = await reader.list<GiteaChangedFile>(
+            `${pullPath}/files`,
+            {},
+            Math.max(1, Number(params.per_page) || 30),
+            SERVER_ERRORS
+          );
+        } catch (error) {
+          if (!(error instanceof SourceApiError) || error.status < 500) throw error;
+          // Every file: the pull request counts none when its head
+          // repository is gone, so the body adds these up.
+          return reader.filesFromDiff(pullPath, error);
+        }
         return files.map((file) => ({
           filename: file.filename,
           previous_filename: file.previous_filename,
