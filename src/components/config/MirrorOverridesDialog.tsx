@@ -11,7 +11,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
 import {
   Select,
   SelectContent,
@@ -556,6 +555,7 @@ export function MirrorOverridesDialog({
     setIncludeTagsDraft("");
     setExcludeTagsDraft("");
     setImageNamesDraft("");
+    setImagesOnlyDraft(false);
     setImageLimitDraft("");
     setImageKeepTagsDraft("");
     setImageSkipTagsDraft("");
@@ -753,9 +753,11 @@ export function MirrorOverridesDialog({
       </p>
     ) : null;
 
-  // Rendered under the Container images row of a repository (#680).
+  // Rendered under the Container images row of a repository (#680). When a
+  // reason disables them, the Container images row says it once for all.
   const imageNamesReason = gating.containerImageNames;
   const imageNamesInvalid = imageNames.unusable.length > 0;
+  const imageOwner = targetName.split("/")[0].toLowerCase();
   const imageNamesRow = (
     <div key="containerImageNames" className="space-y-1">
       <div className="flex items-center justify-between gap-4">
@@ -773,32 +775,60 @@ export function MirrorOverridesDialog({
           spellCheck={false}
           disabled={!!imageNamesReason}
           value={imageNamesDraft}
+          aria-invalid={imageNamesInvalid || undefined}
+          aria-describedby={imageNamesReason ? undefined : "override-containerImageNames-help"}
           onChange={(event) => setImageNamesDraft(event.target.value)}
         />
       </div>
-      <div className="flex items-center justify-between gap-4">
-        <Label
-          htmlFor="override-containerImageNamesOnly"
-          className={imageNamesReason || !imageNames.names ? "flex-1 text-muted-foreground" : "flex-1"}
-        >
-          {rowLabel("containerImageNamesOnly")}
-        </Label>
-        <Switch
-          id="override-containerImageNamesOnly"
-          checked={imagesOnly}
-          disabled={!!imageNamesReason || !imageNames.names}
-          onCheckedChange={setImagesOnlyDraft}
-        />
-      </div>
       {imageNamesReason ? null : imageNamesInvalid ? (
-        <p className="text-xs text-destructive">
+        <p id="override-containerImageNames-help" className="text-xs text-destructive">
           {t("cannotBeImageName", { entries: imageNames.unusable.join(", ") })}
         </p>
       ) : (
-        <p className="text-xs text-muted-foreground">
-          {t(imagesOnly ? "imageNamesOnlyHelp" : "imageNamesHelp", {
-            owner: targetName.split("/")[0].toLowerCase(),
-          })}
+        <p id="override-containerImageNames-help" className="text-xs text-muted-foreground">
+          {t("imageNamesHelp", { owner: imageOwner })}
+        </p>
+      )}
+    </div>
+  );
+
+  // Only these images (#743): its own row, Off or On like the rows above.
+  // It needs a name, so it stays off and says so while the list is empty.
+  const imagesOnlyDisabled = !!imageNamesReason || !imageNames.names;
+  const imagesOnlyRow = (
+    <div key="containerImageNamesOnly" className="space-y-1">
+      <div className="flex items-center justify-between gap-4">
+        <Label
+          htmlFor="override-containerImageNamesOnly"
+          className={imagesOnlyDisabled ? "flex-1 text-muted-foreground" : "flex-1"}
+        >
+          {rowLabel("containerImageNamesOnly")}
+        </Label>
+        <Select
+          value={imagesOnly ? "on" : "off"}
+          disabled={imagesOnlyDisabled}
+          onValueChange={(next) => setImagesOnlyDraft(next === "on")}
+        >
+          <SelectTrigger
+            id="override-containerImageNamesOnly"
+            className="w-32"
+            aria-describedby={imageNamesReason ? undefined : "override-containerImageNamesOnly-help"}
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="off">{tc("off")}</SelectItem>
+            <SelectItem value="on">{tc("on")}</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+      {imageNamesReason ? null : (
+        <p id="override-containerImageNamesOnly-help" className="text-xs text-muted-foreground">
+          {!imageNames.names
+            ? t("imagesOnlyNeedsName")
+            : imagesOnly
+              ? t("imagesOnlyOnHelp")
+              : t("imagesOnlyOffHelp")}
         </p>
       )}
     </div>
@@ -1181,7 +1211,7 @@ export function MirrorOverridesDialog({
               if (key === "mirrorIssues") return [row, issueStateRow];
               if (key === "mirrorContainerImages") {
                 return targetKind === "repository"
-                  ? [row, ...imageOptionRows, imageNamesRow, imageRowsNote]
+                  ? [row, ...imageOptionRows, imageNamesRow, imagesOnlyRow, imageRowsNote]
                   : [row, ...imageOptionRows, imageRowsNote];
               }
               return row;
