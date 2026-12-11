@@ -148,6 +148,9 @@ if (isChild) {
       if (syncFailures.has(repository.name)) {
         throw new Error(`mirror of ${repository.name} failed`);
       }
+      if (syncSkips.has(repository.name)) {
+        return { skipped: true, reason: "already-in-progress" };
+      }
       return {};
     }),
     syncRepositoryOnDestination: mock(async ({ repository }: { repository: { name: string } }) => {
@@ -295,6 +298,17 @@ function orgRow(id: string): { status: string; last_mirrored: number | null; err
   return sqlite
     .query("SELECT status, last_mirrored, error_message FROM organizations WHERE id = ?")
     .get(id) as any;
+}
+
+/** Wait for the background run's job with this status, which it writes after the organization's status. */
+async function waitForJob(status: string, timeoutMs = 5000): Promise<(typeof jobCalls)[number]> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const job = jobCalls.find((entry) => entry.status === status);
+    if (job) return job;
+    if (Date.now() > deadline) throw new Error(`timed out waiting for a ${status} job`);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
 }
 
 /** Wait until the background run has settled the organization's status. */
@@ -465,6 +479,19 @@ describe.skipIf(!isChild)("POST /api/job/sync-org", () => {
     expect(done?.details).toContain("0 failed");
   });
 
+  test("a first mirror another run owns counts as in progress, not as mirrored (#744)", async () => {
+    syncSkips.add("acme-imported");
+
+    await post({ orgId: "org-acme" });
+    expect(await waitForSettled("org-acme")).toBe("mirrored");
+
+    expect(mirrorCalls).toEqual(["acme-imported"]);
+    const done = jobCalls.find((job) => job.status === "mirrored");
+    expect(done?.details).toContain("0 mirrored");
+    expect(done?.details).toContain("1 already in progress");
+    expect(done?.details).toContain("0 failed");
+  });
+
   test("marks the organization failed when a repository does not make it", async () => {
     syncFailures.add("acme-failed");
 
@@ -474,8 +501,8 @@ describe.skipIf(!isChild)("POST /api/job/sync-org", () => {
     const settled = orgRow("org-acme");
     expect(settled.error_message).toContain("1 repository failed");
 
-    const failedJob = jobCalls.find((job) => job.status === "failed");
-    expect(failedJob?.message).toContain("Failed to sync organization");
+    const failedJob = await waitForJob("failed");
+    expect(failedJob.message).toContain("Failed to sync organization");
   });
 
   test("records the start and the end of the run as organization jobs", async () => {

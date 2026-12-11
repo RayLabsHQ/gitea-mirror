@@ -42,6 +42,7 @@ import { db, repositories } from "./db";
 import { eq } from "drizzle-orm";
 import { repoStatusEnum } from "@/types/Repository";
 import { claimRepositoryForInFlightWork } from "./utils/repo-status-claim";
+import { IN_FLIGHT_SKIP } from "./utils/in-flight-skip";
 import { waitForGiteaImport } from "./gitea-import-wait";
 import { checkSourcePrivacy, recordMirrorMadePrivate } from "./source-visibility";
 import { resolveMirrorOptionsForRepository } from "./utils/mirror-overrides";
@@ -700,7 +701,7 @@ export async function syncGiteaRepoEnhanced({
         console.log(
           `[Sync] Skipping ${repository.name}: it is already being mirrored or synced by another run.`
         );
-        return { skipped: true, reason: "already-in-progress" };
+        return IN_FLIGHT_SKIP;
       }
     }
 

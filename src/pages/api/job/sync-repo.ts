@@ -4,6 +4,7 @@ import { db, configs, repositories } from "@/lib/db";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { repositoryVisibilityEnum, repoStatusEnum } from "@/types/Repository";
 import { syncRepositoryOnDestination } from "@/lib/mirror-dispatch";
+import { wasSkippedAsInFlight } from "@/lib/utils/in-flight-skip";
 import type { SyncRepoResponse } from "@/types/sync";
 import { processWithResilience } from "@/lib/utils/concurrency";
 import { runInBackground } from "@/lib/utils/background-task";
@@ -109,12 +110,13 @@ export const POST: APIRoute = async ({ request, locals }) => {
           console.debug(`Starting sync for repository: ${repo.name}`);
 
           // Sync the repository
-          await syncRepositoryOnDestination({
+          const outcome = await syncRepositoryOnDestination({
             config,
             repository: repoData,
           });
 
-          return repo;
+          // Another run owns it: skipped, not synced (#744).
+          return wasSkippedAsInFlight(outcome) ? null : repo;
         },
         {
           userId: config.userId || "",

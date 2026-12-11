@@ -12,6 +12,7 @@ import { db, configs, repositories } from "@/lib/db";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { getGiteaRepoOwnerAsync, isRepoPresentInGitea } from "@/lib/gitea";
 import { mirrorRepositoryToDestination, syncRepositoryOnDestination } from "@/lib/mirror-dispatch";
+import { wasSkippedAsInFlight } from "@/lib/utils/in-flight-skip";
 import { usesPushEngine } from "@/lib/destination-connection";
 import { createGitHubClient, createPublicGitHubClient } from "@/lib/github";
 import { repoStatusEnum, repositoryVisibilityEnum } from "@/types/Repository";
@@ -188,7 +189,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
             if (present) {
               // If the repository exists, sync it
-              await syncRepositoryOnDestination({ config, repository: repoData });
+              const outcome = await syncRepositoryOnDestination({ config, repository: repoData });
+              // Another run owns it: skipped, not synced (#744).
+              if (wasSkippedAsInFlight(outcome)) return null;
               console.log(`Synced existing repo: ${repo.name}`);
             } else {
               // If the repository doesn't exist, mirror it. GitHub sources
@@ -205,7 +208,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
                 owner !== config.giteaConfig?.defaultOwner || // Different owner means org
                 mirrorStrategy === "single-org"; // Single-org strategy always uses org
 
-              await mirrorRepositoryToDestination({
+              const outcome = await mirrorRepositoryToDestination({
                 config,
                 octokit,
                 repository: {
@@ -214,6 +217,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
                 },
                 orgName: shouldUseOrgMirror ? owner : undefined,
               });
+              if (wasSkippedAsInFlight(outcome)) return null;
             }
 
             return repo;

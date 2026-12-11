@@ -7,6 +7,7 @@
 import { db, configs, repositories, organizations } from '@/lib/db';
 import { eq, and, or, ne } from 'drizzle-orm';
 import { mirrorRepositoryToDestination, syncRepositoryOnDestination } from '@/lib/mirror-dispatch';
+import { wasSkippedAsInFlight } from '@/lib/utils/in-flight-skip';
 import { usesPushEngine } from '@/lib/destination-connection';
 import { getDecryptedGitHubToken } from '@/lib/utils/config-encryption';
 import { formatDuration } from '@/lib/utils/duration-parser';
@@ -748,15 +749,19 @@ async function runScheduledSync(config: any): Promise<void> {
                         candidateName: repository.name,
                       });
                       if (existing) {
-                        await syncRepositoryOnDestination({ config, repository });
-                        console.log(`[Scheduler] Re-synced failed repository with live mirror: ${repo.fullName}`);
+                        const outcome = await syncRepositoryOnDestination({ config, repository });
+                        if (!wasSkippedAsInFlight(outcome)) {
+                          console.log(`[Scheduler] Re-synced failed repository with live mirror: ${repo.fullName}`);
+                        }
                         await run.done(repo.id, repo.fullName);
                         return;
                       }
                     }
 
-                    await mirrorRepositoryToDestination({ octokit: await resolveOctokit(repo), repository, config });
-                    console.log(`[Scheduler] Auto-mirrored repository: ${repo.fullName}`);
+                    const outcome = await mirrorRepositoryToDestination({ octokit: await resolveOctokit(repo), repository, config });
+                    if (!wasSkippedAsInFlight(outcome)) {
+                      console.log(`[Scheduler] Auto-mirrored repository: ${repo.fullName}`);
+                    }
                   } catch (error) {
                     // The mirror put the row back and logged it (#660); the run
                     // after the reset picks it up.
@@ -969,8 +974,12 @@ async function syncSingleRepository(config: any, repo: any, run?: ResumableRun, 
       visibility: repositoryVisibilityEnum.parse(repo.visibility),
     };
     
-    await syncRepositoryOnDestination(plan ? { config, repository, plan } : { config, repository });
-    console.log(`[Scheduler] Successfully synced repository ${repo.fullName}`);
+    const outcome = await syncRepositoryOnDestination(plan ? { config, repository, plan } : { config, repository });
+    // Skipped because another run owns it: that run syncs it, and the skip
+    // was logged where it happened (#744).
+    if (!wasSkippedAsInFlight(outcome)) {
+      console.log(`[Scheduler] Successfully synced repository ${repo.fullName}`);
+    }
   } catch (error) {
     // A rate limit is not the repository's fault: the sync put the row back
     // where it was and logged it (#660), and the run after the reset retries.
@@ -1202,12 +1211,14 @@ async function performInitialAutoStart(): Promise<void> {
                       visibility: repositoryVisibilityEnum.parse(repo.visibility),
                     };
 
-                    await mirrorRepositoryToDestination({
+                    const outcome = await mirrorRepositoryToDestination({
                       octokit: await resolveOctokit(repo),
                       repository,
                       config
                     });
-                    console.log(`[Scheduler] Successfully mirrored repository: ${repo.fullName}`);
+                    if (!wasSkippedAsInFlight(outcome)) {
+                      console.log(`[Scheduler] Successfully mirrored repository: ${repo.fullName}`);
+                    }
                   } catch (error) {
                     // The mirror put the row back and logged it (#660); the run
                     // after the reset picks it up.

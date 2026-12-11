@@ -125,6 +125,7 @@ import { repositoryDestinationColumns } from "./repo-utils";
 import { resolveDestinationIdentity } from "./destination-connection";
 import { withKeyedLock } from "./utils/keyed-mutex";
 import { claimRepositoryForInFlightWork } from "./utils/repo-status-claim";
+import { IN_FLIGHT_SKIP, type InFlightSkip, wasSkippedAsInFlight } from "./utils/in-flight-skip";
 import { isMigrateCutOff, waitForGiteaImport } from "./gitea-import-wait";
 import { checkSourcePrivacy } from "./source-visibility";
 import { sourceTokenVersion } from "./mirror-token-version";
@@ -992,7 +993,7 @@ async function syncExistingMirror({
   owner: string;
   repoName: string;
   repoInfo: GiteaRepoInfo;
-}): Promise<void> {
+}): Promise<InFlightSkip | undefined> {
   const { getGiteaRepoInfo, syncGiteaRepoEnhanced } = await import("./gitea-enhanced");
   const location = {
     mirroredLocation: `${owner}/${repoName}`,
@@ -1008,7 +1009,7 @@ async function syncExistingMirror({
     console.log(
       `[Idempotency] ${repository.fullName} is being mirrored or synced by another process. Skipping.`
     );
-    return;
+    return IN_FLIGHT_SKIP;
   }
 
   await waitForGiteaImport({
@@ -1022,6 +1023,7 @@ async function syncExistingMirror({
     repository: { ...repository, ...location },
     alreadyClaimed: true,
   });
+  return undefined;
 }
 
 /**
@@ -1229,7 +1231,7 @@ export const mirrorGithubRepoToGitea = async ({
       );
 
       // Don't throw an error, just return to allow other repos to continue
-      return;
+      return IN_FLIGHT_SKIP;
     }
 
     const isExisting = await isRepoPresentInGitea({
@@ -1282,14 +1284,13 @@ export const mirrorGithubRepoToGitea = async ({
 
           // The repository is there: a failure from here on keeps its location.
           migrateSucceeded = true;
-          await syncExistingMirror({
+          return await syncExistingMirror({
             config,
             repository,
             owner: repoOwner,
             repoName: targetRepoName,
             repoInfo: existingRepoInfo,
           });
-          return;
         }
       } else {
         console.warn(
@@ -1326,7 +1327,7 @@ export const mirrorGithubRepoToGitea = async ({
       console.log(
         `[Idempotency] Race condition detected - ${repository.fullName} is now being mirrored or synced by another process. Skipping.`
       );
-      return;
+      return IN_FLIGHT_SKIP;
     }
 
     // Append log for "mirroring" status
@@ -2252,7 +2253,7 @@ export async function mirrorGitHubRepoToGiteaOrg({
       );
 
       // Don't throw an error, just return to allow other repos to continue
-      return;
+      return IN_FLIGHT_SKIP;
     }
 
     const isExisting = await isRepoPresentInGitea({
@@ -2305,14 +2306,13 @@ export async function mirrorGitHubRepoToGiteaOrg({
 
           // The repository is there: a failure from here on keeps its location.
           migrateSucceeded = true;
-          await syncExistingMirror({
+          return await syncExistingMirror({
             config,
             repository,
             owner: targetOwner,
             repoName: targetRepoName,
             repoInfo: existingRepoInfo,
           });
-          return;
         }
       } else {
         console.warn(
@@ -2352,7 +2352,7 @@ export async function mirrorGitHubRepoToGiteaOrg({
       console.log(
         `[Idempotency] Race condition detected - ${repository.fullName} is now being mirrored or synced by another process. Skipping.`
       );
-      return;
+      return IN_FLIGHT_SKIP;
     }
 
     // Note: "mirroring" status events are handled by the concurrency system
@@ -2887,7 +2887,7 @@ export async function mirrorGitHubOrgRepoToGiteaOrg({
       config,
     });
 
-    await mirrorGitHubRepoToGiteaOrg({
+    return await mirrorGitHubRepoToGiteaOrg({
       octokit,
       config,
       repository,
@@ -3097,14 +3097,15 @@ export async function mirrorGitHubOrgToGitea({
           // Resolve per repo with the canonical precedence
           const owner = await getGiteaRepoOwnerAsync({ config, repository: repoData });
 
+          let outcome: unknown;
           if (owner === config.giteaConfig?.defaultOwner) {
-            await mirrorGithubRepoToGitea({
+            outcome = await mirrorGithubRepoToGitea({
               octokit: repoOctokit,
               repository: repoData,
               config,
             });
           } else if (owner === targetOrgName && giteaOrgId !== undefined) {
-            await mirrorGitHubRepoToGiteaOrg({
+            outcome = await mirrorGitHubRepoToGiteaOrg({
               octokit: repoOctokit,
               config,
               repository: repoData,
@@ -3116,7 +3117,7 @@ export async function mirrorGitHubOrgToGitea({
               orgName: owner,
               config,
             });
-            await mirrorGitHubRepoToGiteaOrg({
+            outcome = await mirrorGitHubRepoToGiteaOrg({
               octokit: repoOctokit,
               config,
               repository: repoData,
@@ -3125,7 +3126,8 @@ export async function mirrorGitHubOrgToGitea({
             });
           }
 
-          return repo;
+          // A repository another run already owns was skipped, not mirrored (#744).
+          return wasSkippedAsInFlight(outcome) ? null : repo;
         }),
         {
           concurrencyLimit: 3, // Process 3 repositories at a time
