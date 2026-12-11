@@ -231,7 +231,7 @@ Seeded variables: written into the configuration on the first start, then only w
 | --- | --- | --- |
 | `AUTO_IMPORT_REPOS` | `true` | Discover and import newly created repositories on the source during scheduled syncs, including the first run after startup. Set to `false` to disable. Same as the **Auto-import new repositories** switch on the Automation tab. |
 | `AUTO_MIRROR_REPOS` | `false` | Mirror newly imported repositories automatically, without a manual "Mirror All". Same as the **Auto-mirror new repositories** switch on the Automation tab. |
-| `SCHEDULE_SYNC_ONLY_CHANGED` | `true` | Each scheduled sync first checks the source and syncs only what changed since the last sync: the code after a push, and issues, pull requests, discussions, releases and container images when they changed. Set to `false` to sync everything every time. Same as the **Only sync what changed** switch on the Automation tab. |
+| `SCHEDULE_SYNC_ONLY_CHANGED` | `true` | Each scheduled sync first checks the source and syncs only what changed since the last sync: the code after a push, and issues, pull requests, discussions, releases and container images when they changed. Set to `false` to sync everything every time, as a way around it if a release ever misses changes. There is no switch for it in the app. |
 | `SCHEDULE_ONLY_MIRROR_UPDATED` | none | Retired: `SCHEDULE_SYNC_ONLY_CHANGED` replaced it. The log says so while it is set. |
 | `SCHEDULE_UPDATE_INTERVAL` | none | Retired with `SCHEDULE_ONLY_MIRROR_UPDATED`. |
 | `SCHEDULE_SKIP_RECENTLY_MIRRORED` | `true` | Skip repositories mirrored very recently. |

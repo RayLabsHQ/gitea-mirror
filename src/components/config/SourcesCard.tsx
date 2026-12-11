@@ -44,6 +44,7 @@ import {
 } from "@/lib/source-providers/kinds";
 import { invalidateConfigCache } from "@/hooks/useConfigStatus";
 import { HostLockNotice } from "./HostLockNotice";
+import { SourceRateLimitMeters, useSourceRateLimits } from "./SourceRateLimits";
 import { CardDivider, CardSection, SettingsCard, StatusFooterItem } from "./settings-ui";
 
 const SOURCES_API_PATH = withBase("/api/sources");
@@ -231,6 +232,7 @@ type EditorState = {
 export function SourcesCard({ sources, onRefresh, importAction, matchHeight = false }: SourcesCardProps) {
   const t = useTranslations("config.sources");
   const tCommon = useTranslations("common");
+  const rateLimits = useSourceRateLimits(sources);
   const providerCopy = useSourceProviderCopy();
   const sourceChangeConsequences = [
     t("consequenceTied"),
@@ -752,75 +754,75 @@ export function SourcesCard({ sources, onRefresh, importAction, matchHeight = fa
               const meta = providerMetaFor(source.provider);
               const ProviderIcon = meta.icon;
               return (
-                <div
-                  key={source.id}
-                  className="flex items-center justify-between gap-3 rounded-lg border border-border p-3.5"
-                >
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <ProviderIcon className="h-4 w-4 shrink-0 text-muted-foreground" />
-                      <span className="text-sm font-medium leading-none">
-                        {source.name || meta.label}
-                      </span>
-                      <span className="text-[11px] text-muted-foreground">
-                        {meta.label}
-                      </span>
-                      {meta.badge && (
-                        <span className="rounded-full bg-muted px-1.5 py-0.5 text-[9px] font-semibold tracking-wider text-muted-foreground">
-                          {meta.badge}
+                <div key={source.id} className="rounded-lg border border-border p-3.5">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <ProviderIcon className="h-4 w-4 shrink-0 text-muted-foreground" />
+                        <span className="text-sm font-medium leading-none">
+                          {source.name || meta.label}
                         </span>
-                      )}
-                      {/* i18n-ignore: a product name */}
-                      {source.authType === "app" && <span className="text-[11px] text-muted-foreground">GitHub App</span>}
-                      {!source.hasToken && source.authType !== "app" && (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/40 px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
-                          <Globe className="h-3 w-3" />
-                          {t("publicOnly")}
+                        <span className="text-[11px] text-muted-foreground">
+                          {meta.label}
                         </span>
-                      )}
-                      {source.locked && (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/40 px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
-                          <Lock className="h-3 w-3" />
-                          {t("locked")}
-                        </span>
-                      )}
+                        {meta.badge && (
+                          <span className="rounded-full bg-muted px-1.5 py-0.5 text-[9px] font-semibold tracking-wider text-muted-foreground">
+                            {meta.badge}
+                          </span>
+                        )}
+                        {/* i18n-ignore: a product name */}
+                        {source.authType === "app" && <span className="text-[11px] text-muted-foreground">GitHub App</span>}
+                        {!source.hasToken && source.authType !== "app" && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/40 px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                            <Globe className="h-3 w-3" />
+                            {t("publicOnly")}
+                          </span>
+                        )}
+                        {source.locked && (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-border bg-muted/40 px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                            <Lock className="h-3 w-3" />
+                            {t("locked")}
+                          </span>
+                        )}
+                      </div>
+                      <p className="truncate text-[13px] text-muted-foreground">
+                        {[
+                          sourceHost(source),
+                          source.username,
+                          tCommon("repositories", { count: source.repositoryCount }),
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </p>
                     </div>
-                    <p className="truncate text-[13px] text-muted-foreground">
-                      {[
-                        sourceHost(source),
-                        source.username,
-                        tCommon("repositories", { count: source.repositoryCount }),
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </p>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8"
+                        onClick={() => openEditEditor(source)}
+                        disabled={isBusy}
+                        title={t("editSource")}
+                        aria-label={t("editSourceAria", { name: source.name || meta.label })}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 text-muted-foreground hover:text-destructive"
+                        onClick={() => setRemoveTarget(source)}
+                        disabled={isBusy}
+                        title={t("removeSource")}
+                        aria-label={t("removeSourceAria", { name: source.name || meta.label })}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </Button>
+                    </div>
                   </div>
-                  <div className="flex shrink-0 items-center gap-1.5">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="h-8 w-8"
-                      onClick={() => openEditEditor(source)}
-                      disabled={isBusy}
-                      title={t("editSource")}
-                      aria-label={t("editSourceAria", { name: source.name || meta.label })}
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                      onClick={() => setRemoveTarget(source)}
-                      disabled={isBusy}
-                      title={t("removeSource")}
-                      aria-label={t("removeSourceAria", { name: source.name || meta.label })}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </Button>
-                  </div>
+                  <SourceRateLimitMeters source={source} limits={rateLimits[source.id]} />
                 </div>
               );
             })}

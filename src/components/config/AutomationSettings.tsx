@@ -434,19 +434,6 @@ export function AutomationSettings({
                   }
                 />
               </CardSection>
-              <CardDivider />
-              <CardSection>
-                {/* Change detection (#740): on unless turned off. */}
-                <SwitchRow
-                  label={t("syncOnlyChanged")}
-                  description={t("syncOnlyChangedDescription")}
-                  info={t("syncOnlyChangedInfo")}
-                  checked={scheduleConfig.syncOnlyChanged !== false}
-                  onCheckedChange={(checked) =>
-                    onScheduleChange({ ...scheduleConfig, syncOnlyChanged: checked })
-                  }
-                />
-              </CardSection>
             </>
           )}
         </SettingsCard>
