@@ -259,6 +259,9 @@ export const giteaConfigSchema = z.object({
   containerImageLimit: z.number().int().min(0).default(DEFAULT_CONTAINER_IMAGE_LIMIT),
   containerImageSkipTags: z.array(z.string()).default([]),
   containerImageKeepTags: z.array(z.string()).default(DEFAULT_CONTAINER_IMAGE_KEEP_TAGS),
+  // Also delete the tags these rules no longer pick, when the source still has
+  // them with the same image (#745). Off by default: a sync only adds.
+  pruneOldContainerImageTags: z.boolean().default(false),
   backupStrategy: backupStrategyEnum.default("on-force-push"),
   backupWatchBranches: backupWatchBranchesEnum.default("all"),
   backupBeforeSync: z.boolean().default(true), // Deprecated: kept for backward compat, use backupStrategy

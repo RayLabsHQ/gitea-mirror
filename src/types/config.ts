@@ -124,6 +124,7 @@ export interface MirrorOptions {
   containerImageLimit?: number;  // How many of the newest images to copy; 0 copies only the keep tags
   containerImageSkipTags?: string[];  // Glob or /regex/ patterns for tags never copied, unless kept
   containerImageKeepTags?: string[];  // Tag names always copied, wherever they are
+  pruneOldContainerImageTags?: boolean;  // Also delete copied tags these rules no longer pick, if the source has them with the same image (#745, default: false)
   mirrorLFS: boolean;  // Mirror Git LFS objects
   mirrorMetadata: boolean;
   metadataComponents: {

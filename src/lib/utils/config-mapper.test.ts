@@ -651,6 +651,7 @@ describe("container images (#633)", () => {
       containerImageLimit: o.containerImageLimit,
       containerImageSkipTags: o.containerImageSkipTags,
       containerImageKeepTags: o.containerImageKeepTags,
+      pruneOldContainerImageTags: o.pruneOldContainerImageTags,
     });
     return { stored: pick(db.giteaConfig), read: pick(read) };
   };
@@ -661,12 +662,19 @@ describe("container images (#633)", () => {
       containerImageLimit: 0,
       containerImageSkipTags: ["pr-*", "/^sha-/"],
       containerImageKeepTags: ["latest", "stable"],
+      pruneOldContainerImageTags: true,
     };
     expect(roundTrip(set)).toEqual({ stored: set, read: set });
   });
 
   test("a config without the settings gets the defaults, and junk is cleaned up", () => {
-    const defaults = { mirrorContainerImages: false, containerImageLimit: 3, containerImageSkipTags: [], containerImageKeepTags: ["latest"] };
+    const defaults = {
+      mirrorContainerImages: false,
+      containerImageLimit: 3,
+      containerImageSkipTags: [],
+      containerImageKeepTags: ["latest"],
+      pruneOldContainerImageTags: false,
+    };
     expect(roundTrip({})).toEqual({ stored: defaults, read: defaults });
     expect(
       roundTrip({ containerImageLimit: -2, containerImageKeepTags: ["latest", "no spaces allowed", "latest", 3] }).stored

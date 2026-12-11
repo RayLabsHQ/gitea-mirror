@@ -532,6 +532,174 @@ describe.skipIf(!isolated)("container images (#633)", async () => {
       expect(destination.manifests.has("mirror/tool")).toBe(false);
     });
 
+    describe("Remove old tags (#745)", () => {
+      const tagsOf = (registry: FakeRegistry, name: string) =>
+        [...(registry.manifests.get(name)?.keys() ?? [])].filter((key) => !key.startsWith("sha256:")).sort();
+      const deletes = (registry: FakeRegistry) => registry.requests.filter((r) => r.method === "DELETE");
+
+      /** pr-9 is copied first; then pr-* is skipped. */
+      const skippedLater = (gitea: Record<string, unknown> = {}, destinationOptions = {}) => {
+        const world = setup({ containerImageLimit: 2, ...gitea }, destinationOptions);
+        const edge = addMultiPlatformImage(world.source, "acme/tool", ["edge"], "e", "base");
+        const pr = addMultiPlatformImage(world.source, "acme/tool", ["pr-9"], "p", "base");
+        const release = addMultiPlatformImage(world.source, "acme/tool", ["v1.0", "latest"], "r", "base");
+        const { octokit } = fakeOctokit({
+          versions: {
+            tool: [
+              { digest: pr.digest, tags: ["pr-9"] },
+              { digest: edge.digest, tags: ["edge"] },
+              { digest: release.digest, tags: ["v1.0", "latest"] },
+            ],
+          },
+        });
+        const later = { ...world, edge, pr, release, octokit };
+        return later;
+      };
+
+      test("deletes the tags the settings no longer pick, with their platform manifests", async () => {
+        capture();
+        const { destination, run, octokit, pr, edge, release } = skippedLater();
+        expect(await run(octokit)).toMatchObject({ copied: 4 });
+        expect(tagsOf(destination, "mirror/tool")).toEqual(["edge", "latest", "pr-9", "v1.0"]);
+
+        const options = { containerImageLimit: 2, containerImageSkipTags: ["pr-*"], pruneOldContainerImageTags: true };
+        expect(await run(octokit, repository(), options)).toEqual({
+          packages: 1,
+          copied: 0,
+          upToDate: 3,
+          failed: 0,
+          removed: 1,
+        });
+        const stored = destination.manifests.get("mirror/tool")!;
+        expect(tagsOf(destination, "mirror/tool")).toEqual(["edge", "latest", "v1.0"]);
+        for (const child of pr.children) expect(stored.has(child)).toBe(false);
+        for (const child of [...edge.children, ...release.children]) expect(stored.has(child)).toBe(true);
+        expect(logs).toContain("[Container images] tool: removed old tags pr-9");
+        expect(warnings).toEqual([]);
+
+        // Nothing left to remove: the next pass deletes nothing.
+        const before = deletes(destination).length;
+        expect(await run(octokit, repository(), options)).toMatchObject({ removed: 0 });
+        expect(deletes(destination)).toHaveLength(before);
+      });
+
+      test("is off unless turned on", async () => {
+        const { destination, run, octokit } = skippedLater();
+        await run(octokit);
+        const result = await run(octokit, repository(), { containerImageLimit: 2, containerImageSkipTags: ["pr-*"] });
+        expect(result).toEqual({ packages: 1, copied: 0, upToDate: 3, failed: 0 });
+        expect(tagsOf(destination, "mirror/tool")).toContain("pr-9");
+        expect(deletes(destination)).toEqual([]);
+      });
+
+      test("keeps tags GitHub does not have with the same image: pushed to the destination, or moved since", async () => {
+        capture();
+        const { source, destination, run, octokit } = skippedLater();
+        await run(octokit);
+        addMultiPlatformImage(destination, "mirror/tool", ["local-build"], "x", "base");
+        // pr-9 moved to a new build on GitHub after it was copied.
+        addMultiPlatformImage(source, "acme/tool", ["pr-9"], "q", "base");
+
+        const options = { containerImageLimit: 2, containerImageSkipTags: ["pr-*"], pruneOldContainerImageTags: true };
+        expect(await run(octokit, repository(), options)).toMatchObject({ removed: 0 });
+        expect(tagsOf(destination, "mirror/tool")).toEqual(["edge", "latest", "local-build", "pr-9", "v1.0"]);
+        expect(deletes(destination)).toEqual([]);
+      });
+
+      test("a platform manifest a remaining tag still uses stays", async () => {
+        const { source, destination, run } = setup({ containerImageLimit: 1 });
+        const release = addMultiPlatformImage(source, "acme/tool", ["v1.0", "pr-1"], "r");
+        const { octokit } = fakeOctokit({ versions: { tool: [{ digest: release.digest, tags: ["v1.0", "pr-1"] }] } });
+        await run(octokit);
+        expect(tagsOf(destination, "mirror/tool")).toEqual(["pr-1", "v1.0"]);
+
+        const options = { containerImageLimit: 1, containerImageSkipTags: ["pr-*"], pruneOldContainerImageTags: true };
+        expect(await run(octokit, repository(), options)).toMatchObject({ removed: 1 });
+        const stored = destination.manifests.get("mirror/tool")!;
+        expect(tagsOf(destination, "mirror/tool")).toEqual(["v1.0"]);
+        for (const child of release.children) expect(stored.has(child)).toBe(true);
+      });
+
+      test("with Only these images, an image it leaves out loses the tags copied from GitHub (#743)", async () => {
+        capture();
+        const { source, destination, run } = setup({ containerImageLimit: 1 });
+        const tool = addMultiPlatformImage(source, "acme/tool", ["v1"], "t");
+        const dev = addMultiPlatformImage(source, "acme/tool-dev", ["v1"], "d");
+        const { octokit } = fakeOctokit({
+          packages: [
+            { name: "tool", repository: { full_name: "Acme/Tool" } },
+            { name: "tool-dev", repository: { full_name: "Acme/Tool" } },
+          ],
+          versions: { tool: [{ digest: tool.digest, tags: ["v1"] }], "tool-dev": [{ digest: dev.digest, tags: ["v1"] }] },
+        });
+        await run(octokit);
+        expect(tagsOf(destination, "mirror/tool-dev")).toEqual(["v1"]);
+
+        const repo = repository({ mirrorOverrides: { containerImageNames: ["tool"], containerImageNamesOnly: true } });
+        expect(
+          await run(octokit, repo, { containerImageLimit: 1, pruneOldContainerImageTags: true })
+        ).toMatchObject({ packages: 1, removed: 1 });
+        expect(tagsOf(destination, "mirror/tool-dev")).toEqual([]);
+        for (const child of dev.children) expect(destination.manifests.get("mirror/tool-dev")!.has(child)).toBe(false);
+        expect(tagsOf(destination, "mirror/tool")).toEqual(["v1"]);
+        expect(logs).toContain("[Container images] tool-dev: removed v1, since Only these images leaves this image out");
+      });
+
+      test("without the packages API, Only these images leaves out the image named after the repository (#743)", async () => {
+        const { source, destination, run } = setup({}, {}, { anonymousPull: true });
+        addMultiPlatformImage(source, "acme/tool", ["latest"], "t");
+        addMultiPlatformImage(source, "acme/mods", ["latest"], "m");
+        const { octokit } = fakeOctokit({ tokenless: true });
+        await run(octokit);
+        expect(tagsOf(destination, "mirror/tool")).toEqual(["latest"]);
+
+        const repo = repository({ mirrorOverrides: { containerImageNames: ["mods"], containerImageNamesOnly: true } });
+        expect(await run(octokit, repo, { pruneOldContainerImageTags: true })).toMatchObject({ removed: 1 });
+        expect(tagsOf(destination, "mirror/tool")).toEqual([]);
+        expect(tagsOf(destination, "mirror/mods")).toEqual(["latest"]);
+      });
+
+      test("an image that belongs to another repository on the destination is left alone", async () => {
+        const { destination, run, octokit } = skippedLater();
+        await run(octokit);
+        destination.links.set("Mirror/tool", "Elsewhere");
+
+        const options = { containerImageLimit: 2, containerImageSkipTags: ["pr-*"], pruneOldContainerImageTags: true };
+        expect(await run(octokit, repository(), options)).toMatchObject({ removed: 0 });
+        expect(tagsOf(destination, "mirror/tool")).toContain("pr-9");
+        expect(deletes(destination)).toEqual([]);
+      });
+
+      test("past the tag page limit of a public image nothing is removed", async () => {
+        const { source, destination, run } = setup({ containerImageLimit: 3 }, {}, { anonymousPull: true, tagPageSize: 1 });
+        addMultiPlatformImage(source, "acme/tool", ["latest"], "l");
+        const filler = Array.from({ length: MAX_PUBLIC_TAG_PAGES }, (_, i) => `build-${i}`);
+        addMultiPlatformImage(source, "acme/tool", filler, "f");
+        // Copied when the list was shorter: the same image as on GitHub.
+        addMultiPlatformImage(destination, "mirror/tool", ["build-0"], "f");
+        const { octokit } = fakeOctokit({ tokenless: true });
+
+        expect(await run(octokit, repository(), { containerImageLimit: 3, pruneOldContainerImageTags: true })).toMatchObject({
+          removed: 0,
+        });
+        expect(tagsOf(destination, "mirror/tool")).toEqual(["build-0", "latest"]);
+      });
+
+      test("a destination that refuses the delete gets one warning, and the copy goes on", async () => {
+        capture();
+        const { destination, run, octokit } = skippedLater({}, { refuseDeletes: true });
+        await run(octokit);
+        const options = { containerImageLimit: 2, containerImageSkipTags: ["pr-*"], pruneOldContainerImageTags: true };
+
+        expect(await run(octokit, repository(), options)).toEqual({ packages: 1, copied: 0, upToDate: 3, failed: 0, removed: 0 });
+        expect(warnings).toHaveLength(1);
+        expect(warnings[0]).toStartWith("[Container images] Could not remove the old tags of tool:");
+        await run(octokit, repository(), options);
+        expect(warnings).toHaveLength(1);
+        expect(tagsOf(destination, "mirror/tool")).toContain("pr-9");
+      });
+    });
+
     describe("without a token GitHub lists packages for, the public image named after the repository", () => {
       /** An image pushed over time, the way ghcr.io lists its tags: oldest first. */
       const publicImage = (source: FakeRegistry) => {

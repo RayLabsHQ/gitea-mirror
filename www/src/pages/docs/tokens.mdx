@@ -60,7 +60,7 @@ The token belongs to the user who owns the mirrors (the username on the destinat
 | `write:organization` | Create the destination organizations your mirror strategy needs, and read the ones that exist. |
 | `read:user` | Read the account the token belongs to. |
 | `write:issue` | Only when you mirror issues, pull requests, labels, milestones or security advisories. Gitea files all of them under its issue scope. |
-| `write:package` | Only when you copy container images: store them in the registry and attach them to their mirror. |
+| `write:package` | Only when you copy container images: store them in the registry, attach them to their mirror and, with Remove old tags on, delete old tags. |
 
 The user also needs permission to create repositories in each destination organization: an owner, or a member of a team allowed to create repositories. An admin token is not needed.
 

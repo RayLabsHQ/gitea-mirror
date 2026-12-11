@@ -254,6 +254,9 @@ export type ResolvedMirrorOptions = Record<MirrorOverrideKey, boolean> & {
   containerImageLimit: number;
   containerImageKeepTags: string[];
   containerImageSkipTags: string[];
+  // Global only, like pruneOldReleaseAssets (#745). Present only when on, so
+  // the change detection key of everyone who never turned it on stays the same.
+  pruneOldContainerImageTags?: true;
 };
 
 /**
@@ -1400,6 +1403,7 @@ export function resolveMirrorOptions({
   // No per-repo or per-org tier for the pruning switch, and no stored value
   // means the safe default: never delete what the destination already holds.
   resolved.pruneOldReleaseAssets = globalConfig?.pruneOldReleaseAssets === true;
+  if (globalConfig?.pruneOldContainerImageTags === true) resolved.pruneOldContainerImageTags = true;
 
   // Starred repos with starredCodeOnly mirror code and nothing else. This
   // clamp intentionally outranks explicit per-repo overrides: the setting

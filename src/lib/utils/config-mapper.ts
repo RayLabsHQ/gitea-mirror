@@ -211,6 +211,7 @@ export function mapUiToDbConfig(
     containerImageSkipTags: normalizeReleaseTagPatterns(mirrorOptions.containerImageSkipTags) ?? [],
     containerImageKeepTags:
       normalizeContainerImageTags(mirrorOptions.containerImageKeepTags) ?? DEFAULT_CONTAINER_IMAGE_KEEP_TAGS,
+    pruneOldContainerImageTags: mirrorOptions.pruneOldContainerImageTags === true,
     mirrorMetadata: mirrorOptions.mirrorMetadata,
     mirrorIssues: mirrorOptions.mirrorMetadata && mirrorOptions.metadataComponents.issues,
     mirrorIssueState: normalizeIssueState(mirrorOptions.issueState) ?? DEFAULT_ISSUE_STATE,
@@ -312,6 +313,7 @@ export function mapDbToUiConfig(dbConfig: any): {
     containerImageSkipTags: normalizeReleaseTagPatterns(dbConfig.giteaConfig?.containerImageSkipTags) ?? [],
     containerImageKeepTags:
       normalizeContainerImageTags(dbConfig.giteaConfig?.containerImageKeepTags) ?? DEFAULT_CONTAINER_IMAGE_KEEP_TAGS,
+    pruneOldContainerImageTags: dbConfig.giteaConfig?.pruneOldContainerImageTags === true,
     mirrorLFS: dbConfig.giteaConfig?.lfs || false,
     mirrorMetadata: dbConfig.giteaConfig?.mirrorMetadata || false,
     metadataComponents: {
