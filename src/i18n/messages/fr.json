@@ -951,7 +951,10 @@
       "cannotBeTag": "{entries} ne peut pas être un tag.",
       "cannotBeTagPattern": "{entries} ne peut pas servir de motif de tag.",
       "cannotBeImageName": "{entries} ne peut pas être un nom d’image.",
-      "imageNamesHelp": "Autres images qu’il publie sur ghcr.io/{owner}, par nom, copiées avec celle qui porte son nom. Séparez les noms par des virgules.",
+      "imageNamesHelp": "Images de ghcr.io/{owner}, séparées par des virgules.",
+      "imagesOnlyNeedsName": "Il faut au moins un nom d’image",
+      "imagesOnlyOffHelp": "Copie aussi les images trouvées automatiquement : celles que GitHub lie à ce dépôt si le jeton a read:packages, sinon l’image publique qui porte le nom du dépôt.",
+      "imagesOnlyOnHelp": "Copie seulement les images listées ci-dessus, pas celles trouvées automatiquement.",
       "stableOnlyNote": "Seules les publications stables sont mises en miroir : aucune préversion n’est conservée.",
       "customTagRules": "Règles de tag personnalisées",
       "optional": "facultatif",
@@ -987,6 +990,7 @@
         "containerImageKeepTags": "Toujours copier",
         "containerImageSkipTags": "Tags ignorés",
         "containerImageNames": "Noms d’image",
+        "containerImageNamesOnly": "Seulement ces images",
         "skipForks": "Ignorer les forks"
       },
       "reasons": {
@@ -998,7 +1002,9 @@
         "releasesOff": "Les publications ne sont pas mises en miroir",
         "containerImagesOff": "Les images de conteneur ne sont pas copiées",
         "stableOnly": "Seules les publications stables sont mises en miroir (Type de publication)",
-        "pushTarget": "Indisponible pour les destinations GitHub et GitLab : seuls les branches et les tags sont poussés"
+        "pushTarget": "Indisponible pour les destinations GitHub et GitLab : seuls les branches et les tags sont poussés",
+        "sourceGitHubOnly": "Copié seulement depuis les sources GitHub",
+        "sourceUnsupported": "Non copié depuis ce type de source"
       }
     },
     "releaseRules": {
@@ -1878,6 +1884,7 @@
       "customOptionsDescription": "Ce dépôt remplace les options de miroir globales",
       "customOptionsWithImages": "Ce dépôt remplace les options de miroir globales. Noms d’images : {names}",
       "imageNames": "Noms d’images : {names}",
+      "imageNamesOnly": "Seulement ces images : {names}",
       "archivedSyncTooltip": "Les synchronisations automatiques sont désactivées pour les miroirs archivés. Ceci le synchronise maintenant.",
       "mirrorOptionsUpdateFailed": "Échec de la mise à jour des options de miroir",
       "moveFailed": "Échec du déplacement du miroir",

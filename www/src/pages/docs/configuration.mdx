@@ -68,6 +68,7 @@ Opened from a repository, that dialog also lists the releases Gitea already hold
 - With a classic token that has the `read:packages` scope, every package GitHub lists as belonging to the repository, private ones included, newest first by the dates GitHub keeps.
 - With any other token (fine-grained, a GitHub App) or none, the public image named after the repository, `ghcr.io/<owner>/<repository>`, which is how GitHub's own publishing workflow names it. Public images pull without a token, so nothing more is needed. The newest tags are the ones pushed last, in the order ghcr.io lists them. Private images are not found this way, and neither are images under other names unless the repository lists them.
 - Either way, the repository's **Image names** in its [Mirror options](/docs/repositories-and-organizations/#mirror-options-for-one-repository) are copied too. Use it for a repository that publishes under another name, such as `linuxserver/docker-mods`, whose image is `ghcr.io/linuxserver/mods`: enter `mods`. Without a classic token they must be public.
+- With **Only these images** set to **On** under **Image names**, the names are the whole list: nothing else GitHub links to the repository is copied, not even the image named after it. Use it to leave out images you don't need, such as a development build.
 
 Signature and attestation tags such as `sha256-<digest>.sig` are never counted or copied. Under the switch:
 

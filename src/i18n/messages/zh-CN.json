@@ -951,7 +951,10 @@
       "cannotBeTag": "{entries} 不能作为标签。",
       "cannotBeTagPattern": "{entries} 不能用作标签模式。",
       "cannotBeImageName": "{entries} 不能作为容器镜像名称。",
-      "imageNamesHelp": "该仓库在 ghcr.io/{owner} 上发布的其他容器镜像（按名称），会与同名镜像一起复制。多个名称用逗号分隔。",
+      "imageNamesHelp": "ghcr.io/{owner} 上的镜像，多个名称用逗号分隔。",
+      "imagesOnlyNeedsName": "至少需要一个镜像名称",
+      "imagesOnlyOffHelp": "同时复制自动找到的镜像：令牌有 read:packages 权限时，是 GitHub 关联到此仓库的镜像；否则是与仓库同名的公开镜像。",
+      "imagesOnlyOnHelp": "只复制上面列出的镜像，不复制自动找到的镜像。",
       "stableOnlyNote": "仅镜像稳定版 Release，因此不会保留任何预发布版本。",
       "customTagRules": "自定义标签规则",
       "optional": "可选",
@@ -987,6 +990,7 @@
         "containerImageKeepTags": "始终复制",
         "containerImageSkipTags": "跳过标签",
         "containerImageNames": "容器镜像名称",
+        "containerImageNamesOnly": "仅这些镜像",
         "skipForks": "跳过 Fork"
       },
       "reasons": {
@@ -998,7 +1002,9 @@
         "releasesOff": "未镜像 Release",
         "containerImagesOff": "未复制容器镜像",
         "stableOnly": "仅镜像稳定版 Release（Release 类型）",
-        "pushTarget": "不适用于 GitHub 和 GitLab 目标平台：仅推送分支和标签"
+        "pushTarget": "不适用于 GitHub 和 GitLab 目标平台：仅推送分支和标签",
+        "sourceGitHubOnly": "仅从 GitHub 来源复制",
+        "sourceUnsupported": "不从此类来源复制"
       }
     },
     "releaseRules": {
@@ -1878,6 +1884,7 @@
       "customOptionsDescription": "此仓库覆盖了全局镜像选项",
       "customOptionsWithImages": "此仓库覆盖了全局镜像选项。容器镜像名称：{names}",
       "imageNames": "容器镜像名称：{names}",
+      "imageNamesOnly": "仅这些镜像：{names}",
       "archivedSyncTooltip": "已归档的镜像不会自动同步。此操作会立即同步。",
       "mirrorOptionsUpdateFailed": "更新镜像选项失败",
       "moveFailed": "移动镜像失败",

@@ -50,6 +50,8 @@ import {
   mirrorOptionsToFlags,
   mirrorOverridesKind,
   normalizeIssueState,
+  onlyNamedContainerImages,
+  parseMirrorOverrides,
   normalizePrereleaseAssetLimit,
   normalizePrereleaseLimit,
   normalizeReleaseAssetLimit,
@@ -1154,6 +1156,7 @@ export default function RepositoryTable({
         isStarred={!!overridesTarget?.isStarred}
         starredCodeOnly={!!advancedOptions?.starredCodeOnly}
         destinationProvider={giteaConfig?.provider}
+        sourceProvider={overridesTarget?.sourceProvider}
         inheritedScope={overridesTarget?.organization ? "organization" : "global"}
         onSave={async (overrides) => {
           if (overridesTarget?.id) {
@@ -1478,7 +1481,7 @@ function MirrorOptionsBadge({
         ? t("customOptionsWithImages", { names })
         : t("customOptionsDescription")
       : names
-        ? t("imageNames", { names })
+        ? t(onlyNamedContainerImages(parseMirrorOverrides(overrides)) ? "imageNamesOnly" : "imageNames", { names })
         : "";
   const label = kind === "custom" ? t("badgeCustom") : t("badgeImages");
   const Icon = kind === "custom" ? SlidersHorizontal : Container;

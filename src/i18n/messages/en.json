@@ -951,7 +951,10 @@
       "cannotBeTag": "{entries} cannot be a tag.",
       "cannotBeTagPattern": "{entries} cannot be used as a tag pattern.",
       "cannotBeImageName": "{entries} cannot be an image name.",
-      "imageNamesHelp": "Other images it publishes on ghcr.io/{owner}, by name, copied along with the one named after it. Separate names with commas.",
+      "imageNamesHelp": "Images on ghcr.io/{owner}, separated by commas.",
+      "imagesOnlyNeedsName": "Needs at least one image name",
+      "imagesOnlyOffHelp": "Also copies the images found automatically: the ones GitHub links to this repository if the token has read:packages, otherwise the public image with the repository's name.",
+      "imagesOnlyOnHelp": "Copies only the images listed above, not the ones found automatically.",
       "stableOnlyNote": "Only stable releases are mirrored, so no pre-release is kept.",
       "customTagRules": "Custom tag rules",
       "optional": "optional",
@@ -987,6 +990,7 @@
         "containerImageKeepTags": "Always copy",
         "containerImageSkipTags": "Skip tags",
         "containerImageNames": "Image names",
+        "containerImageNamesOnly": "Only these images",
         "skipForks": "Skip forks"
       },
       "reasons": {
@@ -998,7 +1002,9 @@
         "releasesOff": "Releases are not being mirrored",
         "containerImagesOff": "Container images are not being copied",
         "stableOnly": "Only stable releases are mirrored (Release type)",
-        "pushTarget": "Not available for GitHub and GitLab destinations: only branches and tags are pushed"
+        "pushTarget": "Not available for GitHub and GitLab destinations: only branches and tags are pushed",
+        "sourceGitHubOnly": "Only copied from GitHub sources",
+        "sourceUnsupported": "Not copied from this kind of source"
       }
     },
     "releaseRules": {
@@ -1878,6 +1884,7 @@
       "customOptionsDescription": "This repository overrides the global mirror options",
       "customOptionsWithImages": "This repository overrides the global mirror options. Image names: {names}",
       "imageNames": "Image names: {names}",
+      "imageNamesOnly": "Only these images: {names}",
       "archivedSyncTooltip": "Automatic syncs are off for archived mirrors. This syncs it now.",
       "mirrorOptionsUpdateFailed": "Failed to update mirror options",
       "moveFailed": "Failed to move the mirror",

@@ -20,6 +20,9 @@ import {
   mirrorOptionsToFlags,
   mirrorOverridesKind,
   normalizeIssueState,
+  onlyNamedContainerImages,
+  repositoryContainerImageSelection,
+  MIRROR_OVERRIDE_IMAGE_KEYS,
   normalizeMirrorOverrides,
   normalizePrereleaseLimit,
   normalizeReleaseAssetLimit,
@@ -2436,5 +2439,126 @@ describe("container image options per organization and repository (#694)", () =>
 
     const push = getMirrorOverrideGating({ targetKind: "repository", effective: {}, destinationProvider: "github" });
     expect(push.containerImageSkipTags).toBe(MIRROR_GATING_REASONS.pushTarget);
+  });
+});
+
+describe("Only these images (#743)", () => {
+  test("is kept only while there is an image name", () => {
+    expect(normalizeMirrorOverrides({ containerImageNames: ["mods"], containerImageNamesOnly: true })).toEqual({
+      containerImageNames: ["mods"],
+      containerImageNamesOnly: true,
+    });
+    expect(normalizeMirrorOverrides({ containerImageNamesOnly: true })).toBeNull();
+    expect(normalizeMirrorOverrides({ containerImageNames: ["mods"], containerImageNamesOnly: false })).toEqual({
+      containerImageNames: ["mods"],
+    });
+    expect(onlyNamedContainerImages({ containerImageNamesOnly: true })).toBe(false);
+    expect(onlyNamedContainerImages({ containerImageNames: ["Not Valid"], containerImageNamesOnly: true })).toBe(false);
+  });
+
+  test("is an image option for the badge, like Image names", () => {
+    const overrides = { containerImageNames: ["mods"], containerImageNamesOnly: true };
+    expect(listOverriddenKeys(overrides)).toEqual(["containerImageNames", "containerImageNamesOnly"]);
+    expect(mirrorOverridesKind(overrides)).toBe("images");
+    expect(mirrorOverridesKind({ ...overrides, lfs: true })).toBe("custom");
+  });
+
+  test("adds to the change detection key only when Image names are set", () => {
+    expect(repositoryContainerImageSelection(null)).toBeUndefined();
+    expect(repositoryContainerImageSelection({ lfs: true, containerImageNamesOnly: true })).toBeUndefined();
+    expect(repositoryContainerImageSelection({ containerImageNames: ["mods"] })).toEqual({ names: ["mods"], only: false });
+    expect(repositoryContainerImageSelection({ containerImageNames: ["mods"], containerImageNamesOnly: true })).toEqual({
+      names: ["mods"],
+      only: true,
+    });
+  });
+
+  test("is disabled with Image names, for the same reasons", () => {
+    const off = getMirrorOverrideGating({ targetKind: "repository", effective: { mirrorContainerImages: false } });
+    expect(off.containerImageNamesOnly).toBe(MIRROR_GATING_REASONS.containerImagesOff);
+    const push = getMirrorOverrideGating({ targetKind: "repository", effective: {}, destinationProvider: "gitlab" });
+    expect(push.containerImageNamesOnly).toBe(MIRROR_GATING_REASONS.pushTarget);
+    const on = getMirrorOverrideGating({ targetKind: "repository", effective: { mirrorContainerImages: true } });
+    expect(on.containerImageNamesOnly).toBeUndefined();
+  });
+});
+
+describe("getMirrorOverrideGating - the repository's source (#742)", () => {
+  const gatingFor = (sourceProvider: unknown, extra: Record<string, unknown> = {}) =>
+    getMirrorOverrideGating({ targetKind: "repository", effective: { mirrorContainerImages: true }, sourceProvider, ...extra });
+
+  test("a GitHub source, or an unknown one, leaves every source row open", () => {
+    for (const gating of [gatingFor("github"), gatingFor(undefined)]) {
+      for (const key of [...GITHUB_ONLY_METADATA_KEYS, ...ISSUE_METADATA_KEYS, "mirrorReleases", "containerImageNames"] as const) {
+        expect(gating[key]).toBeUndefined();
+      }
+    }
+  });
+
+  test("other sources disable what only GitHub has, with the image rows under it", () => {
+    for (const kind of ["gitlab", "gitea", "forgejo", "gitee", "git"]) {
+      const gating = gatingFor(kind);
+      for (const key of GITHUB_ONLY_METADATA_KEYS) {
+        expect(gating[key]).toBe(MIRROR_GATING_REASONS.sourceGitHubOnly);
+      }
+      expect(gating.containerImageNames).toBe(MIRROR_GATING_REASONS.sourceGitHubOnly);
+      expect(gating.containerImageNamesOnly).toBe(MIRROR_GATING_REASONS.sourceGitHubOnly);
+      for (const key of MIRROR_OVERRIDE_IMAGE_KEYS) {
+        expect(gating[key]).toBe(MIRROR_GATING_REASONS.sourceGitHubOnly);
+      }
+    }
+  });
+
+  test("issues follow the sources the app reads them from", () => {
+    for (const kind of ["gitlab", "gitea"]) {
+      expect(gatingFor(kind).mirrorIssues).toBeUndefined();
+    }
+    for (const kind of ["gitee", "git"]) {
+      const gating = gatingFor(kind);
+      for (const key of ISSUE_METADATA_KEYS) {
+        expect(gating[key]).toBe(MIRROR_GATING_REASONS.sourceUnsupported);
+      }
+      // The issue state row follows the Issues row.
+      expect(gating.mirrorIssueState).toBe(MIRROR_GATING_REASONS.sourceUnsupported);
+    }
+  });
+
+  test("releases follow the sources the app reads them from", () => {
+    for (const kind of ["gitea", "gitee"]) {
+      expect(gatingFor(kind).mirrorReleases).toBeUndefined();
+    }
+    for (const kind of ["gitlab", "git"]) {
+      const gating = gatingFor(kind);
+      expect(gating.mirrorReleases).toBe(MIRROR_GATING_REASONS.sourceUnsupported);
+      expect(gating.releaseLimit).toBe(MIRROR_GATING_REASONS.sourceUnsupported);
+    }
+  });
+
+  test("matches what resolveMirrorOptions turns off for each source", () => {
+    for (const kind of ["github", "gitlab", "gitea", "gitee", "git"]) {
+      const resolved = resolveMirrorOptions({
+        config: makeConfig({
+          mirrorReleases: true,
+          mirrorMetadata: true,
+          mirrorIssues: true,
+          mirrorPullRequests: true,
+          mirrorLabels: true,
+          mirrorMilestones: true,
+          mirrorSecurityAdvisories: true,
+          mirrorDiscussions: true,
+          mirrorContainerImages: true,
+        }),
+        repository: makeRepo({ sourceProvider: kind }),
+      });
+      const gating = gatingFor(kind);
+      for (const key of [...GITHUB_ONLY_METADATA_KEYS, "mirrorIssues", "mirrorPullRequests", "mirrorReleases"] as const) {
+        expect({ kind, key, gated: gating[key] !== undefined }).toEqual({ kind, key, gated: resolved[key] === false });
+      }
+    }
+  });
+
+  test("a starred clamp keeps its own reason", () => {
+    const gating = gatingFor("gitlab", { isStarred: true, starredCodeOnly: true });
+    expect(gating.mirrorContainerImages).toBe(MIRROR_GATING_REASONS.starredCodeOnly);
   });
 });

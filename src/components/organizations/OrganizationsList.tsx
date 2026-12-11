@@ -34,6 +34,7 @@ import { OrganizationsTable } from "./OrganizationsTable";
 import {
   getOrganizationStatusBadge,
   organizationKind,
+  organizationSourceProvider,
   resolveOrganizationSource,
   useOrganizationStatusLabel,
   useRepositoryBreakdown,
@@ -284,6 +285,7 @@ export function OrganizationList({
       targetId={overridesTarget?.id ?? null}
       value={overridesTarget?.mirrorOverrides ?? null}
       destinationProvider={giteaConfig?.provider}
+      sourceProvider={organizationSourceProvider(overridesTarget, sources)}
       inheritedFrom={{
         ...mirrorOptionsToFlags(mirrorOptions),
         skipForks: !!advancedOptions?.skipForks,

@@ -198,7 +198,7 @@ export async function planChangedRepositories<Row extends RepositoryRow>({
       // A push target copies the git repository only.
       wiki: !pushTarget && options.wiki,
       state: parseRepositoryMetadataState(repo.metadata),
-      optionsKey: syncOptionsKey({ config, options, location: repo.mirroredLocation }),
+      optionsKey: syncOptionsKey({ config, options, location: repo.mirroredLocation, mirrorOverrides: repo.mirrorOverrides }),
       signals,
       forced,
     };
