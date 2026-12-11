@@ -79,6 +79,7 @@ const TOUCHED = [
   "CONTAINER_IMAGE_LIMIT",
   "CONTAINER_IMAGE_SKIP_TAGS",
   "CONTAINER_IMAGE_KEEP_TAGS",
+  "PRUNE_OLD_CONTAINER_IMAGE_TAGS",
   "INCLUDE_ARCHIVED",
 ];
 
@@ -406,21 +407,30 @@ if (isolated) {
         containerImageLimit: 3,
         containerImageSkipTags: [],
         containerImageKeepTags: ["latest"],
+        pruneOldContainerImageTags: false,
       });
 
       process.env.MIRROR_CONTAINER_IMAGES = "true";
       process.env.CONTAINER_IMAGE_LIMIT = "0";
       process.env.CONTAINER_IMAGE_SKIP_TAGS = "pr-*, /^v\\d{1,3}-rc/";
       process.env.CONTAINER_IMAGE_KEEP_TAGS = "latest, stable edge";
+      process.env.PRUNE_OLD_CONTAINER_IMAGE_TAGS = "true";
       await initializeConfigFromEnv!();
       expect((await stored()).giteaConfig).toMatchObject({
         mirrorContainerImages: true,
         containerImageLimit: 0,
         containerImageSkipTags: ["pr-*", "/^v\\d{1,3}-rc/"],
         containerImageKeepTags: ["latest", "stable", "edge"],
+        pruneOldContainerImageTags: true,
       });
 
-      for (const key of ["MIRROR_CONTAINER_IMAGES", "CONTAINER_IMAGE_SKIP_TAGS", "CONTAINER_IMAGE_KEEP_TAGS"]) delete process.env[key];
+      for (const key of [
+        "MIRROR_CONTAINER_IMAGES",
+        "CONTAINER_IMAGE_SKIP_TAGS",
+        "CONTAINER_IMAGE_KEEP_TAGS",
+        "PRUNE_OLD_CONTAINER_IMAGE_TAGS",
+      ])
+        delete process.env[key];
       process.env.CONTAINER_IMAGE_LIMIT = "lots";
       await initializeConfigFromEnv!();
       expect((await stored()).giteaConfig).toMatchObject({

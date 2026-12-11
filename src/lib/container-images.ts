@@ -25,9 +25,11 @@
  * already has costs one request to the destination and nothing else, and a
  * tag that moved to a new build sends only the layers that changed.
  *
- * Nothing is ever deleted from the destination: tags that fall out of the
- * selection stay. Gitea and Forgejo have cleanup rules for packages (owner
- * settings, Packages) for whoever wants old ones gone.
+ * Nothing is deleted from the destination unless Remove old tags is on
+ * (#745): then the tags that fall out of the selection go, and so do the
+ * images Only these images leaves out, in images attached to the mirror and
+ * as far as the source still has them with the same image
+ * (container-image-prune.ts).
  *
  * After a copy that sent something, or when nothing is recorded yet, the
  * images are measured on the destination for the Storage page (#679).
@@ -37,7 +39,8 @@ import type { Octokit } from "@octokit/rest";
 import type { Config } from "@/types/config";
 import type { Repository } from "./db/schema";
 import { BROKEN_INDEX, RegistryClient, RegistryError, copyImage } from "./container-registry";
-import { HttpError, httpGet, httpPost } from "./http-client";
+import { HttpError, httpDelete, httpGet, httpPost } from "./http-client";
+import { pruneContainerImageTags, type PrunedImage } from "./container-image-prune";
 import { isRateLimitError } from "./rate-limit-gate";
 import { decryptConfigTokens } from "./utils/config-encryption";
 import {
@@ -94,6 +97,8 @@ export interface ContainerImageResult {
   copied: number;
   upToDate: number;
   failed: number;
+  /** Tags deleted by Remove old tags (#745); only there when it is on. */
+  removed?: number;
 }
 
 /**
@@ -236,6 +241,8 @@ export interface ContainerImageOptions {
   containerImageLimit?: unknown;
   containerImageSkipTags?: unknown;
   containerImageKeepTags?: unknown;
+  /** Remove old tags (#745), from the global settings. */
+  pruneOldContainerImageTags?: unknown;
 }
 
 /**
@@ -454,9 +461,10 @@ export async function mirrorContainerImagesToGitea({
   // is still read, since it shows whether the token may read packages.
   const onlyNamed = onlyNamedContainerImages(repositoryOverrides);
   let packages: string[] | null = null;
+  let linked: string[] | null = null;
   if (token && !NO_PACKAGES_API.test(token)) {
     try {
-      const linked = await listLinkedContainerPackages(octokit, repository);
+      linked = await listLinkedContainerPackages(octokit, repository);
       packages = onlyNamed ? [...namedImages] : linked;
     } catch (error) {
       if (isRateLimitError(error)) throw error;
@@ -482,9 +490,15 @@ export async function mirrorContainerImagesToGitea({
 
   // Without the packages API, the tags of each public image, from the registry.
   let publicTags: Map<string, { tags: string[]; complete: boolean }> | null = null;
+  const ownName = (repository.fullName.split("/")[1] || repository.name).toLowerCase();
+  // The images Only these images leaves out: what would be copied without it.
+  const leftOut = onlyNamed
+    ? (linked ?? (packages ? [] : [ownName])).map((name) => name.toLowerCase()).filter(
+        (name) => !namedImages.includes(name) && CONTAINER_IMAGE_NAME_PART.test(name)
+      )
+    : [];
   if (!packages) {
     publicTags = new Map();
-    const ownName = (repository.fullName.split("/")[1] || repository.name).toLowerCase();
     for (const imageName of new Set(onlyNamed ? namedImages : [ownName, ...namedImages])) {
       if (!CONTAINER_IMAGE_NAME_PART.test(owner) || !CONTAINER_IMAGE_NAME_PART.test(imageName)) {
         console.debug(`[Container images] ${owner}/${imageName} cannot be an image name`);
@@ -504,7 +518,8 @@ export async function mirrorContainerImagesToGitea({
   } else {
     packages = [...new Set([...packages, ...namedImages])];
   }
-  if (packages.length === 0) {
+  const prune = imageOptions?.pruneOldContainerImageTags === true;
+  if (packages.length === 0 && !(prune && leftOut.length > 0)) {
     console.debug(`[Container images] No container images on GitHub for ${repository.fullName}`);
     return result;
   }
@@ -536,6 +551,62 @@ export async function mirrorContainerImagesToGitea({
   const rules = containerImageRules(imageOptions);
   // Images the destination has a selected tag of, to measure afterwards.
   const onDestination: string[] = [];
+  if (prune) result.removed = 0;
+  const giteaAuth = { Authorization: `token ${giteaToken}` };
+  const packagePath = (name: string) =>
+    `${giteaUrl}/api/v1/packages/${encodeURIComponent(giteaOwner)}/container/${encodeURIComponent(name)}`;
+  /** Remove old tags (#745) for one image; a problem is logged and leaves the image as it is. */
+  const pruneImage = async (packageName: string, picked: ReadonlySet<string>): Promise<PrunedImage | null> => {
+    const name = packageName.toLowerCase();
+    try {
+      const pruned = await pruneContainerImageTags({
+        source,
+        destination,
+        sourceName: `${owner}/${name}`,
+        destinationName: `${giteaOwner.toLowerCase()}/${name}`,
+        picked,
+        attachedToMirror: async (tag) => {
+          const { data } = await httpGet<{ repository?: { name?: string } | null }>(
+            `${packagePath(name)}/${encodeURIComponent(tag)}`,
+            giteaAuth
+          );
+          const attached = data?.repository?.name;
+          if (attached?.toLowerCase() === giteaRepoName.toLowerCase()) return true;
+          console.debug(
+            `[Container images] ${name} is ${attached ? `attached to ${giteaOwner}/${attached}` : "not attached to any repository"} on the destination, so its tags are left alone`
+          );
+          return false;
+        },
+        deleteVersion: async (version) => {
+          try {
+            await httpDelete(`${packagePath(name)}/${encodeURIComponent(version)}`, giteaAuth);
+            return true;
+          } catch (error) {
+            if (error instanceof HttpError && error.status === 404) return false;
+            throw error;
+          }
+        },
+      });
+      result.removed = (result.removed ?? 0) + pruned.removed.length;
+      if (pruned.stayed > 0) {
+        console.debug(
+          `[Container images] ${name}: ${pruned.stayed} tag${pruned.stayed === 1 ? "" : "s"} the settings leave out stay, since GitHub does not have ${pruned.stayed === 1 ? "it" : "them"} with the same image`
+        );
+      }
+      return pruned;
+    } catch (error) {
+      if (isRateLimitError(error)) throw error;
+      once(
+        `prune:${config.userId ?? ""}:${giteaOwner.toLowerCase()}/${name}`,
+        "warn",
+        `[Container images] Could not remove the old tags of ${name}: ${message(error)}`
+      );
+      return null;
+    }
+  };
+  const removedList = (tags: string[]) =>
+    tags.length > 10 ? `${tags.slice(0, 10).join(", ")} and ${tags.length - 10} more` : tags.join(", ");
+
   let tempDir: string | undefined;
   try {
     for (const packageName of packages) {
@@ -632,6 +703,15 @@ export async function mirrorContainerImagesToGitea({
         result.copied += copied.length;
         result.upToDate += upToDate;
         if (copied.length + upToDate > 0) onDestination.push(packageName.toLowerCase());
+
+        // Only from a full selection: past the public tag list's pages it holds
+        // just the Always copy tags, and the rest would look left out.
+        if (prune && (!listed || listed.complete || rules.limit === 0)) {
+          const pruned = await pruneImage(packageName, new Set(selection.tags.keys()));
+          if (pruned && pruned.removed.length > 0) {
+            console.log(`[Container images] ${packageName}: removed old tags ${removedList(pruned.removed)}`);
+          }
+        }
       } catch (error) {
         if (isRateLimitError(error)) throw error;
         if (error instanceof RegistryError && error.refused && error.registry === destination.origin) {
@@ -646,14 +726,27 @@ export async function mirrorContainerImagesToGitea({
         console.warn(`[Container images] Could not copy ${packageName}: ${message(error)}`);
       }
     }
+
+    // Images Only these images leaves out lose every tag copied from GitHub.
+    for (const name of prune ? leftOut : []) {
+      const pruned = await pruneImage(name, new Set());
+      if (pruned && pruned.removed.length > 0) {
+        console.log(
+          `[Container images] ${name}: removed ${removedList(pruned.removed)}, since Only these images leaves this image out`
+        );
+      }
+    }
   } finally {
     if (tempDir) await rm(tempDir, { recursive: true, force: true }).catch(() => {});
   }
 
-  // Measured again only when this copy sent something or nothing is
-  // recorded; Refresh sizes covers changes made on the destination itself.
+  // Measured again only when this copy sent or removed something, or nothing
+  // is recorded; Refresh sizes covers changes made on the destination itself.
   const unmeasured = repository.containerImagesSize === null || repository.containerImagesSize === undefined;
-  if (onDestination.length > 0 && (result.copied > 0 || unmeasured)) {
+  const removedAny = (result.removed ?? 0) > 0;
+  if (onDestination.length === 0 && removedAny) {
+    await recordContainerImageStorage(repository.id, { bytes: 0, images: 0 });
+  } else if (onDestination.length > 0 && (result.copied > 0 || unmeasured || removedAny)) {
     const storage = await measureContainerImages({
       baseUrl: giteaUrl,
       token: giteaToken,

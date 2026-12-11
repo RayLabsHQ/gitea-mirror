@@ -1402,6 +1402,22 @@ export function GitHubMirrorSettings({
                   <p className="text-xs text-muted-foreground">
                     {t("content.containerImagesHelp", { destination: destinationLabel })}
                   </p>
+                  {/* Deleting tags is destructive, so it stays off until asked
+                      for (#745), like Remove old release assets. */}
+                  <label className="flex items-start gap-2 border-t pt-3 text-[13px]">
+                    <Checkbox
+                      id="prune-old-container-image-tags"
+                      className="mt-0.5"
+                      checked={mirrorOptions.pruneOldContainerImageTags === true}
+                      onCheckedChange={(checked) => handleMirrorChange('pruneOldContainerImageTags', checked === true)}
+                    />
+                    <span className="space-y-0.5">
+                      <span className="block">{t("content.pruneImageTagsLabel")}</span>
+                      <span className="block text-xs text-muted-foreground">
+                        {t("content.pruneImageTagsDescription", { destination: destinationLabel })}
+                      </span>
+                    </span>
+                  </label>
                 </div>
               ) : undefined
             }

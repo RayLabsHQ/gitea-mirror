@@ -2,7 +2,8 @@
  * A container registry on a local port for the container image tests (#633).
  * It speaks the parts of the distribution API the copy uses, the bearer token
  * handshake included, checks digests and referenced blobs the way Gitea does,
- * and records every request. It can also answer Gitea's package API.
+ * and records every request. It can also answer Gitea's package API: the
+ * owner listing, files, linking and deleting a version.
  */
 
 export interface StoredManifest {
@@ -41,6 +42,8 @@ export interface FakeRegistryOptions {
   tagPageSize?: number;
   /** Answer the owner's package listing with 500. */
   failPackageListing?: boolean;
+  /** Answer deleting a package version with 403, as for a token that may not. */
+  refuseDeletes?: boolean;
 }
 
 export interface FakeRequest {
@@ -206,6 +209,15 @@ export function createFakeRegistry(options: FakeRegistryOptions = {}): FakeRegis
             if (blob) files.push({ name: blob.digest, sha256: hex(blob.digest), size: blob.size });
           }
           return json(files);
+        }
+        // Deleting a version, a tag or a digest, deletes only that reference,
+        // as Gitea keeps the platform manifests of a deleted index (#745).
+        if (req.method === "DELETE") {
+          if (options.refuseDeletes) return json({ message: "forbidden" }, 403);
+          const byReference = manifests.get(key.toLowerCase());
+          const version = decodeURIComponent(rest);
+          if (!byReference?.delete(version)) return json({ message: "package does not exist" }, 404);
+          return new Response(null, { status: 204 });
         }
         if (req.method === "POST" && rest.startsWith("-/link/")) {
           if (links.has(key)) return json({ message: "invalid argument" }, 400);

@@ -98,6 +98,7 @@ interface EnvConfig {
     containerImageLimit?: string;
     containerImageSkipTags?: string[];
     containerImageKeepTags?: string[];
+    pruneOldContainerImageTags?: boolean;
     mirrorUploads?: boolean;
     uploadMaxSizeMb?: string;
     issueConcurrency?: number;
@@ -317,6 +318,7 @@ function parseEnvConfig(env: NodeJS.ProcessEnv = process.env): EnvConfig {
       containerImageLimit: env.CONTAINER_IMAGE_LIMIT,
       containerImageSkipTags,
       containerImageKeepTags,
+      pruneOldContainerImageTags: envFlag('PRUNE_OLD_CONTAINER_IMAGE_TAGS', env),
       mirrorUploads: envFlag('MIRROR_UPLOADS', env),
       uploadMaxSizeMb: env.UPLOAD_MAX_SIZE_MB,
       issueConcurrency: env.MIRROR_ISSUE_CONCURRENCY ? parseInt(env.MIRROR_ISSUE_CONCURRENCY, 10) : undefined,
@@ -419,7 +421,7 @@ export const SEEDED_VARIABLES: readonly string[] = [
   'MIRROR_PULL_REQUESTS', 'MIRROR_PULL_REQUEST_CONCURRENCY', 'MIRROR_RELEASES',
   'MIRROR_SECURITY_ADVISORIES', 'MIRROR_STARRED', 'MIRROR_STARRED_LISTS', 'MIRROR_STRATEGY',
   'MIRROR_UPLOADS', 'MIRROR_WIKI', 'ONLY_MIRROR_ORGS', 'PRESERVE_ORG_STRUCTURE',
-  'PRUNE_OLD_RELEASE_ASSETS', 'RELEASE_ASSET_LIMIT', 'RELEASE_EXCLUDE_TAGS',
+  'PRUNE_OLD_CONTAINER_IMAGE_TAGS', 'PRUNE_OLD_RELEASE_ASSETS', 'RELEASE_ASSET_LIMIT', 'RELEASE_EXCLUDE_TAGS',
   'RELEASE_INCLUDE_TAGS', 'RELEASE_LIMIT', 'RELEASE_PRERELEASE_ASSET_LIMIT',
   'RELEASE_PRERELEASE_LIMIT', 'RELEASE_TYPE', 'SCHEDULE_AUTO_RETRY', 'SCHEDULE_BATCH_SIZE',
   'SCHEDULE_CLEANUP_BEFORE_MIRROR', 'SCHEDULE_CONCURRENT', 'SCHEDULE_ENABLED',
@@ -736,6 +738,10 @@ export async function initializeConfigFromEnv(): Promise<void> {
           : undefined) ??
         existingConfig?.[0]?.giteaConfig?.containerImageKeepTags ??
         DEFAULT_CONTAINER_IMAGE_KEEP_TAGS,
+      pruneOldContainerImageTags:
+        envConfig.mirror.pruneOldContainerImageTags ??
+        existingConfig?.[0]?.giteaConfig?.pruneOldContainerImageTags ??
+        false,
       // Uploads to issues and the like (#682). An unset or unusable variable
       // keeps what the UI stored.
       mirrorUploads: envConfig.mirror.mirrorUploads ?? existingConfig?.[0]?.giteaConfig?.mirrorUploads ?? false,

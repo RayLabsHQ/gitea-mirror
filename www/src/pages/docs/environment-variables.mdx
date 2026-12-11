@@ -202,6 +202,7 @@ Seeded variables: written into the configuration on the first start, then only w
 | `CONTAINER_IMAGE_LIMIT` | `3` | How many of the newest images are copied per package, each with all of its tags. `0` copies only the `CONTAINER_IMAGE_KEEP_TAGS`. |
 | `CONTAINER_IMAGE_KEEP_TAGS` | `latest` | Comma or space separated tag names copied wherever they are, past the limit and the skip patterns. Unset or empty keeps what is stored. |
 | `CONTAINER_IMAGE_SKIP_TAGS` | empty | Comma separated tag patterns never copied, in the `RELEASE_INCLUDE_TAGS` syntax (`pr-*`, `/^sha-/`). An image whose tags all match does not count toward the limit. |
+| `PRUNE_OLD_CONTAINER_IMAGE_TAGS` | `false` | Opt-in cleanup for container images. On, every sync also deletes the tags the image settings no longer pick, and the tags of an image a repository's Only these images leaves out, when GitHub still has the same tag pointing at the same image. Tags pushed to the destination some other way stay. |
 | `PRUNE_OLD_RELEASE_ASSETS` | `false` | Opt-in cleanup for what the asset limit left behind. On, every sync also deletes the attachments of each mirrored release ranked past `RELEASE_ASSET_LIMIT`, and of each pre-release past `RELEASE_PRERELEASE_ASSET_LIMIT`; the releases and their notes stay. |
 | `MIRROR_WIKI` | `false` | Clone wiki content. |
 | `MIRROR_ISSUE_CONCURRENCY` | `3` | Issues processed in parallel. Above 1, Gitea may number them in a different order than the source; `1` keeps the source order. |
