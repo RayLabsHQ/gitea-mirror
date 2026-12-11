@@ -57,6 +57,11 @@ import { measureContainerImages } from "./destination-packages";
 import { recordContainerImageStorage } from "./repository-storage-store";
 
 const PAGE_SIZE = 100;
+/**
+ * Pages of versions read past the newest images to find the images of the
+ * Always copy tags, whose other tags come with them (#732).
+ */
+export const KEEP_TAG_PAGES = 5;
 /** How long one owner's package list is reused by the repositories after it. */
 const PACKAGE_LIST_TTL_MS = 5 * 60_000;
 
@@ -157,7 +162,12 @@ export function githubContainerRegistryUrl(apiBaseUrl: string): string {
   return "https://ghcr.io";
 }
 
-/** The newest images first, as GitHub lists them. */
+/**
+ * The newest images first, as GitHub lists them. An image an Always copy
+ * tag names comes with its other tags, such as `12.4` for a `latest` that is
+ * the same image (#732), and counts toward the limit only when it is among
+ * the newest.
+ */
 export function selectContainerImageTags(
   versions: ContainerImageVersion[],
   rules: ContainerImageRules
@@ -173,12 +183,13 @@ export function selectContainerImageTags(
       seenKeep.add(tag);
       if (!tags.has(tag)) tags.set(tag, version.digest);
     }
-    if (images >= rules.limit) continue;
     const wanted = version.tags.filter(
       (tag) => !keep.has(tag) && !isSignatureTag(tag) && !releaseTagMatchesAny(tag, rules.skip)
     );
     if (wanted.length === 0) continue;
-    images += 1;
+    const newest = images < rules.limit;
+    if (!newest && named.length === 0) continue;
+    if (newest) images += 1;
     for (const tag of wanted) if (!tags.has(tag)) tags.set(tag, version.digest);
   }
 
@@ -298,12 +309,12 @@ export async function listLinkedContainerPackages(octokit: Octokit, repository: 
     .map((item) => item.name);
 }
 
-/** Lists versions newest first until `enough` says to stop. */
+/** Lists versions newest first until `enough` says to stop, given the versions and the pages read. */
 export async function listContainerImageVersions(
   octokit: Octokit,
   repository: Repository,
   packageName: string,
-  enough: (versions: ContainerImageVersion[]) => boolean
+  enough: (versions: ContainerImageVersion[], pages: number) => boolean
 ): Promise<ContainerImageVersion[]> {
   const owner = packageOwner(repository);
   const versions: ContainerImageVersion[] = [];
@@ -316,7 +327,7 @@ export async function listContainerImageVersions(
       if (typeof item.name !== "string" || !Array.isArray(tags) || tags.length === 0) continue;
       versions.push({ digest: item.name, tags: tags.filter((tag): tag is string => typeof tag === "string") });
     }
-    if (items.length < PAGE_SIZE || enough(versions)) return versions;
+    if (items.length < PAGE_SIZE || enough(versions, page)) return versions;
   }
 }
 
@@ -499,23 +510,25 @@ export async function mirrorContainerImagesToGitea({
       try {
         let versions: ContainerImageVersion[] = [];
         const listed = publicTags?.get(packageName);
-        if (rules.limit > 0 && listed) {
-          if (listed.complete) {
+        if (listed) {
+          // Without the packages API there is no list of an image's tags, so
+          // an Always copy tag comes alone.
+          if (rules.limit > 0 && listed.complete) {
             versions = await registryImageVersions(listed.tags, rules, (tag) => source.manifestDigest(sourceName, tag));
-          } else {
+          } else if (rules.limit > 0) {
             once(
               `tag-pages:${sourceName}`,
               "log",
               `[Container images] ${packageName} has more than ${MAX_PUBLIC_TAG_PAGES * 1000} tags, so only the Always copy tags are copied`
             );
           }
-        } else if (rules.limit > 0) {
-          versions = await listContainerImageVersions(
-            octokit,
-            repository,
-            packageName,
-            (listed) => selectContainerImageTags(listed, rules).images >= rules.limit
-          );
+        } else if (rules.limit > 0 || rules.keep.length > 0) {
+          // Past the newest images, a few more pages are read for the images
+          // of the Always copy tags, so their other tags come too (#732).
+          versions = await listContainerImageVersions(octokit, repository, packageName, (listed, pages) => {
+            const picked = selectContainerImageTags(listed, rules);
+            return picked.images >= rules.limit && (picked.missingKeepTags.length === 0 || pages >= KEEP_TAG_PAGES);
+          });
         }
         const selection = selectContainerImageTags(versions, rules);
         for (const tag of selection.missingKeepTags) {
