@@ -2097,6 +2097,34 @@ describe("Enhanced Gitea Operations", () => {
         expect(steps.releases).toBeDefined();
       });
 
+      test("a release still waiting for its tag leaves the releases step unfinished (#746)", async () => {
+        mockMirrorGitHubReleasesToGitea.mockImplementationOnce((async () => ({ missingTags: 2 })) as unknown as () => Promise<void>);
+        await syncGiteaRepoEnhanced(
+          { config: cdConfig, repository: cdRepository(), plan: { steps: new Set(["code", "releases"]) } },
+          cdDependencies
+        );
+        const steps = storedState().steps;
+        expect(steps.releases).toBeUndefined();
+        expect(steps.code).toBeDefined();
+      });
+
+      test("the release pass gets a tag wait only after this sync asked Gitea to pull (#746)", async () => {
+        await syncGiteaRepoEnhanced(
+          { config: cdConfig, repository: cdRepository(), plan: { steps: new Set(["code", "releases"]) } },
+          cdDependencies
+        );
+        const pulled = (mockMirrorGitHubReleasesToGitea.mock.calls.at(-1) as unknown as [{ waitForTag?: unknown }])[0];
+        expect(typeof pulled.waitForTag).toBe("function");
+
+        mockMirrorGitHubReleasesToGitea.mockClear();
+        await syncGiteaRepoEnhanced(
+          { config: cdConfig, repository: cdRepository(), plan: { steps: new Set(["releases"]) } },
+          cdDependencies
+        );
+        const notPulled = (mockMirrorGitHubReleasesToGitea.mock.calls.at(-1) as unknown as [{ waitForTag?: unknown }])[0];
+        expect(notPulled.waitForTag).toBeUndefined();
+      });
+
       test("a sync without a plan (manual, or before #740) records every step", async () => {
         await syncGiteaRepoEnhanced({ config: cdConfig, repository: cdRepository() }, cdDependencies);
         expect(mirrorSyncPosts()).toHaveLength(1);

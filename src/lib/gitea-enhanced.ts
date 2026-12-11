@@ -44,6 +44,7 @@ import { repoStatusEnum } from "@/types/Repository";
 import { claimRepositoryForInFlightWork } from "./utils/repo-status-claim";
 import { IN_FLIGHT_SKIP } from "./utils/in-flight-skip";
 import { waitForGiteaImport } from "./gitea-import-wait";
+import { waitForPulledTag } from "./gitea-tag-wait";
 import { checkSourcePrivacy, recordMirrorMadePrivate } from "./source-visibility";
 import { resolveMirrorOptionsForRepository } from "./utils/mirror-overrides";
 import {
@@ -1466,8 +1467,31 @@ export async function syncGiteaRepoEnhanced({
         // GitHub reads releases through Octokit; Gitea and Forgejo sources
         // read them from their own instance with their own token (#440).
         // Any other source has no release listing and is skipped.
+        // A release whose tag the pull asked for above brings waits for that
+        // pull (#746); without a request this sync there is nothing to wait for.
+        const destinationAuth = { Authorization: `token ${decryptedConfig.giteaConfig.token}` };
+        const destinationRepoUrl = `${config.giteaConfig.url}/api/v1/repos/${repoOwner}/${repoName}`;
+        const waitForTag = response
+          ? (tagName: string) => {
+              console.debug(`[Releases] Waiting up to a minute for Gitea to pull tag ${tagName}`);
+              return waitForPulledTag({
+                hasTag: () =>
+                  httpGet(`${destinationRepoUrl}/tags/${encodeURIComponent(tagName)}`, destinationAuth).then(
+                    () => true,
+                    () => false
+                  ),
+                mirrorUpdated: () =>
+                  httpGet<{ mirror_updated?: string }>(destinationRepoUrl, destinationAuth).then(
+                    (res) => res.data?.mirror_updated ?? null,
+                    () => null
+                  ),
+                pulledBefore: repoInfo.mirror_updated,
+              });
+            }
+          : undefined;
         try {
           let mirrored = false;
+          let releasePass: { missingTags: number } | void = undefined;
 
           if (repoIsGitHub) {
             const octokit = ensureOctokit();
@@ -1476,7 +1500,7 @@ export async function syncGiteaRepoEnhanced({
                 `[Sync] Skipping release mirroring for ${repository.name}: Missing GitHub token`
               );
             } else {
-              await dependencies.mirrorGitHubReleasesToGitea({
+              releasePass = await dependencies.mirrorGitHubReleasesToGitea({
                 config,
                 octokit,
                 repository,
@@ -1490,6 +1514,7 @@ export async function syncGiteaRepoEnhanced({
                 releaseType: mirrorOptions.releaseType,
                 releaseIncludeTags: mirrorOptions.releaseIncludeTags,
                 releaseExcludeTags: mirrorOptions.releaseExcludeTags,
+                waitForTag,
               });
               mirrored = true;
             }
@@ -1497,7 +1522,7 @@ export async function syncGiteaRepoEnhanced({
             const mirrorGiteaSourceReleases =
               dependencies.mirrorGiteaSourceReleasesToGitea ??
               (await import("./gitea")).mirrorGiteaSourceReleasesToGitea;
-            await mirrorGiteaSourceReleases({
+            releasePass = await mirrorGiteaSourceReleases({
               config,
               repository,
               // Carries that instance's own decrypted token, so the release
@@ -1514,13 +1539,14 @@ export async function syncGiteaRepoEnhanced({
                 releaseType: mirrorOptions.releaseType,
                 releaseIncludeTags: mirrorOptions.releaseIncludeTags,
                 releaseExcludeTags: mirrorOptions.releaseExcludeTags,
+                waitForTag,
               });
             mirrored = true;
           } else if (repoSourceKind === "gitee" && repoSource) {
             const mirrorGiteeSourceReleases =
               dependencies.mirrorGiteeSourceReleasesToGitea ??
               (await import("./gitea")).mirrorGiteeSourceReleasesToGitea;
-            await mirrorGiteeSourceReleases({
+            releasePass = await mirrorGiteeSourceReleases({
               config,
               repository,
               connection: sourceConnectionFromSource(repoSource, {
@@ -1535,6 +1561,7 @@ export async function syncGiteaRepoEnhanced({
               releaseType: mirrorOptions.releaseType,
               releaseIncludeTags: mirrorOptions.releaseIncludeTags,
               releaseExcludeTags: mirrorOptions.releaseExcludeTags,
+              waitForTag,
             });
             mirrored = true;
           } else {
@@ -1544,6 +1571,11 @@ export async function syncGiteaRepoEnhanced({
               } sources cannot list releases`
             );
           }
+
+          // A release still waiting for its tag keeps the step unfinished, so
+          // the next scheduled sync runs it, and the pull, again (#746).
+          // Recorded as done, it waited for the next full sync.
+          if (releasePass && releasePass.missingTags > 0) failedSteps.add("releases");
 
           if (mirrored) {
             metadataState.components.releases = true;

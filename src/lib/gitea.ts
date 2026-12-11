@@ -5045,7 +5045,20 @@ type MirrorReleasesParams = {
    */
   releaseIncludeTags?: string[];
   releaseExcludeTags?: string[];
+  /**
+   * Waits for the pull the sync asked the destination for, at the first
+   * release whose tag it does not have yet (#746). True when the tag arrived.
+   * Absent when nothing was asked to pull, so a missing tag waits for a later
+   * sync as before.
+   */
+  waitForTag?: (tagName: string) => Promise<boolean>;
 };
+
+/** What a release pass left for a later sync. */
+export interface ReleasePassResult {
+  /** Releases skipped because the destination does not have their tag yet. */
+  missingTags: number;
+}
 
 /** The same parameters with the source adapter in place of the GitHub client. */
 type MirrorSourceReleasesParams = Omit<MirrorReleasesParams, "octokit"> & {
@@ -5254,7 +5267,8 @@ async function mirrorSourceReleasesToGiteaLocked({
   releaseType: releaseTypeOverride,
   releaseIncludeTags: releaseIncludeTagsOverride,
   releaseExcludeTags: releaseExcludeTagsOverride,
-}: MirrorSourceReleasesParams) {
+  waitForTag,
+}: MirrorSourceReleasesParams): Promise<ReleasePassResult | void> {
   if (
     !config.giteaConfig?.defaultOwner ||
     !config.giteaConfig?.token ||
@@ -5448,6 +5462,7 @@ async function mirrorSourceReleasesToGiteaLocked({
   let mirroredCount = 0;
   let skippedCount = 0;
   let skippedMissingTagCount = 0;
+  let waitedForPull = false;
   let totalAssetsUploaded = 0;
   let totalAssetsFailed = 0;
   let releasesPastAssetLimit = 0;
@@ -5570,16 +5585,24 @@ async function mirrorSourceReleasesToGiteaLocked({
       //   - if the target can't be resolved Gitea returns 404 "The target couldn't be
       //     found" and the release is lost (#331),
       //   - if it can, Gitea would create a brand-new tag at the wrong commit.
-      const tagExists = await httpGet(
+      let tagExists = await httpGet(
         `${config.giteaConfig.url}/api/v1/repos/${repoOwner}/${repoName}/tags/${encodeURIComponent(release.tag_name)}`,
         { Authorization: `token ${decryptedConfig.giteaConfig.token}` }
       )
         .then(() => true)
         .catch(() => false);
 
+      // The destination answers a sync request before it pulls, and this pass
+      // runs right after it, so a new tag is often not there yet (#746). Wait
+      // once for the pull; it brings every new tag at the same time.
+      if (!tagExists && waitForTag && !waitedForPull) {
+        waitedForPull = true;
+        tagExists = await waitForTag(release.tag_name);
+      }
+
       if (!tagExists) {
-        console.warn(
-          `[Releases] Tag ${release.tag_name} is not present in Gitea yet — skipping release for now (the git mirror may still be syncing; it will be retried on the next sync)`
+        console.debug(
+          `[Releases] Skipping release ${release.tag_name} for now: Gitea does not have its tag yet`
         );
         skippedMissingTagCount++;
         continue;
@@ -5638,14 +5661,8 @@ async function mirrorSourceReleasesToGiteaLocked({
   const releasesTouched =
     mirroredCount > 0 || totalAssetsUploaded > 0 || totalAssetsFailed > 0 || skippedMissingTagCount > 0;
   (releasesTouched ? console.log : console.debug)(
-    `✅ Mirrored/Updated ${mirroredCount} releases to Gitea (${skippedCount} already up-to-date, ${skippedMissingTagCount} skipped: tag not synced yet); assets uploaded: ${totalAssetsUploaded}, failed: ${totalAssetsFailed}, releases past the asset limit: ${releasesPastAssetLimit}`
+    `✅ Mirrored/Updated ${mirroredCount} releases to Gitea (${skippedCount} already up-to-date, ${skippedMissingTagCount} waiting for Gitea to pull their tag, created by the next sync); assets uploaded: ${totalAssetsUploaded}, failed: ${totalAssetsFailed}, releases past the asset limit: ${releasesPastAssetLimit}`
   );
-
-  if (skippedMissingTagCount > 0) {
-    console.warn(
-      `[Releases] ${skippedMissingTagCount} release(s) skipped because their git tag is not in Gitea yet for ${repository.fullName} — these will be created automatically once the git mirror finishes syncing the tags`
-    );
-  }
 
   if (totalAssetsFailed > 0) {
     console.error(
@@ -5894,6 +5911,8 @@ async function mirrorSourceReleasesToGiteaLocked({
       }`
     );
   }
+
+  return { missingTags: skippedMissingTagCount };
 }
 
 /**
