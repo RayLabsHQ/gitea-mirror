@@ -48,6 +48,8 @@ export interface GiteaConfig {
   backupRetentionDays?: number;
   backupDirectory?: string;
   blockSyncOnBackupFailure?: boolean;
+  /** Turn off the destination's own pulls while protection and automatic sync are on (#731). */
+  disableMirrorInterval?: boolean;
 }
 
 export interface ScheduleConfig {

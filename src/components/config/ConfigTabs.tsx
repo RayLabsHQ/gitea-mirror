@@ -747,6 +747,7 @@ export function ConfigTabs() {
             ? update(prev.mirrorOptions)
             : update,
       })),
+    scheduleEnabled: Boolean(config.scheduleConfig?.enabled),
     advancedOptions: config.advancedOptions,
     setAdvancedOptions: (update: React.SetStateAction<typeof config.advancedOptions>) =>
       setConfig(prev => ({

@@ -715,7 +715,10 @@
       "retentionDaysHelp": "0 = aucune limite de durée",
       "snapshotDirectory": "Répertoire des instantanés",
       "blockOnFailure": "Bloquer la synchronisation si l’instantané échoue",
-      "blockOnFailureHelp": "Recommandé pour qu’une sauvegarde échouée ne laisse jamais passer une synchronisation destructive"
+      "blockOnFailureHelp": "Recommandé pour qu’une sauvegarde échouée ne laisse jamais passer une synchronisation destructive",
+      "ownScheduleOff": "Désactiver la planification propre à {destination}",
+      "ownScheduleOffHelp": "Les miroirs ne se mettent alors à jour que lorsque Gitea Mirror les synchronise, donc une réécriture est toujours vérifiée d’abord. Tant que Gitea Mirror est arrêté, les miroirs ne sont pas mis à jour.",
+      "ownScheduleOffNeedsSchedule": "Nécessite la synchronisation automatique, sinon rien ne mettrait à jour les miroirs."
     },
     "destination": {
       "connectionTitle": "Connexion {provider}",

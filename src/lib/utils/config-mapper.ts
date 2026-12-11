@@ -233,6 +233,7 @@ export function mapUiToDbConfig(
     backupRetentionDays: giteaConfig.backupRetentionDays ?? 30,
     backupDirectory: giteaConfig.backupDirectory?.trim() || undefined,
     blockSyncOnBackupFailure: giteaConfig.blockSyncOnBackupFailure ?? true,
+    disableMirrorInterval: giteaConfig.disableMirrorInterval ?? existing?.giteaConfig?.disableMirrorInterval ?? false,
   };
 
   return {
@@ -291,6 +292,7 @@ export function mapDbToUiConfig(dbConfig: any): {
     backupRetentionDays: dbConfig.giteaConfig?.backupRetentionDays ?? 30,
     backupDirectory: dbConfig.giteaConfig?.backupDirectory || "data/repo-backups",
     blockSyncOnBackupFailure: dbConfig.giteaConfig?.blockSyncOnBackupFailure ?? true,
+    disableMirrorInterval: dbConfig.giteaConfig?.disableMirrorInterval ?? false,
   };
 
   // Map mirror options from various database fields

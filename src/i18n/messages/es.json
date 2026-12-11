@@ -715,7 +715,10 @@
       "retentionDaysHelp": "0 = sin límite de tiempo",
       "snapshotDirectory": "Directorio de instantáneas",
       "blockOnFailure": "Bloquear la sincronización si falla la instantánea",
-      "blockOnFailureHelp": "Recomendado para que una copia fallida nunca deje pasar una sincronización destructiva"
+      "blockOnFailureHelp": "Recomendado para que una copia fallida nunca deje pasar una sincronización destructiva",
+      "ownScheduleOff": "Desactivar la programación propia de {destination}",
+      "ownScheduleOffHelp": "Los mirrors solo se actualizan cuando Gitea Mirror los sincroniza, así que una reescritura siempre se revisa primero. Mientras Gitea Mirror esté detenido, los mirrors no se actualizan.",
+      "ownScheduleOffNeedsSchedule": "Necesita la sincronización automática; si no, nada actualizaría los mirrors."
     },
     "destination": {
       "connectionTitle": "Conexión con {provider}",

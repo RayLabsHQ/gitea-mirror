@@ -8,7 +8,7 @@ description: Detect rewritten history on GitHub before it overwrites your mirror
 
 A GitHub repository can be force-pushed at any time, rewriting history, dropping commits, or deleting branches. When Gitea Mirror syncs a repository after that happens, the old history in Gitea is replaced with no way to get it back. Force-push protection notices the rewrite before the sync runs and either snapshots the current mirror or stops the sync entirely.
 
-> **Warning:** Protection only covers the syncs Gitea Mirror runs. Gitea and Forgejo also pull each mirror on their own schedule, set to your mirror interval (8h by default), and nothing pauses that. If Gitea pulls a rewrite before Gitea Mirror checks the repository, both sides already match, so nothing is detected and no snapshot is taken.
+> **Warning:** Protection only covers the syncs Gitea Mirror runs. Gitea and Forgejo also pull each mirror on their own schedule, set to your mirror interval (8h by default). If Gitea pulls a rewrite before Gitea Mirror checks the repository, both sides already match, so nothing is detected and no snapshot is taken. With automatic syncing on, you can [turn that schedule off](#turning-off-giteas-own-schedule).
 
 Configure it under **Configuration > Automation > Destructive Update Protection**.
 
@@ -66,6 +66,12 @@ This is the recommended setting for most people: protection when it matters, clo
 Runs detection and, when a rewrite is found, stops. The repository is marked `pending-approval` and is skipped by scheduled syncs until you decide what to do. Gitea Mirror does not sync it and takes no snapshot while it waits, but Gitea's own mirror schedule keeps pulling it, see the warning at the top of this page.
 
 Use this for repositories where a destructive change should never land without a human looking at it first.
+
+## Turning off Gitea's own schedule
+
+**Turn off Gitea's own schedule** (Forgejo's, with a Forgejo destination), at the bottom of the card, sets each mirror's interval in Gitea to `0h`, so Gitea never pulls a mirror by itself. Every update then comes from a Gitea Mirror sync, which checks for rewritten history first, and the gap in the warning above is closed. It also saves Gitea the work of its own pulls.
+
+It needs **Automatic Syncing** on the same tab, since nothing else would update the mirrors, and it applies only while protection is on. Turn either one off and each mirror gets your mirror interval back. Existing mirrors change within a few seconds of the setting, and new ones are created with it. The trade-off: while Gitea Mirror is stopped, mirrors are not updated at all, and they catch up at its next scheduled sync. Archived mirrors and repositories from a GitHub App source are left as they are; the latter already work this way.
 
 ## Snapshot storage
 

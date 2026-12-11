@@ -69,6 +69,7 @@ import {
   serializeRepositoryMetadataState,
 } from "./metadata-state";
 import { formatLogTime } from "@/lib/log-time";
+import { destinationMirrorInterval } from "./destination-schedule";
 
 /** Give one mirror its source's current token at sync. Logs and moves on when the destination refuses. */
 async function handOverTokenAtSync({
@@ -1130,12 +1131,16 @@ export async function syncGiteaRepoEnhanced({
     // (AutomationSettings.tsx: "Archive ... disables automatic syncs ... use
     // Sync on the Repositories page to refresh") says a manual Sync refreshes
     // once without re-enabling any automatic syncing.
-    if (config.giteaConfig?.mirrorInterval && !isArchivedRepo && !repoUsesGitHubApp) {
+    //
+    // With force-push protection asking for it, the interval is "0h", so
+    // only these checked syncs pull (#731).
+    const mirrorInterval = destinationMirrorInterval(config);
+    if (config.giteaConfig?.url && !isArchivedRepo && !repoUsesGitHubApp) {
       try {
-        console.debug(`[Sync] Updating mirror interval for ${repoOwner}/${repoName} to ${config.giteaConfig.mirrorInterval}`);
+        console.debug(`[Sync] Updating mirror interval for ${repoOwner}/${repoName} to ${mirrorInterval}`);
         const updateUrl = `${config.giteaConfig.url}/api/v1/repos/${repoOwner}/${repoName}`;
         await httpPatch(updateUrl, {
-          mirror_interval: config.giteaConfig.mirrorInterval,
+          mirror_interval: mirrorInterval,
         }, {
           Authorization: `token ${decryptedConfig.giteaConfig.token}`,
         });

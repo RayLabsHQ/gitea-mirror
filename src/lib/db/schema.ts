@@ -263,6 +263,10 @@ export const giteaConfigSchema = z.object({
   backupRetentionDays: z.number().int().min(0).default(30),
   backupDirectory: z.string().optional(),
   blockSyncOnBackupFailure: z.boolean().default(true),
+  // Gitea's and Forgejo's own pulls turned off ("0h"), so mirrors are pulled
+  // only by Gitea Mirror's checked syncs; in effect while force-push
+  // protection and automatic sync are on (#731, destination-schedule.ts).
+  disableMirrorInterval: z.boolean().default(false),
 });
 
 export const scheduleConfigSchema = z.object({
