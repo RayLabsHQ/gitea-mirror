@@ -951,7 +951,8 @@
       "cannotBeTag": "{entries} não pode ser uma tag.",
       "cannotBeTagPattern": "{entries} não pode ser usado como padrão de tag.",
       "cannotBeImageName": "{entries} não pode ser um nome de imagem.",
-      "imageNamesHelp": "Outras imagens que ele publica em ghcr.io/{owner}, por nome, copiadas junto com a que tem o nome dele. Separe os nomes com vírgulas.",
+      "imageNamesHelp": "Mais imagens de ghcr.io/{owner} para copiar, por nome. Com um token clássico com read:packages, as imagens que o GitHub vincula a este repositório são encontradas sozinhas; sem ele, só a imagem pública com o nome dele. Separe os nomes com vírgulas.",
+      "imageNamesOnlyHelp": "Só estas imagens de ghcr.io/{owner} são copiadas, seja o que for que o GitHub vincule a este repositório. Separe os nomes com vírgulas.",
       "stableOnlyNote": "Só releases estáveis são espelhadas, então nenhuma pré-release é mantida.",
       "customTagRules": "Regras de tag personalizadas",
       "optional": "opcional",
@@ -987,6 +988,7 @@
         "containerImageKeepTags": "Sempre copiar",
         "containerImageSkipTags": "Ignorar tags",
         "containerImageNames": "Nomes de imagem",
+        "containerImageNamesOnly": "Só estas imagens",
         "skipForks": "Ignorar forks"
       },
       "reasons": {
@@ -998,7 +1000,9 @@
         "releasesOff": "As releases não estão sendo espelhadas",
         "containerImagesOff": "As imagens de contêiner não estão sendo copiadas",
         "stableOnly": "Só releases estáveis são espelhadas (Tipo de release)",
-        "pushTarget": "Indisponível para destinos GitHub e GitLab: só branches e tags são enviados"
+        "pushTarget": "Indisponível para destinos GitHub e GitLab: só branches e tags são enviados",
+        "sourceGitHubOnly": "Só é copiado de fontes do GitHub",
+        "sourceUnsupported": "Não é copiado deste tipo de fonte"
       }
     },
     "releaseRules": {
@@ -1878,6 +1882,7 @@
       "customOptionsDescription": "Este repositório substitui as opções de espelho globais",
       "customOptionsWithImages": "Este repositório substitui as opções de espelho globais. Nomes de imagem: {names}",
       "imageNames": "Nomes de imagem: {names}",
+      "imageNamesOnly": "Só estas imagens: {names}",
       "archivedSyncTooltip": "As sincronizações automáticas ficam desativadas para espelhos arquivados. Isto o sincroniza agora.",
       "mirrorOptionsUpdateFailed": "Falha ao atualizar as opções de espelho",
       "moveFailed": "Falha ao mover o espelho",

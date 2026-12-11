@@ -128,7 +128,9 @@ export type IssueStateFilter = z.infer<typeof issueStateFilterEnum>;
  * `containerImageNames` is repository-tier only (#680): images the repository
  * publishes under other names than its own, copied along with what discovery
  * finds. `z.unknown()` for the same reason as the tag patterns;
- * `normalizeContainerImageNames` keeps the usable names.
+ * `normalizeContainerImageNames` keeps the usable names. With
+ * `containerImageNamesOnly` (#743) they are the only images copied; it is
+ * kept only while there is a name.
  *
  * `skipForks` is organization-tier only: it opts an organization out of
  * importing and mirroring forked repositories without touching the global
@@ -165,6 +167,7 @@ export const mirrorOverridesSchema = z.object({
   containerImageKeepTags: z.unknown().nullable().optional(),
   containerImageSkipTags: z.unknown().nullable().optional(),
   containerImageNames: z.unknown().nullable().optional(),
+  containerImageNamesOnly: z.boolean().nullable().optional(),
   skipForks: z.boolean().nullable().optional(),
 });
 

@@ -951,7 +951,8 @@
       "cannotBeTag": "{entries} no puede ser un tag.",
       "cannotBeTagPattern": "{entries} no se puede usar como patrón de tag.",
       "cannotBeImageName": "{entries} no puede ser un nombre de imagen.",
-      "imageNamesHelp": "Otras imágenes que publica en ghcr.io/{owner}, por nombre, que se copian junto con la que lleva su nombre. Separa los nombres con comas.",
+      "imageNamesHelp": "Más imágenes de ghcr.io/{owner} que copiar, por nombre. Con un token clásico con read:packages, las imágenes que GitHub vincula a este repositorio se encuentran solas; sin él, solo la imagen pública que lleva su nombre. Separa los nombres con comas.",
+      "imageNamesOnlyHelp": "Solo se copian estas imágenes de ghcr.io/{owner}, vincule GitHub lo que vincule a este repositorio. Separa los nombres con comas.",
       "stableOnlyNote": "Solo se replican los lanzamientos estables, así que no se conserva ninguna versión preliminar.",
       "customTagRules": "Reglas de tags personalizadas",
       "optional": "opcional",
@@ -987,6 +988,7 @@
         "containerImageKeepTags": "Copiar siempre",
         "containerImageSkipTags": "Omitir tags",
         "containerImageNames": "Nombres de imagen",
+        "containerImageNamesOnly": "Solo estas imágenes",
         "skipForks": "Omitir forks"
       },
       "reasons": {
@@ -998,7 +1000,9 @@
         "releasesOff": "Los lanzamientos no se están replicando",
         "containerImagesOff": "Las imágenes de contenedor no se están copiando",
         "stableOnly": "Solo se replican los lanzamientos estables (Tipo de lanzamiento)",
-        "pushTarget": "No disponible para destinos GitHub y GitLab: solo se envían ramas y tags"
+        "pushTarget": "No disponible para destinos GitHub y GitLab: solo se envían ramas y tags",
+        "sourceGitHubOnly": "Solo se copia desde fuentes de GitHub",
+        "sourceUnsupported": "No se copia desde este tipo de fuente"
       }
     },
     "releaseRules": {
@@ -1878,6 +1882,7 @@
       "customOptionsDescription": "Este repositorio sobrescribe las opciones de réplica globales",
       "customOptionsWithImages": "Este repositorio sobrescribe las opciones de réplica globales. Nombres de imagen: {names}",
       "imageNames": "Nombres de imagen: {names}",
+      "imageNamesOnly": "Solo estas imágenes: {names}",
       "archivedSyncTooltip": "Las sincronizaciones automáticas están desactivadas para las réplicas archivadas. Esto la sincroniza ahora.",
       "mirrorOptionsUpdateFailed": "No se pudieron actualizar las opciones de réplica",
       "moveFailed": "No se pudo mover la réplica",

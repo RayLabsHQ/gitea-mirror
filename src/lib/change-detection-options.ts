@@ -9,21 +9,28 @@ import type { Config } from "@/types/config";
 import { changeDetectionOptionsKey } from "@/lib/change-detection";
 import { destinationMirrorInterval } from "@/lib/destination-schedule";
 import { resolveBackupStrategy } from "@/lib/repo-backup";
-import type { ResolvedMirrorOptions } from "@/lib/utils/mirror-overrides";
+import { repositoryContainerImageSelection, type ResolvedMirrorOptions } from "@/lib/utils/mirror-overrides";
 
 export function syncOptionsKey({
   config,
   options,
   location,
+  mirrorOverrides,
 }: {
   config: Partial<Config>;
   options: ResolvedMirrorOptions;
   /** Where the mirror is, owner/name. */
   location: string | null | undefined;
+  /**
+   * The repository's own Mirror options. Its Image names and Only these
+   * images (#743) are not resolved options but change what is copied; they
+   * add nothing to the key while unset, so other keys stay as they were.
+   */
+  mirrorOverrides?: unknown;
 }): string {
   const gitea = config.giteaConfig;
   return changeDetectionOptionsKey({
-    options,
+    options: { ...options, containerImageSelection: repositoryContainerImageSelection(mirrorOverrides) },
     destination: {
       provider: gitea?.provider ?? null,
       url: (gitea?.url ?? "").replace(/\/+$/, "").toLowerCase(),

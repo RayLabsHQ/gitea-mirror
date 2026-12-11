@@ -33,6 +33,21 @@ export interface OrganizationSourceInfo {
  * Which source an organization belongs to, for the cards and the list.
  * Unpinned organizations follow the configured (or first) source.
  */
+/**
+ * The source kind an organization's Mirror options apply to (#742): its pinned
+ * source, or the only source there is. Undefined when its repositories could
+ * come from several, so the dialog leaves every row open.
+ */
+export function organizationSourceProvider(
+  org: Pick<Organization, "sourceId"> | null | undefined,
+  sources: SourceApiRecord[] | undefined
+): SourceProviderKind | undefined {
+  if (!org) return undefined;
+  const pinned = (sources ?? []).find((source) => source.id === org.sourceId);
+  if (pinned) return pinned.provider;
+  return sources?.length === 1 ? sources[0].provider : undefined;
+}
+
 export function resolveOrganizationSource(
   org: Pick<Organization, "sourceId">,
   sources: SourceApiRecord[] | undefined,

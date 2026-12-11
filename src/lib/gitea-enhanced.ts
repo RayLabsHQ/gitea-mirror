@@ -1891,7 +1891,12 @@ export async function syncGiteaRepoEnhanced({
       // What this sync covered, for the next scheduled run (#740).
       const ranSteps = SYNC_STEPS.filter((step) => runsStep(plan, step));
       metadataState.changeDetection = recordSyncedSteps(metadataState.changeDetection, {
-        optionsKey: syncOptionsKey({ config, options: mirrorOptions, location: `${repoOwner}/${repoName}` }),
+        optionsKey: syncOptionsKey({
+          config,
+          options: mirrorOptions,
+          location: `${repoOwner}/${repoName}`,
+          mirrorOverrides: repository.mirrorOverrides,
+        }),
         startedAt: syncStartedAt,
         succeeded: ranSteps.filter((step) => !failedSteps.has(step)),
         failed: failedSteps,

@@ -11,6 +11,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import {
   Select,
   SelectContent,
@@ -236,6 +237,11 @@ export interface MirrorOverridesDialogProps {
   starredCodeOnly?: boolean;
   /** The configured destination kind; GitHub and GitLab targets disable every toggle. */
   destinationProvider?: string | null;
+  /**
+   * The source kind of the repository, or of the organization's source when
+   * it has one (#742). Rows that source has no API for are disabled.
+   */
+  sourceProvider?: string | null;
   onSave: (overrides: MirrorOverrides | null) => Promise<void>;
 }
 
@@ -252,6 +258,7 @@ export function MirrorOverridesDialog({
   isStarred,
   starredCodeOnly,
   destinationProvider,
+  sourceProvider,
   onSave,
 }: MirrorOverridesDialogProps) {
   const t = useTranslations("config.overrides");
@@ -297,6 +304,7 @@ export function MirrorOverridesDialog({
     buildReleaseTagDraft(value, "releaseExcludeTags")
   );
   const [imageNamesDraft, setImageNamesDraft] = useState(() => buildImageNamesDraft(value));
+  const [imagesOnlyDraft, setImagesOnlyDraft] = useState(() => value?.containerImageNamesOnly === true);
   const [imageLimitDraft, setImageLimitDraft] = useState(() => buildImageLimitDraft(value));
   const [imageKeepTagsDraft, setImageKeepTagsDraft] = useState(() => buildImageKeepTagsDraft(value));
   const [imageSkipTagsDraft, setImageSkipTagsDraft] = useState(() => buildImageSkipTagsDraft(value));
@@ -321,6 +329,7 @@ export function MirrorOverridesDialog({
       setIncludeTagsDraft(buildReleaseTagDraft(value, "releaseIncludeTags"));
       setExcludeTagsDraft(buildReleaseTagDraft(value, "releaseExcludeTags"));
       setImageNamesDraft(buildImageNamesDraft(value));
+      setImagesOnlyDraft(value?.containerImageNamesOnly === true);
       setImageLimitDraft(buildImageLimitDraft(value));
       setImageKeepTagsDraft(buildImageKeepTagsDraft(value));
       setImageSkipTagsDraft(buildImageSkipTagsDraft(value));
@@ -386,8 +395,10 @@ export function MirrorOverridesDialog({
         starredCodeOnly,
         effective,
         destinationProvider,
+        // Unknown stays undefined, which leaves every row open.
+        sourceProvider: sourceProvider ?? undefined,
       }),
-    [targetKind, isStarred, starredCodeOnly, effective, destinationProvider]
+    [targetKind, isStarred, starredCodeOnly, effective, destinationProvider, sourceProvider]
   );
 
   // What the tag-rule dialog previews. A repository override has the one row it
@@ -449,6 +460,8 @@ export function MirrorOverridesDialog({
   const includeTags = readTagPatternDraft(includeTagsDraft);
   const excludeTags = readTagPatternDraft(excludeTagsDraft);
   const imageNames = readImageNamesDraft(imageNamesDraft);
+  // Only these images (#743) means nothing without a name.
+  const imagesOnly = imagesOnlyDraft && !!imageNames.names;
   const pinnedImageLimit =
     imageLimitDraft.trim() === "" ? undefined : normalizeContainerImageLimit(imageLimitDraft);
   const imageLimitInvalid = imageLimitDraft.trim() !== "" && pinnedImageLimit === undefined;
@@ -478,6 +491,7 @@ export function MirrorOverridesDialog({
     (includeTags.patterns !== undefined ? 1 : 0) +
     (excludeTags.patterns !== undefined ? 1 : 0) +
     (targetKind === "repository" && imageNames.names ? 1 : 0) +
+    (targetKind === "repository" && imagesOnly ? 1 : 0) +
     (pinnedImageLimit !== undefined ? 1 : 0) +
     (imageKeepTags.tags !== undefined ? 1 : 0) +
     (imageSkipTags.patterns !== undefined ? 1 : 0);
@@ -518,6 +532,9 @@ export function MirrorOverridesDialog({
       }
       if (targetKind === "repository" && imageNames.names) {
         next.containerImageNames = imageNames.names;
+      }
+      if (targetKind === "repository" && imagesOnly) {
+        next.containerImageNamesOnly = true;
       }
       if (pinnedImageLimit !== undefined) next.containerImageLimit = pinnedImageLimit;
       if (imageKeepTags.tags !== undefined) next.containerImageKeepTags = imageKeepTags.tags;
@@ -759,13 +776,29 @@ export function MirrorOverridesDialog({
           onChange={(event) => setImageNamesDraft(event.target.value)}
         />
       </div>
+      <div className="flex items-center justify-between gap-4">
+        <Label
+          htmlFor="override-containerImageNamesOnly"
+          className={imageNamesReason || !imageNames.names ? "flex-1 text-muted-foreground" : "flex-1"}
+        >
+          {rowLabel("containerImageNamesOnly")}
+        </Label>
+        <Switch
+          id="override-containerImageNamesOnly"
+          checked={imagesOnly}
+          disabled={!!imageNamesReason || !imageNames.names}
+          onCheckedChange={setImagesOnlyDraft}
+        />
+      </div>
       {imageNamesReason ? null : imageNamesInvalid ? (
         <p className="text-xs text-destructive">
           {t("cannotBeImageName", { entries: imageNames.unusable.join(", ") })}
         </p>
       ) : (
         <p className="text-xs text-muted-foreground">
-          {t("imageNamesHelp", { owner: targetName.split("/")[0].toLowerCase() })}
+          {t(imagesOnly ? "imageNamesOnlyHelp" : "imageNamesHelp", {
+            owner: targetName.split("/")[0].toLowerCase(),
+          })}
         </p>
       )}
     </div>

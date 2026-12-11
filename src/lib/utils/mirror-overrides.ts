@@ -134,12 +134,14 @@ export const ORG_SELECTION_OVERRIDE_KEYS = ["skipForks"] as const;
 export type OrgSelectionOverrideKey = (typeof ORG_SELECTION_OVERRIDE_KEYS)[number];
 
 /**
- * Repository-tier list overrides. `containerImageNames` (#680) names the
- * images a repository publishes under other names than its own, which GitHub
- * only links to it for a classic token with read:packages. They mean nothing
- * for an organization, whose repositories each publish their own images.
+ * Repository-tier image overrides. `containerImageNames` (#680) names images
+ * to copy that GitHub does not link to the repository, or that are not found
+ * without a classic token with read:packages. With `containerImageNamesOnly`
+ * (#743) they are the only images copied, whatever GitHub links. They mean
+ * nothing for an organization, whose repositories each publish their own
+ * images.
  */
-export type RepositoryListOverrideKey = "containerImageNames";
+export type RepositoryListOverrideKey = "containerImageNames" | "containerImageNamesOnly";
 
 /** One part of a container image name, as the distribution spec allows it. */
 export const CONTAINER_IMAGE_NAME_PART = /^[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*$/;
@@ -163,6 +165,25 @@ export function normalizeContainerImageNames(value: unknown): string[] | undefin
     if (names.length >= MAX_CONTAINER_IMAGE_NAMES) break;
   }
   return names.length > 0 ? names : undefined;
+}
+
+/**
+ * True when a repository copies only the images its Image names list
+ * (#743). The switch means nothing without a name, so it is off then.
+ */
+export function onlyNamedContainerImages(overrides: Pick<MirrorOverrides, "containerImageNames" | "containerImageNamesOnly"> | null | undefined): boolean {
+  return overrides?.containerImageNamesOnly === true && !!normalizeContainerImageNames(overrides.containerImageNames);
+}
+
+/**
+ * The images a repository's own options pick, for change detection's options
+ * key: undefined when it sets none, so repositories without them keep the
+ * key they had.
+ */
+export function repositoryContainerImageSelection(value: unknown): { names: string[]; only: boolean } | undefined {
+  const overrides = parseMirrorOverrides(value);
+  const names = normalizeContainerImageNames(overrides?.containerImageNames);
+  return names ? { names, only: onlyNamedContainerImages(overrides) } : undefined;
 }
 
 /** Matches `giteaConfigSchema.releaseLimit`'s default. */
@@ -899,6 +920,8 @@ export const MIRROR_GATING_REASONS = {
   containerImagesOff: "containerImagesOff",
   stableOnly: "stableOnly",
   pushTarget: "pushTarget",
+  sourceGitHubOnly: "sourceGitHubOnly",
+  sourceUnsupported: "sourceUnsupported",
 } as const;
 
 export type MirrorGatingReason = (typeof MIRROR_GATING_REASONS)[keyof typeof MIRROR_GATING_REASONS];
@@ -942,6 +965,7 @@ export function getMirrorOverrideGating({
   starredCodeOnly,
   effective,
   destinationProvider,
+  sourceProvider,
 }: {
   targetKind: "repository" | "organization";
   isStarred?: boolean;
@@ -949,6 +973,12 @@ export function getMirrorOverrideGating({
   effective: InheritedMirrorOptions;
   /** The configured destination kind; push targets disable every toggle. */
   destinationProvider?: unknown;
+  /**
+   * The repository's source kind (#742): what it has no API for is disabled,
+   * the same rows the resolver turns off for it. Undefined when unknown, such
+   * as an organization not pinned to one source.
+   */
+  sourceProvider?: unknown;
 }): MirrorOverrideGating {
   const gating: MirrorOverrideGating = {};
 
@@ -966,6 +996,7 @@ export function getMirrorOverrideGating({
     gating.releaseIncludeTags = MIRROR_GATING_REASONS.pushTarget;
     gating.releaseExcludeTags = MIRROR_GATING_REASONS.pushTarget;
     gating.containerImageNames = MIRROR_GATING_REASONS.pushTarget;
+    gating.containerImageNamesOnly = MIRROR_GATING_REASONS.pushTarget;
     for (const key of MIRROR_OVERRIDE_IMAGE_KEYS) {
       gating[key] = MIRROR_GATING_REASONS.pushTarget;
     }
@@ -979,6 +1010,25 @@ export function getMirrorOverrideGating({
   if (starredClampApplies) {
     for (const key of STARRED_CLAMPED_KEYS) {
       gating[key] = MIRROR_GATING_REASONS.starredCodeOnly;
+    }
+  }
+
+  // What the source has no API for (#742), the rows resolveMirrorOptions
+  // turns off for it. A starred clamp already set says more and stays.
+  if (sourceProvider !== undefined) {
+    const sourceKind = normalizeSourceProviderKind(sourceProvider);
+    if (!sourceKindSupportsIssues(sourceKind)) {
+      for (const key of ISSUE_METADATA_KEYS) {
+        gating[key] ??= MIRROR_GATING_REASONS.sourceUnsupported;
+      }
+    }
+    if (!sourceKindSupportsReleases(sourceKind)) {
+      gating.mirrorReleases ??= MIRROR_GATING_REASONS.sourceUnsupported;
+    }
+    if (sourceKind !== "github") {
+      for (const key of GITHUB_ONLY_METADATA_KEYS) {
+        gating[key] ??= MIRROR_GATING_REASONS.sourceGitHubOnly;
+      }
     }
   }
 
@@ -1053,6 +1103,7 @@ export function getMirrorOverrideGating({
     (effective.mirrorContainerImages === false ? MIRROR_GATING_REASONS.containerImagesOff : undefined);
   if (imagesReason) {
     gating.containerImageNames = imagesReason;
+    gating.containerImageNamesOnly = imagesReason;
     for (const key of MIRROR_OVERRIDE_IMAGE_KEYS) {
       gating[key] = imagesReason;
     }
@@ -1114,13 +1165,16 @@ export function hasMirrorOverrides(value: unknown): boolean {
 /**
  * What a repository's Mirror options amount to, for its badge and the Custom
  * options filter (#693): "custom" when it changes an option it would
- * otherwise inherit, "images" when all it sets is Image names, which add
- * images to copy and override nothing, null when nothing is set.
+ * otherwise inherit, "images" when all it sets is Image names (and whether
+ * they are the only images, #743), which pick images and override nothing
+ * inherited, null when nothing is set.
  */
 export function mirrorOverridesKind(value: unknown): "custom" | "images" | null {
   const keys = listOverriddenKeys(value);
   if (keys.length === 0) return null;
-  return keys.every((key) => key === "containerImageNames") ? "images" : "custom";
+  return keys.every((key) => key === "containerImageNames" || key === "containerImageNamesOnly")
+    ? "images"
+    : "custom";
 }
 
 /** The Image names a repository's Mirror options set, or an empty list. */
@@ -1155,6 +1209,7 @@ export function listOverriddenKeys(
     ),
     ...MIRROR_OVERRIDE_IMAGE_KEYS.filter((key) => IMAGE_NORMALIZERS[key](overrides[key]) !== undefined),
     ...(normalizeContainerImageNames(overrides.containerImageNames) ? (["containerImageNames"] as const) : []),
+    ...(onlyNamedContainerImages(overrides) ? (["containerImageNamesOnly"] as const) : []),
     ...ORG_SELECTION_OVERRIDE_KEYS.filter((key) => overrides[key] != null),
   ];
 }
@@ -1194,6 +1249,7 @@ export function normalizeMirrorOverrides(
   }
   const imageNames = normalizeContainerImageNames(overrides.containerImageNames);
   if (imageNames) cleaned.containerImageNames = imageNames;
+  if (onlyNamedContainerImages(overrides)) cleaned.containerImageNamesOnly = true;
   for (const key of ORG_SELECTION_OVERRIDE_KEYS) {
     const flag = overrides[key];
     if (typeof flag === "boolean") cleaned[key] = flag;

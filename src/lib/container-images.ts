@@ -8,7 +8,9 @@
  * a token cannot use it (#658): they get the public image named after the
  * repository, its newest tags read from the registry in the order they were
  * pushed. Either way the images in the repository's Image names option are
- * added (#680), for a repository that publishes under other names.
+ * added (#680), for a repository that publishes under other names. With its
+ * Only these images switch (#743), those names are the whole list: nothing
+ * GitHub links is added, not even the image named after the repository.
  *
  * Images grow like releases do, a build for every commit on busy projects, so
  * only some tags are copied:
@@ -48,6 +50,7 @@ import {
   CONTAINER_IMAGE_NAME_PART,
   compileReleaseTagPatterns,
   normalizeContainerImageNames,
+  onlyNamedContainerImages,
   normalizeReleaseTagPatterns,
   parseMirrorOverrides,
   releaseTagMatchesAny,
@@ -445,11 +448,16 @@ export async function mirrorContainerImagesToGitea({
   // token, so otherwise look for the one named after the repository, which is
   // what GitHub's own publishing workflow calls it. The repository's Image
   // names (#680) are added either way, for images named otherwise.
-  const namedImages = normalizeContainerImageNames(parseMirrorOverrides(repository.mirrorOverrides)?.containerImageNames) ?? [];
+  const repositoryOverrides = parseMirrorOverrides(repository.mirrorOverrides);
+  const namedImages = normalizeContainerImageNames(repositoryOverrides?.containerImageNames) ?? [];
+  // Only these images (#743): the names are the whole list. GitHub's list
+  // is still read, since it shows whether the token may read packages.
+  const onlyNamed = onlyNamedContainerImages(repositoryOverrides);
   let packages: string[] | null = null;
   if (token && !NO_PACKAGES_API.test(token)) {
     try {
-      packages = await listLinkedContainerPackages(octokit, repository);
+      const linked = await listLinkedContainerPackages(octokit, repository);
+      packages = onlyNamed ? [...namedImages] : linked;
     } catch (error) {
       if (isRateLimitError(error)) throw error;
       if (status(error) !== 403 && status(error) !== 401) throw error;
@@ -477,7 +485,7 @@ export async function mirrorContainerImagesToGitea({
   if (!packages) {
     publicTags = new Map();
     const ownName = (repository.fullName.split("/")[1] || repository.name).toLowerCase();
-    for (const imageName of new Set([ownName, ...namedImages])) {
+    for (const imageName of new Set(onlyNamed ? namedImages : [ownName, ...namedImages])) {
       if (!CONTAINER_IMAGE_NAME_PART.test(owner) || !CONTAINER_IMAGE_NAME_PART.test(imageName)) {
         console.debug(`[Container images] ${owner}/${imageName} cannot be an image name`);
         continue;

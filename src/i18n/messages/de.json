@@ -951,7 +951,8 @@
       "cannotBeTag": "{entries} kann kein Tag sein.",
       "cannotBeTagPattern": "{entries} kann nicht als Tag-Muster verwendet werden.",
       "cannotBeImageName": "{entries} kann kein Image-Name sein.",
-      "imageNamesHelp": "Weitere Images, die es unter ghcr.io/{owner} veröffentlicht, nach Namen; sie werden zusammen mit dem gleichnamigen Image kopiert. Trenne Namen mit Kommas.",
+      "imageNamesHelp": "Weitere Images unter ghcr.io/{owner}, die kopiert werden sollen, nach Namen. Mit einem klassischen Token mit read:packages werden die Images, die GitHub mit diesem Repository verknüpft, von selbst gefunden; ohne einen nur das öffentliche gleichnamige Image. Trenne Namen mit Kommas.",
+      "imageNamesOnlyHelp": "Nur diese Images unter ghcr.io/{owner} werden kopiert, egal was GitHub mit diesem Repository verknüpft. Trenne Namen mit Kommas.",
       "stableOnlyNote": "Es werden nur stabile Releases gespiegelt, daher wird kein Pre-Release behalten.",
       "customTagRules": "Eigene Tag-Regeln",
       "optional": "optional",
@@ -987,6 +988,7 @@
         "containerImageKeepTags": "Immer kopieren",
         "containerImageSkipTags": "Tags überspringen",
         "containerImageNames": "Image-Namen",
+        "containerImageNamesOnly": "Nur diese Images",
         "skipForks": "Forks überspringen"
       },
       "reasons": {
@@ -998,7 +1000,9 @@
         "releasesOff": "Releases werden nicht gespiegelt",
         "containerImagesOff": "Container-Images werden nicht kopiert",
         "stableOnly": "Es werden nur stabile Releases gespiegelt (Release-Typ)",
-        "pushTarget": "Für GitHub- und GitLab-Ziele nicht verfügbar: Es werden nur Branches und Tags gepusht"
+        "pushTarget": "Für GitHub- und GitLab-Ziele nicht verfügbar: Es werden nur Branches und Tags gepusht",
+        "sourceGitHubOnly": "Wird nur aus GitHub-Quellen kopiert",
+        "sourceUnsupported": "Wird aus dieser Art von Quelle nicht kopiert"
       }
     },
     "releaseRules": {
@@ -1878,6 +1882,7 @@
       "customOptionsDescription": "Dieses Repository überschreibt die globalen Mirror-Optionen",
       "customOptionsWithImages": "Dieses Repository überschreibt die globalen Mirror-Optionen. Image-Namen: {names}",
       "imageNames": "Image-Namen: {names}",
+      "imageNamesOnly": "Nur diese Images: {names}",
       "archivedSyncTooltip": "Archivierte Mirrors werden nicht automatisch synchronisiert. Damit synchronisierst du ihn jetzt.",
       "mirrorOptionsUpdateFailed": "Mirror-Optionen konnten nicht aktualisiert werden",
       "moveFailed": "Mirror konnte nicht verschoben werden",

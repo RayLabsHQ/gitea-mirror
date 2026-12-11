@@ -3,6 +3,7 @@ import type { SourceApiRecord } from "@/types/config";
 import {
   describeRepositoryBreakdown,
   getOrganizationStatusBadge,
+  organizationSourceProvider,
   resolveOrganizationSource,
 } from "./organization-presentation";
 
@@ -72,5 +73,24 @@ describe("describeRepositoryBreakdown", () => {
 
   test("missing counts are empty", () => {
     expect(describeRepositoryBreakdown({})).toEqual([]);
+  });
+});
+
+describe("organizationSourceProvider (#742)", () => {
+  const github = source({ id: "gh", provider: "github" });
+  const gitlab = source({ id: "gl", provider: "gitlab" });
+
+  test("is the pinned source's kind", () => {
+    expect(organizationSourceProvider({ sourceId: "gl" }, [github, gitlab])).toBe("gitlab");
+  });
+
+  test("is the only source's kind when the organization is not pinned", () => {
+    expect(organizationSourceProvider({ sourceId: undefined }, [gitlab])).toBe("gitlab");
+  });
+
+  test("is unknown when its repositories could come from several sources", () => {
+    expect(organizationSourceProvider({ sourceId: undefined }, [github, gitlab])).toBeUndefined();
+    expect(organizationSourceProvider({ sourceId: "gone" }, [github, gitlab])).toBeUndefined();
+    expect(organizationSourceProvider(null, [github])).toBeUndefined();
   });
 });
