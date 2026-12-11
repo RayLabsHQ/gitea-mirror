@@ -698,3 +698,36 @@ test("DB row missing starredMaxSizeMb reads as no limit (#637)", () => {
   const ui = mapDbToUiConfig({ githubConfig: githubConfigSchema.parse({ owner: "octo", type: "personal", token: "" }), giteaConfig: {} });
   expect(ui.githubConfig.starredMaxSizeMb).toBeNull();
 });
+
+test("a schedule more often than hourly is saved and shown as 1h (#740)", () => {
+  const existing = scheduleConfigSchema.parse({});
+  const saved = mapUiScheduleToDb({ enabled: true, scheduleMode: "interval", intervalExpression: "15m" }, existing);
+  expect(saved.interval).toBe("1h");
+  expect(mapUiScheduleToDb({ enabled: true, intervalExpression: "*/10 * * * *" }, existing).interval).toBe("1h");
+  expect(mapUiScheduleToDb({ enabled: true, intervalExpression: "8h" }, existing).interval).toBe("8h");
+
+  // A value stored before the minimum shows what the scheduler runs.
+  const shown = mapDbScheduleToUi(scheduleConfigSchema.parse({ enabled: true, interval: "1800" }));
+  expect(shown.intervalExpression).toBe("1h");
+  expect(shown.interval).toBe(3600);
+  // A plain number of seconds at or above an hour is kept as stored.
+  expect(mapDbScheduleToUi({ ...scheduleConfigSchema.parse({}), interval: 7200 } as never).interval).toBe(7200);
+});
+
+test("syncOnlyChanged and fullSyncEvery round-trip, on and daily by default (#740)", () => {
+  const existing = scheduleConfigSchema.parse({});
+  expect(existing.syncOnlyChanged).toBe(true);
+  expect(existing.fullSyncEvery).toBe("day");
+  expect(mapDbScheduleToUi(existing)).toMatchObject({ syncOnlyChanged: true, fullSyncEvery: "day" });
+
+  const saved = mapUiScheduleToDb({ enabled: true, syncOnlyChanged: false, fullSyncEvery: "week" }, existing);
+  expect(saved).toMatchObject({ syncOnlyChanged: false, fullSyncEvery: "week" });
+  expect(mapDbScheduleToUi(saved)).toMatchObject({ syncOnlyChanged: false, fullSyncEvery: "week" });
+
+  // A save that does not carry them keeps the stored values; nonsense is ignored.
+  const kept = mapUiScheduleToDb({ enabled: true, fullSyncEvery: "hour" }, saved);
+  expect(kept).toMatchObject({ syncOnlyChanged: false, fullSyncEvery: "week" });
+  // Stored configs from before #740 read as on and daily.
+  const { syncOnlyChanged: _a, fullSyncEvery: _b, ...old } = existing;
+  expect(mapDbScheduleToUi(old as never)).toMatchObject({ syncOnlyChanged: true, fullSyncEvery: "day" });
+});

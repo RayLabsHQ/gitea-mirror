@@ -11,6 +11,7 @@
  * token) are sent as HTTP basic auth, and handed to the destination for its
  * own fetches.
  */
+import { createHash } from "node:crypto";
 import type { Config } from "@/lib/db/schema";
 import type { GitOrg } from "@/types/organizations";
 import type { GitRepo } from "@/types/Repository";
@@ -47,6 +48,12 @@ export interface GitRemoteInfo {
    * (#734).
    */
   empty?: true;
+  /**
+   * Digest of the refs the server listed: it changes when any branch or tag
+   * moves (#740). Only the first 64 KB of the listing are read, which holds
+   * every ref of a wiki and of most repositories.
+   */
+  refsDigest?: string;
 }
 
 /**
@@ -163,6 +170,23 @@ async function fetchPrefix(
 }
 
 /**
+ * Each "<object id> <ref>" pair of a ref listing, smart or dumb, digested.
+ * The capabilities after the first ref (the server's version among them) are
+ * left out, so a server upgrade does not look like a change.
+ */
+export function refsDigest(body: string): string {
+  const pairs: string[] = [];
+  const pattern = /([0-9a-f]{40,72})[ \t]((?:HEAD|refs\/)[^\s\0]*)/g;
+  for (let match = pattern.exec(body); match; match = pattern.exec(body)) {
+    // A smart listing puts a 4 digit length (and before the first ref a
+    // flush, 0000) in front of the id: SHA-1 ids are 40 digits, SHA-256 64.
+    const id = match[1].length >= 64 ? match[1].slice(-64) : match[1].slice(-40);
+    pairs.push(`${id} ${match[2]}`);
+  }
+  return createHash("sha256").update(pairs.join("\n")).digest("hex").slice(0, 32);
+}
+
+/**
  * Ask one clone URL for its refs, the way `git ls-remote` starts. `info` is
  * null when no repository answers there.
  */
@@ -181,6 +205,7 @@ export async function probeGitRemote(
   const info = parseRefAdvertisement(body, contentType);
   // 200 with something that is not a ref listing: no repository here.
   if (!info) return { status: 404, info: null };
+  info.refsDigest = refsDigest(body);
 
   // An empty repository has no branch for HEAD to name.
   if (!info.defaultBranch && !info.empty) {

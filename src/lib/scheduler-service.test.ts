@@ -254,6 +254,11 @@ const mockListOrganizationRepositories = mock(async (name: string) =>
 );
 const mockMirrorRepositoryToDestination = mock(async () => {});
 const mockSyncRepositoryOnDestination = mock(async () => {});
+const planEverything = async ({ rows }: { rows: any[] }) => ({
+  toSync: rows.map((repo) => ({ repo, plan: { steps: new Set(["code", "other"]) }, full: true })),
+  skipped: [] as any[],
+});
+const mockPlanChangedRepositories = mock(planEverything);
 const mockCreateSourceProviderFromSource = mock(() => ({
   listRepositories: mockListRepositories,
   listStarredRepositories: mockListStarredRepositories,
@@ -368,6 +373,12 @@ if (isChild) {
     recheckMirrorsOfPrivateSources: mock(async () => {
       unsyncedMirrorChecks++;
     }),
+  }));
+
+  // Planning has its own tests (scheduled-change-detection.test.ts). By
+  // default everything syncs in full, as before #740.
+  mock.module("@/lib/scheduled-change-detection", () => ({
+    planChangedRepositories: mockPlanChangedRepositories,
   }));
 
   mock.module("@/lib/mirror-dispatch", () => ({
@@ -974,6 +985,104 @@ describe.skipIf(!isChild)("Scheduler rate limit gate (#437)", () => {
     expect(mockSyncRepositoryOnDestination).toHaveBeenCalledTimes(2);
     expect(consoleLines.some((line) => line.includes("rate limited until"))).toBe(false);
     expect(consoleLines.some((line) => line.includes("Completed scheduled sync for user user-1"))).toBe(true);
+  });
+});
+
+describe.skipIf(!isChild)("Scheduler change detection (#740)", () => {
+  let consoleLines: string[];
+
+  beforeEach(() => {
+    consoleLines = [];
+    const capture = mock((...args: unknown[]) => {
+      consoleLines.push(args.map((arg) => (typeof arg === "string" ? arg : String(arg))).join(" "));
+    }) as any;
+    console.log = capture;
+    console.warn = capture;
+    console.error = capture;
+
+    configRows = [makeSchedulerConfig()];
+    orgRows = [];
+    repoRows = [];
+    poolRows = [];
+    configUpdates = [];
+    sourceRows = [publicOnlySource];
+    personalRepoListings = [];
+    starredRepoListings = [];
+    mockSyncRepositoryOnDestination.mockClear();
+    mockPlanChangedRepositories.mockClear();
+    mockPlanChangedRepositories.mockImplementation(planEverything);
+    clearAllRateLimits();
+  });
+
+  test("only the repositories that changed are synced, each with its plan", async () => {
+    poolRows = [makeSyncRow("alpha"), makeSyncRow("beta"), makeSyncRow("gamma")];
+    const issuesOnly = { steps: new Set(["issues"]) };
+    mockPlanChangedRepositories.mockImplementation(async ({ rows }: { rows: any[] }) => ({
+      toSync: [{ repo: rows[1], plan: issuesOnly, full: false }],
+      skipped: [rows[0], rows[2]],
+    }));
+
+    await schedulerLoop();
+
+    expect(mockPlanChangedRepositories).toHaveBeenCalledTimes(1);
+    expect(mockSyncRepositoryOnDestination).toHaveBeenCalledTimes(1);
+    const args = (mockSyncRepositoryOnDestination.mock.calls[0] as any[])[0];
+    expect(args.repository.name).toBe("beta");
+    expect(args.plan).toBe(issuesOnly);
+    expect(
+      consoleLines.some((line) =>
+        line.includes("2 of 3 repositories did not change since their last sync; syncing 1 (0 in full, 1 in part)")
+      )
+    ).toBe(true);
+  });
+
+  test("a run where nothing changed syncs nothing and still completes", async () => {
+    poolRows = [makeSyncRow("alpha")];
+    mockPlanChangedRepositories.mockImplementation(async ({ rows }: { rows: any[] }) => ({ toSync: [], skipped: rows }));
+
+    await schedulerLoop();
+
+    expect(mockSyncRepositoryOnDestination).not.toHaveBeenCalled();
+    expect(consoleLines.some((line) => line.includes("Syncing"))).toBe(false);
+    expect(consoleLines.some((line) => line.includes("Completed scheduled sync for user user-1"))).toBe(true);
+  });
+
+  test("when planning fails, everything syncs in full", async () => {
+    poolRows = [makeSyncRow("alpha"), makeSyncRow("beta")];
+    mockPlanChangedRepositories.mockImplementation(async () => {
+      throw new Error("database is locked");
+    });
+
+    await schedulerLoop();
+
+    expect(mockSyncRepositoryOnDestination).toHaveBeenCalledTimes(2);
+    for (const call of mockSyncRepositoryOnDestination.mock.calls as any[][]) expect(call[0].plan).toBeUndefined();
+    expect(
+      consoleLines.some((line) => line.includes("Could not check which repositories changed, so all of them are synced: database is locked"))
+    ).toBe(true);
+  });
+
+  test("turned off, every repository syncs in full without planning", async () => {
+    configRows = [{ ...makeSchedulerConfig(), scheduleConfig: { enabled: true, interval: "1h", syncOnlyChanged: false } }];
+    poolRows = [makeSyncRow("alpha"), makeSyncRow("beta")];
+
+    await schedulerLoop();
+
+    expect(mockPlanChangedRepositories).not.toHaveBeenCalled();
+    expect(mockSyncRepositoryOnDestination).toHaveBeenCalledTimes(2);
+  });
+
+  test("a schedule more often than hourly runs hourly, with one warning", async () => {
+    configRows = [{ ...makeSchedulerConfig(), scheduleConfig: { enabled: true, interval: "15m" } }];
+    const before = Date.now();
+
+    await schedulerLoop();
+
+    const nextRun = configUpdates.find((update) => update.scheduleConfig?.nextRun)?.scheduleConfig.nextRun as Date;
+    expect(nextRun.getTime() - before).toBeGreaterThanOrEqual(60 * 60 * 1000 - 1000);
+    expect(
+      consoleLines.filter((line) => line.includes('Scheduled syncs run at most once an hour, so the schedule "15m" runs hourly'))
+    ).toHaveLength(1);
   });
 });
 

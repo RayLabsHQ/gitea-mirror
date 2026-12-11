@@ -1,3 +1,4 @@
+import { parseChangeDetectionState, type ChangeDetectionState } from "@/lib/change-detection";
 import { parseRetryWaits, type RetryWaits } from "@/lib/retry-wait";
 
 interface MetadataComponentsState {
@@ -144,6 +145,11 @@ export interface RepositoryMetadataState {
    * When the mirror is found elsewhere, they are pointed at it.
    */
   linksLocation?: string;
+  /**
+   * The steps of a sync that succeeded and when (#740): scheduled syncs skip
+   * the ones whose source signal has not moved since.
+   */
+  changeDetection?: ChangeDetectionState;
 }
 
 /**
@@ -534,6 +540,8 @@ export function parseRepositoryMetadataState(
   if (typeof parsed.wikiMissingNoticedAt === "string") base.wikiMissingNoticedAt = parsed.wikiMissingNoticedAt;
   if (typeof parsed.uploadsCheckedAt === "string") base.uploadsCheckedAt = parsed.uploadsCheckedAt;
   if (typeof parsed.linksLocation === "string" && parsed.linksLocation) base.linksLocation = parsed.linksLocation;
+  const changeDetection = parseChangeDetectionState(parsed.changeDetection);
+  if (changeDetection) base.changeDetection = changeDetection;
   if (parsed.uploadsRetry && typeof parsed.uploadsRetry === "object") {
     const ids = (value: unknown) =>
       Array.isArray(value) ? value.filter((id): id is number => Number.isInteger(id) && id > 0) : [];

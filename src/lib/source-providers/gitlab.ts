@@ -15,6 +15,7 @@ import {
   sourceFetch,
   stripGitSuffix,
   toDate,
+  toOptionalDate,
   withQuery,
 } from "./http";
 import type {
@@ -191,6 +192,7 @@ export function mapGitLabProject(
     importedAt: new Date(),
     createdAt: toDate(project.created_at),
     updatedAt: toDate(project.last_activity_at ?? project.updated_at),
+    sourcePushedAt: toOptionalDate(project.last_activity_at),
 
     sourceProvider: "gitlab",
     sourceUrl: connection.url,

@@ -27,6 +27,7 @@
 import { eq, inArray, sql } from "drizzle-orm";
 import { db, repositories } from "@/lib/db";
 import type { Config } from "@/types/config";
+import { noteSourceActivity } from "@/lib/change-detection";
 import { createMirrorJob } from "@/lib/helpers";
 import { isRateLimitError } from "@/lib/rate-limit-gate";
 import { repositoryIdentityKey, repositorySourceColumns } from "@/lib/repo-utils";
@@ -41,6 +42,8 @@ export interface ListedVisibility {
   isPrivate: boolean;
   visibility?: string | null;
   sourceRepoId?: string | null;
+  /** The source's last push, in ms, when the listing says (#740). */
+  pushedAt?: number | null;
 }
 
 /** The stored side of the comparison. */
@@ -87,11 +90,20 @@ function listedVisibility(listed: ListedVisibility): VisibilityChange["visibilit
   return "public";
 }
 
+/** A tracked row a listing names, with what the listing says about it. */
+export interface TrackedMatch<Row> {
+  row: Row;
+  isPrivate: boolean;
+  visibility: VisibilityChange["visibility"];
+  sourceRepoId: string | null;
+  pushedAt: number | null;
+}
+
 /** Each tracked row a listing names, with what the listing says about it. */
 export function matchTrackedToListing<Row extends TrackedVisibility>(
   tracked: Row[],
   listed: ListedVisibility[]
-): Array<{ row: Row; isPrivate: boolean; visibility: VisibilityChange["visibility"]; sourceRepoId: string | null }> {
+): Array<TrackedMatch<Row>> {
   const listedByKey = new Map<string, ListedVisibility>();
   for (const repo of listed) {
     listedByKey.set(
@@ -104,12 +116,18 @@ export function matchTrackedToListing<Row extends TrackedVisibility>(
     );
   }
 
-  const matches: Array<{ row: Row; isPrivate: boolean; visibility: VisibilityChange["visibility"]; sourceRepoId: string | null }> = [];
+  const matches: Array<TrackedMatch<Row>> = [];
   for (const row of tracked) {
     const now = listedByKey.get(repositoryIdentityKey(row));
     if (!now) continue;
     const visibility = listedVisibility(now);
-    matches.push({ row, isPrivate: visibility !== "public", visibility, sourceRepoId: now.sourceRepoId ?? null });
+    matches.push({
+      row,
+      isPrivate: visibility !== "public",
+      visibility,
+      sourceRepoId: now.sourceRepoId ?? null,
+      pushedAt: now.pushedAt ?? null,
+    });
   }
   return matches;
 }
@@ -167,6 +185,9 @@ export async function refreshTrackedVisibility(
       .filter(({ row, sourceRepoId }) => sourceRepoId && row.sourceRepoId !== sourceRepoId)
       .map(({ row, sourceRepoId }) => ({ id: row.id, sourceRepoId: sourceRepoId! }))
   );
+  // Scheduled syncs skip what the source did not change (#740).
+  const seenAt = Date.now();
+  for (const { row, pushedAt } of matches) noteSourceActivity(row.id, pushedAt, seenAt);
   const changes: VisibilityChange[] = [];
   for (const { row, isPrivate, visibility } of matches) {
     if (row.isPrivate === isPrivate && row.visibility === visibility) {
@@ -281,6 +302,7 @@ export function toListedVisibility(repo: GitRepo): ListedVisibility {
     isPrivate: repo.isPrivate,
     visibility: repo.visibility,
     sourceRepoId: repo.sourceRepoId ?? null,
+    pushedAt: repo.sourcePushedAt ? new Date(repo.sourcePushedAt).getTime() : null,
   };
 }
 

@@ -518,6 +518,7 @@ mock.module("@/lib/repo-backup", () => ({
 import {
   getGiteaRepoInfo,
   getOrCreateGiteaOrgEnhanced,
+  sameMirrorInterval,
   syncGiteaRepoEnhanced as realSyncGiteaRepoEnhanced,
   transferGiteaRepo,
 } from "./gitea-enhanced";
@@ -2009,6 +2010,124 @@ describe("Enhanced Gitea Operations", () => {
         const record = storedRequest();
         expect(record.mirrorUpdatedBefore).toBe(ranAt);
         expect(Date.parse(record.requestedAt)).toBeGreaterThan(Date.parse(requestedAt));
+      });
+    });
+
+    describe("change detection (#740)", () => {
+      const cdConfig = {
+        userId: "user123",
+        githubConfig: { username: "testuser", token: "github-token", privateRepositories: false, mirrorStarred: true },
+        giteaConfig: {
+          url: "https://gitea.example.com",
+          token: "encrypted-token",
+          defaultOwner: "testuser",
+          mirrorMetadata: true,
+          mirrorIssues: true,
+          mirrorPullRequests: true,
+          mirrorReleases: true,
+        },
+      } as unknown as Partial<Config>;
+      const cdDependencies = {
+        getGiteaRepoOwnerAsync: mockGetGiteaRepoOwnerAsync,
+        mirrorGitHubReleasesToGitea: mockMirrorGitHubReleasesToGitea,
+        mirrorGitRepoIssuesToGitea: mockMirrorGitRepoIssuesToGitea,
+        mirrorGitRepoPullRequestsToGitea: mockMirrorGitRepoPullRequestsToGitea,
+        mirrorGitRepoLabelsToGitea: mockMirrorGitRepoLabelsToGitea,
+        mirrorGitRepoMilestonesToGitea: mockMirrorGitRepoMilestonesToGitea,
+        syncRepositoryMetadataToGitea: mockSyncRepositoryMetadataToGitea,
+      };
+      const cdRepository = (): Repository => ({
+        id: "repo-cd", name: "test-repo", fullName: "ceph/test-repo", owner: "ceph",
+        cloneUrl: "https://github.com/ceph/test-repo.git", isPrivate: false, isStarred: true,
+        status: repoStatusEnum.parse("synced"), visibility: "public", userId: "user123",
+        mirroredLocation: "starred/test-repo", createdAt: new Date(), updatedAt: new Date(),
+        metadata: null,
+      } as Repository);
+      const mirrorSyncPosts = () =>
+        mockHttpPost.mock.calls.filter((call) => String(call[0]).includes("/mirror-sync"));
+      const storedState = () => {
+        const successUpdate = dbUpdateSetCalls.find((data) => "lastMirrored" in data);
+        return JSON.parse(successUpdate.metadata).changeDetection;
+      };
+
+      test("a plan without the code step asks for no pull and no snapshot", async () => {
+        mockShouldCreatePreSyncBackup = true;
+        const result = await syncGiteaRepoEnhanced(
+          { config: cdConfig, repository: cdRepository(), plan: { steps: new Set(["issues"]) } },
+          cdDependencies
+        );
+        expect(result).toEqual({ pulled: false, steps: ["issues"] });
+        expect(mirrorSyncPosts()).toHaveLength(0);
+        expect(mockCreatePreSyncBundleBackup).not.toHaveBeenCalled();
+        expect(mockMirrorGitRepoIssuesToGitea).toHaveBeenCalledTimes(1);
+        expect(mockMirrorGitRepoPullRequestsToGitea).not.toHaveBeenCalled();
+        expect(mockMirrorGitHubReleasesToGitea).not.toHaveBeenCalled();
+        // Description and topics follow the code or the full sync.
+        expect(mockSyncRepositoryMetadataToGitea).not.toHaveBeenCalled();
+
+        const job = mockCreateMirrorJob.mock.calls.map((call: any[]) => call[0]).find((j: any) => j.status === "synced");
+        expect(job.message).toBe("Synced issues for repository: test-repo");
+        const state = storedState();
+        expect(Object.keys(state.steps)).toEqual(["issues"]);
+      });
+
+      test("a plan with the code step pulls and records the wiki refs it was given", async () => {
+        await syncGiteaRepoEnhanced(
+          {
+            config: cdConfig,
+            repository: cdRepository(),
+            plan: { steps: new Set(["code"]), signals: { wiki: "digest-1" } },
+          },
+          cdDependencies
+        );
+        expect(mirrorSyncPosts()).toHaveLength(1);
+        expect(mockMirrorGitRepoIssuesToGitea).not.toHaveBeenCalled();
+        expect(storedState().steps.code).toEqual({ at: expect.any(String), signal: "digest-1" });
+      });
+
+      test("a failed step is forgotten so the next run tries it again, the others are kept", async () => {
+        mockMirrorGitRepoIssuesToGitea.mockImplementationOnce(() => Promise.reject(new Error("boom")));
+        await syncGiteaRepoEnhanced(
+          { config: cdConfig, repository: cdRepository(), plan: { steps: new Set(["issues", "pullRequests", "releases"]) } },
+          cdDependencies
+        );
+        const steps = storedState().steps;
+        expect(steps.issues).toBeUndefined();
+        expect(steps.pullRequests).toBeDefined();
+        expect(steps.releases).toBeDefined();
+      });
+
+      test("a sync without a plan (manual, or before #740) records every step", async () => {
+        await syncGiteaRepoEnhanced({ config: cdConfig, repository: cdRepository() }, cdDependencies);
+        expect(mirrorSyncPosts()).toHaveLength(1);
+        expect(Object.keys(storedState().steps).sort()).toEqual(
+          ["code", "discussions", "images", "issues", "other", "pullRequests", "releases"]
+        );
+      });
+
+      test("reads Gitea's Go durations when comparing intervals", () => {
+        expect(sameMirrorInterval("8h0m0s", "8h")).toBe(true);
+        expect(sameMirrorInterval("1h30m0s", "90m")).toBe(true);
+        expect(sameMirrorInterval("24h0m0s", "8h")).toBe(false);
+        // Anything unreadable is sent again, as before.
+        expect(sameMirrorInterval(undefined, "8h")).toBe(false);
+        expect(sameMirrorInterval("0s", "0")).toBe(false);
+      });
+
+      test("the mirror interval is only sent when Gitea holds another one", async () => {
+        const intervalPatches = () =>
+          mockHttpPatch.mock.calls.filter(([, body]) => (body as any)?.mirror_interval !== undefined);
+        await syncGiteaRepoEnhanced({ config: cdConfig, repository: cdRepository() }, cdDependencies);
+        expect(intervalPatches()).toHaveLength(0);
+
+        await syncGiteaRepoEnhanced(
+          {
+            config: { ...cdConfig, giteaConfig: { ...cdConfig.giteaConfig, mirrorInterval: "12h" } } as Partial<Config>,
+            repository: cdRepository(),
+          },
+          cdDependencies
+        );
+        expect(intervalPatches()).toHaveLength(1);
       });
     });
 

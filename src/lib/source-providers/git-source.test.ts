@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import {
   GitSourceProvider,
   parseRefAdvertisement,
+  refsDigest,
   resolveGitRepositoryPath,
 } from "./git-source";
 import { createSourceProvider, SourceApiError } from "./index";
@@ -329,5 +330,35 @@ describe("GitSourceProvider.testConnection", () => {
       REAL_FETCH
     );
     await expect(dead.testConnection()).rejects.toThrow();
+  });
+});
+
+describe("refsDigest", () => {
+  const smart = (head: string, tag: string, caps = "multi_ack agent=git/2.47.0") =>
+    `001e# service=git-upload-pack\n0000` +
+    `00a0${head} HEAD\0${caps}\n` +
+    `003f${head} refs/heads/main\n` +
+    `0041${tag} refs/tags/v1.0\n0000`;
+
+  test("covers every ref and leaves out the capabilities", () => {
+    const digest = refsDigest(smart("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"));
+    expect(digest).toHaveLength(32);
+    // A server upgrade changes the capabilities only.
+    expect(refsDigest(smart("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "agent=git/2.48.1"))).toBe(digest);
+    // A new commit on a branch, or a moved tag, changes it.
+    expect(refsDigest(smart("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"))).not.toBe(digest);
+    expect(refsDigest(smart("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"))).not.toBe(digest);
+  });
+
+  test("reads the dumb protocol, and SHA-256 ids, the same way", () => {
+    const dumb = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\tHEAD\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\trefs/heads/main\nbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\trefs/tags/v1.0\n";
+    expect(refsDigest(dumb)).toBe(refsDigest(smart("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")));
+    const sha256 = `0000` + `00b0cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc HEAD\0agent=git/2.47.0\n` + `0050cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc refs/heads/main\n`;
+    expect(refsDigest(sha256)).toBe(refsDigest("cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\tHEAD\ncccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\trefs/heads/main\n"));
+  });
+
+  test("an empty repository has a digest of its own", () => {
+    expect(refsDigest("001e# service=git-upload-pack\n0000")).toBe(refsDigest(""));
+    expect(refsDigest("")).not.toBe(refsDigest(smart("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")));
   });
 });

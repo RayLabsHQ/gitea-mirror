@@ -115,6 +115,13 @@ export interface GitRepo {
   importedAt: Date;
   createdAt: Date;
   updatedAt: Date;
+  /**
+   * When the source last got a push, as its listing says: GitHub and Gitee
+   * `pushed_at`, GitLab `last_activity_at`, Gitea and Forgejo `updated_at`.
+   * Scheduled syncs skip repositories it has not moved for (#740). Not
+   * stored; absent when the source does not say.
+   */
+  sourcePushedAt?: Date;
 }
 
 export interface AddRepositoriesApiRequest {

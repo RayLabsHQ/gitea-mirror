@@ -3,9 +3,11 @@ import {
   buildClockCronExpression,
   getNextCronOccurrence,
   getNextScheduledRun,
+  enforceMinimumSchedule,
   isCronExpression,
   normalizeTimezone,
   parseClockCronExpression,
+  runsMoreThanHourly,
 } from "./schedule-utils";
 
 test("isCronExpression - detects 5-part cron expressions", () => {
@@ -62,4 +64,26 @@ test("getNextScheduledRun - handles interval and cron schedules", () => {
 test("normalizeTimezone - falls back to UTC for invalid values", () => {
   expect(normalizeTimezone("Invalid/Zone")).toBe("UTC");
   expect(normalizeTimezone("Asia/Kolkata")).toBe("Asia/Kolkata");
+});
+
+test("runsMoreThanHourly reads intervals by length and cron by its minute field", () => {
+  expect(runsMoreThanHourly("1h")).toBe(false);
+  expect(runsMoreThanHourly("3600")).toBe(false);
+  expect(runsMoreThanHourly(3600)).toBe(false);
+  expect(runsMoreThanHourly("8h")).toBe(false);
+  expect(runsMoreThanHourly("30m")).toBe(true);
+  expect(runsMoreThanHourly(1800)).toBe(true);
+  expect(runsMoreThanHourly("0 2 * * *")).toBe(false);
+  expect(runsMoreThanHourly("0 * * * *")).toBe(false);
+  expect(runsMoreThanHourly("15 */6 * * *")).toBe(false);
+  expect(runsMoreThanHourly("*/15 * * * *")).toBe(true);
+  expect(runsMoreThanHourly("0,30 9 * * *")).toBe(true);
+  expect(runsMoreThanHourly("* * * * *")).toBe(true);
+});
+
+test("enforceMinimumSchedule raises anything more often than hourly to 1h (#740)", () => {
+  expect(enforceMinimumSchedule("30m")).toEqual({ schedule: "1h", raised: true });
+  expect(enforceMinimumSchedule("*/5 * * * *")).toEqual({ schedule: "1h", raised: true });
+  expect(enforceMinimumSchedule("0 2 * * *")).toEqual({ schedule: "0 2 * * *", raised: false });
+  expect(enforceMinimumSchedule("3600")).toEqual({ schedule: "3600", raised: false });
 });

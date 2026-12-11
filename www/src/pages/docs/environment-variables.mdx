@@ -218,7 +218,7 @@ Seeded variables: written into the configuration on the first start, then only w
 | Variable | Default | Description |
 | --- | --- | --- |
 | `SCHEDULE_ENABLED` | `false` | Enable automatic mirroring. Also enabled implicitly whenever `SCHEDULE_INTERVAL`, `GITEA_MIRROR_INTERVAL`, or `DELAY` is set. |
-| `SCHEDULE_INTERVAL` | `3600` | Interval between syncs. Accepts a duration string (`30m`, `8h`, `7d`), a five-field cron expression (`0 2 * * *`), or a plain number of seconds. |
+| `SCHEDULE_INTERVAL` | `0 22 * * *` | When scheduled syncs run. Accepts a duration string (`8h`, `7d`), a five-field cron expression (`0 2 * * *`), or a plain number of seconds. At most once an hour: a schedule that runs more often, like `30m` or `*/15 * * * *`, runs hourly. |
 | `DELAY` | none | Legacy alias for `SCHEDULE_INTERVAL`, in seconds. `SCHEDULE_INTERVAL` takes precedence. |
 | `SCHEDULE_TIMEZONE` | `UTC` | Timezone used to evaluate cron expressions. `TZ` does not change it. |
 | `SCHEDULE_CONCURRENT` | `false` | Sync the repositories within one batch at the same time instead of one after another. |
@@ -231,8 +231,10 @@ Seeded variables: written into the configuration on the first start, then only w
 | --- | --- | --- |
 | `AUTO_IMPORT_REPOS` | `true` | Discover and import newly created repositories on the source during scheduled syncs, including the first run after startup. Set to `false` to disable. Same as the **Auto-import new repositories** switch on the Automation tab. |
 | `AUTO_MIRROR_REPOS` | `false` | Mirror newly imported repositories automatically, without a manual "Mirror All". Same as the **Auto-mirror new repositories** switch on the Automation tab. |
-| `SCHEDULE_ONLY_MIRROR_UPDATED` | `false` | Skip repositories mirrored within the last `SCHEDULE_UPDATE_INTERVAL`. It does not check the source for changes. |
-| `SCHEDULE_UPDATE_INTERVAL` | `86400000` | With `SCHEDULE_ONLY_MIRROR_UPDATED`, how recently a repository must have been mirrored to be skipped, in milliseconds. |
+| `SCHEDULE_SYNC_ONLY_CHANGED` | `true` | Each scheduled sync first checks the source and syncs only what changed since the last sync: the code after a push, and issues, pull requests, discussions, releases and container images when they changed. Set to `false` to sync everything every time. Same as the **Only sync what changed** switch on the Automation tab. |
+| `SCHEDULE_FULL_SYNC_EVERY` | `day` | With `SCHEDULE_SYNC_ONLY_CHANGED`, how often every repository still gets a full sync: `day` or `week`. Same as **Full sync** on the Automation tab. |
+| `SCHEDULE_ONLY_MIRROR_UPDATED` | none | Retired: `SCHEDULE_SYNC_ONLY_CHANGED` replaced it. The log says so while it is set. |
+| `SCHEDULE_UPDATE_INTERVAL` | none | Retired with `SCHEDULE_ONLY_MIRROR_UPDATED`. |
 | `SCHEDULE_SKIP_RECENTLY_MIRRORED` | `true` | Skip repositories mirrored very recently. |
 | `SCHEDULE_RECENT_THRESHOLD` | `3600000` | What counts as recent, in milliseconds. |
 

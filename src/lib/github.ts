@@ -651,6 +651,7 @@ export async function getGithubRepositories({
       importedAt: new Date(),
       createdAt: repo.created_at ? new Date(repo.created_at) : new Date(),
       updatedAt: repo.updated_at ? new Date(repo.updated_at) : new Date(),
+      sourcePushedAt: repo.pushed_at ? new Date(repo.pushed_at) : undefined,
     });
 
     if (onListed) await onListed(repos.map(toGitRepo), { complete: includeCollab });
@@ -994,6 +995,7 @@ export async function getGithubStarredRepositories({
       importedAt: new Date(),
       createdAt: repo.created_at ? new Date(repo.created_at) : new Date(),
       updatedAt: repo.updated_at ? new Date(repo.updated_at) : new Date(),
+      sourcePushedAt: repo.pushed_at ? new Date(repo.pushed_at) : undefined,
     }));
   } catch (error) {
     throw new Error(
@@ -1155,6 +1157,7 @@ export async function getGithubOrganizationRepositories({
       importedAt: new Date(),
       createdAt: repo.created_at ? new Date(repo.created_at) : new Date(),
       updatedAt: repo.updated_at ? new Date(repo.updated_at) : new Date(),
+      sourcePushedAt: repo.pushed_at ? new Date(repo.pushed_at) : undefined,
     }));
   } catch (error) {
     throw new Error(

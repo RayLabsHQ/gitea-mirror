@@ -434,6 +434,48 @@ export function AutomationSettings({
                   }
                 />
               </CardSection>
+              <CardDivider />
+              <CardSection>
+                {/* Change detection (#740): on unless turned off. */}
+                <SwitchRow
+                  label={t("syncOnlyChanged")}
+                  description={t("syncOnlyChangedDescription")}
+                  info={t("syncOnlyChangedInfo")}
+                  checked={scheduleConfig.syncOnlyChanged !== false}
+                  onCheckedChange={(checked) =>
+                    onScheduleChange({ ...scheduleConfig, syncOnlyChanged: checked })
+                  }
+                />
+                {scheduleConfig.syncOnlyChanged !== false && (
+                  <OptionRow
+                    label={t("fullSync")}
+                    description={t("fullSyncDescription")}
+                    info={t("fullSyncInfo")}
+                    right={
+                      <Select
+                        value={scheduleConfig.fullSyncEvery === "week" ? "week" : "day"}
+                        onValueChange={(value) =>
+                          onScheduleChange({
+                            ...scheduleConfig,
+                            fullSyncEvery: value === "week" ? "week" : "day",
+                          })
+                        }
+                      >
+                        <SelectTrigger
+                          aria-label={t("fullSync")}
+                          className="w-full @min-[24rem]/row:w-[150px]"
+                        >
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="day">{t("fullSyncEveryDay")}</SelectItem>
+                          <SelectItem value="week">{t("fullSyncEveryWeek")}</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    }
+                  />
+                )}
+              </CardSection>
             </>
           )}
         </SettingsCard>

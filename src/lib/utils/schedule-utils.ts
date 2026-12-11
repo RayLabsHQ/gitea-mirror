@@ -418,3 +418,40 @@ export function parseClockCronExpression(
     frequencyHours: expectedDelta,
   };
 }
+
+/**
+ * Scheduled syncs run at most once an hour. More often costs a sync of every
+ * repository each time for almost nothing new, and with change detection
+ * (#740) an hour already picks up a push within the hour.
+ */
+export const MIN_SCHEDULE_INTERVAL_MS = 60 * 60 * 1000;
+
+/** What a schedule that runs more often is raised to. */
+export const MIN_SCHEDULE_INTERVAL = "1h";
+
+/**
+ * Whether a schedule runs more often than once an hour. An interval, by its
+ * length; a cron expression, when its minute field names more than one
+ * minute: with a single minute, two runs are always at least an hour apart.
+ * Null when the schedule cannot be read.
+ */
+export function runsMoreThanHourly(schedule: string | number): boolean | null {
+  try {
+    if (isCronExpression(schedule)) return parseCronExpression(schedule).minute.values.size > 1;
+    return parseInterval(schedule) < MIN_SCHEDULE_INTERVAL_MS;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The schedule to run: the one given, or hourly when it would run more often
+ * than once an hour. A schedule that cannot be read is returned as is, for
+ * the caller's own error handling.
+ */
+export function enforceMinimumSchedule(
+  schedule: string | number
+): { schedule: string | number; raised: boolean } {
+  if (runsMoreThanHourly(schedule) !== true) return { schedule, raised: false };
+  return { schedule: MIN_SCHEDULE_INTERVAL, raised: true };
+}

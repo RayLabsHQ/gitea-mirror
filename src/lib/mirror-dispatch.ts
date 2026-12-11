@@ -9,6 +9,7 @@
  */
 import type { Octokit } from "@octokit/rest";
 import type { Config, Repository } from "@/lib/db/schema";
+import type { SyncPlan } from "@/lib/change-detection";
 import { usesPushEngine } from "@/lib/destination-connection";
 import { withRepositoryLog } from "@/lib/log-context";
 import { leaveRepositoryQueue } from "@/lib/repository-queue";
@@ -26,6 +27,8 @@ export interface MirrorRepositoryArgs {
 export interface SyncRepositoryArgs {
   config: Partial<Config>;
   repository: Repository;
+  /** The steps a scheduled sync runs (#740). Push targets only have the code. */
+  plan?: SyncPlan;
 }
 
 export interface MirrorDispatchDeps {
@@ -64,13 +67,13 @@ export function createMirrorDispatcher(deps: MirrorDispatchDeps) {
         return deps.giteaMirror({ config, octokit, repository });
       });
     },
-    async sync({ config, repository }: SyncRepositoryArgs): Promise<unknown> {
+    async sync({ config, repository, plan }: SyncRepositoryArgs): Promise<unknown> {
       leaveRepositoryQueue(config.userId, repository.id);
       return withRepositoryLog(repository.fullName, () => {
         if (resolveMirrorTransport(config) === "push") {
           return deps.push({ config, repository, mode: "sync" });
         }
-        return deps.giteaSync({ config, repository });
+        return deps.giteaSync(plan ? { config, repository, plan } : { config, repository });
       });
     },
   };
@@ -93,9 +96,9 @@ const defaultDispatcher = createMirrorDispatcher({
     }
     return gitea.mirrorGitHubOrgRepoToGiteaOrg({ config, octokit, repository, orgName });
   },
-  giteaSync: async ({ config, repository }) => {
+  giteaSync: async ({ config, repository, plan }) => {
     const { syncGiteaRepo } = await import("@/lib/gitea");
-    return syncGiteaRepo({ config, repository });
+    return syncGiteaRepo({ config, repository, plan });
   },
 });
 

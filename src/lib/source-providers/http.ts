@@ -270,6 +270,13 @@ export function withQuery(
 }
 
 /** Coerce an API timestamp to a Date, falling back to now. */
+/** A date from an API field, or undefined when it is missing or unreadable. */
+export function toOptionalDate(value: unknown): Date | undefined {
+  if (typeof value !== "string" && typeof value !== "number") return undefined;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? undefined : date;
+}
+
 export function toDate(value: unknown): Date {
   if (typeof value === "string" || typeof value === "number") {
     const date = new Date(value);

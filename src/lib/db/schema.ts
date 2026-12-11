@@ -284,8 +284,13 @@ export const scheduleConfigSchema = z.object({
   notifyOnSuccess: z.boolean().default(false),
   logLevel: z.enum(["error", "warn", "info", "debug"]).default("info"),
   timezone: z.string().default("UTC"),
+  // Replaced by syncOnlyChanged (#740); kept so stored configs still parse.
   onlyMirrorUpdated: z.boolean().default(false),
   updateInterval: z.number().default(86400000),
+  // Scheduled syncs skip what did not change on the source (#740), with a
+  // full sync of every repository at least once a day or week.
+  syncOnlyChanged: z.boolean().default(true),
+  fullSyncEvery: z.enum(["day", "week"]).default("day"),
   skipRecentlyMirrored: z.boolean().default(true),
   recentThreshold: z.number().default(3600000),
   autoImport: z.boolean().default(true),

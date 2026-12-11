@@ -1,0 +1,385 @@
+/**
+ * Scheduled syncs skip what has not changed on the source (#740).
+ *
+ * A sync of one repository is a handful of steps: the code (force-push check,
+ * snapshot, asking the destination to pull), releases, issues, pull requests,
+ * discussions, container images and the rest. Each step has a signal on the
+ * source that moves when there is something new for it: the last push, the
+ * newest update among issues, a fingerprint of the newest releases. A
+ * scheduled run looks at those signals and runs only the steps whose signal
+ * moved since the step last succeeded; a repository with none is not synced
+ * at all.
+ *
+ * Nothing is skipped on a guess:
+ * - a step without a usable signal in this run runs;
+ * - a step that failed is forgotten, so it runs again next time;
+ * - a step with unfinished work (an interrupted pass, items waiting for a
+ *   retry) runs;
+ * - every step runs at least once a day (or week): the full sync, which also
+ *   covers what no signal shows, such as a renamed label;
+ * - a change to the repository's mirror options, its destination or the app
+ *   version syncs everything;
+ * - after the destination was asked to pull, the next run checks that it did
+ *   before it counts the code as up to date (`awaitingPull`).
+ *
+ * Manual syncs, retries, and failed or pending repositories always sync in
+ * full.
+ */
+import { createHash } from "node:crypto";
+import { appVersion } from "@/lib/app-version";
+import type { ResolvedMirrorOptions } from "@/lib/utils/mirror-overrides";
+
+export const SYNC_STEPS = [
+  "code",
+  "releases",
+  "issues",
+  "pullRequests",
+  "discussions",
+  "images",
+  "other",
+] as const;
+
+export type SyncStep = (typeof SYNC_STEPS)[number];
+
+/** What is recorded when one step succeeded. */
+export interface ChangeDetectionStepState {
+  /** When the run that synced it started. */
+  at: string;
+  /** The fingerprint it synced, for steps whose signal is one (releases, images, the wiki). */
+  signal?: string;
+}
+
+/** Kept in the repository's metadata state. */
+export interface ChangeDetectionState {
+  /** `changeDetectionOptionsKey` of the options the steps below were synced with. */
+  options: string;
+  steps: Partial<Record<SyncStep, ChangeDetectionStepState>>;
+}
+
+/** Which steps one sync runs. A sync without a plan runs all of them. */
+export interface SyncPlan {
+  steps: ReadonlySet<SyncStep>;
+  /** Fingerprints seen before the sync, recorded with the steps that succeed. */
+  signals?: Pick<ChangeSignals, "wiki" | "releases" | "images">;
+}
+
+/** Whether change detection is on for this config: on unless turned off. */
+export function changeDetectionEnabled(config: { scheduleConfig?: unknown } | null | undefined): boolean {
+  return (config?.scheduleConfig as { syncOnlyChanged?: boolean } | undefined)?.syncOnlyChanged !== false;
+}
+
+export function runsStep(plan: SyncPlan | undefined, step: SyncStep): boolean {
+  return !plan || plan.steps.has(step);
+}
+
+/** What the source says about one repository right now. Absent means not known. */
+export interface ChangeSignals {
+  /** Last push, in ms: GitHub `pushed_at`, GitLab `last_activity_at`, Gitea `updated_at`. */
+  pushedAt?: number;
+  /** Digest of the source wiki's refs, when the wiki is mirrored. */
+  wiki?: string;
+  /** Fingerprint of the newest releases. */
+  releases?: string;
+  /** Newest update among issues, in ms. */
+  issuesAt?: number;
+  /** Newest update among pull requests, in ms. */
+  pullRequestsAt?: number;
+  /** Newest update among discussions, in ms. */
+  discussionsAt?: number;
+  /** Fingerprint of the container packages linked to the repository. */
+  images?: string;
+}
+
+/**
+ * How far a timestamp signal may sit before the start of the sync that
+ * covered it and still count as covered. Clock skew between this host and
+ * the source, and a change written just before the sync started, are both
+ * inside it. Running a step again is harmless; the same margin as the
+ * incremental metadata passes.
+ */
+export const CHANGE_SIGNAL_MARGIN_MS = 10 * 60 * 1000;
+
+/**
+ * GitLab moves `last_activity_at` at most once an hour, so activity within an
+ * hour of the last move does not show. A step there counts as covered only
+ * when its sync started more than that after the recorded activity.
+ */
+export const GITLAB_ACTIVITY_LAG_MS = 60 * 60 * 1000;
+
+export function signalLagMs(provider: string | null | undefined): number {
+  return provider === "gitlab" ? GITLAB_ACTIVITY_LAG_MS : 0;
+}
+
+export type FullSyncEvery = "day" | "week";
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+export function fullSyncIntervalMs(every: FullSyncEvery | string | null | undefined): number {
+  return every === "week" ? 7 * DAY_MS : DAY_MS;
+}
+
+/**
+ * A step counts as due for its full sync this much before its interval ends,
+ * so a daily schedule whose run starts a few minutes early still syncs in
+ * full instead of waiting another day.
+ */
+export const FULL_SYNC_DUE_MARGIN_MS = 60 * 60 * 1000;
+
+/** The steps the sync would run for these options and this kind of source. */
+export function enabledSyncSteps(
+  options: Pick<
+    ResolvedMirrorOptions,
+    "mirrorReleases" | "mirrorIssues" | "mirrorPullRequests" | "mirrorDiscussions" | "mirrorContainerImages"
+  >,
+  provider: string | null | undefined
+): Set<SyncStep> {
+  const kind = provider || "github";
+  const steps = new Set<SyncStep>(["code", "other"]);
+  if (options.mirrorReleases && (kind === "github" || kind === "gitea" || kind === "gitee")) {
+    steps.add("releases");
+  }
+  // Issues and pull requests come from GitHub, Gitea, Forgejo and GitLab.
+  const readsIssues = kind === "github" || kind === "gitea" || kind === "gitlab";
+  if (options.mirrorIssues && readsIssues) steps.add("issues");
+  if (options.mirrorPullRequests && readsIssues) steps.add("pullRequests");
+  if (kind === "github") {
+    if (options.mirrorDiscussions) steps.add("discussions");
+    if (options.mirrorContainerImages) steps.add("images");
+  }
+  return steps;
+}
+
+/**
+ * Everything a repository's steps depend on besides the source: its resolved
+ * mirror options, where its mirror is, how the destination is protected, and
+ * the app version, since an update may need every repository synced once
+ * (as #700 did). A different key syncs everything.
+ */
+export function changeDetectionOptionsKey({
+  options,
+  destination,
+  version = appVersion(),
+}: {
+  options: ResolvedMirrorOptions | Record<string, unknown>;
+  destination: Record<string, unknown>;
+  version?: string;
+}): string {
+  return createHash("sha256")
+    .update(stableJson({ options, destination, version }))
+    .digest("hex")
+    .slice(0, 32);
+}
+
+function stableJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(stableJson).join(",")}]`;
+  if (value && typeof value === "object") {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, v]) => v !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${stableJson(v)}`).join(",")}}`;
+  }
+  return JSON.stringify(value ?? null);
+}
+
+export interface PlanInput {
+  /** What the last syncs recorded; absent before the first. */
+  state: ChangeDetectionState | undefined;
+  /** `changeDetectionOptionsKey` now. */
+  optionsKey: string;
+  /** `enabledSyncSteps` now. */
+  enabled: ReadonlySet<SyncStep>;
+  signals: ChangeSignals;
+  /** Whether the wiki is mirrored: then the code also waits on `signals.wiki`. */
+  wiki: boolean;
+  /** `signalLagMs` of the repository's source. */
+  lagMs: number;
+  /** Steps with unfinished work. */
+  pending: ReadonlySet<SyncStep>;
+  /** The destination was asked to pull and has not been seen doing it. */
+  awaitingPull: boolean;
+  now: number;
+  fullSyncEveryMs: number;
+}
+
+export interface PlanResult {
+  steps: Set<SyncStep>;
+  /** Nothing needs the code to run, but the last pull request has to be confirmed first. */
+  verifyPull: boolean;
+  /** Every enabled step runs. */
+  full: boolean;
+  /** Why, for the debug log. */
+  reason: string;
+}
+
+/** The steps a scheduled sync of one repository runs. */
+export function planScheduledSync(input: PlanInput): PlanResult {
+  const { state, enabled } = input;
+  const all = (reason: string): PlanResult => ({ steps: new Set(enabled), verifyPull: false, full: true, reason });
+
+  if (!state) return all("no earlier sync was recorded");
+  if (state.options !== input.optionsKey) return all("its options, destination or the app version changed");
+
+  const steps = new Set<SyncStep>();
+  const reasons: string[] = [];
+  for (const step of enabled) {
+    const why = stepRunReason(step, input);
+    if (why) {
+      steps.add(step);
+      reasons.push(`${step}: ${why}`);
+    }
+  }
+
+  const verifyPull = !steps.has("code") && input.awaitingPull;
+  const full = steps.size === enabled.size;
+  return {
+    steps,
+    verifyPull,
+    full,
+    reason: reasons.length > 0 ? reasons.join("; ") : verifyPull ? "the last pull is not confirmed yet" : "nothing changed",
+  };
+}
+
+/** Why a step runs, or null when it can be skipped. */
+function stepRunReason(step: SyncStep, input: PlanInput): string | null {
+  const recorded = input.state?.steps[step];
+  if (!recorded) return "it has not succeeded since it was last changed or failed";
+  const at = Date.parse(recorded.at);
+  if (!Number.isFinite(at)) return "its record is unreadable";
+  if (input.now - at >= input.fullSyncEveryMs - FULL_SYNC_DUE_MARGIN_MS) return "its full sync is due";
+  if (input.pending.has(step)) return "it has unfinished work";
+
+  const { signals } = input;
+  switch (step) {
+    case "code": {
+      const pushed = movedSince(signals.pushedAt, at, input.lagMs);
+      if (pushed !== false) return pushed === null ? "the last push is not known" : "the source got a push";
+      if (input.wiki) {
+        if (signals.wiki === undefined) return "the wiki could not be checked";
+        if (signals.wiki !== recorded.signal) return "the wiki changed";
+      }
+      return null;
+    }
+    case "releases":
+      return fingerprintReason(signals.releases, recorded.signal, "releases");
+    case "images":
+      return fingerprintReason(signals.images, recorded.signal, "container images");
+    case "issues":
+      return timestampReason(signals.issuesAt, at, input.lagMs, "issues");
+    case "pullRequests":
+      return timestampReason(signals.pullRequestsAt, at, input.lagMs, "pull requests");
+    case "discussions":
+      return timestampReason(signals.discussionsAt, at, input.lagMs, "discussions");
+    case "other":
+      // Labels, milestones, security advisories, the description and topics:
+      // nothing on the source says when they change, so the full sync does.
+      return null;
+  }
+}
+
+/** True when the signal moved after `syncedAt`, null when it is not known. */
+function movedSince(signalAt: number | undefined, syncedAt: number, lagMs: number): boolean | null {
+  if (signalAt === undefined || !Number.isFinite(signalAt)) return null;
+  return signalAt + lagMs + CHANGE_SIGNAL_MARGIN_MS > syncedAt;
+}
+
+function timestampReason(signalAt: number | undefined, syncedAt: number, lagMs: number, what: string): string | null {
+  const moved = movedSince(signalAt, syncedAt, lagMs);
+  if (moved === null) return `the newest change to its ${what} is not known`;
+  return moved ? `its ${what} changed` : null;
+}
+
+function fingerprintReason(now: string | undefined, synced: string | undefined, what: string): string | null {
+  if (now === undefined) return `its ${what} could not be checked`;
+  return now === synced ? null : `its ${what} changed`;
+}
+
+/**
+ * Record what one sync did: the steps that succeeded get the sync's start
+ * time and the fingerprint they synced, the ones that failed are forgotten so
+ * the next run tries them again. Steps the sync did not run keep their record.
+ */
+export function recordSyncedSteps(
+  previous: ChangeDetectionState | undefined,
+  {
+    optionsKey,
+    startedAt,
+    succeeded,
+    failed,
+    signals,
+  }: {
+    optionsKey: string;
+    startedAt: Date;
+    succeeded: Iterable<SyncStep>;
+    failed: Iterable<SyncStep>;
+    signals?: SyncPlan["signals"];
+  }
+): ChangeDetectionState {
+  // Records made under other options say nothing about these.
+  const steps: ChangeDetectionState["steps"] =
+    previous && previous.options === optionsKey ? { ...previous.steps } : {};
+  const at = startedAt.toISOString();
+  for (const step of succeeded) {
+    const signal =
+      step === "code" ? signals?.wiki : step === "releases" ? signals?.releases : step === "images" ? signals?.images : undefined;
+    steps[step] = signal === undefined ? { at } : { at, signal };
+  }
+  for (const step of failed) delete steps[step];
+  return { options: optionsKey, steps };
+}
+
+export function parseChangeDetectionState(raw: unknown): ChangeDetectionState | undefined {
+  if (!raw || typeof raw !== "object") return undefined;
+  const { options, steps } = raw as { options?: unknown; steps?: unknown };
+  if (typeof options !== "string" || !steps || typeof steps !== "object") return undefined;
+  const parsed: ChangeDetectionState["steps"] = {};
+  for (const step of SYNC_STEPS) {
+    const entry = (steps as Record<string, unknown>)[step];
+    if (!entry || typeof entry !== "object") continue;
+    const { at, signal } = entry as { at?: unknown; signal?: unknown };
+    if (typeof at !== "string" || !Number.isFinite(Date.parse(at))) continue;
+    parsed[step] = typeof signal === "string" ? { at, signal } : { at };
+  }
+  return { options, steps: parsed };
+}
+
+const STEP_NAMES: Record<SyncStep, string> = {
+  code: "the code",
+  releases: "releases",
+  issues: "issues",
+  pullRequests: "pull requests",
+  discussions: "discussions",
+  images: "container images",
+  other: "labels, milestones and advisories",
+};
+
+/** "issues, pull requests and releases", for the activity log. */
+export function describeSyncSteps(steps: Iterable<SyncStep>): string {
+  const names = [...steps].map((step) => STEP_NAMES[step]);
+  if (names.length === 0) return "nothing";
+  if (names.length === 1) return names[0];
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+/** A fingerprint of anything, for the signals that are not a timestamp. */
+export function fingerprint(value: unknown): string {
+  return createHash("sha256").update(stableJson(value)).digest("hex").slice(0, 32);
+}
+
+// When a listing last saw each repository's last push, by repository row
+// id. In memory on purpose: a run only trusts what its own listings saw.
+const sourceActivity = new Map<string, { pushedAt: number; seenAt: number }>();
+
+export function noteSourceActivity(repositoryId: string, pushedAt: number | null | undefined, seenAt = Date.now()): void {
+  if (typeof pushedAt !== "number" || !Number.isFinite(pushedAt)) return;
+  sourceActivity.set(repositoryId, { pushedAt, seenAt });
+}
+
+/** The last push a listing saw at or after `since`. */
+export function sourceActivitySince(repositoryId: string, since: number): number | undefined {
+  const entry = sourceActivity.get(repositoryId);
+  return entry && entry.seenAt >= since ? entry.pushedAt : undefined;
+}
+
+export function forgetSourceActivity(): void {
+  sourceActivity.clear();
+}

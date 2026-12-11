@@ -28,7 +28,7 @@ import { startResumableRun, type ResumableRun } from '@/lib/resumable-run';
 import { rediscoverRepositoriesForOrganization } from '@/lib/organization-discovery';
 import { withoutBlockedOrganizations } from '@/lib/organization-block';
 import { triggerNewRepositoriesNotification } from '@/lib/notification-service';
-import { getNextScheduledRun, isCronExpression, normalizeTimezone } from '@/lib/utils/schedule-utils';
+import { enforceMinimumSchedule, getNextScheduledRun, isCronExpression, normalizeTimezone } from '@/lib/utils/schedule-utils';
 import { resetStuckMirrorStatuses } from '@/lib/stuck-status-recovery';
 import { isRateLimitError, rateLimitGateKey, rateLimitedUntil } from '@/lib/rate-limit-gate';
 import type { SourceRecord } from '@/lib/sources';
@@ -36,17 +36,33 @@ import { refreshVisibilityFromSources, reportListedRepositories, visibilityListe
 import { exceedsStarredSizeLimit, partitionStarredBySizeLimit, starredMaxSizeMbOf } from '@/lib/utils/starred-size-limit';
 import { withSelectedKinds } from '@/lib/source-providers/filters';
 import { formatLogTime } from "@/lib/log-time";
+import { changeDetectionEnabled, type SyncPlan } from '@/lib/change-detection';
 
 let schedulerInterval: NodeJS.Timeout | null = null;
 let isSchedulerRunning = false;
 let hasPerformedAutoStart = false; // Track if we've already done auto-start
+let warnedOnlyMirrorUpdated = false;
+
+// Schedules already reported as raised to hourly, by user and schedule.
+const raisedSchedules = new Set<string>();
 
 function resolveScheduleSettings(config: any): { source: string | number; timezone: string } {
   const scheduleConfig = config.scheduleConfig || {};
-  const source = scheduleConfig.interval ||
+  const configured = scheduleConfig.interval ||
     config.giteaConfig?.mirrorInterval ||
     '1h';
   const timezone = normalizeTimezone(scheduleConfig.timezone || 'UTC');
+
+  // At most once an hour (#740): a stored schedule that runs more often,
+  // from an environment variable or an older version, runs hourly.
+  const { schedule: source, raised } = enforceMinimumSchedule(configured);
+  const key = `${config.userId}:${String(configured)}`;
+  if (raised && !raisedSchedules.has(key)) {
+    raisedSchedules.add(key);
+    console.warn(
+      `[Scheduler] Scheduled syncs run at most once an hour, so the schedule "${String(configured)}" runs hourly.`
+    );
+  }
 
   return { source, timezone };
 }
@@ -568,6 +584,8 @@ async function runScheduledSync(config: any): Promise<void> {
     // are listed here. A mirror whose repository turned private is made
     // private as soon as the listing shows it, and the sync below checks
     // again before it pulls anything.
+    // Every listing of a source also says when each repository last got a
+    // push, which the sync below uses to skip what did not change (#740).
     try {
       await refreshVisibilityFromSources({ userId, config, since: currentTime.getTime() });
     } catch (error) {
@@ -793,16 +811,15 @@ async function runScheduledSync(config: any): Promise<void> {
       });
     }
     
-    if (scheduleConfig.onlyMirrorUpdated) {
-      const updateInterval = scheduleConfig.updateInterval || 86400000; // Default 24 hours
-      const updateThreshold = new Date(currentTime.getTime() - updateInterval);
-      
-      // Check GitHub for updates (this would need to be implemented)
-      // For now, we'll sync repos that haven't been synced in the update interval
-      reposToSync = reposToSync.filter(repo => {
-        if (!repo.lastMirrored) return true;
-        return repo.lastMirrored < updateThreshold;
-      });
+    // SCHEDULE_ONLY_MIRROR_UPDATED only skipped repositories synced within
+    // SCHEDULE_UPDATE_INTERVAL; change detection replaced it (#740). Said
+    // while one is set: the stored value stays after it is removed.
+    const retired = ['SCHEDULE_ONLY_MIRROR_UPDATED', 'SCHEDULE_UPDATE_INTERVAL'].filter((name) => process.env[name]?.trim());
+    if (retired.length > 0 && !warnedOnlyMirrorUpdated) {
+      warnedOnlyMirrorUpdated = true;
+      console.warn(
+        `[Scheduler] ${retired.join(' and ')} no longer ${retired.length > 1 ? 'do' : 'does'} anything and can be removed: scheduled syncs skip repositories that did not change on the source (SCHEDULE_SYNC_ONLY_CHANGED, on by default).`
+      );
     }
     
     // Log pending-approval repos that are excluded from sync
@@ -835,6 +852,44 @@ async function runScheduledSync(config: any): Promise<void> {
       return;
     }
 
+    // Leave out what did not change on the source since its last sync
+    // (#740). If planning fails, everything syncs, as before.
+    const plans = new Map<string, SyncPlan>();
+    if (changeDetectionEnabled(config)) {
+      try {
+        const { planChangedRepositories } = await import('@/lib/scheduled-change-detection');
+        const total = reposToSync.length;
+        const outcome = await planChangedRepositories({
+          config,
+          rows: reposToSync,
+          runStartedAt: currentTime.getTime(),
+        });
+        for (const { repo, plan } of outcome.toSync) plans.set(repo.id, plan);
+        reposToSync = outcome.toSync.map(({ repo }) => repo);
+        const full = outcome.toSync.filter((item) => item.full).length;
+        console.log(
+          `[Scheduler] ${outcome.skipped.length} of ${total} repositories did not change since their last sync; syncing ${reposToSync.length}` +
+            (reposToSync.length > 0 ? ` (${full} in full, ${reposToSync.length - full} in part)` : '')
+        );
+      } catch (error) {
+        console.warn(
+          `[Scheduler] Could not check which repositories changed, so all of them are synced: ${
+            error instanceof Error ? error.message : String(error)
+          }`
+        );
+        plans.clear();
+      }
+      if (reposToSync.length === 0) {
+        const pausedAfterMirror = rateLimit.current();
+        if (pausedAfterMirror) {
+          await persistRateLimitedNextRun(config, currentTime, pausedAfterMirror);
+          return;
+        }
+        console.log(`[Scheduler] Completed scheduled sync for user ${userId}`);
+        return;
+      }
+    }
+
     console.log(`[Scheduler] Syncing ${reposToSync.length} repositories for user ${userId}`);
     
     // Process repositories in batches
@@ -860,7 +915,7 @@ async function runScheduledSync(config: any): Promise<void> {
         if (concurrent) {
           // Process batch concurrently
           await Promise.allSettled(
-            batch.map(repo => syncSingleRepository(config, repo, run))
+            batch.map(repo => syncSingleRepository(config, repo, run, plans.get(repo.id)))
           );
         } else {
           // Process batch sequentially
@@ -868,7 +923,7 @@ async function runScheduledSync(config: any): Promise<void> {
             if (rateLimit.check(() => `leaving ${reposToSync.length - i - j} repositories to sync on the next run`)) {
               break syncBatches;
             }
-            await syncSingleRepository(config, batch[j], run);
+            await syncSingleRepository(config, batch[j], run, plans.get(batch[j].id));
           }
         }
       
@@ -900,7 +955,7 @@ async function runScheduledSync(config: any): Promise<void> {
  * Sync a single repository and mark it done on the run's job, unless a rate
  * limit stopped it: then it is left to the run after the reset.
  */
-async function syncSingleRepository(config: any, repo: any, run?: ResumableRun): Promise<void> {
+async function syncSingleRepository(config: any, repo: any, run?: ResumableRun, plan?: SyncPlan): Promise<void> {
   try {
     const repository: Repository = {
       ...repo,
@@ -913,7 +968,7 @@ async function syncSingleRepository(config: any, repo: any, run?: ResumableRun):
       visibility: repositoryVisibilityEnum.parse(repo.visibility),
     };
     
-    await syncRepositoryOnDestination({ config, repository });
+    await syncRepositoryOnDestination(plan ? { config, repository, plan } : { config, repository });
     console.log(`[Scheduler] Successfully synced repository ${repo.fullName}`);
   } catch (error) {
     // A rate limit is not the repository's fault: the sync put the row back
