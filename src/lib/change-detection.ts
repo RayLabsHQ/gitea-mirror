@@ -262,6 +262,14 @@ export function planScheduledSync(input: PlanInput): PlanResult {
     }
   }
 
+  // A new release usually comes with a new tag, which the destination has to
+  // pull before the release can be created there, so the code runs too,
+  // whatever pushedAt says (#746).
+  if (steps.has("releases") && enabled.has("code") && !steps.has("code")) {
+    steps.add("code");
+    reasons.push("code: the releases run, and their tags have to be pulled first");
+  }
+
   const verifyPull = !steps.has("code") && input.awaitingPull;
   const full = steps.size === enabled.size;
   return {

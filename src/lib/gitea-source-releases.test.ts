@@ -342,6 +342,7 @@ function mirrorFromGitea(
     releaseIncludeTags?: string[];
     releaseExcludeTags?: string[];
     prereleaseLimit?: number | null;
+    waitForTag?: (tagName: string) => Promise<boolean>;
   } = {}
 ) {
   return mirrorGiteaSourceReleasesToGitea({
@@ -354,6 +355,7 @@ function mirrorFromGitea(
     releaseAssetLimit: null,
     prereleaseLimit: overrides.prereleaseLimit,
     releaseType: overrides.releaseType,
+    waitForTag: overrides.waitForTag,
     releaseIncludeTags: overrides.releaseIncludeTags,
     releaseExcludeTags: overrides.releaseExcludeTags,
   });
@@ -460,9 +462,53 @@ describe.skipIf(!isChild)("mirrorGiteaSourceReleasesToGitea", () => {
       destinationTags: [],
     });
 
-    await mirrorFromGitea(giteaConnection("source-token"));
+    const result = await mirrorFromGitea(giteaConnection("source-token"));
 
     expect(world.creates()).toHaveLength(0);
+    expect(result).toEqual({ missingTags: 1 });
+  });
+
+  it("waits once for the pull the sync asked for, then creates the releases of the tags it brought (#746)", async () => {
+    const destinationTags = ["v1.0.0"];
+    const world = fakeWorld({
+      sourceReleases: [giteaRelease("v1.2.0"), giteaRelease("v1.1.0"), giteaRelease("v1.0.0")],
+      destinationTags,
+    });
+    const waited: string[] = [];
+
+    const result = await mirrorFromGitea(giteaConnection("source-token"), {
+      waitForTag: async (tagName) => {
+        waited.push(tagName);
+        // The pull lands both new tags at once.
+        destinationTags.push("v1.2.0", "v1.1.0");
+        return true;
+      },
+    });
+
+    expect(waited).toEqual(["v1.2.0"]);
+    // v1.0.0 had its tag already and no release yet.
+    expect(world.creates()).toHaveLength(3);
+    expect(result).toEqual({ missingTags: 0 });
+  });
+
+  it("reports the releases whose tags the pull did not bring, without waiting again (#746)", async () => {
+    const world = fakeWorld({
+      sourceReleases: [giteaRelease("v1.2.0"), giteaRelease("v1.1.0"), giteaRelease("v1.0.0")],
+      destinationTags: ["v1.0.0"],
+    });
+    let waits = 0;
+
+    const result = await mirrorFromGitea(giteaConnection("source-token"), {
+      waitForTag: async () => {
+        waits++;
+        return false;
+      },
+    });
+
+    expect(waits).toBe(1);
+    // Only v1.0.0, whose tag was there.
+    expect(world.creates()).toHaveLength(1);
+    expect(result).toEqual({ missingTags: 2 });
   });
 
   it("downloads assets with the source instance's token, never the GitHub one", async () => {

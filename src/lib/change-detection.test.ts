@@ -171,7 +171,7 @@ describe("planScheduledSync", () => {
         signals: { pushedAt: SYNCED_AT - HOUR, issuesAt: SYNCED_AT - HOUR, releases: "r1" },
       })
     );
-    expect([...plan.steps]).toEqual(["releases"]);
+    expect([...plan.steps]).toEqual(["releases", "code"]);
   });
 
   test("a step with unfinished work runs", () => {
@@ -217,6 +217,21 @@ describe("planScheduledSync", () => {
     expect([...plan.steps]).toEqual([]);
   });
 
+  test("releases bring the code step along, so their new tags are pulled first (#746)", () => {
+    const enabled = new Set<SyncStep>(["code", "releases", "other"]);
+    const recorded = state(["code", "releases", "other"], { releases: { signal: "r1" } });
+    const plan = planScheduledSync(
+      input({ enabled, state: recorded, signals: { pushedAt: SYNCED_AT - HOUR, releases: "r2" } })
+    );
+    expect([...plan.steps]).toEqual(["releases", "code"]);
+    expect(plan.reason).toContain("code: the releases run");
+    // Nothing new: neither runs.
+    const quiet = planScheduledSync(
+      input({ enabled, state: recorded, signals: { pushedAt: SYNCED_AT - HOUR, releases: "r1" } })
+    );
+    expect([...quiet.steps]).toEqual([]);
+  });
+
   test("releases and container images compare fingerprints", () => {
     const enabled = new Set<SyncStep>(["code", "releases", "images", "other"]);
     const recorded = state(["code", "releases", "images", "other"], {
@@ -225,7 +240,7 @@ describe("planScheduledSync", () => {
     });
     const base = { enabled, state: recorded };
     expect([...planScheduledSync(input({ ...base, signals: { pushedAt: 0, releases: "r1", images: "i1" } })).steps]).toEqual([]);
-    expect([...planScheduledSync(input({ ...base, signals: { pushedAt: 0, releases: "r2", images: "i1" } })).steps]).toEqual(["releases"]);
+    expect([...planScheduledSync(input({ ...base, signals: { pushedAt: 0, releases: "r2", images: "i1" } })).steps]).toEqual(["releases", "code"]);
     expect([...planScheduledSync(input({ ...base, signals: { pushedAt: 0, releases: "r1", images: "i2" } })).steps]).toEqual(["images"]);
     // Not readable (fine-grained token, no packages API): runs.
     expect([...planScheduledSync(input({ ...base, signals: { pushedAt: 0, releases: "r1" } })).steps]).toEqual(["images"]);
@@ -304,7 +319,7 @@ describe("recordSyncedSteps", () => {
     const plan = planScheduledSync(
       input({ enabled, state: recorded, signals: { pushedAt: SYNCED_AT - HOUR, issuesAt: SYNCED_AT - HOUR, releases: "r1" } })
     );
-    expect([...plan.steps]).toEqual(["releases"]);
+    expect([...plan.steps]).toEqual(["releases", "code"]);
   });
 
   test("survives the metadata state round trip", () => {

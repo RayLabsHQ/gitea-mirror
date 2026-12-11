@@ -206,7 +206,7 @@ describe("planChangedRepositories", () => {
     ]);
     expect(fields).toEqual({ issues: true, pullRequests: false, discussions: false, releases: true });
     expect(skipped.map((r) => r.id)).toEqual(["a"]);
-    expect([...toSync[0].plan.steps].sort()).toEqual(["issues", "releases"]);
+    expect([...toSync[0].plan.steps].sort()).toEqual(["code", "issues", "releases"]);
     // The new fingerprint is handed to the sync, to be recorded on success.
     expect(toSync[0].plan.signals?.releases).toBe("r2");
   });
