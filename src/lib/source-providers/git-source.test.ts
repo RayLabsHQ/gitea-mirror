@@ -131,9 +131,16 @@ describe("parseRefAdvertisement", () => {
     expect(parseRefAdvertisement(smartAdvertisement("trunk"), SMART)).toEqual({ defaultBranch: "trunk" });
   });
 
-  test("accepts a smart advertisement without a symref, such as an empty repository", () => {
+  test("marks an empty repository, which advertises only capabilities^{}", () => {
     const body = pkt("# service=git-upload-pack\n") + "0000" + pkt(`${"0".repeat(40)} capabilities^{}\0agent=git/2\n`) + "0000";
-    expect(parseRefAdvertisement(body, SMART)).toEqual({ defaultBranch: null });
+    expect(parseRefAdvertisement(body, SMART)).toEqual({ defaultBranch: null, empty: true });
+    const sha256 = pkt("# service=git-upload-pack\n") + "0000" + pkt(`${"0".repeat(64)} capabilities^{}\0object-format=sha256\n`) + "0000";
+    expect(parseRefAdvertisement(sha256, SMART)).toEqual({ defaultBranch: null, empty: true });
+  });
+
+  test("a repository with refs is not empty, whatever its capabilities say", () => {
+    const body = smartAdvertisement("main");
+    expect(parseRefAdvertisement(body, SMART)?.empty).toBeUndefined();
   });
 
   test("accepts a dumb ref listing", () => {

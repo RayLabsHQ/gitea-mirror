@@ -41,7 +41,19 @@ const SMART_CONTENT_TYPE = "application/x-git-upload-pack-advertisement";
 export interface GitRemoteInfo {
   /** Branch HEAD points at, when the server says. */
   defaultBranch: string | null;
+  /**
+   * Set when the repository exists but has no commits. GitLab answers this
+   * way for the wiki of every project with the wiki turned on, pages or not
+   * (#734).
+   */
+  empty?: true;
 }
+
+/**
+ * How smart HTTP advertises a repository without refs: one line with the
+ * all-zero object id and the name `capabilities^{}`, for SHA-1 or SHA-256.
+ */
+const EMPTY_REPOSITORY_LINE = /(?:^|[0-9a-f]{4})0{40}(?:0{24})? capabilities\^\{\}/m;
 
 /**
  * Read what a ref advertisement says about HEAD. `null` means the body is not
@@ -58,7 +70,7 @@ export function parseRefAdvertisement(
     // Smart HTTP: the first ref line carries the capabilities, and
     // `symref=HEAD:refs/heads/<branch>` names the default branch.
     const symref = body.match(/symref=HEAD:refs\/heads\/([^\s\0]+)/);
-    return { defaultBranch: symref ? symref[1] : null };
+    return { defaultBranch: symref ? symref[1] : null, ...(EMPTY_REPOSITORY_LINE.test(body) ? { empty: true as const } : {}) };
   }
 
   // Dumb HTTP: "<object id>\t<ref name>" per line, no HEAD.
@@ -170,7 +182,8 @@ export async function probeGitRemote(
   // 200 with something that is not a ref listing: no repository here.
   if (!info) return { status: 404, info: null };
 
-  if (!info.defaultBranch) {
+  // An empty repository has no branch for HEAD to name.
+  if (!info.defaultBranch && !info.empty) {
     info.defaultBranch = await readHeadFile(cloneUrl, authorization, fetchImpl);
   }
   return { status, info };

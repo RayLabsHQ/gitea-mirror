@@ -276,8 +276,12 @@ class GitLabReader {
    * notes, discussions, labels and milestones even on a public project, while
    * the issue and merge request listings work. Those then come across without
    * them, with one warning per repository instead of one error per issue.
+   * After the first refusal they are not asked for again: every refusal
+   * counts against the limit gitlab.com sets for requests without a token,
+   * 500 a minute for the whole IP address (#735).
    */
   async tokenOnly<T>(read: () => Promise<T[]>): Promise<T[]> {
+    if (this.toldTokenNeeded) return [];
     try {
       return await read();
     } catch (error) {

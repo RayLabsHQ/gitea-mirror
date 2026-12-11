@@ -30,7 +30,8 @@ export function wikiCloneUrl(cloneUrl: string): string {
  * Whether the mirror has no wiki while the source has one. The mirror is
  * asked first, one request; the source only when the mirror has none, with
  * the same credentials the mirror pulls with, through git's HTTP protocol, so
- * it costs no API quota. Anything but a clear answer from both counts as no.
+ * it costs no API quota. Anything but a clear answer from both counts as no,
+ * and so does a source wiki without a single commit.
  */
 export async function sourceWikiMissingOnMirror({
   destinationUrl,
@@ -80,5 +81,7 @@ export async function sourceWikiMissingOnMirror({
       ? `Basic ${Buffer.from(`${auth.auth_username}:${auth.auth_password}`).toString("base64")}`
       : null;
   const { info } = await probeGitRemote(wikiCloneUrl(cloneUrl), authorization, fetchImpl);
-  return info !== null;
+  // An empty wiki repository is no wiki: there is nothing to copy, and GitLab
+  // has one for every project with the wiki turned on (#734).
+  return info !== null && !info.empty;
 }

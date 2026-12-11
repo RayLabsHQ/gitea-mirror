@@ -7,7 +7,15 @@
 
 import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import { OutboundUrlError } from "@/lib/utils/outbound-url";
-import { sourceFetch, sourceFetchText, SourceApiError, SourceTooLargeError, summarizeErrorBody } from "./http";
+import {
+  rateLimitWaitMs,
+  resetSourceRateLimitsForTests,
+  sourceFetch,
+  sourceFetchText,
+  SourceApiError,
+  SourceTooLargeError,
+  summarizeErrorBody,
+} from "./http";
 
 const realFetch = globalThis.fetch;
 
@@ -163,6 +171,116 @@ describe("sourceFetchText", () => {
     } finally {
       warn.mockRestore();
       debug.mockRestore();
+    }
+  });
+});
+
+describe("rate limits (#735)", () => {
+  const LIST = "http://192.168.1.10:3000/api/v4/projects/1/issues";
+  const NOW = Date.UTC(2026, 11, 11, 12, 0, 30);
+
+  /** gitlab.com's answer once the minute's requests without a token are used up. */
+  const limited = (resetIn = 30) =>
+    new Response(JSON.stringify({ message: "Retry later" }), {
+      status: 429,
+      headers: {
+        "content-type": "application/json",
+        "ratelimit-limit": "500",
+        "ratelimit-name": "throttle_unauthenticated_api",
+        "ratelimit-remaining": "0",
+        "ratelimit-reset": String(Math.floor(Date.now() / 1000) + resetIn),
+      },
+    });
+  const ok = () => new Response("[]", { status: 200, headers: { "content-type": "application/json" } });
+
+  function quiet() {
+    const log = spyOn(console, "log").mockImplementation(() => {});
+    const debug = spyOn(console, "debug").mockImplementation(() => {});
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    return {
+      log,
+      debug,
+      restore() {
+        log.mockRestore();
+        debug.mockRestore();
+        warn.mockRestore();
+      },
+    };
+  }
+
+  afterEach(() => resetSourceRateLimitsForTests());
+
+  it("reads Retry-After in seconds or as a date, and GitLab's RateLimit-Reset", () => {
+    expect(rateLimitWaitMs(new Headers({ "retry-after": "42" }), NOW)).toBe(42_000);
+    expect(rateLimitWaitMs(new Headers({ "retry-after": new Date(NOW + 10_000).toUTCString() }), NOW)).toBe(10_000);
+    expect(rateLimitWaitMs(new Headers({ "ratelimit-reset": String(NOW / 1000 + 30) }), NOW)).toBe(30_000);
+    expect(rateLimitWaitMs(new Headers({ "ratelimit-reset": "15" }), NOW)).toBe(15_000);
+    expect(rateLimitWaitMs(new Headers({ "x-ratelimit-reset": String(NOW / 1000 + 5) }), NOW)).toBe(5_000);
+    expect(rateLimitWaitMs(new Headers({ "retry-after": "soon" }), NOW)).toBeNull();
+    expect(rateLimitWaitMs(new Headers(), NOW)).toBeNull();
+  });
+
+  it("waits for the reset and goes on, saying so once", async () => {
+    let calls = 0;
+    globalThis.fetch = (async () => (++calls === 1 ? limited() : ok())) as unknown as typeof fetch;
+    const logs = quiet();
+    try {
+      const { data } = await sourceFetch<unknown[]>(LIST);
+      expect(data).toEqual([]);
+      expect(calls).toBe(2);
+      expect(logs.log.mock.calls.map((call) => String(call[0]))).toEqual([
+        "[Source] 192.168.1.10:3000 rate limit reached (500 requests); waiting 31s, then going on. A token on the source raises the limit.",
+      ]);
+    } finally {
+      logs.restore();
+    }
+  });
+
+  it("holds requests in parallel to the same host under one pause", async () => {
+    let limitedOnce = 0;
+    globalThis.fetch = (async () => (limitedOnce++ < 3 ? limited() : ok())) as unknown as typeof fetch;
+    const logs = quiet();
+    try {
+      const results = await Promise.all([sourceFetch(LIST), sourceFetch(LIST), sourceFetch(LIST)]);
+      expect(results).toHaveLength(3);
+      expect(logs.log).toHaveBeenCalledTimes(1);
+    } finally {
+      logs.restore();
+    }
+  });
+
+  it("logs a later pause within the hour at debug", async () => {
+    let calls = 0;
+    globalThis.fetch = (async () => (++calls % 2 === 1 ? limited() : ok())) as unknown as typeof fetch;
+    const logs = quiet();
+    try {
+      await sourceFetch(LIST);
+      await sourceFetch(LIST);
+      expect(logs.log).toHaveBeenCalledTimes(1);
+      expect(logs.debug.mock.calls.some((call) => String(call[0]).includes("rate limit reached"))).toBe(true);
+    } finally {
+      logs.restore();
+    }
+  });
+
+  it("gives up as before when the reset is far off, unnamed, or keeps coming", async () => {
+    const logs = quiet();
+    try {
+      globalThis.fetch = (async () => limited(3600)) as unknown as typeof fetch;
+      expect(await sourceFetch(LIST).catch((e) => e)).toMatchObject({ status: 429 });
+
+      globalThis.fetch = (async () => new Response("{}", { status: 429 })) as unknown as typeof fetch;
+      expect(await sourceFetch(LIST).catch((e) => e)).toMatchObject({ status: 429 });
+
+      let calls = 0;
+      globalThis.fetch = (async () => {
+        calls += 1;
+        return limited();
+      }) as unknown as typeof fetch;
+      expect(await sourceFetch(LIST).catch((e) => e)).toBeInstanceOf(SourceApiError);
+      expect(calls).toBe(4);
+    } finally {
+      logs.restore();
     }
   });
 });
