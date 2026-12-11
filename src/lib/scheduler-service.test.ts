@@ -1025,6 +1025,8 @@ describe.skipIf(!isChild)("Scheduler change detection (#740)", () => {
     await schedulerLoop();
 
     expect(mockPlanChangedRepositories).toHaveBeenCalledTimes(1);
+    // The schedule's gap sets how often full syncs come due: "1h" here.
+    expect((mockPlanChangedRepositories.mock.calls[0] as any[])[0].scheduleGapMs).toBe(60 * 60 * 1000);
     expect(mockSyncRepositoryOnDestination).toHaveBeenCalledTimes(1);
     const args = (mockSyncRepositoryOnDestination.mock.calls[0] as any[])[0];
     expect(args.repository.name).toBe("beta");

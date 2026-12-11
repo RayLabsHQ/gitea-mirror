@@ -446,35 +446,6 @@ export function AutomationSettings({
                     onScheduleChange({ ...scheduleConfig, syncOnlyChanged: checked })
                   }
                 />
-                {scheduleConfig.syncOnlyChanged !== false && (
-                  <OptionRow
-                    label={t("fullSync")}
-                    description={t("fullSyncDescription")}
-                    info={t("fullSyncInfo")}
-                    right={
-                      <Select
-                        value={scheduleConfig.fullSyncEvery === "day" ? "day" : "week"}
-                        onValueChange={(value) =>
-                          onScheduleChange({
-                            ...scheduleConfig,
-                            fullSyncEvery: value === "day" ? "day" : "week",
-                          })
-                        }
-                      >
-                        <SelectTrigger
-                          aria-label={t("fullSync")}
-                          className="w-full @min-[24rem]/row:w-[150px]"
-                        >
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="day">{t("fullSyncEveryDay")}</SelectItem>
-                          <SelectItem value="week">{t("fullSyncEveryWeek")}</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    }
-                  />
-                )}
               </CardSection>
             </>
           )}

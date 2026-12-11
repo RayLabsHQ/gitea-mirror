@@ -144,12 +144,15 @@ export async function planChangedRepositories<Row extends RepositoryRow>({
   config,
   rows,
   runStartedAt,
+  scheduleGapMs,
   now = Date.now(),
   deps: overrides,
 }: {
   config: Partial<Config>;
   rows: Row[];
   runStartedAt: number;
+  /** Time between two scheduled runs, which sets how often full syncs come due. */
+  scheduleGapMs?: number | null;
   now?: number;
   deps?: Partial<ChangeDetectionDeps>;
 }): Promise<ChangeDetectionOutcome<Row>> {
@@ -158,9 +161,7 @@ export async function planChangedRepositories<Row extends RepositoryRow>({
   const pushTarget = usesPushEngine(config);
   const sources = await deps.listSources(userId);
   const orgOverrides = await deps.loadOrganizationOverrides(userId);
-  const fullSyncEveryMs = fullSyncIntervalMs(
-    (config.scheduleConfig as { fullSyncEvery?: string } | undefined)?.fullSyncEvery
-  );
+  const fullSyncEveryMs = fullSyncIntervalMs(scheduleGapMs);
 
   const candidates: Array<Candidate<Row>> = rows.map((repo) => {
     const kind = getRepositorySource(repo).provider;

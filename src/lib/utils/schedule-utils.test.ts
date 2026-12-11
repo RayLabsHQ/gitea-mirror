@@ -8,6 +8,7 @@ import {
   normalizeTimezone,
   parseClockCronExpression,
   runsMoreThanHourly,
+  scheduleRunGapMs,
 } from "./schedule-utils";
 
 test("isCronExpression - detects 5-part cron expressions", () => {
@@ -86,4 +87,17 @@ test("enforceMinimumSchedule raises anything more often than hourly to 1h (#740)
   expect(enforceMinimumSchedule("*/5 * * * *")).toEqual({ schedule: "1h", raised: true });
   expect(enforceMinimumSchedule("0 2 * * *")).toEqual({ schedule: "0 2 * * *", raised: false });
   expect(enforceMinimumSchedule("3600")).toEqual({ schedule: "3600", raised: false });
+});
+
+test("scheduleRunGapMs gives the average time between runs, reading cron from its fields (#740)", () => {
+  const HOUR = 60 * 60 * 1000;
+  const DAY = 24 * HOUR;
+  expect(scheduleRunGapMs("8h")).toBe(8 * HOUR);
+  expect(scheduleRunGapMs(3600)).toBe(HOUR);
+  expect(scheduleRunGapMs("0 22 * * *")).toBeCloseTo(DAY, -1);
+  expect(scheduleRunGapMs("0 */6 * * *")).toBeCloseTo(6 * HOUR, -1);
+  expect(scheduleRunGapMs("0 3 * * 1")).toBeCloseTo(7 * DAY, -1);
+  expect(scheduleRunGapMs("0 9 * * 1-5")).toBeCloseTo(1.4 * DAY, -1);
+  expect(scheduleRunGapMs("0 0 1 * *")).toBeCloseTo((365.25 / 12) * DAY, -1);
+  expect(scheduleRunGapMs("not a schedule")).toBeNull();
 });

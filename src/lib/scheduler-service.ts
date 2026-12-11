@@ -28,7 +28,7 @@ import { startResumableRun, type ResumableRun } from '@/lib/resumable-run';
 import { rediscoverRepositoriesForOrganization } from '@/lib/organization-discovery';
 import { withoutBlockedOrganizations } from '@/lib/organization-block';
 import { triggerNewRepositoriesNotification } from '@/lib/notification-service';
-import { enforceMinimumSchedule, getNextScheduledRun, isCronExpression, normalizeTimezone } from '@/lib/utils/schedule-utils';
+import { enforceMinimumSchedule, getNextScheduledRun, isCronExpression, normalizeTimezone, scheduleRunGapMs } from '@/lib/utils/schedule-utils';
 import { resetStuckMirrorStatuses } from '@/lib/stuck-status-recovery';
 import { isRateLimitError, rateLimitGateKey, rateLimitedUntil } from '@/lib/rate-limit-gate';
 import type { SourceRecord } from '@/lib/sources';
@@ -863,6 +863,7 @@ async function runScheduledSync(config: any): Promise<void> {
           config,
           rows: reposToSync,
           runStartedAt: currentTime.getTime(),
+          scheduleGapMs: scheduleRunGapMs(resolveScheduleSettings(config).source),
         });
         for (const { repo, plan } of outcome.toSync) plans.set(repo.id, plan);
         reposToSync = outcome.toSync.map(({ repo }) => repo);

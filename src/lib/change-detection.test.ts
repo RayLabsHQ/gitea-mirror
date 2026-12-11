@@ -95,14 +95,20 @@ describe("planScheduledSync", () => {
   });
 
   describe("full sync (the safety net)", () => {
-    const WEEK = fullSyncIntervalMs("week");
+    const WEEK = 7 * DAY;
     /** A phase that puts the repository's slot `offset` after SYNCED_AT. */
     const slotAfterSync = (offset: number) => (((SYNCED_AT + offset) % WEEK) + WEEK) % WEEK;
 
-    test("weekly unless set to daily", () => {
+    test("every seven scheduled runs, between daily and every 30 days", () => {
+      expect(fullSyncIntervalMs(DAY)).toBe(WEEK);
+      expect(fullSyncIntervalMs(8 * HOUR)).toBe(56 * HOUR);
+      expect(fullSyncIntervalMs(HOUR)).toBe(DAY);
+      expect(fullSyncIntervalMs(2 * DAY)).toBe(14 * DAY);
+      expect(fullSyncIntervalMs(WEEK)).toBe(30 * DAY);
+      // A gap that is not known gives a week.
+      expect(fullSyncIntervalMs(null)).toBe(WEEK);
       expect(fullSyncIntervalMs(undefined)).toBe(WEEK);
-      expect(fullSyncIntervalMs("week")).toBe(7 * DAY);
-      expect(fullSyncIntervalMs("day")).toBe(DAY);
+      expect(fullSyncIntervalMs(Number.NaN)).toBe(WEEK);
     });
 
     test("comes due at the repository's own slot after its last sync", () => {

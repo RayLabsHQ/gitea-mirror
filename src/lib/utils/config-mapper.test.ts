@@ -714,20 +714,18 @@ test("a schedule more often than hourly is saved and shown as 1h (#740)", () => 
   expect(mapDbScheduleToUi({ ...scheduleConfigSchema.parse({}), interval: 7200 } as never).interval).toBe(7200);
 });
 
-test("syncOnlyChanged and fullSyncEvery round-trip, on and weekly by default (#740)", () => {
+test("syncOnlyChanged round-trips and is on by default (#740)", () => {
   const existing = scheduleConfigSchema.parse({});
   expect(existing.syncOnlyChanged).toBe(true);
-  expect(existing.fullSyncEvery).toBe("week");
-  expect(mapDbScheduleToUi(existing)).toMatchObject({ syncOnlyChanged: true, fullSyncEvery: "week" });
+  expect(mapDbScheduleToUi(existing)).toMatchObject({ syncOnlyChanged: true });
 
-  const saved = mapUiScheduleToDb({ enabled: true, syncOnlyChanged: false, fullSyncEvery: "day" }, existing);
-  expect(saved).toMatchObject({ syncOnlyChanged: false, fullSyncEvery: "day" });
-  expect(mapDbScheduleToUi(saved)).toMatchObject({ syncOnlyChanged: false, fullSyncEvery: "day" });
+  const saved = mapUiScheduleToDb({ enabled: true, syncOnlyChanged: false }, existing);
+  expect(saved).toMatchObject({ syncOnlyChanged: false });
+  expect(mapDbScheduleToUi(saved)).toMatchObject({ syncOnlyChanged: false });
 
-  // A save that does not carry them keeps the stored values; nonsense is ignored.
-  const kept = mapUiScheduleToDb({ enabled: true, fullSyncEvery: "hour" }, saved);
-  expect(kept).toMatchObject({ syncOnlyChanged: false, fullSyncEvery: "day" });
-  // Stored configs from before #740 read as on and weekly.
-  const { syncOnlyChanged: _a, fullSyncEvery: _b, ...old } = existing;
-  expect(mapDbScheduleToUi(old as never)).toMatchObject({ syncOnlyChanged: true, fullSyncEvery: "week" });
+  // A save that does not carry it keeps the stored value.
+  expect(mapUiScheduleToDb({ enabled: true }, saved)).toMatchObject({ syncOnlyChanged: false });
+  // Stored configs from before #740 read as on.
+  const { syncOnlyChanged: _a, ...old } = existing;
+  expect(mapDbScheduleToUi(old as never)).toMatchObject({ syncOnlyChanged: true });
 });

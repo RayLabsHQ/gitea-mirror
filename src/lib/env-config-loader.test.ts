@@ -60,7 +60,6 @@ const TOUCHED = [
   "GITEA_MIRROR_INTERVAL",
   "SCHEDULE_INTERVAL",
   "SCHEDULE_SYNC_ONLY_CHANGED",
-  "SCHEDULE_FULL_SYNC_EVERY",
   "DELAY",
   "AUTO_IMPORT_REPOS",
   "CLEANUP_ENABLED",
@@ -206,25 +205,18 @@ if (isolated) {
       expect((await stored()).scheduleConfig.enabled).toBe(true);
     });
 
-    test("SCHEDULE_SYNC_ONLY_CHANGED and SCHEDULE_FULL_SYNC_EVERY set change detection; unset keeps what is stored (#740)", async () => {
+    test("SCHEDULE_SYNC_ONLY_CHANGED turns change detection off; unset keeps what is stored (#740)", async () => {
       await createDefaultConfig!({ userId: "user-1" });
       await initializeConfigFromEnv!();
-      expect((await stored()).scheduleConfig).toMatchObject({ syncOnlyChanged: true, fullSyncEvery: "week" });
+      expect((await stored()).scheduleConfig.syncOnlyChanged).toBe(true);
 
       process.env.SCHEDULE_SYNC_ONLY_CHANGED = "false";
-      process.env.SCHEDULE_FULL_SYNC_EVERY = "Day";
       await initializeConfigFromEnv!();
-      expect((await stored()).scheduleConfig).toMatchObject({ syncOnlyChanged: false, fullSyncEvery: "day" });
+      expect((await stored()).scheduleConfig.syncOnlyChanged).toBe(false);
 
       delete process.env.SCHEDULE_SYNC_ONLY_CHANGED;
-      delete process.env.SCHEDULE_FULL_SYNC_EVERY;
       await initializeConfigFromEnv!();
-      expect((await stored()).scheduleConfig).toMatchObject({ syncOnlyChanged: false, fullSyncEvery: "day" });
-
-      // A value that is not day or week is ignored.
-      process.env.SCHEDULE_FULL_SYNC_EVERY = "hourly";
-      await initializeConfigFromEnv!();
-      expect((await stored()).scheduleConfig.fullSyncEvery).toBe("day");
+      expect((await stored()).scheduleConfig.syncOnlyChanged).toBe(false);
     });
 
     test("CLEANUP_DELETE_IF_NOT_IN_GITHUB=true switches cleanup on", async () => {

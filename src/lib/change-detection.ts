@@ -15,10 +15,10 @@
  * - a step that failed is forgotten, so it runs again next time;
  * - a step with unfinished work (an interrupted pass, items waiting for a
  *   retry) runs;
- * - every step runs at least once a week (or day): the full sync, which also
- *   covers what no signal shows, such as a renamed label. Each repository
- *   has its own time in the week for it, so full syncs spread over the week
- *   instead of all landing in one run;
+ * - every step runs at least every seven scheduled runs (between daily and
+ *   every 30 days): the full sync, which also covers what no signal shows,
+ *   such as a renamed label. Each repository has its own time in that
+ *   interval for it, so full syncs spread out instead of landing in one run;
  * - a change to the repository's mirror options or its destination syncs
  *   everything, and so does a release that bumps `CHANGE_DETECTION_EPOCH`;
  * - after the destination was asked to pull, the next run checks that it did
@@ -111,13 +111,20 @@ export function signalLagMs(provider: string | null | undefined): number {
   return provider === "gitlab" ? GITLAB_ACTIVITY_LAG_MS : 0;
 }
 
-export type FullSyncEvery = "day" | "week";
-
 const DAY_MS = 24 * 60 * 60 * 1000;
+const FULL_SYNC_EVERY_RUNS = 7;
+const MIN_FULL_SYNC_INTERVAL_MS = DAY_MS;
+const MAX_FULL_SYNC_INTERVAL_MS = 30 * DAY_MS;
 
-/** Weekly unless set to daily. */
-export function fullSyncIntervalMs(every: FullSyncEvery | string | null | undefined): number {
-  return every === "day" ? DAY_MS : 7 * DAY_MS;
+/**
+ * How often every repository gets its full sync: every seven scheduled runs,
+ * from the time between two runs, but not more often than daily nor less
+ * often than every 30 days. Daily runs give weekly, hourly runs daily and
+ * weekly runs 30 days. A gap that is not known gives a week.
+ */
+export function fullSyncIntervalMs(scheduleGapMs: number | null | undefined): number {
+  if (!scheduleGapMs || !Number.isFinite(scheduleGapMs) || scheduleGapMs <= 0) return 7 * DAY_MS;
+  return Math.min(MAX_FULL_SYNC_INTERVAL_MS, Math.max(MIN_FULL_SYNC_INTERVAL_MS, FULL_SYNC_EVERY_RUNS * scheduleGapMs));
 }
 
 /**

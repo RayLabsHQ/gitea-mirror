@@ -121,7 +121,6 @@ interface EnvConfig {
     onlyMirrorUpdated?: boolean;
     updateInterval?: number;
     syncOnlyChanged?: boolean;
-    fullSyncEvery?: 'day' | 'week';
     skipRecentlyMirrored?: boolean;
     recentThreshold?: number;
     autoImport?: boolean;
@@ -152,15 +151,6 @@ function envFlag(name: string, env: NodeJS.ProcessEnv = process.env): boolean | 
   const raw = env[name]?.trim();
   if (!raw) return undefined;
   return raw.toLowerCase() === 'true';
-}
-
-/** SCHEDULE_FULL_SYNC_EVERY: "day" or "week". Anything else is undefined, with a warning. */
-function parseFullSyncEvery(value: string | undefined): 'day' | 'week' | undefined {
-  const raw = value?.trim().toLowerCase();
-  if (!raw) return undefined;
-  if (raw === 'day' || raw === 'week') return raw;
-  console.warn(`[ENV Config Loader] SCHEDULE_FULL_SYNC_EVERY must be "day" or "week", not "${value}"; keeping the stored value.`);
-  return undefined;
 }
 
 /** A whole number of zero or more. Unset, empty or unusable is undefined, with a warning for the latter. */
@@ -359,7 +349,6 @@ function parseEnvConfig(env: NodeJS.ProcessEnv = process.env): EnvConfig {
       syncOnlyChanged: env.SCHEDULE_SYNC_ONLY_CHANGED?.trim()
         ? env.SCHEDULE_SYNC_ONLY_CHANGED.trim().toLowerCase() !== 'false'
         : undefined,
-      fullSyncEvery: parseFullSyncEvery(env.SCHEDULE_FULL_SYNC_EVERY),
       skipRecentlyMirrored: envFlag('SCHEDULE_SKIP_RECENTLY_MIRRORED', env),
       recentThreshold: env.SCHEDULE_RECENT_THRESHOLD ? parseInt(env.SCHEDULE_RECENT_THRESHOLD, 10) : undefined,
       // On by default: only an explicit "false" turns it off, and unset keeps
@@ -434,7 +423,7 @@ export const SEEDED_VARIABLES: readonly string[] = [
   'RELEASE_INCLUDE_TAGS', 'RELEASE_LIMIT', 'RELEASE_PRERELEASE_ASSET_LIMIT',
   'RELEASE_PRERELEASE_LIMIT', 'RELEASE_TYPE', 'SCHEDULE_AUTO_RETRY', 'SCHEDULE_BATCH_SIZE',
   'SCHEDULE_CLEANUP_BEFORE_MIRROR', 'SCHEDULE_CONCURRENT', 'SCHEDULE_ENABLED',
-  'SCHEDULE_FULL_SYNC_EVERY', 'SCHEDULE_INTERVAL',
+  'SCHEDULE_INTERVAL',
   'SCHEDULE_LOG_LEVEL', 'SCHEDULE_NOTIFY_ON_FAILURE', 'SCHEDULE_NOTIFY_ON_SUCCESS',
   'SCHEDULE_ONLY_MIRROR_UPDATED', 'SCHEDULE_PAUSE_BETWEEN_BATCHES', 'SCHEDULE_RECENT_THRESHOLD',
   'SCHEDULE_RETRY_ATTEMPTS', 'SCHEDULE_RETRY_DELAY', 'SCHEDULE_SKIP_RECENTLY_MIRRORED',
@@ -812,7 +801,6 @@ export async function initializeConfigFromEnv(): Promise<void> {
       onlyMirrorUpdated: envConfig.schedule.onlyMirrorUpdated ?? existingConfig?.[0]?.scheduleConfig?.onlyMirrorUpdated ?? false,
       updateInterval: envConfig.schedule.updateInterval ?? existingConfig?.[0]?.scheduleConfig?.updateInterval ?? 86400000,
       syncOnlyChanged: envConfig.schedule.syncOnlyChanged ?? existingConfig?.[0]?.scheduleConfig?.syncOnlyChanged ?? true,
-      fullSyncEvery: envConfig.schedule.fullSyncEvery ?? existingConfig?.[0]?.scheduleConfig?.fullSyncEvery ?? 'week',
       skipRecentlyMirrored: envConfig.schedule.skipRecentlyMirrored ?? existingConfig?.[0]?.scheduleConfig?.skipRecentlyMirrored ?? true,
       recentThreshold: envConfig.schedule.recentThreshold ?? existingConfig?.[0]?.scheduleConfig?.recentThreshold ?? 3600000,
       autoImport: envConfig.schedule.autoImport ?? existingConfig?.[0]?.scheduleConfig?.autoImport ?? true,

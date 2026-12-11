@@ -312,6 +312,38 @@ export function getNextCronOccurrence(
   );
 }
 
+const DAYS_PER_YEAR = 365.25;
+
+/**
+ * The average time between runs of a schedule, or null when it cannot be
+ * worked out. A cron schedule is read from its fields (runs a year are its
+ * minutes times its hours times the days it matches) rather than by finding
+ * its runs, which steps through every minute and takes seconds for a weekly
+ * one. An uneven schedule, such as weekdays only, gives its average.
+ */
+export function scheduleRunGapMs(schedule: string | number): number | null {
+  try {
+    if (!isCronExpression(schedule)) return parseInterval(schedule);
+    const cron = parseCronExpression(schedule);
+    const monthShare = cron.month.values.size / 12;
+    const byDayOfMonth = cron.dayOfMonth.values.size * 12;
+    const byDayOfWeek = (cron.dayOfWeek.values.size * DAYS_PER_YEAR) / 7;
+    // As in matchesCron: when both day fields are set, either one matches.
+    const days =
+      cron.dayOfMonth.wildcard && cron.dayOfWeek.wildcard
+        ? DAYS_PER_YEAR
+        : cron.dayOfWeek.wildcard
+          ? byDayOfMonth
+          : cron.dayOfMonth.wildcard
+            ? byDayOfWeek
+            : byDayOfMonth + byDayOfWeek - (byDayOfMonth * byDayOfWeek) / DAYS_PER_YEAR;
+    const runs = cron.minute.values.size * cron.hour.values.size * days * monthShare;
+    return runs > 0 ? (DAYS_PER_YEAR * 24 * 60 * 60 * 1000) / runs : null;
+  } catch {
+    return null;
+  }
+}
+
 export function getNextScheduledRun(
   schedule: string | number,
   fromDate: Date,

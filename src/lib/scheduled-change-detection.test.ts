@@ -111,8 +111,8 @@ function makeDeps(overrides: Partial<ChangeDetectionDeps> = {}) {
   return deps;
 }
 
-async function plan(config: Partial<Config>, rows: Row[], deps = makeDeps()) {
-  return planChangedRepositories({ config, rows, runStartedAt: RUN_STARTED_AT, now: NOW, deps });
+async function plan(config: Partial<Config>, rows: Row[], deps = makeDeps(), scheduleGapMs?: number) {
+  return planChangedRepositories({ config, rows, runStartedAt: RUN_STARTED_AT, now: NOW, deps, scheduleGapMs });
 }
 
 beforeEach(() => forgetSourceActivity());
@@ -333,25 +333,34 @@ describe("planChangedRepositories", () => {
     expect(deps.probeWiki).not.toHaveBeenCalled();
   });
 
-  test("the full sync comes due at the repository's own time of the week, or within a day when daily", async () => {
-    const weekly = makeConfig();
-    const daily = makeConfig({}, { fullSyncEvery: "day" });
+  test("the full sync comes due at the repository's own time in seven runs", async () => {
+    const config = makeConfig();
     const syncedAt = (config: Partial<Config>, at: number) => {
       const row = recorded(makeRow(), config);
       const state = parseRepositoryMetadataState(row.metadata);
       for (const step of Object.values(state.changeDetection!.steps)) step!.at = new Date(at).toISOString();
       return { ...row, metadata: serializeRepositoryMetadataState(state) };
     };
-    noteSourceActivity("repo-1", NOW - 10 * DAY, NOW - 60_000);
+    noteSourceActivity("repo-1", NOW - 40 * DAY, NOW - 60_000);
 
     // repo-1's slot in the week, last passed at `slot`.
     const phase = fullSyncPhaseMs("repo-1", 7 * DAY);
     const slot = phase + Math.floor((NOW - phase) / (7 * DAY)) * 7 * DAY;
     expect(NOW - slot).toBeGreaterThan(2 * 60_000);
     // Synced just before its slot: due now. Just after: not until next week.
-    expect((await plan(weekly, [syncedAt(weekly, slot - 60_000)])).toSync[0].full).toBe(true);
-    expect((await plan(weekly, [syncedAt(weekly, slot + 60_000)])).skipped).toHaveLength(1);
-    // Daily: a sync 30 hours ago has passed its slot of the day whatever it is.
-    expect((await plan(daily, [syncedAt(daily, NOW - 30 * HOUR)])).toSync[0].full).toBe(true);
+    // Daily runs: a full sync a week. Synced just before its slot, due now;
+    // just after, not until next week.
+    const daily = DAY;
+    expect((await plan(config, [syncedAt(config, slot - 60_000)], makeDeps(), daily)).toSync[0].full).toBe(true);
+    expect((await plan(config, [syncedAt(config, slot + 60_000)], makeDeps(), daily)).skipped).toHaveLength(1);
+    // Hourly runs: a full sync a day, so a sync 30 hours ago has passed its slot.
+    const hourly = HOUR;
+    expect((await plan(config, [syncedAt(config, NOW - 30 * HOUR)], makeDeps(), hourly)).toSync[0].full).toBe(true);
+    // Weekly runs: every 30 days, so a sync 20 days ago before its slot is not due.
+    const weekly = 7 * DAY;
+    const phase30 = fullSyncPhaseMs("repo-1", 30 * DAY);
+    const slot30 = phase30 + Math.floor((NOW - phase30) / (30 * DAY)) * 30 * DAY;
+    expect((await plan(config, [syncedAt(config, slot30 + 60_000)], makeDeps(), weekly)).skipped).toHaveLength(1);
+    expect((await plan(config, [syncedAt(config, slot30 - 60_000)], makeDeps(), weekly)).toSync[0].full).toBe(true);
   });
 });
