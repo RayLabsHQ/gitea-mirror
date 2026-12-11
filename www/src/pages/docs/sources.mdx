@@ -67,6 +67,10 @@ A source without a token is a public only source, described further down: it fin
 
 Tokens are encrypted with AES-256-GCM before they are stored, whether they come from the form or from the environment.
 
+### GitHub API use
+
+Each GitHub source on the card shows how much of its hourly API budget is used, for the REST API and for GraphQL, and when each starts again. The numbers come from GitHub, refresh every minute while the page is open, and reading them costs nothing. They count everything that uses the same GitHub account, not only Gitea Mirror: a personal access token shares its 5,000 requests an hour with every other token of that account, a GitHub App installation has a budget of its own, and a source without a token gets 60 REST requests an hour for the server's address and no GraphQL. A bar turns amber at 80% used and red when the budget is used up or Gitea Mirror is waiting for it to reset. A GitHub Enterprise server with rate limiting turned off shows that instead.
+
 ## What each source can mirror
 
 The code itself is copied by the destination: Gitea and Forgejo pull from the source as a plain git remote, and the push engine used for GitHub and GitLab destinations clones and pushes the same way. Sources therefore differ only in what their API offers on top of git.

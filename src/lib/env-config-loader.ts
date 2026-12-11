@@ -120,6 +120,7 @@ interface EnvConfig {
     timezone?: string;
     onlyMirrorUpdated?: boolean;
     updateInterval?: number;
+    syncOnlyChanged?: boolean;
     skipRecentlyMirrored?: boolean;
     recentThreshold?: number;
     autoImport?: boolean;
@@ -344,6 +345,10 @@ function parseEnvConfig(env: NodeJS.ProcessEnv = process.env): EnvConfig {
       timezone: env.SCHEDULE_TIMEZONE,
       onlyMirrorUpdated: envFlag('SCHEDULE_ONLY_MIRROR_UPDATED', env),
       updateInterval: env.SCHEDULE_UPDATE_INTERVAL ? parseInt(env.SCHEDULE_UPDATE_INTERVAL, 10) : undefined,
+      // On by default: only an explicit "false" turns it off (#740).
+      syncOnlyChanged: env.SCHEDULE_SYNC_ONLY_CHANGED?.trim()
+        ? env.SCHEDULE_SYNC_ONLY_CHANGED.trim().toLowerCase() !== 'false'
+        : undefined,
       skipRecentlyMirrored: envFlag('SCHEDULE_SKIP_RECENTLY_MIRRORED', env),
       recentThreshold: env.SCHEDULE_RECENT_THRESHOLD ? parseInt(env.SCHEDULE_RECENT_THRESHOLD, 10) : undefined,
       // On by default: only an explicit "false" turns it off, and unset keeps
@@ -417,10 +422,12 @@ export const SEEDED_VARIABLES: readonly string[] = [
   'PRUNE_OLD_RELEASE_ASSETS', 'RELEASE_ASSET_LIMIT', 'RELEASE_EXCLUDE_TAGS',
   'RELEASE_INCLUDE_TAGS', 'RELEASE_LIMIT', 'RELEASE_PRERELEASE_ASSET_LIMIT',
   'RELEASE_PRERELEASE_LIMIT', 'RELEASE_TYPE', 'SCHEDULE_AUTO_RETRY', 'SCHEDULE_BATCH_SIZE',
-  'SCHEDULE_CLEANUP_BEFORE_MIRROR', 'SCHEDULE_CONCURRENT', 'SCHEDULE_ENABLED', 'SCHEDULE_INTERVAL',
+  'SCHEDULE_CLEANUP_BEFORE_MIRROR', 'SCHEDULE_CONCURRENT', 'SCHEDULE_ENABLED',
+  'SCHEDULE_INTERVAL',
   'SCHEDULE_LOG_LEVEL', 'SCHEDULE_NOTIFY_ON_FAILURE', 'SCHEDULE_NOTIFY_ON_SUCCESS',
   'SCHEDULE_ONLY_MIRROR_UPDATED', 'SCHEDULE_PAUSE_BETWEEN_BATCHES', 'SCHEDULE_RECENT_THRESHOLD',
   'SCHEDULE_RETRY_ATTEMPTS', 'SCHEDULE_RETRY_DELAY', 'SCHEDULE_SKIP_RECENTLY_MIRRORED',
+  'SCHEDULE_SYNC_ONLY_CHANGED',
   'SCHEDULE_TIMEOUT', 'SCHEDULE_TIMEZONE', 'SCHEDULE_UPDATE_INTERVAL', 'SKIP_FORKS',
   'SKIP_STARRED_ISSUES', 'SOURCE_PROVIDER', 'SOURCE_URL', 'STARRED_DUPLICATE_STRATEGY',
   'STARRED_MAX_SIZE_MB', 'STARRED_REPOS_MODE', 'STARRED_REPOS_ORG', 'UPLOAD_MAX_SIZE_MB',
@@ -774,7 +781,8 @@ export async function initializeConfigFromEnv(): Promise<void> {
     };
 
     // Build schedule config with support for interval as string or number
-    const scheduleInterval = envConfig.schedule.interval || (existingConfig?.[0]?.scheduleConfig?.interval ?? '3600');
+    // Daily at 22:00 when nothing says otherwise, as for a config made in the app.
+    const scheduleInterval = envConfig.schedule.interval || (existingConfig?.[0]?.scheduleConfig?.interval ?? '0 22 * * *');
     const scheduleConfig = {
       enabled: envConfig.schedule.enabled ?? existingConfig?.[0]?.scheduleConfig?.enabled ?? false,
       interval: scheduleInterval,
@@ -792,6 +800,7 @@ export async function initializeConfigFromEnv(): Promise<void> {
       timezone: envConfig.schedule.timezone || existingConfig?.[0]?.scheduleConfig?.timezone || 'UTC',
       onlyMirrorUpdated: envConfig.schedule.onlyMirrorUpdated ?? existingConfig?.[0]?.scheduleConfig?.onlyMirrorUpdated ?? false,
       updateInterval: envConfig.schedule.updateInterval ?? existingConfig?.[0]?.scheduleConfig?.updateInterval ?? 86400000,
+      syncOnlyChanged: envConfig.schedule.syncOnlyChanged ?? existingConfig?.[0]?.scheduleConfig?.syncOnlyChanged ?? true,
       skipRecentlyMirrored: envConfig.schedule.skipRecentlyMirrored ?? existingConfig?.[0]?.scheduleConfig?.skipRecentlyMirrored ?? true,
       recentThreshold: envConfig.schedule.recentThreshold ?? existingConfig?.[0]?.scheduleConfig?.recentThreshold ?? 3600000,
       autoImport: envConfig.schedule.autoImport ?? existingConfig?.[0]?.scheduleConfig?.autoImport ?? true,

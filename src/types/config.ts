@@ -62,6 +62,9 @@ export interface ScheduleConfig {
   timezone?: string;
   autoImport?: boolean;
   autoMirror?: boolean;
+  /** Skip repositories that did not change on the source (#740). On unless false. */
+  syncOnlyChanged?: boolean;
+  /** How often every repository gets a full sync anyway. */
   lastRun?: Date;
   nextRun?: Date;
 }

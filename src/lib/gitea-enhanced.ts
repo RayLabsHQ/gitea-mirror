@@ -70,6 +70,8 @@ import {
 } from "./metadata-state";
 import { formatLogTime } from "@/lib/log-time";
 import { destinationMirrorInterval } from "./destination-schedule";
+import { describeSyncSteps, recordSyncedSteps, runsStep, SYNC_STEPS, type SyncPlan, type SyncStep } from "./change-detection";
+import { syncOptionsKey } from "./change-detection-options";
 
 /** Give one mirror its source's current token at sync. Logs and moves on when the destination refuses. */
 async function handOverTokenAtSync({
@@ -586,6 +588,28 @@ function logSourceNotFound(repository: Repository): void {
   );
 }
 
+/** Go-style durations ("8h0m0s", "8h", "0s") in ms; null when unreadable. */
+function goDurationMs(value: unknown): number | null {
+  if (typeof value !== "string" || !value.trim()) return null;
+  const units: Record<string, number> = { h: 3_600_000, m: 60_000, s: 1_000 };
+  let total = 0;
+  let rest = value.trim();
+  while (rest) {
+    const match = rest.match(/^(\d+(?:\.\d+)?)(h|m|s)/);
+    if (!match) return null;
+    total += Number(match[1]) * units[match[2]];
+    rest = rest.slice(match[0].length);
+  }
+  return total;
+}
+
+/** Whether the mirror already pulls on this interval, so it need not be sent again. */
+export function sameMirrorInterval(current: unknown, wanted: string): boolean {
+  const a = goDurationMs(current);
+  const b = goDurationMs(wanted);
+  return a !== null && a === b;
+}
+
 /**
  * Enhanced sync operation that handles non-mirror repositories
  */
@@ -594,11 +618,17 @@ export async function syncGiteaRepoEnhanced({
   repository,
   skipForcePushDetection,
   alreadyClaimed,
+  plan,
 }: {
   config: Partial<Config>;
   repository: Repository;
   /** When true, skip force-push detection and blocking (used by approve-sync). */
   skipForcePushDetection?: boolean;
+  /**
+   * The steps a scheduled sync runs (#740); without one every step runs.
+   * The code step is the force-push check, the snapshot and the pull.
+   */
+  plan?: SyncPlan;
   /**
    * Set by a caller that already claimed this row for the sync with its own
    * conditional UPDATE (approve-sync does, so the UI sees "syncing" right
@@ -607,6 +637,12 @@ export async function syncGiteaRepoEnhanced({
    */
   alreadyClaimed?: boolean;
 }, deps?: SyncDependencies): Promise<any> {
+  // Recorded with the steps that succeed: anything that changes on the
+  // source after this is picked up by the next run (#740).
+  const syncStartedAt = new Date();
+  const runsCode = runsStep(plan, "code");
+  // Steps that ran and failed; the others that ran succeeded.
+  const failedSteps = new Set<SyncStep>();
   try {
     if (!config.userId || !config.giteaConfig?.url || !config.giteaConfig?.token) {
       throw new Error("Gitea config is required.");
@@ -922,7 +958,9 @@ export async function syncGiteaRepoEnhanced({
     let forcePushDetected = false;
     let forcePushAffected: ReadonlyArray<{ name: string; reason: string; giteaSha: string }> = [];
 
-    if (backupStrategy !== "disabled") {
+    // Without a push since the last sync there is nothing to compare,
+    // snapshot or pull (#740).
+    if (runsCode && backupStrategy !== "disabled") {
       // Run force-push detection if the strategy requires it
       // (skip when called from approve-sync to avoid re-blocking)
       if (strategyNeedsDetection(backupStrategy) && !skipForcePushDetection) {
@@ -1134,8 +1172,16 @@ export async function syncGiteaRepoEnhanced({
     //
     // With force-push protection asking for it, the interval is "0h", so
     // only these checked syncs pull (#731).
+    // Sent only when the mirror holds another one: saving the settings gives
+    // every mirror the interval they ask for (destination-schedule.ts).
     const mirrorInterval = destinationMirrorInterval(config);
-    if (config.giteaConfig?.url && !isArchivedRepo && !repoUsesGitHubApp) {
+    if (
+      runsCode &&
+      config.giteaConfig?.url &&
+      !isArchivedRepo &&
+      !repoUsesGitHubApp &&
+      !sameMirrorInterval(repoInfo.mirror_interval, mirrorInterval)
+    ) {
       try {
         console.debug(`[Sync] Updating mirror interval for ${repoOwner}/${repoName} to ${mirrorInterval}`);
         const updateUrl = `${config.giteaConfig.url}/api/v1/repos/${repoOwner}/${repoName}`;
@@ -1153,7 +1199,7 @@ export async function syncGiteaRepoEnhanced({
 
     // A GitHub App installation token expires within an hour: hand Gitea a
     // fresh one with enough headroom for its queued pull, before the sync.
-    if (repoUsesGitHubApp && repoSource) {
+    if (runsCode && repoUsesGitHubApp && repoSource) {
       await refreshMirrorCredentials({
         config,
         giteaToken: decryptedConfig.giteaConfig.token,
@@ -1168,7 +1214,7 @@ export async function syncGiteaRepoEnhanced({
     // the source's current token before it pulls again. Forgejo and Gitea
     // before 1.27 cannot take it; the privacy check above already covered
     // what a replaced token could still reach.
-    if (mirrorNeedsToken && repoSource) {
+    if (runsCode && mirrorNeedsToken && repoSource) {
       await handOverTokenAtSync({
         config,
         giteaToken: decryptedConfig.giteaConfig.token,
@@ -1185,20 +1231,22 @@ export async function syncGiteaRepoEnhanced({
     const apiUrl = `${config.giteaConfig.url}/api/v1/repos/${repoOwner}/${repoName}/mirror-sync`;
 
     try {
-      const response = await httpPost(apiUrl, undefined, {
-        Authorization: `token ${decryptedConfig.giteaConfig.token}`,
-      });
+      const response = runsCode
+        ? await httpPost(apiUrl, undefined, {
+            Authorization: `token ${decryptedConfig.giteaConfig.token}`,
+          })
+        : null;
 
       // Gitea queues the pull and answers 200 before running it, so whether
       // the previous request ever ran shows only in mirror_updated (#493).
       // repoInfo is from the GET before this request, so the value it holds
       // is what this request is measured against next time.
-      const mirrorSyncCheck = assessMirrorSyncRequest({
-        previous: metadataState.mirrorSyncRequest,
-        mirrorUpdated: repoInfo.mirror_updated,
-      });
-      const mirrorSyncRequestChanged =
-        JSON.stringify(mirrorSyncCheck.next) !== JSON.stringify(metadataState.mirrorSyncRequest);
+      const mirrorSyncCheck = runsCode
+        ? assessMirrorSyncRequest({
+            previous: metadataState.mirrorSyncRequest,
+            mirrorUpdated: repoInfo.mirror_updated,
+          })
+        : { next: metadataState.mirrorSyncRequest };
       metadataState.mirrorSyncRequest = mirrorSyncCheck.next;
 
       if (mirrorSyncCheck.stalled) {
@@ -1259,8 +1307,7 @@ export async function syncGiteaRepoEnhanced({
       // Gitea and Forgejo copy a wiki only when they create the mirror, so a
       // wiki the source gained later never arrives (#684). Said on every sync
       // in the log, once in the activity log.
-      let wikiNoticeChanged = false;
-      if (mirrorOptions.wiki) {
+      if (runsCode && mirrorOptions.wiki) {
         const destination = `${repoOwner}/${repoName}`;
         let wikiMissing = false;
         try {
@@ -1293,7 +1340,6 @@ export async function syncGiteaRepoEnhanced({
           );
           if (!metadataState.wikiMissingNoticedAt) {
             metadataState.wikiMissingNoticedAt = new Date().toISOString();
-            wikiNoticeChanged = true;
             await createMirrorJob({
               userId: config.userId,
               repositoryId: repository.id,
@@ -1315,7 +1361,6 @@ export async function syncGiteaRepoEnhanced({
           }
         } else if (metadataState.wikiMissingNoticedAt) {
           delete metadataState.wikiMissingNoticedAt;
-          wikiNoticeChanged = true;
         }
       }
       let metadataOctokit: Octokit | null = null;
@@ -1362,7 +1407,10 @@ export async function syncGiteaRepoEnhanced({
       // cost no write. Without a GitHub token the stored description is used
       // and topics are left alone.
       let sourceNotFound = false;
-      try {
+      // Nothing on the source says when these change: they follow the code,
+      // and the full sync catches the rest (#740).
+      const runsOther = runsStep(plan, "other");
+      if (runsCode || runsOther) try {
         const metadataResult = await dependencies.syncRepositoryMetadataToGitea({
           config,
           octokit: ensureOctokit(),
@@ -1393,13 +1441,25 @@ export async function syncGiteaRepoEnhanced({
         logSourceNotFound(repository);
       }
       const withSource = !sourceNotFound;
-      const shouldMirrorReleases = mirrorOptions.mirrorReleases && withSource;
-      const shouldMirrorIssuesThisRun = mirrorOptions.mirrorIssues && withSource;
-      const shouldMirrorPullRequests = mirrorOptions.mirrorPullRequests && withSource;
+      // A source that answers 404 got none of its metadata: those steps run
+      // again next time.
+      if (sourceNotFound) {
+        for (const step of SYNC_STEPS) if (step !== "code") failedSteps.add(step);
+      }
+      const runsIssues = runsStep(plan, "issues");
+      const runsPullRequests = runsStep(plan, "pullRequests");
+      const runsDiscussions = runsStep(plan, "discussions");
+      const shouldMirrorReleases = mirrorOptions.mirrorReleases && withSource && runsStep(plan, "releases");
+      const shouldMirrorIssuesThisRun = mirrorOptions.mirrorIssues && withSource && runsIssues;
+      const shouldMirrorPullRequests = mirrorOptions.mirrorPullRequests && withSource && runsPullRequests;
       // Labels-only path; issues run already creates/reconciles labels.
       const shouldMirrorLabels =
-        mirrorOptions.mirrorLabels && !mirrorOptions.mirrorIssues && withSource;
-      const shouldMirrorMilestones = mirrorOptions.mirrorMilestones && withSource;
+        mirrorOptions.mirrorLabels && !mirrorOptions.mirrorIssues && withSource && runsOther;
+      // The issues and pull request passes assign items to them.
+      const shouldMirrorMilestones =
+        mirrorOptions.mirrorMilestones && withSource && (runsIssues || runsPullRequests || runsOther);
+      // The passes that write issues, comments and their uploads.
+      const runsIssueWriters = runsIssues || runsPullRequests || runsDiscussions || runsOther;
 
       if (shouldMirrorReleases) {
         // GitHub reads releases through Octokit; Gitea and Forgejo sources
@@ -1495,6 +1555,7 @@ export async function syncGiteaRepoEnhanced({
           // Rate limited: fail the sync so the scheduler restores the row and
           // retries after the reset instead of running the next component (#437).
           if (isRateLimitError(releaseError)) throw releaseError;
+          failedSteps.add("releases");
           console.error(
             `[Sync] Failed to mirror releases for ${repository.name}: ${
               releaseError instanceof Error
@@ -1509,7 +1570,8 @@ export async function syncGiteaRepoEnhanced({
       // can assign each item to its milestone (#460).
       // Copies of uploads (#682, #720), used by the passes below and the
       // sweep after them.
-      const uploadsClient = mirrorOptions.mirrorUploads && withSource ? ensureMetadataClient() : null;
+      const uploadsClient =
+        mirrorOptions.mirrorUploads && withSource && runsIssueWriters ? ensureMetadataClient() : null;
       const issueUploads = uploadsClient ? await import("./issue-uploads") : null;
       const uploads =
         uploadsClient && issueUploads
@@ -1548,6 +1610,7 @@ export async function syncGiteaRepoEnhanced({
             // Rate limited: fail the sync so the scheduler restores the row and
             // retries after the reset instead of running the next component (#437).
             if (isRateLimitError(milestoneError)) throw milestoneError;
+            failedSteps.add("other");
             console.error(
               `[Sync] Failed to mirror milestones for ${repository.name}: ${
                 milestoneError instanceof Error
@@ -1596,6 +1659,7 @@ export async function syncGiteaRepoEnhanced({
             // Rate limited: fail the sync so the scheduler restores the row and
             // retries after the reset instead of running the next component (#437).
             if (isRateLimitError(issueError)) throw issueError;
+            failedSteps.add("issues");
             console.error(
               `[Sync] Failed to mirror issues for ${repository.name}: ${
                 issueError instanceof Error
@@ -1613,6 +1677,7 @@ export async function syncGiteaRepoEnhanced({
       const pointLinks =
         dependencies.pointLinksAtMirror ?? (await import("./mirror-links")).pointLinksAtMirror;
       if (
+        runsIssueWriters &&
         await pointLinks({
           config,
           mirror: { owner: repoOwner, repo: repoName },
@@ -1661,6 +1726,7 @@ export async function syncGiteaRepoEnhanced({
             // Rate limited: fail the sync so the scheduler restores the row and
             // retries after the reset instead of running the next component (#437).
             if (isRateLimitError(prError)) throw prError;
+            failedSteps.add("pullRequests");
             console.error(
               `[Sync] Failed to mirror pull requests for ${repository.name}: ${
                 prError instanceof Error ? prError.message : String(prError)
@@ -1671,7 +1737,7 @@ export async function syncGiteaRepoEnhanced({
       }
 
       // Published GitHub security advisories, as issues (#561).
-      if (mirrorOptions.mirrorSecurityAdvisories && withSource) {
+      if (mirrorOptions.mirrorSecurityAdvisories && withSource && runsOther) {
         const octokit = ensureOctokit();
         if (!octokit) {
           console.warn(
@@ -1696,6 +1762,7 @@ export async function syncGiteaRepoEnhanced({
             // Rate limited: fail the sync so the scheduler restores the row and
             // retries after the reset instead of running the next component (#437).
             if (isRateLimitError(advisoryError)) throw advisoryError;
+            failedSteps.add("other");
             console.error(
               `[Sync] Failed to mirror security advisories for ${repository.name}: ${
                 advisoryError instanceof Error ? advisoryError.message : String(advisoryError)
@@ -1706,7 +1773,7 @@ export async function syncGiteaRepoEnhanced({
       }
 
       // GitHub discussions, as issues (#632).
-      if (mirrorOptions.mirrorDiscussions && withSource) {
+      if (mirrorOptions.mirrorDiscussions && withSource && runsDiscussions) {
         const octokit = ensureOctokit();
         if (!octokit) {
           console.warn(
@@ -1731,6 +1798,7 @@ export async function syncGiteaRepoEnhanced({
             metadataUpdated = true;
           } catch (discussionError) {
             if (isRateLimitError(discussionError)) throw discussionError;
+            failedSteps.add("discussions");
             console.error(
               `[Sync] Failed to mirror discussions for ${repository.fullName}: ${
                 discussionError instanceof Error ? discussionError.message : String(discussionError)
@@ -1748,7 +1816,7 @@ export async function syncGiteaRepoEnhanced({
       }
 
       // Container images from GitHub Packages (#633).
-      if (mirrorOptions.mirrorContainerImages && withSource) {
+      if (mirrorOptions.mirrorContainerImages && withSource && runsStep(plan, "images")) {
         const octokit = ensureOctokit();
         if (!octokit) {
           console.warn(
@@ -1769,6 +1837,7 @@ export async function syncGiteaRepoEnhanced({
             });
           } catch (imageError) {
             if (isRateLimitError(imageError)) throw imageError;
+            failedSteps.add("images");
             console.error(
               `[Container images] Failed to copy the container images of ${repository.fullName}: ${
                 imageError instanceof Error ? imageError.message : String(imageError)
@@ -1802,6 +1871,7 @@ export async function syncGiteaRepoEnhanced({
             // Rate limited: fail the sync so the scheduler restores the row and
             // retries after the reset instead of running the next component (#437).
             if (isRateLimitError(labelError)) throw labelError;
+            failedSteps.add("other");
             console.error(
               `[Sync] Failed to mirror labels for ${repository.name}: ${
                 labelError instanceof Error
@@ -1816,6 +1886,16 @@ export async function syncGiteaRepoEnhanced({
       if (metadataUpdated) {
         metadataState.lastSyncedAt = new Date().toISOString();
       }
+
+      // What this sync covered, for the next scheduled run (#740).
+      const ranSteps = SYNC_STEPS.filter((step) => runsStep(plan, step));
+      metadataState.changeDetection = recordSyncedSteps(metadataState.changeDetection, {
+        optionsKey: syncOptionsKey({ config, options: mirrorOptions, location: `${repoOwner}/${repoName}` }),
+        startedAt: syncStartedAt,
+        succeeded: ranSteps.filter((step) => !failedSteps.has(step)),
+        failed: failedSteps,
+        signals: plan?.signals,
+      });
 
       // Mark repo as "synced" in DB — unless it's archived. The documented
       // contract (AutomationSettings.tsx: "Archive ... disables automatic
@@ -1834,9 +1914,7 @@ export async function syncGiteaRepoEnhanced({
           lastMirrored: new Date(),
           ...(isArchivedRepo ? {} : { errorMessage: null }),
           mirroredLocation: `${repoOwner}/${repoName}`,
-          metadata: metadataUpdated || mirrorSyncRequestChanged || wikiNoticeChanged
-            ? serializeRepositoryMetadataState(metadataState)
-            : repository.metadata ?? null,
+          metadata: serializeRepositoryMetadataState(metadataState),
           // From the GET that resolved the target, so before this sync's
           // fetch: the size lags one sync and costs no request.
           ...destinationSizeColumns(repoInfo),
@@ -1847,13 +1925,25 @@ export async function syncGiteaRepoEnhanced({
         userId: config.userId,
         repositoryId: repository.id,
         repositoryName: repository.name,
-        message: `Sync requested for repository: ${repository.name}`,
-        details: `Mirror sync was requested for ${repoOwner}/${repoName}.`,
+        ...(response
+          ? {
+              message: `Sync requested for repository: ${repository.name}`,
+              details: `Mirror sync was requested for ${repoOwner}/${repoName}.`,
+            }
+          : {
+              // A scheduled sync of what changed, without a push (#740).
+              message: `Synced ${describeSyncSteps(ranSteps)} for repository: ${repository.name}`,
+              details: `No push since the last sync, so ${repoOwner}/${repoName} was not asked to pull.`,
+            }),
         status: "synced",
       });
 
-      console.debug(`[Sync] Mirror sync requested for repository ${repository.name}`);
-      return response.data;
+      console.debug(
+        response
+          ? `[Sync] Mirror sync requested for repository ${repository.name}`
+          : `[Sync] Synced ${describeSyncSteps(ranSteps)} for ${repository.name}, no pull needed`
+      );
+      return response ? response.data : { pulled: false, steps: ranSteps };
     } catch (syncError) {
       if (syncError instanceof HttpError && syncError.status === 400) {
         // Handle specific mirror-sync errors

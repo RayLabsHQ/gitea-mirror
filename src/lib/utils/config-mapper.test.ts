@@ -698,3 +698,34 @@ test("DB row missing starredMaxSizeMb reads as no limit (#637)", () => {
   const ui = mapDbToUiConfig({ githubConfig: githubConfigSchema.parse({ owner: "octo", type: "personal", token: "" }), giteaConfig: {} });
   expect(ui.githubConfig.starredMaxSizeMb).toBeNull();
 });
+
+test("a schedule more often than hourly is saved and shown as 1h (#740)", () => {
+  const existing = scheduleConfigSchema.parse({});
+  const saved = mapUiScheduleToDb({ enabled: true, scheduleMode: "interval", intervalExpression: "15m" }, existing);
+  expect(saved.interval).toBe("1h");
+  expect(mapUiScheduleToDb({ enabled: true, intervalExpression: "*/10 * * * *" }, existing).interval).toBe("1h");
+  expect(mapUiScheduleToDb({ enabled: true, intervalExpression: "8h" }, existing).interval).toBe("8h");
+
+  // A value stored before the minimum shows what the scheduler runs.
+  const shown = mapDbScheduleToUi(scheduleConfigSchema.parse({ enabled: true, interval: "1800" }));
+  expect(shown.intervalExpression).toBe("1h");
+  expect(shown.interval).toBe(3600);
+  // A plain number of seconds at or above an hour is kept as stored.
+  expect(mapDbScheduleToUi({ ...scheduleConfigSchema.parse({}), interval: 7200 } as never).interval).toBe(7200);
+});
+
+test("syncOnlyChanged round-trips and is on by default (#740)", () => {
+  const existing = scheduleConfigSchema.parse({});
+  expect(existing.syncOnlyChanged).toBe(true);
+  expect(mapDbScheduleToUi(existing)).toMatchObject({ syncOnlyChanged: true });
+
+  const saved = mapUiScheduleToDb({ enabled: true, syncOnlyChanged: false }, existing);
+  expect(saved).toMatchObject({ syncOnlyChanged: false });
+  expect(mapDbScheduleToUi(saved)).toMatchObject({ syncOnlyChanged: false });
+
+  // A save that does not carry it keeps the stored value.
+  expect(mapUiScheduleToDb({ enabled: true }, saved)).toMatchObject({ syncOnlyChanged: false });
+  // Stored configs from before #740 read as on.
+  const { syncOnlyChanged: _a, ...old } = existing;
+  expect(mapDbScheduleToUi(old as never)).toMatchObject({ syncOnlyChanged: true });
+});

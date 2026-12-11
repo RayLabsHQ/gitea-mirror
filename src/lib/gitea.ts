@@ -3212,15 +3212,18 @@ export async function mirrorGitHubOrgToGitea({
 export const syncGiteaRepo = async ({
   config,
   repository,
+  plan,
 }: {
   config: Partial<Config>;
   repository: Repository;
+  /** The steps a scheduled sync runs (#740); all of them without one. */
+  plan?: import("./change-detection").SyncPlan;
 }) => {
   // Use the enhanced sync function that handles non-mirror repos
   const { syncGiteaRepoEnhanced } = await import("./gitea-enhanced");
   
   try {
-    return await syncGiteaRepoEnhanced({ config, repository });
+    return await syncGiteaRepoEnhanced(plan ? { config, repository, plan } : { config, repository });
   } catch (error) {
     // A rate limit stop goes up as it is, so callers still see what it is
     // and its message is not nested once more.

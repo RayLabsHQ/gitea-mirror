@@ -34,6 +34,10 @@ import {
 import { DESTINATION_PROVIDER_LABELS } from "@/lib/destination-kinds";
 import { repoStatusEnum } from "@/types/Repository";
 import { checkSourcePrivacy, recordMirrorMadePrivate } from "@/lib/source-visibility";
+import { recordSyncedSteps } from "@/lib/change-detection";
+import { syncOptionsKey } from "@/lib/change-detection-options";
+import { parseRepositoryMetadataState, serializeRepositoryMetadataState } from "@/lib/metadata-state";
+import { resolveMirrorOptionsForRepository } from "@/lib/utils/mirror-overrides";
 import { runPushMirror, type PushMirrorOutcome } from "./engine";
 import type { GitCredentials } from "./git";
 import { clonePathForRepository } from "./paths";
@@ -104,6 +108,8 @@ export async function pushMirrorRepository({
     throw new Error("The destination account name is required.");
   }
 
+  // Recorded with the code step: a push after this is picked up next run (#740).
+  const startedAt = new Date();
   const kind = resolvePushDestinationKind(config);
   const label = DESTINATION_PROVIDER_LABELS[kind];
   const destination = resolveDestinationIdentity(config);
@@ -172,6 +178,25 @@ export async function pushMirrorRepository({
     });
 
     const finalLocation = `${outcome.targetRepository.owner}/${outcome.targetRepository.name}`;
+    // A push target only has the code: scheduled syncs skip it until the
+    // source gets another push (#740). Never fails the push it follows.
+    let metadata = repository.metadata ?? null;
+    try {
+      const state = parseRepositoryMetadataState(repository.metadata);
+      state.changeDetection = recordSyncedSteps(state.changeDetection, {
+        optionsKey: syncOptionsKey({
+          config,
+          options: await resolveMirrorOptionsForRepository({ config, repository }),
+          location: finalLocation,
+        }),
+        startedAt,
+        succeeded: ["code", "other"],
+        failed: [],
+      });
+      metadata = serializeRepositoryMetadataState(state);
+    } catch (error) {
+      console.debug(`${logPrefix} could not record the synced steps: ${error instanceof Error ? error.message : String(error)}`);
+    }
     await db
       .update(repositories)
       .set({
@@ -179,6 +204,7 @@ export async function pushMirrorRepository({
         updatedAt: new Date(),
         lastMirrored: new Date(),
         errorMessage: null,
+        metadata,
         mirroredLocation: finalLocation,
         destinationProvider: destination.provider,
         destinationUrl: destination.url,

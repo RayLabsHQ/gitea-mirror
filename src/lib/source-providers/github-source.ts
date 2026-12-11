@@ -21,7 +21,7 @@ import {
 import { resolveGitHubApiBaseUrl } from "@/lib/sources";
 import type { GitRepo, RepositoryVisibility } from "@/types/Repository";
 import type { GitOrg } from "@/types/organizations";
-import { toDate } from "./http";
+import { toDate, toOptionalDate } from "./http";
 import { resolveFlatRepositoryPath } from "./gitea-source";
 import type {
   ListRepositoriesOptions,
@@ -58,6 +58,7 @@ export interface GithubRestRepository {
   disabled?: boolean;
   created_at?: string | null;
   updated_at?: string | null;
+  pushed_at?: string | null;
 }
 
 export function mapGithubRestRepository(
@@ -102,6 +103,7 @@ export function mapGithubRestRepository(
     importedAt: new Date(),
     createdAt: toDate(repo.created_at),
     updatedAt: toDate(repo.updated_at),
+    sourcePushedAt: toOptionalDate(repo.pushed_at),
 
     sourceProvider: "github",
     sourceUrl: connection.url,

@@ -30,14 +30,6 @@ interface ParsedCronField {
   values: Set<number>;
 }
 
-interface ZonedDateParts {
-  minute: number;
-  hour: number;
-  dayOfMonth: number;
-  month: number;
-  dayOfWeek: number;
-}
-
 interface ParsedCronExpression {
   minute: ParsedCronField;
   hour: ParsedCronField;
@@ -46,8 +38,9 @@ interface ParsedCronExpression {
   dayOfWeek: ParsedCronField;
 }
 
-const zonedPartsFormatterCache = new Map<string, Intl.DateTimeFormat>();
-const zonedWeekdayFormatterCache = new Map<string, Intl.DateTimeFormat>();
+const zoneOffsetFormatterCache = new Map<string, Intl.DateTimeFormat>();
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
 
 function pad2(value: number): string {
   return value.toString().padStart(2, "0");
@@ -68,71 +61,33 @@ export function normalizeTimezone(timezone?: string): string {
   }
 }
 
-function getZonedPartsFormatter(timezone: string): Intl.DateTimeFormat {
-  const cacheKey = normalizeTimezone(timezone);
-  const cached = zonedPartsFormatterCache.get(cacheKey);
+function getZoneOffsetFormatter(timezone: string): Intl.DateTimeFormat {
+  const cached = zoneOffsetFormatterCache.get(timezone);
   if (cached) return cached;
 
   const formatter = new Intl.DateTimeFormat("en-US", {
-    timeZone: cacheKey,
-    hour12: false,
+    timeZone: timezone,
     hourCycle: "h23",
+    year: "numeric",
     month: "numeric",
     day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
+    hour: "numeric",
+    minute: "numeric",
+    second: "numeric",
   });
 
-  zonedPartsFormatterCache.set(cacheKey, formatter);
+  zoneOffsetFormatterCache.set(timezone, formatter);
   return formatter;
 }
 
-function getZonedWeekdayFormatter(timezone: string): Intl.DateTimeFormat {
-  const cacheKey = normalizeTimezone(timezone);
-  const cached = zonedWeekdayFormatterCache.get(cacheKey);
-  if (cached) return cached;
-
-  const formatter = new Intl.DateTimeFormat("en-US", {
-    timeZone: cacheKey,
-    weekday: "short",
-  });
-
-  zonedWeekdayFormatterCache.set(cacheKey, formatter);
-  return formatter;
-}
-
-function getZonedDateParts(date: Date, timezone: string): ZonedDateParts {
-  const safeTimezone = normalizeTimezone(timezone);
-  const parts = getZonedPartsFormatter(safeTimezone).formatToParts(date);
-
-  const month = Number(parts.find((part) => part.type === "month")?.value);
-  const dayOfMonth = Number(parts.find((part) => part.type === "day")?.value);
-  const hour = Number(parts.find((part) => part.type === "hour")?.value);
-  const minute = Number(parts.find((part) => part.type === "minute")?.value);
-
-  const weekdayLabel = getZonedWeekdayFormatter(safeTimezone)
-    .format(date)
-    .toLowerCase()
-    .slice(0, 3);
-  const dayOfWeek = WEEKDAY_INDEX[weekdayLabel];
-
-  if (
-    Number.isNaN(month) ||
-    Number.isNaN(dayOfMonth) ||
-    Number.isNaN(hour) ||
-    Number.isNaN(minute) ||
-    typeof dayOfWeek !== "number"
-  ) {
-    throw new Error("Unable to extract timezone-aware date parts");
-  }
-
-  return {
-    month,
-    dayOfMonth,
-    hour,
-    minute,
-    dayOfWeek,
-  };
+/** The zone's wall clock minus UTC at the instant `ms`, in milliseconds. */
+function zoneOffsetMs(ms: number, timezone: string): number {
+  const parts = getZoneOffsetFormatter(timezone).formatToParts(new Date(ms));
+  const part = (type: Intl.DateTimeFormatPartTypes) =>
+    Number(parts.find((entry) => entry.type === type)?.value);
+  const wall = Date.UTC(part("year"), part("month") - 1, part("day"), part("hour") % 24, part("minute"), part("second"));
+  if (Number.isNaN(wall)) throw new Error("Unable to extract timezone-aware date parts");
+  return wall - Math.floor(ms / 1000) * 1000;
 }
 
 function parseCronAtom(
@@ -267,18 +222,11 @@ function parseCronExpression(expression: string): ParsedCronExpression {
   };
 }
 
-function matchesCron(
-  cron: ParsedCronExpression,
-  parts: ZonedDateParts
-): boolean {
-  if (!cron.minute.values.has(parts.minute)) return false;
-  if (!cron.hour.values.has(parts.hour)) return false;
-  if (!cron.month.values.has(parts.month)) return false;
-
+function cronMatchesDay(cron: ParsedCronExpression, dayOfMonth: number, dayOfWeek: number): boolean {
   const dayOfMonthWildcard = cron.dayOfMonth.wildcard;
   const dayOfWeekWildcard = cron.dayOfWeek.wildcard;
-  const dayOfMonthMatches = cron.dayOfMonth.values.has(parts.dayOfMonth);
-  const dayOfWeekMatches = cron.dayOfWeek.values.has(parts.dayOfWeek);
+  const dayOfMonthMatches = cron.dayOfMonth.values.has(dayOfMonth);
+  const dayOfWeekMatches = cron.dayOfWeek.values.has(dayOfWeek);
 
   if (dayOfMonthWildcard && dayOfWeekWildcard) return true;
   if (dayOfMonthWildcard) return dayOfWeekMatches;
@@ -286,6 +234,15 @@ function matchesCron(
   return dayOfMonthMatches || dayOfWeekMatches;
 }
 
+/**
+ * The next time a cron schedule runs in `timezone`, after `fromDate`.
+ *
+ * Walks the zone's calendar days and skips those the schedule does not
+ * match, then turns each of its times on a matching day into an instant.
+ * (Checking every minute took seconds for a weekly schedule.) A time the
+ * clock skips when it moves forward does not run that day; a time it shows
+ * twice when it moves back runs the first time.
+ */
 export function getNextCronOccurrence(
   expression: string,
   fromDate: Date,
@@ -297,19 +254,98 @@ export function getNextCronOccurrence(
 
   const base = new Date(fromDate);
   base.setSeconds(0, 0);
-  const firstCandidateMs = base.getTime() + 60_000;
+  const startMs = base.getTime() + 60_000;
+  const endMs = startMs + maxLookaheadMinutes * 60_000;
+  const hours = [...cron.hour.values].sort((a, b) => a - b);
+  const minutes = [...cron.minute.values].sort((a, b) => a - b);
 
-  for (let offset = 0; offset <= maxLookaheadMinutes; offset += 1) {
-    const candidate = new Date(firstCandidateMs + offset * 60_000);
-    const candidateParts = getZonedDateParts(candidate, safeTimezone);
-    if (matchesCron(cron, candidateParts)) {
-      return candidate;
+  // Offsets at whole wall-clock days, kept for this call: a day's times
+  // fall between the offsets a day before it and two days after it.
+  const offsets = new Map<number, number>();
+  const offsetAtDay = (day: number) => {
+    let offset = offsets.get(day);
+    if (offset === undefined) {
+      offset = zoneOffsetMs(day * DAY_MS, safeTimezone);
+      offsets.set(day, offset);
+    }
+    return offset;
+  };
+
+  // Days count from 1970-01-01 on the zone's wall clock. Start a day early,
+  // since a clock set back can show the day before after the start.
+  const firstDay = Math.floor((startMs + zoneOffsetMs(startMs, safeTimezone)) / DAY_MS) - 1;
+  const lastDay = Math.floor((endMs + 14 * HOUR_MS) / DAY_MS) + 1;
+  let best: number | null = null;
+  let foundOnDay = Number.POSITIVE_INFINITY;
+
+  // Times on the day after the first match can still come earlier in rare
+  // clock changes, so that day is checked too.
+  for (let day = firstDay; day <= lastDay && day <= foundOnDay + 1; day += 1) {
+    const date = new Date(day * DAY_MS);
+    if (!cron.month.values.has(date.getUTCMonth() + 1)) continue;
+    if (!cronMatchesDay(cron, date.getUTCDate(), date.getUTCDay())) continue;
+
+    const before = offsetAtDay(day - 1);
+    const after = offsetAtDay(day + 2);
+    for (const hour of hours) {
+      for (const minute of minutes) {
+        const wall = day * DAY_MS + hour * HOUR_MS + minute * 60_000;
+        // Without a clock change around this day the time is one instant;
+        // with one, each offset gives an instant if the clock shows it.
+        const instants =
+          before === after
+            ? [wall - before]
+            : [...new Set([wall - before, wall - after])].filter(
+                (instant) => zoneOffsetMs(instant, safeTimezone) === wall - instant
+              );
+        for (const instant of instants) {
+          if (instant < startMs || instant > endMs) continue;
+          if (best === null || instant < best) {
+            best = instant;
+            foundOnDay = Math.min(foundOnDay, day);
+          }
+        }
+      }
     }
   }
+
+  if (best !== null) return new Date(best);
 
   throw new Error(
     `Could not find next cron occurrence for "${expression}" within ${maxLookaheadMinutes} minutes`
   );
+}
+
+const DAYS_PER_YEAR = 365.25;
+
+/**
+ * The average time between runs of a schedule, or null when it cannot be
+ * worked out. A cron schedule is read from its fields (runs a year are its
+ * minutes times its hours times the days it matches) rather than by finding
+ * its runs, which steps through every minute and takes seconds for a weekly
+ * one. An uneven schedule, such as weekdays only, gives its average.
+ */
+export function scheduleRunGapMs(schedule: string | number): number | null {
+  try {
+    if (!isCronExpression(schedule)) return parseInterval(schedule);
+    const cron = parseCronExpression(schedule);
+    const monthShare = cron.month.values.size / 12;
+    const byDayOfMonth = cron.dayOfMonth.values.size * 12;
+    const byDayOfWeek = (cron.dayOfWeek.values.size * DAYS_PER_YEAR) / 7;
+    // As in matchesCron: when both day fields are set, either one matches.
+    const days =
+      cron.dayOfMonth.wildcard && cron.dayOfWeek.wildcard
+        ? DAYS_PER_YEAR
+        : cron.dayOfWeek.wildcard
+          ? byDayOfMonth
+          : cron.dayOfMonth.wildcard
+            ? byDayOfWeek
+            : byDayOfMonth + byDayOfWeek - (byDayOfMonth * byDayOfWeek) / DAYS_PER_YEAR;
+    const runs = cron.minute.values.size * cron.hour.values.size * days * monthShare;
+    return runs > 0 ? (DAYS_PER_YEAR * 24 * 60 * 60 * 1000) / runs : null;
+  } catch {
+    return null;
+  }
 }
 
 export function getNextScheduledRun(
@@ -417,4 +453,41 @@ export function parseClockCronExpression(
     startTime: `${pad2(hours[0])}:${pad2(minute)}`,
     frequencyHours: expectedDelta,
   };
+}
+
+/**
+ * Scheduled syncs run at most once an hour. More often costs a sync of every
+ * repository each time for almost nothing new, and with change detection
+ * (#740) an hour already picks up a push within the hour.
+ */
+export const MIN_SCHEDULE_INTERVAL_MS = 60 * 60 * 1000;
+
+/** What a schedule that runs more often is raised to. */
+export const MIN_SCHEDULE_INTERVAL = "1h";
+
+/**
+ * Whether a schedule runs more often than once an hour. An interval, by its
+ * length; a cron expression, when its minute field names more than one
+ * minute: with a single minute, two runs are always at least an hour apart.
+ * Null when the schedule cannot be read.
+ */
+export function runsMoreThanHourly(schedule: string | number): boolean | null {
+  try {
+    if (isCronExpression(schedule)) return parseCronExpression(schedule).minute.values.size > 1;
+    return parseInterval(schedule) < MIN_SCHEDULE_INTERVAL_MS;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The schedule to run: the one given, or hourly when it would run more often
+ * than once an hour. A schedule that cannot be read is returned as is, for
+ * the caller's own error handling.
+ */
+export function enforceMinimumSchedule(
+  schedule: string | number
+): { schedule: string | number; raised: boolean } {
+  if (runsMoreThanHourly(schedule) !== true) return { schedule, raised: false };
+  return { schedule: MIN_SCHEDULE_INTERVAL, raised: true };
 }

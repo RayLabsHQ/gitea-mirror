@@ -29,7 +29,7 @@ import {
   normalizeReleaseType,
   DEFAULT_RELEASE_TYPE,
 } from "@/lib/utils/mirror-overrides";
-import { buildClockCronExpression, normalizeTimezone, parseClockCronExpression } from "@/lib/utils/schedule-utils";
+import { buildClockCronExpression, enforceMinimumSchedule, normalizeTimezone, parseClockCronExpression } from "@/lib/utils/schedule-utils";
 import { nextCleanupRun } from "@/lib/utils/cleanup-schedule";
 import {
   DEFAULT_CONTAINER_IMAGE_KEEP_TAGS,
@@ -387,6 +387,9 @@ export function mapUiScheduleToDb(uiSchedule: any, existing?: DbScheduleConfig):
     intervalExpression = uiSchedule.interval.trim();
   }
 
+  // Scheduled syncs run at most once an hour (#740).
+  intervalExpression = String(enforceMinimumSchedule(intervalExpression).schedule);
+
   const scheduleChanged = baseInterval !== intervalExpression || normalizeTimezone(base.timezone || "UTC") !== timezone;
 
   return {
@@ -396,6 +399,8 @@ export function mapUiScheduleToDb(uiSchedule: any, existing?: DbScheduleConfig):
     timezone,
     autoImport: typeof uiSchedule.autoImport === "boolean" ? uiSchedule.autoImport : base.autoImport,
     autoMirror: typeof uiSchedule.autoMirror === "boolean" ? uiSchedule.autoMirror : base.autoMirror,
+    syncOnlyChanged:
+      typeof uiSchedule.syncOnlyChanged === "boolean" ? uiSchedule.syncOnlyChanged : base.syncOnlyChanged,
     nextRun: scheduleChanged ? undefined : base.nextRun,
   } as DbScheduleConfig;
 }
@@ -416,23 +421,28 @@ export function mapDbScheduleToUi(dbSchedule: DbScheduleConfig): any {
       timezone: "UTC",
       autoImport: true,
       autoMirror: false,
+      syncOnlyChanged: true,
       lastRun: null,
       nextRun: null,
     };
   }
 
-  const intervalExpression = typeof dbSchedule.interval === "string"
+  // What the scheduler runs: at most once an hour (#740).
+  const storedInterval = typeof dbSchedule.interval === "string"
     ? dbSchedule.interval
     : String(dbSchedule.interval ?? 86400);
+  const intervalExpression = String(
+    enforceMinimumSchedule(storedInterval).schedule
+  );
   const parsedClockSchedule = parseClockCronExpression(intervalExpression);
 
   // Parse interval supporting numbers (seconds), duration strings, and cron
   let intervalSeconds = 86400; // Default to daily (24 hours)
   try {
     const ms = parseInterval(
-      typeof dbSchedule.interval === 'number'
+      intervalExpression === storedInterval && typeof dbSchedule.interval === 'number'
         ? dbSchedule.interval
-        : (dbSchedule.interval as unknown as string)
+        : intervalExpression
     );
     intervalSeconds = Math.max(1, Math.floor(ms / 1000));
   } catch (_e) {
@@ -451,6 +461,8 @@ export function mapDbScheduleToUi(dbSchedule: DbScheduleConfig): any {
     // The scheduler imports unless this is exactly false, so unset reads as on.
     autoImport: dbSchedule.autoImport !== false,
     autoMirror: dbSchedule.autoMirror ?? false,
+    // On unless turned off (#740).
+    syncOnlyChanged: dbSchedule.syncOnlyChanged !== false,
     lastRun: dbSchedule.lastRun || null,
     nextRun: dbSchedule.nextRun || null,
   };

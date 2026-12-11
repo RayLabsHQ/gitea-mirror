@@ -59,6 +59,7 @@ const TOUCHED = [
   "SCHEDULE_SKIP_RECENTLY_MIRRORED",
   "GITEA_MIRROR_INTERVAL",
   "SCHEDULE_INTERVAL",
+  "SCHEDULE_SYNC_ONLY_CHANGED",
   "DELAY",
   "AUTO_IMPORT_REPOS",
   "CLEANUP_ENABLED",
@@ -202,6 +203,20 @@ if (isolated) {
       await initializeConfigFromEnv!();
 
       expect((await stored()).scheduleConfig.enabled).toBe(true);
+    });
+
+    test("SCHEDULE_SYNC_ONLY_CHANGED turns change detection off; unset keeps what is stored (#740)", async () => {
+      await createDefaultConfig!({ userId: "user-1" });
+      await initializeConfigFromEnv!();
+      expect((await stored()).scheduleConfig.syncOnlyChanged).toBe(true);
+
+      process.env.SCHEDULE_SYNC_ONLY_CHANGED = "false";
+      await initializeConfigFromEnv!();
+      expect((await stored()).scheduleConfig.syncOnlyChanged).toBe(false);
+
+      delete process.env.SCHEDULE_SYNC_ONLY_CHANGED;
+      await initializeConfigFromEnv!();
+      expect((await stored()).scheduleConfig.syncOnlyChanged).toBe(false);
     });
 
     test("CLEANUP_DELETE_IF_NOT_IN_GITHUB=true switches cleanup on", async () => {

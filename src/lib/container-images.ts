@@ -260,7 +260,12 @@ function packageOwner(repository: Repository): PackageOwner {
   return { login, kind: isOrganization ? "orgs" : "users" };
 }
 
-type PackageListing = Array<{ name: string; repository?: { full_name?: string } | null }>;
+type PackageListing = Array<{
+  name: string;
+  repository?: { full_name?: string } | null;
+  updated_at?: string | null;
+  version_count?: number | null;
+}>;
 let packageLists = new WeakMap<object, Map<string, { at: number; list: Promise<PackageListing> }>>();
 
 async function fetchPackagePages(octokit: Octokit, owner: PackageOwner): Promise<PackageListing> {
@@ -285,6 +290,33 @@ async function fetchPackagePages(octokit: Octokit, owner: PackageOwner): Promise
  * runs them one after another.
  */
 export async function listLinkedContainerPackages(octokit: Octokit, repository: Repository): Promise<string[]> {
+  return (await linkedPackageListing(octokit, repository)).map((item) => item.name);
+}
+
+/**
+ * What changes when an image linked to this repository gets a new version
+ * (#740): each package's last update and version count. Undefined when the
+ * token cannot read the packages API, so the caller does not know.
+ */
+export async function linkedContainerPackageSignal(
+  octokit: Octokit,
+  repository: Repository,
+  token: string
+): Promise<string | undefined> {
+  if (!token || NO_PACKAGES_API.test(token)) return undefined;
+  try {
+    const linked = await linkedPackageListing(octokit, repository);
+    return linked
+      .map((item) => `${item.name}@${item.updated_at ?? ""}#${item.version_count ?? ""}`)
+      .sort()
+      .join("\n");
+  } catch (error) {
+    if (isRateLimitError(error)) throw error;
+    return undefined;
+  }
+}
+
+async function linkedPackageListing(octokit: Octokit, repository: Repository): Promise<PackageListing> {
   const owner = packageOwner(repository);
   const key = `${owner.kind}:${owner.login.toLowerCase()}`;
   let byOwner = packageLists.get(octokit);
@@ -304,9 +336,9 @@ export async function listLinkedContainerPackages(octokit: Octokit, repository: 
     list.catch(() => byOwner!.delete(key));
   }
   const fullName = repository.fullName.toLowerCase();
-  return (await entry.list)
-    .filter((item) => item.repository?.full_name?.toLowerCase() === fullName && typeof item.name === "string")
-    .map((item) => item.name);
+  return (await entry.list).filter(
+    (item) => item.repository?.full_name?.toLowerCase() === fullName && typeof item.name === "string"
+  );
 }
 
 /** Lists versions newest first until `enough` says to stop, given the versions and the pages read. */

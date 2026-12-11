@@ -15,6 +15,7 @@ import {
   sourceFetch,
   stripGitSuffix,
   toDate,
+  toOptionalDate,
   withQuery,
 } from "./http";
 import type {
@@ -194,6 +195,7 @@ export function mapGiteaRepository(
     importedAt: new Date(),
     createdAt: toDate(repo.created_at),
     updatedAt: toDate(repo.updated_at),
+    sourcePushedAt: toOptionalDate(repo.updated_at),
 
     sourceProvider: "gitea",
     sourceUrl: connection.url,

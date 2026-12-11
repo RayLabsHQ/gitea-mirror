@@ -42,6 +42,7 @@ type Listed = {
   sourceProvider?: string;
   sourceUrl?: string;
   sourceRepoId?: string | null;
+  pushedAt?: number | null;
 };
 const listed = (fullName: string, visibility: "public" | "private" | "internal", extra: Partial<Listed> = {}): Listed => ({
   fullName,
@@ -261,6 +262,27 @@ describe.skipIf(!isolated)("stored visibility follows the source", () => {
     expect(stored(app)).toEqual({ isPrivate: true, visibility: "private" });
     expect(stored(site)).toEqual({ isPrivate: false, visibility: "public" });
     expect(stored(old)).toEqual({ isPrivate: false, visibility: "public" });
+  });
+
+  test("a listing notes each tracked repository's last push for change detection (#740)", async () => {
+    const { forgetSourceActivity, sourceActivitySince } = await import("@/lib/change-detection");
+    forgetSourceActivity();
+    const app = seedRepo("me/app");
+    const site = seedRepo("me/site");
+    const pushedAt = Date.parse("2026-12-10T10:00:00Z");
+    const before = Date.now();
+
+    await visibility.refreshTrackedVisibility("user-1", [
+      listed("me/app", "public", { pushedAt }),
+      listed("me/site", "public"),
+      listed("me/untracked", "public", { pushedAt }),
+    ]);
+
+    expect(sourceActivitySince(app, before)).toBe(pushedAt);
+    // Unknown when the listing does not say.
+    expect(sourceActivitySince(site, before)).toBeUndefined();
+    // Not trusted for a run that started after the listing.
+    expect(sourceActivitySince(app, Date.now() + 1000)).toBeUndefined();
   });
 
   describe("mirrors of repositories that turned private", () => {
