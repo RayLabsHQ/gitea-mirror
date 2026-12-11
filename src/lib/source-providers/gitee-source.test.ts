@@ -1,11 +1,25 @@
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
-import {
-  GiteeSourceProvider,
-  mapGiteeRelease,
-  mapGiteeRepository,
-  type GiteeRelease,
-  type GiteeRepository,
-} from "./gitee-source";
+import type { GiteeRelease, GiteeRepository } from "./gitee-source";
+import { runsIsolated } from "@/tests/isolated";
+
+const isChild = runsIsolated(import.meta.path);
+
+// The outbound guard looks up gitee.com before the faked fetch is called. A
+// slow answer from the CI runner's DNS once ran a test past its timeout, so
+// lookups fail at once and the guard leaves the name to fetch.
+if (isChild) {
+  const dns = await import("node:dns/promises");
+  mock.module("node:dns/promises", () => ({
+    ...dns,
+    lookup: async (hostname: string) => {
+      throw Object.assign(new Error(`getaddrinfo ENOTFOUND ${hostname}`), { code: "ENOTFOUND" });
+    },
+  }));
+}
+
+const { GiteeSourceProvider, mapGiteeRelease, mapGiteeRepository } = isChild
+  ? await import("./gitee-source")
+  : ({} as typeof import("./gitee-source"));
 
 type Call = { url: string; headers: Record<string, string> };
 
@@ -84,7 +98,7 @@ afterEach(() => {
   globalThis.fetch = originalFetch;
 });
 
-describe("mapGiteeRepository", () => {
+describe.skipIf(!isChild)("mapGiteeRepository", () => {
   test("maps the repository payload using URL path slugs and strips .git from html_url", () => {
     const mapped = mapGiteeRepository(
       repo({
@@ -148,7 +162,7 @@ describe("mapGiteeRepository", () => {
   });
 });
 
-describe("mapGiteeRelease", () => {
+describe.skipIf(!isChild)("mapGiteeRelease", () => {
   test("drops source archive links and unnamed assets, and flags external assets", () => {
     const mapped = mapGiteeRelease(
       release({
@@ -200,7 +214,7 @@ describe("mapGiteeRelease", () => {
   });
 });
 
-describe("GiteeSourceProvider", () => {
+describe.skipIf(!isChild)("GiteeSourceProvider", () => {
   test("lists the account's repositories with Bearer auth and distinguishes orgs via namespace", async () => {
     installFetch((url) => {
       if (url.includes("/api/v5/user/repos?")) {
