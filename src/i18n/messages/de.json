@@ -393,6 +393,7 @@
     "deleting": "Wird gelöscht",
     "deleted": "Gelöscht",
     "syncing": "Wird synchronisiert",
+    "queued": "In der Warteschlange",
     "synced": "Synchronisiert",
     "archived": "Archiviert",
     "pending-approval": "Wartet auf Freigabe",
@@ -1833,6 +1834,8 @@
         "links": "Links"
       },
       "showingCount": "{visible} von {total, plural, one {# Repository} other {# Repositories}} angezeigt",
+      "queueSummary": "{active} in Arbeit, {queued} in der Warteschlange",
+      "queueShow": "Repositories in Arbeit und in der Warteschlange anzeigen",
       "noMatches": "Keine Repositories entsprechen den aktuellen Filtern",
       "noRepositories": "Keine Repositories gefunden",
       "selectAllAria": "Alle Repositories auswählen",

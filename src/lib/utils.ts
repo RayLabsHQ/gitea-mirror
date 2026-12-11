@@ -266,6 +266,8 @@ export const getStatusColor = (status: string): string => {
       return "bg-red-500"; // Error
     case "syncing":
       return "bg-blue-500"; // Sync in progress
+    case "queued":
+      return "bg-blue-300 dark:bg-blue-400/60"; // Waiting in a batch (#733)
     case "synced":
       return "bg-emerald-500"; // Successfully synced
     case "skipped":

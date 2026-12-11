@@ -10,7 +10,12 @@ import {
 } from "@/types/Repository";
 import type { FilterParams } from "@/types/filter";
 import { apiRequest, showErrorToast } from "@/lib/utils";
-import { countStatuses, isStatusFilterActive } from "@/lib/repository-status-filter";
+import {
+  REPOSITORY_FILTER_STATUSES,
+  countStatuses,
+  displayStatus,
+  isStatusFilterActive,
+} from "@/lib/repository-status-filter";
 import { readPageCache, writePageCache } from "@/lib/page-cache";
 import {
   Select,
@@ -65,6 +70,12 @@ import { exceedsStarredSizeLimit } from "@/lib/utils/starred-size-limit";
 /** The dimmed "By" in the filter drawer's labels. */
 const muted = (chunks: ReactNode) => <span className="text-muted-foreground">{chunks}</span>;
 
+const NO_QUEUE: ReadonlySet<string> = new Set();
+/** How often the queue is read while repositories wait or run (#733). */
+const QUEUE_POLL_MS = 3000;
+/** How long after starting a batch the queue is read even before anything shows as running. */
+const QUEUE_WATCH_MS = 15_000;
+
 type RepositoriesPageCache = {
   repositories: Repository[];
   organizationDestinations: Record<string, string>;
@@ -81,6 +92,10 @@ export default function Repository() {
   // What this page showed last time in this tab, shown again while it refreshes.
   const [cached] = useState(() => readPageCache<RepositoriesPageCache>(user?.id, "repositories"));
   const [repositories, setRepositories] = useState<Repository[]>(cached?.repositories ?? []);
+  // Repositories waiting in a batch (#733), and until when to ask for them
+  // after starting one: the batch fills the queue just after answering.
+  const [queuedIds, setQueuedIds] = useState<ReadonlySet<string>>(NO_QUEUE);
+  const [queueWatchUntil, setQueueWatchUntil] = useState(0);
   // Organization name -> its destination override, from the list response.
   // Kept beside the rows rather than on them: the action endpoints return the
   // repositories row alone, and replacing a row would drop the field (#416).
@@ -152,6 +167,46 @@ export default function Repository() {
     userId: user?.id,
     onMessage: handleNewMessage,
   });
+
+  const fetchQueue = useCallback(async () => {
+    try {
+      const response = await apiRequest<{ success: boolean; queued?: Array<{ id: string }> }>(
+        "/repositories/queue",
+        { method: "GET" }
+      );
+      if (!response.success) return;
+      const next = new Set((response.queued ?? []).map((entry) => entry.id));
+      // The same set keeps its identity, so the table does not re-render.
+      setQueuedIds((prev) =>
+        prev.size === next.size && [...next].every((id) => prev.has(id)) ? prev : next.size ? next : NO_QUEUE
+      );
+    } catch {
+      // The queue is a hint; the rows still show syncing and synced.
+    }
+  }, []);
+
+  const watchQueue = () => setQueueWatchUntil(Date.now() + QUEUE_WATCH_MS);
+
+  // Read while anything waits or runs, and for a while after starting a
+  // batch; a scheduled run shows up as rows turning syncing over SSE.
+  const queueBusy =
+    queuedIds.size > 0 || repositories.some((repo) => repo.status === "syncing" || repo.status === "mirroring");
+  const queueBusyRef = useRef(queueBusy);
+  queueBusyRef.current = queueBusy;
+  useEffect(() => {
+    if (!user?.id) return;
+    void fetchQueue();
+    if (!queueBusy && Date.now() >= queueWatchUntil) return;
+    const timer = setInterval(() => {
+      if (!queueBusyRef.current && Date.now() >= queueWatchUntil) {
+        clearInterval(timer);
+        void fetchQueue();
+        return;
+      }
+      void fetchQueue();
+    }, QUEUE_POLL_MS);
+    return () => clearInterval(timer);
+  }, [user?.id, queueBusy, queueWatchUntil, fetchQueue]);
 
   const fetchRepositories = useCallback(async (isLiveRefresh = false) => {
     if (!user?.id) return;
@@ -265,6 +320,7 @@ export default function Repository() {
         const repo = repositories.find(r => r.id === repoId);
         const repoName = repo?.fullName || t("repositoryWithId", { id: repoId });
         toast.success(t("mirrorStarted", { name: repoName }));
+        watchQueue();
         setRepositories((prevRepos) =>
           prevRepos.map((repo) => {
             const updated = response.repositories.find((r) => r.id === repo.id);
@@ -358,6 +414,7 @@ export default function Repository() {
 
       if (response.success) {
         toast.success(t("mirrorStartedCount", { count: repoIds.length }));
+        watchQueue();
         setRepositories((prevRepos) =>
           prevRepos.map((repo) => {
             const updated = response.repositories.find((r) => r.id === repo.id);
@@ -405,6 +462,7 @@ export default function Repository() {
 
       if (response.success) {
         toast.success(t("mirrorStartedCount", { count: repoIds.length }));
+        watchQueue();
         setRepositories(prevRepos =>
           prevRepos.map(repo => {
             const updated = response.repositories.find(r => r.id === repo.id);
@@ -451,6 +509,7 @@ export default function Repository() {
 
       if (response.success) {
         toast.success(t("syncStartedCount", { count: repoIds.length }));
+        watchQueue();
         setRepositories(prevRepos =>
           prevRepos.map(repo => {
             const updated = response.repositories.find(r => r.id === repo.id);
@@ -512,6 +571,7 @@ export default function Repository() {
 
       if (syncResponse.success) {
         toast.success(t("metadataRerunCount", { count: repoIds.length }));
+        watchQueue();
         setRepositories(prevRepos =>
           prevRepos.map(repo => {
             const updated = syncResponse.repositories.find(r => r.id === repo.id);
@@ -556,6 +616,7 @@ export default function Repository() {
 
       if (response.success) {
         toast.success(t("retryingCount", { count: repoIds.length }));
+        watchQueue();
         setRepositories(prevRepos =>
           prevRepos.map(repo => {
             const updated = response.repositories.find(r => r.id === repo.id);
@@ -674,6 +735,7 @@ export default function Repository() {
         const repo = repositories.find(r => r.id === repoId);
         const repoName = repo?.fullName || t("repositoryWithId", { id: repoId });
         toast.success(t("syncStarted", { name: repoName }));
+        watchQueue();
         setRepositories((prevRepos) =>
           prevRepos.map((repo) => {
             const updated = response.repositories.find((r) => r.id === repo.id);
@@ -768,6 +830,7 @@ export default function Repository() {
         const repo = repositories.find(r => r.id === repoId);
         const repoName = repo?.fullName || t("repositoryWithId", { id: repoId });
         toast.success(t("retryingJob", { name: repoName }));
+        watchQueue();
         setRepositories((prevRepos) =>
           prevRepos.map((repo) => {
             const updated = response.repositories.find((r) => r.id === repo.id);
@@ -805,6 +868,7 @@ export default function Repository() {
 
       if (response.success) {
         toast.success(t("syncApproved"));
+        watchQueue();
         setRepositories((prevRepos) =>
           prevRepos.map((repo) => {
             const updated = response.repositories.find((r) => r.id === repo.id);
@@ -961,7 +1025,13 @@ export default function Repository() {
     )
   ).sort(compareNames);
   // The destination owner each row resolves to, not the source organization.
-  const statusCounts = useMemo(() => countStatuses(repositories), [repositories]);
+  const statusCounts = useMemo(
+    () =>
+      countStatuses(
+        repositories.map((repo) => ({ status: displayStatus(repo.status, Boolean(repo.id && queuedIds.has(repo.id))) }))
+      ),
+    [repositories, queuedIds]
+  );
 
   const destinationOptions = Array.from(
     new Set(
@@ -1124,13 +1194,13 @@ export default function Repository() {
     filter.owner ||
     filter.organization ||
     filter.destinationOrganization ||
-    isStatusFilterActive(filter.status)
+    isStatusFilterActive(filter.status, REPOSITORY_FILTER_STATUSES)
   );
   const activeFilterCount = [
     filter.owner,
     filter.organization,
     filter.destinationOrganization,
-    isStatusFilterActive(filter.status),
+    isStatusFilterActive(filter.status, REPOSITORY_FILTER_STATUSES),
     filter.hasOverrides,
   ].filter(Boolean).length;
 
@@ -1269,9 +1339,9 @@ export default function Repository() {
                 <div className="space-y-2">
                   <label className="text-sm font-medium flex items-center gap-2">
                     {t.rich("byStatus", { muted })}
-                    {isStatusFilterActive(filter.status) && (
+                    {isStatusFilterActive(filter.status, REPOSITORY_FILTER_STATUSES) && (
                       <span className="ml-auto text-xs text-muted-foreground">
-                        {statusFilterSummary(filter.status)}
+                        {statusFilterSummary(filter.status, REPOSITORY_FILTER_STATUSES)}
                       </span>
                     )}
                   </label>
@@ -1281,6 +1351,7 @@ export default function Repository() {
                       setFilter((prev) => ({ ...prev, status: status as FilterParams["status"] }))
                     }
                     counts={statusCounts}
+                    statuses={REPOSITORY_FILTER_STATUSES}
                   />
                 </div>
 
@@ -1714,6 +1785,7 @@ export default function Repository() {
           onDelete={handleRequestDeleteRepository}
           onApproveSync={handleApproveSyncAction}
           onDismissSync={handleDismissSyncAction}
+          queuedIds={queuedIds}
         />
       )}
 

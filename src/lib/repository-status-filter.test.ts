@@ -2,8 +2,10 @@ import { describe, expect, test } from "bun:test";
 import { activityStatusEnum, repoStatusEnum } from "@/types/Repository";
 import {
   ACTIVITY_STATUSES,
+  REPOSITORY_FILTER_STATUSES,
   REPOSITORY_STATUSES,
   countStatuses,
+  displayStatus,
   isStatusFilterActive,
   formatStatusFilter,
   matchesStatusFilter,
@@ -15,6 +17,19 @@ import {
 
 test("the filter lists every repository status once", () => {
   expect([...REPOSITORY_STATUSES].sort()).toEqual([...repoStatusEnum.options].sort());
+});
+
+test("the Repositories filter adds queued to the repository statuses (#733)", () => {
+  expect([...REPOSITORY_FILTER_STATUSES].sort()).toEqual([...repoStatusEnum.options, "queued"].sort());
+  expect(parseStatusFilter("queued,failed", REPOSITORY_FILTER_STATUSES)).toEqual(["queued", "failed"]);
+});
+
+test("a waiting repository shows as queued until work on it starts (#733)", () => {
+  expect(displayStatus("synced", true)).toBe("queued");
+  expect(displayStatus("failed", true)).toBe("queued");
+  expect(displayStatus("syncing", true)).toBe("syncing");
+  expect(displayStatus("mirroring", true)).toBe("mirroring");
+  expect(displayStatus("synced", false)).toBe("synced");
 });
 
 describe("parseStatusFilter", () => {

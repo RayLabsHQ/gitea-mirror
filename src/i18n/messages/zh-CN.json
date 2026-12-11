@@ -393,6 +393,7 @@
     "deleting": "删除中",
     "deleted": "已删除",
     "syncing": "同步中",
+    "queued": "排队中",
     "synced": "已同步",
     "archived": "已归档",
     "pending-approval": "待批准",
@@ -1833,6 +1834,8 @@
         "links": "链接"
       },
       "showingCount": "显示 {visible} / {total} 个仓库",
+      "queueSummary": "{active} 个进行中，{queued} 个排队中",
+      "queueShow": "显示进行中和排队中的仓库",
       "noMatches": "没有符合当前筛选条件的仓库",
       "noRepositories": "暂无仓库",
       "selectAllAria": "全选仓库",

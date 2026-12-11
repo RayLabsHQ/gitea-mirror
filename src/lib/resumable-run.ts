@@ -11,6 +11,7 @@
  * The bookkeeping never fails the run: when the database refuses a write, a
  * warning is logged and the run carries on, as it did without a job.
  */
+import { queueRepositories } from "@/lib/repository-queue";
 import { JOB_HEARTBEAT_INTERVAL_MS } from "@/lib/interrupted-job-detection";
 
 export interface ResumableRun {
@@ -40,6 +41,9 @@ export async function startResumableRun({
   // with a stub that only has createMirrorJob.
   const helpers = await import("@/lib/helpers");
   const shutdown = await import("@/lib/shutdown-manager");
+  // The repositories waiting for this run show as queued (#733); each
+  // leaves when the dispatcher starts on it, the rest at finish.
+  const leaveQueue = queueRepositories(userId, itemIds, jobType);
 
   let jobId: string | null = null;
   try {
@@ -67,7 +71,9 @@ export async function startResumableRun({
       done: async () => {
         doneCount += 1;
       },
-      finish: async () => {},
+      finish: async () => {
+        leaveQueue();
+      },
     };
   }
 
@@ -106,6 +112,7 @@ export async function startResumableRun({
       if (finished) return;
       finished = true;
       clearInterval(heartbeat);
+      leaveQueue();
       try {
         await helpers.updateMirrorJobProgress({
           jobId: id,

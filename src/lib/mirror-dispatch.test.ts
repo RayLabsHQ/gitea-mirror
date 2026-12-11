@@ -5,6 +5,7 @@
 import { describe, expect, mock, test } from "bun:test";
 import { createMirrorDispatcher, resolveMirrorTransport, type MirrorDispatchDeps } from "./mirror-dispatch";
 import { currentLogRepository } from "./log-context";
+import { queueRepositories, queuedRepositories, resetRepositoryQueueForTests } from "./repository-queue";
 
 function deps() {
   return {
@@ -89,5 +90,19 @@ describe("log lines name the repository (#652)", () => {
 
     expect(seen).toEqual(Array(5).fill("acme/tool"));
     expect(currentLogRepository()).toBeUndefined();
+  });
+});
+
+describe("the queue (#733)", () => {
+  test("starting a mirror or a sync takes the repository out of the queue", async () => {
+    resetRepositoryQueueForTests();
+    const dispatcher = createMirrorDispatcher(deps());
+    queueRepositories("u1", ["r1", "r2"], "sync");
+    await dispatcher.sync({ config: configFor("gitea"), repository });
+    expect(queuedRepositories("u1")).toEqual([{ id: "r2", kind: "sync" }]);
+    queueRepositories("u1", ["r1"], "mirror");
+    await dispatcher.mirror({ config: configFor("github"), octokit: null, repository });
+    expect(queuedRepositories("u1").map((entry) => entry.id)).toEqual(["r2"]);
+    resetRepositoryQueueForTests();
   });
 });
