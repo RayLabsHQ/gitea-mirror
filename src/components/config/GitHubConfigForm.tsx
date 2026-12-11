@@ -40,6 +40,7 @@ import {
   SOURCE_PROVIDER_LABELS,
   isBetaSourceProvider,
 } from "@/lib/source-providers/kinds";
+import { DESTINATION_PROVIDER_LABELS, isPushDestinationKind } from "@/lib/destination-kinds";
 import { GitHubMirrorSettings } from "./GitHubMirrorSettings";
 import { HostLockNotice } from "./HostLockNotice";
 import { useSourceProviderCopy } from "./SourcesCard";
@@ -77,6 +78,8 @@ interface GitHubConfigFormProps {
   isAutoSaving?: boolean;
   /** Set once repositories were imported: the source can only change with confirmation. */
   sourceLock?: ConfigLockState["source"];
+  /** Whether automatic syncing is on, which turning off the destination's own schedule needs (#731). */
+  scheduleEnabled?: boolean;
   /** Which card to render: the connection card, Repository Selection (the
    *  Mirroring tab), Destructive Update Protection (the Automation tab), or
    *  both of the last two stacked. */
@@ -145,6 +148,7 @@ export function GitHubConfigForm({
   onGiteaAutoSave,
   isAutoSaving,
   sourceLock,
+  scheduleEnabled = false,
   part = "connection"
 }: GitHubConfigFormProps) {
   const t = useTranslations("config.github");
@@ -265,6 +269,7 @@ export function GitHubConfigForm({
   };
 
   const backupStrategy = giteaConfig?.backupStrategy ?? "on-force-push";
+  const destinationLabel = DESTINATION_PROVIDER_LABELS[giteaConfig?.provider ?? "gitea"];
   const backupWatchBranches: BackupWatchBranches =
     giteaConfig?.backupWatchBranches === "default" ? "default" : "all";
 
@@ -617,6 +622,24 @@ export function GitHubConfigForm({
                   checked={Boolean(giteaConfig.blockSyncOnBackupFailure)}
                   onCheckedChange={(checked) =>
                     updateGitea({ ...giteaConfig, blockSyncOnBackupFailure: checked })
+                  }
+                />
+              )}
+
+              {/* Gitea's own pulls skip the check; with automatic syncing on,
+                  they can be turned off (#731). A push destination has none. */}
+              {!isPushDestinationKind(giteaConfig.provider ?? "gitea") && (
+                <SwitchRow
+                  label={t("ownScheduleOff", { destination: destinationLabel })}
+                  description={
+                    scheduleEnabled
+                      ? t("ownScheduleOffHelp")
+                      : t("ownScheduleOffNeedsSchedule")
+                  }
+                  checked={Boolean(giteaConfig.disableMirrorInterval) && Boolean(scheduleEnabled)}
+                  disabled={!scheduleEnabled}
+                  onCheckedChange={(checked) =>
+                    updateGitea({ ...giteaConfig, disableMirrorInterval: checked })
                   }
                 />
               )}

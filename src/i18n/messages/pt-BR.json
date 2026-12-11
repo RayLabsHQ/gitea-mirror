@@ -715,7 +715,10 @@
       "retentionDaysHelp": "0 = sem limite de tempo",
       "snapshotDirectory": "Diretório de snapshots",
       "blockOnFailure": "Bloquear a sincronização se o snapshot falhar",
-      "blockOnFailureHelp": "Recomendado para que um backup com falha nunca deixe passar uma sincronização destrutiva"
+      "blockOnFailureHelp": "Recomendado para que um backup com falha nunca deixe passar uma sincronização destrutiva",
+      "ownScheduleOff": "Desativar o agendamento próprio do {destination}",
+      "ownScheduleOffHelp": "Os mirrors só são atualizados quando o Gitea Mirror os sincroniza, então uma reescrita é sempre verificada antes. Enquanto o Gitea Mirror estiver parado, os mirrors não são atualizados.",
+      "ownScheduleOffNeedsSchedule": "Precisa da sincronização automática, senão nada atualizaria os mirrors."
     },
     "destination": {
       "connectionTitle": "Conexão com {provider}",

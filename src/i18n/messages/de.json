@@ -715,7 +715,10 @@
       "retentionDaysHelp": "0 = keine zeitliche Grenze",
       "snapshotDirectory": "Snapshot-Verzeichnis",
       "blockOnFailure": "Synchronisierung blockieren, wenn der Snapshot fehlschlägt",
-      "blockOnFailureHelp": "Empfohlen, damit ein fehlgeschlagenes Backup nie eine destruktive Synchronisierung durchlässt"
+      "blockOnFailureHelp": "Empfohlen, damit ein fehlgeschlagenes Backup nie eine destruktive Synchronisierung durchlässt",
+      "ownScheduleOff": "Eigenen Zeitplan von {destination} abschalten",
+      "ownScheduleOffHelp": "Mirrors holen dann nur noch Änderungen, wenn Gitea Mirror sie synchronisiert, sodass ein Umschreiben immer zuerst geprüft wird. Solange Gitea Mirror nicht läuft, werden Mirrors nicht aktualisiert.",
+      "ownScheduleOffNeedsSchedule": "Braucht die automatische Synchronisierung, sonst würde nichts die Mirrors aktualisieren."
     },
     "destination": {
       "connectionTitle": "Verbindung zu {provider}",

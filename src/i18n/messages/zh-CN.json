@@ -715,7 +715,10 @@
       "retentionDaysHelp": "0 = 不按时间限制",
       "snapshotDirectory": "快照目录",
       "blockOnFailure": "快照失败时阻止同步",
-      "blockOnFailureHelp": "建议开启，避免备份失败时放行破坏性同步"
+      "blockOnFailureHelp": "建议开启，避免备份失败时放行破坏性同步",
+      "ownScheduleOff": "关闭 {destination} 自身的同步计划",
+      "ownScheduleOffHelp": "镜像将只在 Gitea Mirror 同步时拉取，因此改写总会先经过检查。Gitea Mirror 停止运行期间，镜像不会更新。",
+      "ownScheduleOffNeedsSchedule": "需要开启自动同步，否则没有任何操作会更新镜像。"
     },
     "destination": {
       "connectionTitle": "{provider} 连接",

@@ -130,6 +130,7 @@ import { checkSourcePrivacy } from "./source-visibility";
 import { sourceTokenVersion } from "./mirror-token-version";
 import type { GiteaRepoInfo } from "./gitea-enhanced";
 import { formatLogTime } from "@/lib/log-time";
+import { destinationMirrorInterval } from "./destination-schedule";
 
 /**
  * Run the release mirror for one repository through whichever source it came
@@ -1428,7 +1429,7 @@ export const mirrorGithubRepoToGitea = async ({
       mirror: true,
       // App-backed mirrors are pulled only when this app has refreshed the
       // token; Gitea's own schedule would pull with an expired one.
-      mirror_interval: repoUsesGitHubApp ? "0h" : config.giteaConfig?.mirrorInterval || "8h",
+      mirror_interval: destinationMirrorInterval(config, repoUsesGitHubApp),
       wiki: mirrorOptions.wiki,
       // Gitea performs the LFS fetch inside its own migration, so a failure
       // here aborts the entire migration with nothing to salvage. That is why
@@ -2390,7 +2391,7 @@ export async function mirrorGitHubRepoToGiteaOrg({
       mirror: true,
       // App-backed mirrors are pulled only when this app has refreshed the
       // token; Gitea's own schedule would pull with an expired one.
-      mirror_interval: repoUsesGitHubApp ? "0h" : config.giteaConfig?.mirrorInterval || "8h",
+      mirror_interval: destinationMirrorInterval(config, repoUsesGitHubApp),
       wiki: mirrorOptions.wiki,
       // Gitea performs the LFS fetch inside its own migration, so a failure
       // here aborts the entire migration with nothing to salvage. That is why

@@ -18,6 +18,7 @@ import { isSourceProviderKind, type SourceProviderKind } from '@/lib/source-prov
 import { DESTINATION_PROVIDER_DEFAULT_URLS, isDestinationProviderKind, type DestinationProviderKind } from '@/lib/destination-kinds';
 import { hasDestinationChanged, hasSourceChanged, loadConfigLocks } from '@/lib/config-locks';
 import type { SourceUpdateInput } from '@/lib/sources';
+import { applyDestinationMirrorIntervalAfterChange } from '@/lib/destination-schedule';
 import { BACKUP_SEEDED_VARIABLES, backupDefaultsFromEnv, backupOverridesFromEnv, storedBackupStrategy } from '@/lib/utils/backup-defaults';
 import { normalizeStarredMaxSizeMb } from '@/lib/utils/starred-size-limit';
 import { normalizePrereleaseAssetLimit, normalizePrereleaseLimit, normalizeReleaseAssetLimit, normalizeReleaseTagPatterns, normalizeReleaseType, splitReleaseTagEntries } from '@/lib/utils/mirror-overrides';
@@ -769,6 +770,7 @@ export async function initializeConfigFromEnv(): Promise<void> {
       backupRetentionDays: backupOverrides.backupRetentionDays ?? storedGitea?.backupRetentionDays ?? backupDefaults.backupRetentionDays,
       backupDirectory: backupOverrides.backupDirectory || storedGitea?.backupDirectory || backupDefaults.backupDirectory,
       blockSyncOnBackupFailure: existingConfig?.[0]?.giteaConfig?.blockSyncOnBackupFailure ?? true,
+      disableMirrorInterval: existingConfig?.[0]?.giteaConfig?.disableMirrorInterval ?? false,
     };
 
     // Build schedule config with support for interval as string or number
@@ -849,6 +851,10 @@ export async function initializeConfigFromEnv(): Promise<void> {
     }
 
     await syncFirstSourceFromEnv(userId, envConfig, githubConfig);
+
+    // SCHEDULE_ENABLED or PRE_SYNC_BACKUP_STRATEGY can turn the destination's
+    // own schedule back on or off for existing mirrors (#731).
+    applyDestinationMirrorIntervalAfterChange(userId, existingConfig[0] ?? null, { giteaConfig, scheduleConfig });
 
     // Recorded last, so a start that fails partway applies the same
     // variables again next time.

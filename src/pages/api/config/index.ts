@@ -7,6 +7,7 @@ import {
   normalizeSourceUrl,
 } from "@/lib/source-providers/kinds";
 import { evaluateConfigChange, loadConfigLocks } from "@/lib/config-locks";
+import { applyDestinationMirrorIntervalAfterChange } from "@/lib/destination-schedule";
 import {
   DESTINATION_PROVIDER_DEFAULT_URLS,
   DESTINATION_PROVIDER_LABELS,
@@ -298,6 +299,14 @@ export const POST: APIRoute = async ({ request, locals }) => {
         .update(configs)
         .set(updateFields)
         .where(eq(configs.id, existingConfig.id));
+
+      // Turning automatic sync or protection off gives existing mirrors
+      // their own schedule back, and on takes it away (#731).
+      applyDestinationMirrorIntervalAfterChange(
+        userId,
+        { giteaConfig: existingGitea, scheduleConfig: existingConfig.scheduleConfig as { enabled?: boolean } | null },
+        { giteaConfig: mappedGiteaConfig, scheduleConfig: processedScheduleConfig }
+      );
 
       return new Response(
         JSON.stringify({

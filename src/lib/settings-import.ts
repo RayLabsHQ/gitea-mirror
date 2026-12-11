@@ -19,6 +19,7 @@
  *   instance has not imported yet are reported, not created: import the
  *   repositories, then import the file again.
  */
+import type { ScheduleSettings } from "@/lib/destination-schedule";
 import { z } from "zod";
 import { and, eq, sql } from "drizzle-orm";
 import {
@@ -829,6 +830,15 @@ export async function importSettings(
         .update(configs)
         .set({ ...(settingsPlan.next as Record<string, unknown>), updatedAt: new Date() })
         .where(and(eq(configs.id, config.id as string), eq(configs.userId, userId)));
+      // The imported schedule or protection may turn the destination's own
+      // schedule on or off for existing mirrors (#731).
+      const { applyDestinationMirrorIntervalAfterChange } = await import("@/lib/destination-schedule");
+      const before = config as ScheduleSettings;
+      const next = settingsPlan.next as ScheduleSettings;
+      applyDestinationMirrorIntervalAfterChange(userId, before, {
+        giteaConfig: next.giteaConfig ?? before.giteaConfig,
+        scheduleConfig: next.scheduleConfig ?? before.scheduleConfig,
+      });
     }
   }
 
