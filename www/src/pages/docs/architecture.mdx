@@ -189,7 +189,7 @@ A full pass still runs when the last one is more than 7 days old, when the desti
 
 A full pass lists every issue and pull request, but only fetches comments, pull request details, commits and files for the items that are missing on the destination or changed since the last completed pass. Everything else is corrected from the listing alone, so a weekly full pass over a large tracker costs about one request per hundred items.
 
-When a pass stops because the source is rate limited, the items it finished are saved with the repository. The next run repeats the same pass and skips them unless they changed in the meantime, so a pass that needs more than one hour of budget still completes over several runs. Once it completes, the watermark is set to the start of its first attempt.
+A GitLab, Gitea, Forgejo or Gitee source that answers 429 and says when its limit resets, within five minutes, is waited for: requests to that host pause until then and the pass goes on. GitLab's limits count per minute, so this is what usually happens there. A longer wait stops the pass instead. When a pass stops because the source is rate limited, the items it finished are saved with the repository. The next run repeats the same pass and skips them unless they changed in the meantime, so a pass that needs more than one hour of budget still completes over several runs. Once it completes, the watermark is set to the start of its first attempt.
 
 ### Ordering and concurrency
 

@@ -69,7 +69,7 @@ Gitea and Forgejo copy a repository's wiki only when they create the mirror. A w
 
 To copy the wiki, delete the repository on Gitea or Forgejo, then click **Sync** on its row on the Repositories page. The sync fails because the mirror is gone, and the row then offers **Retry**, which creates the mirror again, wiki included. With metadata mirroring on, issues, pull requests and releases are copied into the new mirror again. Stars, watchers and anything added on the destination itself go with the old repository.
 
-The check asks the destination for the wiki once per sync. Only when the mirror has none does it look at the source's wiki, over git rather than the API, so it costs no GitHub API requests.
+The check asks the destination for the wiki once per sync. Only when the mirror has none does it look at the source's wiki, over git rather than the API, so it costs no GitHub API requests. A source wiki without a single page counts as none: GitLab keeps an empty wiki for every project with the wiki turned on, and there is nothing in it to copy.
 
 ## Container images are not copied
 

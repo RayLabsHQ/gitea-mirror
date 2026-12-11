@@ -15,6 +15,13 @@ let server: ReturnType<typeof Bun.serve>;
 let base = "";
 let destinationStatus = 404;
 let sourceHasWiki = true;
+/** The answer GitLab gives for the wiki of a project with the wiki on and no pages (#734). */
+let sourceWikiEmpty = false;
+const emptyAdvertisement =
+  pkt("# service=git-upload-pack\n") +
+  "0000" +
+  pkt(`${"0".repeat(40)} capabilities^{}\0multi_ack thin-pack side-band side-band-64k ofs-delta shallow agent=git/2.47.1\n`) +
+  "0000";
 let requests: Array<{ path: string; authorization: string | null }> = [];
 
 beforeAll(() => {
@@ -29,7 +36,7 @@ beforeAll(() => {
           : Response.json({ message: "no such file or directory" }, { status: destinationStatus });
       }
       if (url.pathname === "/acme/demo.wiki.git/info/refs" && sourceHasWiki) {
-        return new Response(advertisement, {
+        return new Response(sourceWikiEmpty ? emptyAdvertisement : advertisement, {
           headers: { "Content-Type": "application/x-git-upload-pack-advertisement" },
         });
       }
@@ -46,6 +53,7 @@ afterAll(() => {
 beforeEach(() => {
   destinationStatus = 404;
   sourceHasWiki = true;
+  sourceWikiEmpty = false;
   requests = [];
 });
 
@@ -100,6 +108,12 @@ describe("sourceWikiMissingOnMirror (#684)", () => {
   test("is false when the source has no wiki either", async () => {
     sourceHasWiki = false;
     expect(await check()).toBe(false);
+  });
+
+  test("is false when the source's wiki is an empty repository, as GitLab's is without pages (#734)", async () => {
+    sourceWikiEmpty = true;
+    expect(await check({ provider: "gitlab", token: "", username: "", repositoryOwner: "acme" })).toBe(false);
+    expect(requests).toHaveLength(2);
   });
 
   test("is false when the mirror does not answer clearly", async () => {

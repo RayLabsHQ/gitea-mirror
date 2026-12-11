@@ -381,7 +381,7 @@ describe.skipIf(!isChild)("GitLab metadata client", () => {
       [`${API}/labels`]: refused,
       [`${API}/milestones`]: refused,
     };
-    fakeGitLab(routes, "");
+    const requests = fakeGitLab(routes, "");
     const warnings: string[] = [];
     const realWarn = console.warn;
     console.warn = (...args: unknown[]) => void warnings.push(args.join(" "));
@@ -396,6 +396,9 @@ describe.skipIf(!isChild)("GitLab metadata client", () => {
     } finally {
       console.warn = realWarn;
     }
+    // Asked once: each refusal counts against gitlab.com's limit for requests
+    // without a token, which the rest of the sync needs (#735).
+    expect(requests.map((url) => url.pathname.replace(/^.*\/projects\/[^/]+/, ""))).toEqual(["/issues", "/issues/1/notes"]);
     expect(warnings).toEqual([
       "[Metadata] gitlab.example.com shows comments, labels and milestones only to a token, even on public projects, so issues and merge requests are copied without them. Save a token with read_api on the source to copy them too.",
     ]);

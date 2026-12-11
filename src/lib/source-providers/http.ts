@@ -8,6 +8,14 @@
 import { safeFetch } from "@/lib/utils/outbound-url";
 
 export const DEFAULT_SOURCE_TIMEOUT_MS = 30_000;
+/**
+ * The longest a request waits for a source's rate limit to reset. GitLab's
+ * limits count per minute, so its waits are short; a source that asks for
+ * longer stops the run as before, and the next one goes on from there.
+ */
+export const MAX_RATE_LIMIT_WAIT_MS = 5 * 60_000;
+/** Waits one request goes through before its 429 is given up on. */
+const MAX_RATE_LIMIT_WAITS = 3;
 
 export class SourceApiError extends Error {
   constructor(
@@ -60,11 +68,11 @@ export async function sourceFetch<T>(
   // outbound guard as every other user supplied URL: link local and
   // metadata addresses are refused, plain http is pinned to the checked
   // address and redirects are not followed (GHSA-p7w3-46pg-mv6h).
-  const response = await safeFetch(url, {
+  const response = await fetchWaitingOutRateLimit(url, () => ({
     method,
     headers: { Accept: "application/json", ...headers },
     signal: AbortSignal.timeout(timeoutMs),
-  });
+  }));
 
   if (!response.ok) await failed(response, method, url, quietStatuses);
 
@@ -90,11 +98,11 @@ export async function sourceFetchText(
   // Aborting is what closes the connection; cancelling the reader does not
   // in Bun, and a large answer would keep downloading behind it.
   const abort = new AbortController();
-  const response = await safeFetch(url, {
+  const response = await fetchWaitingOutRateLimit(url, () => ({
     method: "GET",
     headers: { Accept: "text/plain", ...headers },
     signal: AbortSignal.any([abort.signal, AbortSignal.timeout(timeoutMs)]),
-  });
+  }));
   if (!response.ok) await failed(response, "GET", url, quietStatuses);
 
   const tooLarge = () => {
@@ -119,6 +127,82 @@ export async function sourceFetchText(
     abort.abort();
     throw error;
   }
+}
+
+/** Hosts whose rate limit is being waited out, and until when. */
+const pausedHosts = new Map<string, { until: number; done: Promise<void> }>();
+/** When each host's pause was last logged at info; the ones within the hour after go to debug. */
+const pauseToldAt = new Map<string, number>();
+const PAUSE_TOLD_FOR_MS = 60 * 60_000;
+
+/**
+ * How long a 429 asks to wait, in milliseconds: Retry-After, in seconds or
+ * as a date, or else RateLimit-Reset, which GitLab sends as a Unix time and
+ * the IETF draft as seconds from now. Null when it says neither.
+ */
+export function rateLimitWaitMs(headers: Headers, now = Date.now()): number | null {
+  const retryAfter = headers.get("retry-after")?.trim();
+  if (retryAfter) {
+    if (/^\d+$/.test(retryAfter)) return Number(retryAfter) * 1000;
+    const date = Date.parse(retryAfter);
+    if (!Number.isNaN(date)) return Math.max(0, date - now);
+  }
+  for (const name of ["ratelimit-reset", "x-ratelimit-reset"]) {
+    const value = headers.get(name)?.trim();
+    if (!value || !/^\d+$/.test(value)) continue;
+    const seconds = Number(value);
+    return seconds > 1_000_000_000 ? Math.max(0, seconds * 1000 - now) : seconds * 1000;
+  }
+  return null;
+}
+
+/**
+ * safeFetch, waiting when the source answers 429 and says its limit resets
+ * within MAX_RATE_LIMIT_WAIT_MS (#735). Every request to that host waits
+ * with it, so the rest of a sync goes on after the reset instead of
+ * stopping until the next run. Anything else comes back as it is.
+ */
+async function fetchWaitingOutRateLimit(url: string, init: () => RequestInit): Promise<Response> {
+  const host = new URL(url).host;
+  for (let waits = 0; ; waits += 1) {
+    const pause = pausedHosts.get(host);
+    if (pause && pause.until > Date.now()) await pause.done;
+    const response = await safeFetch(url, init());
+    if (response.status !== 429 || waits >= MAX_RATE_LIMIT_WAITS) return response;
+    const waitMs = rateLimitWaitMs(response.headers);
+    if (waitMs === null || waitMs > MAX_RATE_LIMIT_WAIT_MS) return response;
+    // A small answer; reading it releases the connection.
+    await response.text().catch(() => "");
+    await pauseHost(host, waitMs + 1000, response.headers);
+  }
+}
+
+/** Hold every request to `host` for `waitMs`, saying so once per pause. */
+function pauseHost(host: string, waitMs: number, headers: Headers): Promise<void> {
+  const until = Date.now() + waitMs;
+  const current = pausedHosts.get(host);
+  // Requests that ran in parallel hit the same limit: one pause covers them.
+  if (current && current.until >= until - 2000) return current.done;
+  const limit = headers.get("ratelimit-limit");
+  const unauthenticated = /unauthenticated/i.test(headers.get("ratelimit-name") ?? "");
+  const toldAt = pauseToldAt.get(host);
+  const told = toldAt !== undefined && Date.now() - toldAt < PAUSE_TOLD_FOR_MS;
+  if (!told) pauseToldAt.set(host, Date.now());
+  (told ? console.debug : console.log)(
+    `[Source] ${host} rate limit reached${limit ? ` (${limit} requests)` : ""}; waiting ${Math.ceil(waitMs / 1000)}s, then going on` +
+      (unauthenticated ? `. A token on the source raises the limit.` : "")
+  );
+  const entry = { until, done: new Promise<void>((resolve) => setTimeout(resolve, waitMs)) };
+  pausedHosts.set(host, entry);
+  void entry.done.then(() => {
+    if (pausedHosts.get(host) === entry) pausedHosts.delete(host);
+  });
+  return entry.done;
+}
+
+export function resetSourceRateLimitsForTests(): void {
+  pausedHosts.clear();
+  pauseToldAt.clear();
 }
 
 /** Log a failed answer and throw it as SourceApiError. */
