@@ -34,6 +34,7 @@ Repositories added before Gitea Mirror kept these ids get theirs the next time a
 | `mirroring` | The first mirror is running. |
 | `mirrored` | The mirror exists on the destination. |
 | `syncing`, `synced` | A sync is running, or the last one finished. |
+| Queued | Waiting its turn in a mirror or sync run, such as **Sync** on many repositories or a scheduled sync. Shown on the page only: the stored status stays what it was, so the API and the CSV export never say `queued`. |
 | `failed` | The last mirror or sync failed. On a wide screen, hover the badge to read the error. |
 | `ignored` | You chose to skip it. Mirror runs, syncs and the scheduler leave it alone. |
 | `pending-approval` | [Force-push protection](/docs/force-push-protection/) held a sync until you approve it. |
@@ -66,6 +67,8 @@ Tick the rows you want (shift-click selects a range) and a bar appears with **Mi
 ### Search, filters and sort
 
 The search box matches names, owners, organizations and statuses. The filters narrow by **owner**, by source **organization**, by **destination** owner, by **status**, and by **mirror options** (custom or defaults). Sort by import date, last update or name.
+
+While a run is going, the line beside the repository count says how many repositories are in progress and how many are queued, for example **2 in progress, 7 queued**. Click it to list just those. It goes away when the run has nothing left, which is a good moment to restart or update. A queued repository's **Mirror**, **Sync** or **Retry** button stays off until its turn comes.
 
 The status filter takes any number of statuses: tick the ones to show, such as Mirrored, Syncing and Synced. To show everything except one status, click **Select all** and untick it. Each status shows how many repositories have it, and nothing ticked shows every repository.
 

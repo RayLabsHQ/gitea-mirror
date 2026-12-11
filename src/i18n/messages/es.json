@@ -393,6 +393,7 @@
     "deleting": "Eliminando",
     "deleted": "Eliminado",
     "syncing": "Sincronizando",
+    "queued": "En cola",
     "synced": "Sincronizado",
     "archived": "Archivado",
     "pending-approval": "Pendiente de aprobación",
@@ -1833,6 +1834,8 @@
         "links": "Enlaces"
       },
       "showingCount": "Mostrando {visible} de {total, plural, one {# repositorio} other {# repositorios}}",
+      "queueSummary": "{active} en curso, {queued} en cola",
+      "queueShow": "Mostrar los repositorios en curso y en cola",
       "noMatches": "Ningún repositorio coincide con los filtros actuales",
       "noRepositories": "No se encontraron repositorios",
       "selectAllAria": "Seleccionar todos los repositorios",

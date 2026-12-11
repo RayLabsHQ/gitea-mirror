@@ -24,6 +24,38 @@ export const REPOSITORY_STATUSES: readonly RepoStatus[] = [
   "deleted",
 ];
 
+/**
+ * Shown for a repository waiting in a Sync, Mirror or Retry batch or a
+ * scheduled run (#733). Not a stored status: the row keeps its own, and
+ * the Repositories page shows this in its place while it waits.
+ */
+export const QUEUED_STATUS = "queued";
+
+/** What the Repositories filter offers: the repository statuses, with "queued" after the active ones. */
+export const REPOSITORY_FILTER_STATUSES: readonly string[] = [
+  "imported",
+  "mirroring",
+  "mirrored",
+  "syncing",
+  QUEUED_STATUS,
+  "synced",
+  "failed",
+  "pending-approval",
+  "skipped",
+  "ignored",
+  "archived",
+  "deleting",
+  "deleted",
+];
+
+/** Statuses of work under way, which a queued repository has left. */
+const BUSY_STATUSES = new Set(["mirroring", "syncing", "deleting"]);
+
+/** The status a Repositories row shows: "queued" while it waits, unless work on it is under way. */
+export function displayStatus(status: string, queued: boolean): string {
+  return queued && !BUSY_STATUSES.has(status) ? QUEUED_STATUS : status;
+}
+
 /** What the Activity Log filter offers: the repository statuses, plus "warning", which only activities have. */
 export const ACTIVITY_STATUSES: readonly ActivityStatus[] = [
   "imported",

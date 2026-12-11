@@ -334,7 +334,8 @@ describe("wiring", () => {
       "processWithResilience must refresh the checkpoint on a timer"
     ).toBe(true);
     expect(
-      /finally\s*\{\s*clearInterval\(heartbeat\);\s*\}/.test(CONCURRENCY_SRC),
+      // Other cleanup may share the block, such as leaving the queue (#733).
+      /finally\s*\{[^}]*clearInterval\(heartbeat\);[^}]*\}/.test(CONCURRENCY_SRC),
       "the heartbeat must be cleared on every exit path"
     ).toBe(true);
   });

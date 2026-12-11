@@ -11,6 +11,7 @@ import type { Octokit } from "@octokit/rest";
 import type { Config, Repository } from "@/lib/db/schema";
 import { usesPushEngine } from "@/lib/destination-connection";
 import { withRepositoryLog } from "@/lib/log-context";
+import { leaveRepositoryQueue } from "@/lib/repository-queue";
 
 export interface MirrorRepositoryArgs {
   config: Partial<Config>;
@@ -51,6 +52,8 @@ export function resolveMirrorTransport(config: Partial<Config> | null | undefine
 export function createMirrorDispatcher(deps: MirrorDispatchDeps) {
   return {
     async mirror({ config, octokit, repository, orgName, giteaOrgId }: MirrorRepositoryArgs): Promise<unknown> {
+      // Started, so no longer waiting in a batch (#733).
+      leaveRepositoryQueue(config.userId, repository.id);
       return withRepositoryLog(repository.fullName, () => {
         if (resolveMirrorTransport(config) === "push") {
           return deps.push({ config, repository, mode: "mirror" });
@@ -62,6 +65,7 @@ export function createMirrorDispatcher(deps: MirrorDispatchDeps) {
       });
     },
     async sync({ config, repository }: SyncRepositoryArgs): Promise<unknown> {
+      leaveRepositoryQueue(config.userId, repository.id);
       return withRepositoryLog(repository.fullName, () => {
         if (resolveMirrorTransport(config) === "push") {
           return deps.push({ config, repository, mode: "sync" });

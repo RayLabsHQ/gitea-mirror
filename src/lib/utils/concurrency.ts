@@ -3,6 +3,7 @@ import {
   SHUTDOWN_INTERRUPTED_MESSAGE,
 } from "@/lib/interrupted-job-detection";
 import { isRateLimitError } from "@/lib/rate-limit-gate";
+import { leaveRepositoryQueue, queueRepositories } from "@/lib/repository-queue";
 
 /**
  * Thrown by processWithRetry when a batch stopped because the source is rate
@@ -362,6 +363,14 @@ export async function processWithResilience<T, R>(
   // Register the job with the shutdown manager
   registerActiveJob(jobId);
 
+  // What the batch has not started yet shows as queued (#733). The ids of
+  // an organization batch are queued too, and match no repository.
+  const leaveQueue = queueRepositories(
+    userId,
+    itemsToProcess.map(getItemId),
+    jobType === "sync" ? "sync" : "mirror"
+  );
+
   // Heartbeat while items are processing. Checkpoints are only written when
   // an item completes, so a single long item would otherwise let the job
   // cross the interrupted-job cutoff and be "resumed" by recovery while it
@@ -398,7 +407,10 @@ export async function processWithResilience<T, R>(
     // Process the items with checkpointing
     const results = await processWithRetry(
       itemsToProcess,
-      processItem,
+      (item) => {
+        leaveRepositoryQueue(userId, getItemId(item));
+        return processItem(item);
+      },
       {
         ...otherOptions,
         jobId,
@@ -465,5 +477,6 @@ export async function processWithResilience<T, R>(
     throw error;
   } finally {
     clearInterval(heartbeat);
+    leaveQueue();
   }
 }

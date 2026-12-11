@@ -34,7 +34,15 @@ import { toast } from "sonner";
 import { InlineDestinationEditor, type DestinationUpdateOptions } from "./InlineDestinationEditor";
 import { DestinationCombobox } from "./RepositoryComboboxes";
 import { StatusFilter, useStatusLabel } from "./StatusFilter";
-import { countStatuses, isStatusFilterActive, matchesStatusFilter, parseStatusFilter } from "@/lib/repository-status-filter";
+import {
+  QUEUED_STATUS,
+  REPOSITORY_FILTER_STATUSES,
+  countStatuses,
+  displayStatus,
+  isStatusFilterActive,
+  matchesStatusFilter,
+  parseStatusFilter,
+} from "@/lib/repository-status-filter";
 import { MarqueeText, MarqueeTrigger } from "@/components/ui/marquee-text";
 import { MirrorOverridesDialog } from "@/components/config/MirrorOverridesDialog";
 import {
@@ -101,6 +109,38 @@ interface RepositoryTableProps {
   onDelete?: (repoId: string) => void;
   onApproveSync?: ({ repoId }: { repoId: string }) => Promise<void>;
   onDismissSync?: ({ repoId }: { repoId: string }) => Promise<void>;
+  /** Repositories waiting in a batch, shown as queued (#733). */
+  queuedIds?: ReadonlySet<string>;
+}
+
+const NO_QUEUE: ReadonlySet<string> = new Set();
+/** The status filter that lists the running batches' repositories. */
+const QUEUE_FILTER = `mirroring,syncing,${QUEUED_STATUS}`;
+
+/** The badge colours of a shown status. */
+function statusBadgeClass(status: string): string {
+  switch (status) {
+    case "imported":
+      return "bg-yellow-500/10 text-yellow-600 hover:bg-yellow-500/20 dark:text-yellow-400";
+    case "mirrored":
+    case "synced":
+      return "bg-green-500/10 text-green-600 hover:bg-green-500/20 dark:text-green-400";
+    case "mirroring":
+    case "syncing":
+      return "bg-blue-500/10 text-blue-600 hover:bg-blue-500/20 dark:text-blue-400";
+    case QUEUED_STATUS:
+      return "bg-blue-500/5 text-blue-600/80 hover:bg-blue-500/10 dark:text-blue-400/80";
+    case "failed":
+      return "bg-red-500/10 text-red-600 hover:bg-red-500/20 dark:text-red-400";
+    case "ignored":
+      return "bg-gray-500/10 text-gray-600 hover:bg-gray-500/20 dark:text-gray-400";
+    case "skipped":
+      return "bg-orange-500/10 text-orange-600 hover:bg-orange-500/20 dark:text-orange-400";
+    case "pending-approval":
+      return "bg-amber-500/10 text-amber-600 hover:bg-amber-500/20 dark:text-amber-400";
+    default:
+      return "bg-muted hover:bg-muted/80";
+  }
 }
 
 function getTimestamp(value: Date | string | null | undefined): number {
@@ -146,6 +186,7 @@ export default function RepositoryTable({
   onDelete,
   onApproveSync,
   onDismissSync,
+  queuedIds = NO_QUEUE,
 }: RepositoryTableProps) {
   const t = useTranslations("repositories.table");
   const tFilter = useTranslations("repositories.filter");
@@ -334,7 +375,7 @@ export default function RepositoryTable({
 
   const hasAnyFilter = [
     filter.searchTerm,
-    isStatusFilterActive(filter.status) ? filter.status : "",
+    isStatusFilterActive(filter.status, REPOSITORY_FILTER_STATUSES) ? filter.status : "",
     filter.owner,
     filter.organization,
     filter.destinationOrganization,
@@ -346,7 +387,7 @@ export default function RepositoryTable({
   const columnFilters = useMemo<ColumnFiltersState>(() => {
     const next: ColumnFiltersState = [];
 
-    const statuses = parseStatusFilter(filter.status);
+    const statuses = parseStatusFilter(filter.status, REPOSITORY_FILTER_STATUSES);
     if (statuses.length > 0) {
       next.push({ id: "status", value: statuses });
     }
@@ -406,7 +447,8 @@ export default function RepositoryTable({
       },
       {
         id: "status",
-        accessorFn: (row) => row.status,
+        // "queued" while the row waits in a batch (#733).
+        accessorFn: (row) => displayStatus(row.status, Boolean(row.id && queuedIds.has(row.id))),
         // Any of the picked statuses (#580).
         filterFn: (row, columnId, value: string[]) => matchesStatusFilter(row.getValue<string>(columnId), value),
       },
@@ -431,7 +473,7 @@ export default function RepositoryTable({
         enableColumnFilter: false,
       },
     ],
-    [destinationOwners]
+    [destinationOwners, queuedIds]
   );
 
   const table = useReactTable({
@@ -456,7 +498,16 @@ export default function RepositoryTable({
   );
 
   // Repositories per status, for the status filter's list.
-  const statusCounts = useMemo(() => countStatuses(repositories), [repositories]);
+  const statusCounts = useMemo(
+    () =>
+      countStatuses(
+        repositories.map((repo) => ({ status: displayStatus(repo.status, Boolean(repo.id && queuedIds.has(repo.id))) }))
+      ),
+    [repositories, queuedIds]
+  );
+
+  const inProgressCount = (statusCounts.mirroring ?? 0) + (statusCounts.syncing ?? 0);
+  const queuedCount = statusCounts[QUEUED_STATUS] ?? 0;
 
   // Only the layout on screen is rendered: a hidden list still built every
   // card. The cards are virtualized against the page scroll like the rows.
@@ -551,6 +602,10 @@ export default function RepositoryTable({
   // component declared in here, which React would remount on every render.
   const renderRepositoryCard = (repo: Repository, index: number) => {
     const isLoading = repo.id ? loadingRepoIds.has(repo.id) : false;
+    // A queued repository is on its way: its Mirror, Sync or Retry would
+    // only queue it twice (#733).
+    const queued = Boolean(repo.id && queuedIds.has(repo.id));
+    const shownStatus = displayStatus(repo.status, queued);
     const isSelected = repo.id ? selectedRepoIds.has(repo.id) : false;
     const giteaUrl = getGiteaRepoUrl(repo);
 
@@ -627,19 +682,8 @@ export default function RepositoryTable({
                 )}
               </div>
               <div className="flex shrink-0 flex-col items-end gap-1">
-                <Badge
-                  className={`
-                    ${repo.status === 'imported' ? 'bg-yellow-500/10 text-yellow-600 hover:bg-yellow-500/20 dark:text-yellow-400' :
-                      repo.status === 'mirrored' || repo.status === 'synced' ? 'bg-green-500/10 text-green-600 hover:bg-green-500/20 dark:text-green-400' :
-                      repo.status === 'mirroring' || repo.status === 'syncing' ? 'bg-blue-500/10 text-blue-600 hover:bg-blue-500/20 dark:text-blue-400' :
-                      repo.status === 'failed' ? 'bg-red-500/10 text-red-600 hover:bg-red-500/20 dark:text-red-400' :
-                      repo.status === 'ignored' ? 'bg-gray-500/10 text-gray-600 hover:bg-gray-500/20 dark:text-gray-400' :
-                      repo.status === 'skipped' ? 'bg-orange-500/10 text-orange-600 hover:bg-orange-500/20 dark:text-orange-400' :
-                      repo.status === 'pending-approval' ? 'bg-amber-500/10 text-amber-600 hover:bg-amber-500/20 dark:text-amber-400' :
-                      'bg-muted hover:bg-muted/80'}`}
-                  variant="secondary"
-                >
-                  {statusLabel(repo.status)}
+                <Badge className={statusBadgeClass(shownStatus)} variant="secondary">
+                  {statusLabel(shownStatus)}
                 </Badge>
                 <span className="text-xs text-muted-foreground">
                   {formatLastSyncTime(repo.lastMirrored ?? null)}
@@ -655,7 +699,7 @@ export default function RepositoryTable({
                   size="default"
                   variant="default"
                   onClick={() => repo.id && onMirror({ repoId: repo.id })}
-                  disabled={isLoading}
+                  disabled={isLoading || queued}
                   className="w-full h-10"
                 >
                   {isLoading ? (
@@ -676,7 +720,7 @@ export default function RepositoryTable({
                   size="default"
                   variant="outline"
                   onClick={() => repo.id && onSync({ repoId: repo.id })}
-                  disabled={isLoading}
+                  disabled={isLoading || queued}
                   className="w-full h-10"
                 >
                   {isLoading ? (
@@ -697,7 +741,7 @@ export default function RepositoryTable({
                   size="default"
                   variant="destructive"
                   onClick={() => repo.id && onRetry({ repoId: repo.id })}
-                  disabled={isLoading}
+                  disabled={isLoading || queued}
                   className="w-full h-10"
                 >
                   {isLoading ? (
@@ -823,6 +867,19 @@ export default function RepositoryTable({
             ? t("showingCount", { visible: visibleRepositories.length, total: repositories.length })
             : tCommon("repositories", { count: repositories.length })}
         </span>
+        {/* What is left of the running batches (#733); a click lists them. */}
+        {(inProgressCount > 0 || queuedCount > 0) && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-8 px-2 text-sm font-normal text-muted-foreground"
+            title={t("queueShow")}
+            onClick={() => setFilter({ ...filter, status: QUEUE_FILTER as FilterParams["status"] })}
+          >
+            <RefreshCw className={cn("mr-1.5 h-3.5 w-3.5", inProgressCount > 0 && "animate-spin")} />
+            {t("queueSummary", { active: inProgressCount, queued: queuedCount })}
+          </Button>
+        )}
         {hasAnyFilter && (
           <Button
             variant="ghost"
@@ -860,6 +917,7 @@ export default function RepositoryTable({
           value={filter.status || ""}
           onChange={(status) => setFilter({ ...filter, status: status as FilterParams["status"] })}
           counts={statusCounts}
+          statuses={REPOSITORY_FILTER_STATUSES}
         />
 
         <Select
@@ -1072,6 +1130,7 @@ export default function RepositoryTable({
               repositories={visibleRepositories}
               selectedRepoIds={selectedRepoIds}
               loadingRepoIds={loadingRepoIds}
+              queuedIds={queuedIds}
               organizationDestinations={organizationDestinations}
               destinationOwners={destinationOwners}
               context={rowContext}
@@ -1132,6 +1191,7 @@ function RepositoryTableRows({
   repositories,
   selectedRepoIds,
   loadingRepoIds,
+  queuedIds,
   organizationDestinations,
   destinationOwners,
   context,
@@ -1139,6 +1199,7 @@ function RepositoryTableRows({
   repositories: Repository[];
   selectedRepoIds: Set<string>;
   loadingRepoIds: Set<string>;
+  queuedIds: ReadonlySet<string>;
   organizationDestinations?: Record<string, string>;
   destinationOwners?: Record<string, string>;
   context: RepositoryRowContext;
@@ -1178,6 +1239,7 @@ function RepositoryTableRows({
               measureRef={virtualizer.measureElement}
               selected={repo.id ? selectedRepoIds.has(repo.id) : false}
               loading={loadingRepoIds.has(repo.id ?? "")}
+              queued={Boolean(repo.id && queuedIds.has(repo.id))}
               organizationDestination={
                 repo.organization ? organizationDestinations?.[repo.organization] : undefined
               }
@@ -1198,6 +1260,7 @@ const RepositoryTableRow = memo(function RepositoryTableRow({
   measureRef,
   selected,
   loading,
+  queued,
   organizationDestination,
   resolvedDestination,
   context,
@@ -1208,6 +1271,8 @@ const RepositoryTableRow = memo(function RepositoryTableRow({
   measureRef: (element: HTMLDivElement | null) => void;
   selected: boolean;
   loading: boolean;
+  /** Waiting in a batch (#733): shown as queued, with its action held. */
+  queued: boolean;
   organizationDestination?: string;
   resolvedDestination?: string;
   context: RepositoryRowContext;
@@ -1215,6 +1280,7 @@ const RepositoryTableRow = memo(function RepositoryTableRow({
   const t = useTranslations("repositories.table");
   const tCommon = useTranslations("common");
   const statusLabel = useStatusLabel();
+  const shownStatus = displayStatus(repo.status, queued);
   return (
       <div
               ref={measureRef}
@@ -1296,7 +1362,7 @@ const RepositoryTableRow = memo(function RepositoryTableRow({
 
         {/* Status */}
         <div className="h-full p-3 flex items-center flex-[1]">
-          {repo.status === "failed" && repo.errorMessage ? (
+          {shownStatus === "failed" && repo.errorMessage ? (
             <TooltipProvider>
               <Tooltip>
                 <TooltipTrigger asChild>
@@ -1313,19 +1379,8 @@ const RepositoryTableRow = memo(function RepositoryTableRow({
               </Tooltip>
             </TooltipProvider>
           ) : (
-            <Badge
-              className={`
-                ${repo.status === 'imported' ? 'bg-yellow-500/10 text-yellow-600 hover:bg-yellow-500/20 dark:text-yellow-400' :
-                  repo.status === 'mirrored' || repo.status === 'synced' ? 'bg-green-500/10 text-green-600 hover:bg-green-500/20 dark:text-green-400' :
-                  repo.status === 'mirroring' || repo.status === 'syncing' ? 'bg-blue-500/10 text-blue-600 hover:bg-blue-500/20 dark:text-blue-400' :
-                  repo.status === 'failed' ? 'bg-red-500/10 text-red-600 hover:bg-red-500/20 dark:text-red-400' :
-                  repo.status === 'ignored' ? 'bg-gray-500/10 text-gray-600 hover:bg-gray-500/20 dark:text-gray-400' :
-                  repo.status === 'skipped' ? 'bg-orange-500/10 text-orange-600 hover:bg-orange-500/20 dark:text-orange-400' :
-                  repo.status === 'pending-approval' ? 'bg-amber-500/10 text-amber-600 hover:bg-amber-500/20 dark:text-amber-400' :
-                  'bg-muted hover:bg-muted/80'}`}
-              variant="secondary"
-            >
-              {statusLabel(repo.status)}
+            <Badge className={statusBadgeClass(shownStatus)} variant="secondary">
+              {statusLabel(shownStatus)}
             </Badge>
           )}
         </div>
@@ -1334,6 +1389,7 @@ const RepositoryTableRow = memo(function RepositoryTableRow({
           <RepoActionButton
             repo={{ id: repo.id ?? "", status: repo.status }}
             isLoading={loading}
+            queued={queued}
             onMirror={() => context.onMirror({ repoId: repo.id ?? "" })}
             onSync={() => context.onSync({ repoId: repo.id ?? "" })}
             onRetry={() => context.onRetry({ repoId: repo.id ?? "" })}
@@ -1458,6 +1514,7 @@ function MirrorOptionsBadge({
 function RepoActionButton({
   repo,
   isLoading,
+  queued = false,
   onMirror,
   onSync,
   onRetry,
@@ -1469,6 +1526,8 @@ function RepoActionButton({
 }: {
   repo: { id: string; status: string };
   isLoading: boolean;
+  /** Waiting in a batch (#733): the primary action is held, like a running one. */
+  queued?: boolean;
   onMirror: () => void;
   onSync: () => void;
   onRetry: () => void;
@@ -1527,7 +1586,7 @@ function RepoActionButton({
   let primaryLabel = "";
   let primaryIcon = <></>;
   let primaryOnClick = () => {};
-  let primaryDisabled = isLoading;
+  let primaryDisabled = isLoading || queued;
   let primaryTooltip: string | undefined;
   let showPrimaryAction = true;
 

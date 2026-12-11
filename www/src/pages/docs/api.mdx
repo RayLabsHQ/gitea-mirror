@@ -91,6 +91,8 @@ Fields with no value, such as `organization`, `lastMirrored` and `errorMessage`,
 
 `GET /api/repositories/{id}` returns one of them in the same shape as `{ "success": true, "repository": { ... } }`, or `404` when the id is not this account's. Use it to watch a single mirror without fetching the whole list.
 
+`GET /api/repositories/queue` lists the repositories waiting in a running mirror or sync, in the order they were queued: `{ "success": true, "queued": [{ "id": "...", "kind": "sync" }] }`, where `kind` is `mirror` or `sync`. A repository leaves the list when work on it starts, and the list is empty when nothing is running. The queue lives in memory, so it is empty after a restart until a run starts again.
+
 ### Add a repository
 
 `POST /api/sync/repository`

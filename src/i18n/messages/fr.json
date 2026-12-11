@@ -393,6 +393,7 @@
     "deleting": "Suppression",
     "deleted": "Supprimé",
     "syncing": "Synchronisation",
+    "queued": "En file d’attente",
     "synced": "Synchronisé",
     "archived": "Archivé",
     "pending-approval": "En attente d’approbation",
@@ -1833,6 +1834,8 @@
         "links": "Liens"
       },
       "showingCount": "Affichage de {visible} sur {total, plural, one {# dépôt} other {# dépôts}}",
+      "queueSummary": "{active} en cours, {queued} en file d’attente",
+      "queueShow": "Afficher les dépôts en cours et en file d’attente",
       "noMatches": "Aucun dépôt ne correspond aux filtres actuels",
       "noRepositories": "Aucun dépôt trouvé",
       "selectAllAria": "Sélectionner tous les dépôts",
