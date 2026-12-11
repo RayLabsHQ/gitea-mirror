@@ -988,6 +988,47 @@ describe.skipIf(!isChild)("Scheduler rate limit gate (#437)", () => {
   });
 });
 
+describe.skipIf(!isChild)("Scheduler and repositories another run owns (#744)", () => {
+  let consoleLines: string[];
+
+  beforeEach(() => {
+    consoleLines = [];
+    const capture = mock((...args: unknown[]) => {
+      consoleLines.push(args.map((arg) => (typeof arg === "string" ? arg : String(arg))).join(" "));
+    }) as any;
+    console.log = capture;
+    console.warn = capture;
+    console.error = capture;
+
+    configRows = [makeSchedulerConfig()];
+    orgRows = [];
+    repoRows = [];
+    poolRows = [];
+    configUpdates = [];
+    sourceRows = [publicOnlySource];
+    personalRepoListings = [];
+    starredRepoListings = [];
+    mockSyncRepositoryOnDestination.mockClear();
+    clearAllRateLimits();
+  });
+
+  test("a sync skipped because another run owns the repository is not logged as synced", async () => {
+    poolRows = [makeSyncRow("alpha"), makeSyncRow("beta")];
+    (mockSyncRepositoryOnDestination as any).mockImplementation(async ({ repository }: any) =>
+      repository.name === "alpha" ? { skipped: true, reason: "already-in-progress" } : undefined
+    );
+    try {
+      await schedulerLoop();
+    } finally {
+      (mockSyncRepositoryOnDestination as any).mockImplementation(async () => {});
+    }
+
+    expect(mockSyncRepositoryOnDestination).toHaveBeenCalledTimes(2);
+    const synced = consoleLines.filter((line) => line.includes("Successfully synced repository"));
+    expect(synced).toEqual(["[Scheduler] Successfully synced repository pinned-org/beta"]);
+  });
+});
+
 describe.skipIf(!isChild)("Scheduler change detection (#740)", () => {
   let consoleLines: string[];
 

@@ -29,6 +29,7 @@ import {
   type SourceRecord,
 } from "@/lib/sources";
 import { mirrorRepositoryToDestination, syncRepositoryOnDestination } from "@/lib/mirror-dispatch";
+import { wasSkippedAsInFlight } from "@/lib/utils/in-flight-skip";
 import { rediscoverRepositoriesForOrganization, type DiscoverableOrganization } from "@/lib/organization-discovery";
 import { repoStatusEnum, repositoryVisibilityEnum } from "@/types/Repository";
 import { processWithResilience } from "@/lib/utils/concurrency";
@@ -166,18 +167,6 @@ function toRepository(row: RepositoryRow): Repository {
 }
 
 /**
- * A sync that found another run already owning the row returns a skip marker
- * instead of throwing, so the counts can tell it apart from real work.
- */
-function wasSkippedAsInFlight(result: unknown): boolean {
-  return (
-    !!result &&
-    typeof result === "object" &&
-    (result as { skipped?: unknown }).skipped === true
-  );
-}
-
-/**
  * Only GitHub sources need an API client while mirroring (metadata); other
  * hosts get code-only mirrors through the destination. One organization can
  * hold repositories from several hosts, so each row is handed a client built
@@ -225,10 +214,9 @@ async function mirrorOneRepository({
   repository: Repository;
   octokit: Octokit | null;
   sourceUsername?: string;
-}): Promise<void> {
+}): Promise<unknown> {
   if (usesPushEngine(config)) {
-    await mirrorRepositoryToDestination({ config, octokit, repository });
-    return;
+    return mirrorRepositoryToDestination({ config, octokit, repository });
   }
 
   const { getGiteaRepoOwnerAsync } = await import("@/lib/gitea");
@@ -240,7 +228,7 @@ async function mirrorOneRepository({
   const shouldUseOrgMirror =
     owner !== config.giteaConfig?.defaultOwner || mirrorStrategy === "single-org";
 
-  await mirrorRepositoryToDestination({
+  return mirrorRepositoryToDestination({
     config,
     octokit,
     repository,
@@ -364,13 +352,13 @@ export async function runOrganizationSync({
           const repository = toRepository(row);
           const source = findSourceForRepository(repository, sources);
           console.debug(`${LOG_PREFIX} Starting mirror for repository: ${row.name}`);
-          await mirrorOneRepository({
+          const mirrorResult = await mirrorOneRepository({
             config,
             repository,
             octokit: resolveRepositoryOctokit(repository),
             sourceUsername: source?.username,
           });
-          return row;
+          return { row, skipped: wasSkippedAsInFlight(mirrorResult) };
         },
         {
           userId,
@@ -395,7 +383,9 @@ export async function runOrganizationSync({
         }
       );
 
-      result.mirrored = mirrored.length;
+      const mirrorsSkipped = mirrored.filter((entry) => entry.skipped).length;
+      result.skippedInFlight += mirrorsSkipped;
+      result.mirrored = mirrored.length - mirrorsSkipped;
       result.failed += toMirror.length - mirrored.length;
     }
 
@@ -432,8 +422,9 @@ export async function runOrganizationSync({
         }
       );
 
-      result.skippedInFlight = synced.filter((entry) => entry.skipped).length;
-      result.synced = synced.length - result.skippedInFlight;
+      const syncsSkipped = synced.filter((entry) => entry.skipped).length;
+      result.skippedInFlight += syncsSkipped;
+      result.synced = synced.length - syncsSkipped;
       result.failed += toSync.length - synced.length;
     }
 

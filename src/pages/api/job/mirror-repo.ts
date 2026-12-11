@@ -15,6 +15,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { repositoryVisibilityEnum, repoStatusEnum } from "@/types/Repository";
 import { getGiteaRepoOwnerAsync } from "@/lib/gitea";
 import { mirrorRepositoryToDestination } from "@/lib/mirror-dispatch";
+import { wasSkippedAsInFlight } from "@/lib/utils/in-flight-skip";
 import { createGitHubClient, createPublicGitHubClient } from "@/lib/github";
 import { processWithResilience } from "@/lib/utils/concurrency";
 import { runInBackground } from "@/lib/utils/background-task";
@@ -162,14 +163,15 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
           // Gitea and Forgejo receive a pull mirror; GitHub and GitLab are
           // pushed by the engine. The dispatcher picks the path.
-          await mirrorRepositoryToDestination({
+          const outcome = await mirrorRepositoryToDestination({
             config,
             octokit: octokitForSource(repoSource),
             repository: repoData,
             orgName: shouldUseOrgMirror ? owner : undefined,
           });
 
-          return repo;
+          // Another run owns it: skipped, not mirrored (#744).
+          return wasSkippedAsInFlight(outcome) ? null : repo;
         },
         {
           userId: config.userId || "",

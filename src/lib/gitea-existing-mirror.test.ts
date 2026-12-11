@@ -362,13 +362,24 @@ for (const path of paths) {
       expect("mirroredLocation" in restore).toBe(false);
     });
 
-    test("does nothing when another run owns the row", async () => {
+    test("does nothing when another run owns the row, and says it skipped (#744)", async () => {
       claimAnswer = [];
 
-      await path.run();
+      const result = await path.run();
 
       expect(syncCalls).toHaveLength(0);
       expect(migrateCalls).toBe(0);
+      expect(result).toEqual({ skipped: true, reason: "already-in-progress" });
+    });
+
+    test("a first mirror another run owns is skipped and says so (#744)", async () => {
+      claimAnswer = [];
+      existsBeforeMigrate = false;
+
+      const result = await path.run();
+
+      expect(migrateCalls).toBe(0);
+      expect(result).toEqual({ skipped: true, reason: "already-in-progress" });
     });
   });
 }
