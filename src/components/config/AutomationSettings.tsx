@@ -453,11 +453,11 @@ export function AutomationSettings({
                     info={t("fullSyncInfo")}
                     right={
                       <Select
-                        value={scheduleConfig.fullSyncEvery === "week" ? "week" : "day"}
+                        value={scheduleConfig.fullSyncEvery === "day" ? "day" : "week"}
                         onValueChange={(value) =>
                           onScheduleChange({
                             ...scheduleConfig,
-                            fullSyncEvery: value === "week" ? "week" : "day",
+                            fullSyncEvery: value === "day" ? "day" : "week",
                           })
                         }
                       >

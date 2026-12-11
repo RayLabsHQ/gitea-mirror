@@ -11,6 +11,7 @@ import {
   enabledSyncSteps,
   fingerprint,
   fullSyncIntervalMs,
+  fullSyncPhaseMs,
   planScheduledSync,
   signalLagMs,
   sourceActivitySince,
@@ -227,6 +228,7 @@ export async function planChangedRepositories<Row extends RepositoryRow>({
       awaitingPull: !pushTarget && !!candidate.state.mirrorSyncRequest,
       now,
       fullSyncEveryMs,
+      fullSyncPhaseMs: fullSyncPhaseMs(repo.id, fullSyncEveryMs),
     });
 
     if (result.verifyPull && !(await confirmMirrorPulled(config, candidate, deps))) {

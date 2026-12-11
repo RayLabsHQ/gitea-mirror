@@ -812,7 +812,7 @@ export async function initializeConfigFromEnv(): Promise<void> {
       onlyMirrorUpdated: envConfig.schedule.onlyMirrorUpdated ?? existingConfig?.[0]?.scheduleConfig?.onlyMirrorUpdated ?? false,
       updateInterval: envConfig.schedule.updateInterval ?? existingConfig?.[0]?.scheduleConfig?.updateInterval ?? 86400000,
       syncOnlyChanged: envConfig.schedule.syncOnlyChanged ?? existingConfig?.[0]?.scheduleConfig?.syncOnlyChanged ?? true,
-      fullSyncEvery: envConfig.schedule.fullSyncEvery ?? existingConfig?.[0]?.scheduleConfig?.fullSyncEvery ?? 'day',
+      fullSyncEvery: envConfig.schedule.fullSyncEvery ?? existingConfig?.[0]?.scheduleConfig?.fullSyncEvery ?? 'week',
       skipRecentlyMirrored: envConfig.schedule.skipRecentlyMirrored ?? existingConfig?.[0]?.scheduleConfig?.skipRecentlyMirrored ?? true,
       recentThreshold: envConfig.schedule.recentThreshold ?? existingConfig?.[0]?.scheduleConfig?.recentThreshold ?? 3600000,
       autoImport: envConfig.schedule.autoImport ?? existingConfig?.[0]?.scheduleConfig?.autoImport ?? true,

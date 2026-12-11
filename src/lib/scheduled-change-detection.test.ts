@@ -6,6 +6,7 @@ import {
   recordSyncedSteps,
   SYNC_STEPS,
   type SyncStep,
+  fullSyncPhaseMs,
 } from "./change-detection";
 import { syncOptionsKey } from "./change-detection-options";
 import { parseRepositoryMetadataState, serializeRepositoryMetadataState } from "./metadata-state";
@@ -15,6 +16,7 @@ import type { SourceRecord } from "./sources";
 import type { Config } from "@/types/config";
 
 const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
 const NOW = Date.parse("2026-12-11T12:00:00Z");
 const RUN_STARTED_AT = NOW - 5 * 60_000;
 const SYNCED_AT = NOW - 3 * HOUR;
@@ -331,17 +333,25 @@ describe("planChangedRepositories", () => {
     expect(deps.probeWiki).not.toHaveBeenCalled();
   });
 
-  test("a weekly full sync waits longer than a daily one", async () => {
-    const daily = makeConfig();
-    const weekly = makeConfig({}, { fullSyncEvery: "week" });
-    const old = (config: Partial<Config>) => {
+  test("the full sync comes due at the repository's own time of the week, or within a day when daily", async () => {
+    const weekly = makeConfig();
+    const daily = makeConfig({}, { fullSyncEvery: "day" });
+    const syncedAt = (config: Partial<Config>, at: number) => {
       const row = recorded(makeRow(), config);
       const state = parseRepositoryMetadataState(row.metadata);
-      for (const step of Object.values(state.changeDetection!.steps)) step!.at = new Date(NOW - 30 * HOUR).toISOString();
+      for (const step of Object.values(state.changeDetection!.steps)) step!.at = new Date(at).toISOString();
       return { ...row, metadata: serializeRepositoryMetadataState(state) };
     };
-    noteSourceActivity("repo-1", NOW - 40 * HOUR, NOW - 60_000);
-    expect((await plan(daily, [old(daily)])).toSync[0].full).toBe(true);
-    expect((await plan(weekly, [old(weekly)])).skipped).toHaveLength(1);
+    noteSourceActivity("repo-1", NOW - 10 * DAY, NOW - 60_000);
+
+    // repo-1's slot in the week, last passed at `slot`.
+    const phase = fullSyncPhaseMs("repo-1", 7 * DAY);
+    const slot = phase + Math.floor((NOW - phase) / (7 * DAY)) * 7 * DAY;
+    expect(NOW - slot).toBeGreaterThan(2 * 60_000);
+    // Synced just before its slot: due now. Just after: not until next week.
+    expect((await plan(weekly, [syncedAt(weekly, slot - 60_000)])).toSync[0].full).toBe(true);
+    expect((await plan(weekly, [syncedAt(weekly, slot + 60_000)])).skipped).toHaveLength(1);
+    // Daily: a sync 30 hours ago has passed its slot of the day whatever it is.
+    expect((await plan(daily, [syncedAt(daily, NOW - 30 * HOUR)])).toSync[0].full).toBe(true);
   });
 });

@@ -426,7 +426,7 @@ export function mapDbScheduleToUi(dbSchedule: DbScheduleConfig): any {
       autoImport: true,
       autoMirror: false,
       syncOnlyChanged: true,
-      fullSyncEvery: "day",
+      fullSyncEvery: "week",
       lastRun: null,
       nextRun: null,
     };
@@ -468,7 +468,7 @@ export function mapDbScheduleToUi(dbSchedule: DbScheduleConfig): any {
     autoMirror: dbSchedule.autoMirror ?? false,
     // On unless turned off (#740).
     syncOnlyChanged: dbSchedule.syncOnlyChanged !== false,
-    fullSyncEvery: dbSchedule.fullSyncEvery === "week" ? "week" : "day",
+    fullSyncEvery: dbSchedule.fullSyncEvery === "day" ? "day" : "week",
     lastRun: dbSchedule.lastRun || null,
     nextRun: dbSchedule.nextRun || null,
   };

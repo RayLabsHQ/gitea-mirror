@@ -15,10 +15,12 @@
  * - a step that failed is forgotten, so it runs again next time;
  * - a step with unfinished work (an interrupted pass, items waiting for a
  *   retry) runs;
- * - every step runs at least once a day (or week): the full sync, which also
- *   covers what no signal shows, such as a renamed label;
- * - a change to the repository's mirror options, its destination or the app
- *   version syncs everything;
+ * - every step runs at least once a week (or day): the full sync, which also
+ *   covers what no signal shows, such as a renamed label. Each repository
+ *   has its own time in the week for it, so full syncs spread over the week
+ *   instead of all landing in one run;
+ * - a change to the repository's mirror options or its destination syncs
+ *   everything, and so does a release that bumps `CHANGE_DETECTION_EPOCH`;
  * - after the destination was asked to pull, the next run checks that it did
  *   before it counts the code as up to date (`awaitingPull`).
  *
@@ -26,7 +28,6 @@
  * full.
  */
 import { createHash } from "node:crypto";
-import { appVersion } from "@/lib/app-version";
 import type { ResolvedMirrorOptions } from "@/lib/utils/mirror-overrides";
 
 export const SYNC_STEPS = [
@@ -114,16 +115,40 @@ export type FullSyncEvery = "day" | "week";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** Weekly unless set to daily. */
 export function fullSyncIntervalMs(every: FullSyncEvery | string | null | undefined): number {
-  return every === "week" ? 7 * DAY_MS : DAY_MS;
+  return every === "day" ? DAY_MS : 7 * DAY_MS;
 }
 
 /**
- * A step counts as due for its full sync this much before its interval ends,
- * so a daily schedule whose run starts a few minutes early still syncs in
- * full instead of waiting another day.
+ * Where in each full sync interval a repository's full sync falls, from its
+ * id: a stable time of the week (or day) that differs between repositories,
+ * so their full syncs spread out evenly.
  */
-export const FULL_SYNC_DUE_MARGIN_MS = 60 * 60 * 1000;
+export function fullSyncPhaseMs(repositoryId: string, intervalMs: number): number {
+  const hash = createHash("sha256").update(repositoryId).digest();
+  return hash.readUIntBE(0, 6) % intervalMs;
+}
+
+/**
+ * When the full sync after one at `syncedAt` is due: the repository's next
+ * slot (`phaseMs` past a multiple of the interval) after it. That is never
+ * more than one interval later, and once a repository has synced at its slot,
+ * exactly one interval later. Repositories that all synced in one run, as on
+ * the first run after updating, come due at their own slots over the next
+ * interval instead of together.
+ */
+export function nextFullSyncAt(syncedAt: number, phaseMs: number, intervalMs: number): number {
+  return phaseMs + (Math.floor((syncedAt - phaseMs) / intervalMs) + 1) * intervalMs;
+}
+
+/**
+ * Part of every options key. Bump it in a release that changes what a sync
+ * writes for repositories with nothing new (as #700 did for links), so every
+ * repository syncs in full once after updating. Other releases reach them
+ * through the weekly full sync, without a burst of full syncs on each update.
+ */
+export const CHANGE_DETECTION_EPOCH = 1;
 
 /** The steps the sync would run for these options and this kind of source. */
 export function enabledSyncSteps(
@@ -152,20 +177,19 @@ export function enabledSyncSteps(
 /**
  * Everything a repository's steps depend on besides the source: its resolved
  * mirror options, where its mirror is, how the destination is protected, and
- * the app version, since an update may need every repository synced once
- * (as #700 did). A different key syncs everything.
+ * `CHANGE_DETECTION_EPOCH`. A different key syncs everything.
  */
 export function changeDetectionOptionsKey({
   options,
   destination,
-  version = appVersion(),
+  epoch = CHANGE_DETECTION_EPOCH,
 }: {
   options: ResolvedMirrorOptions | Record<string, unknown>;
   destination: Record<string, unknown>;
-  version?: string;
+  epoch?: number;
 }): string {
   return createHash("sha256")
-    .update(stableJson({ options, destination, version }))
+    .update(stableJson({ options, destination, epoch }))
     .digest("hex")
     .slice(0, 32);
 }
@@ -199,6 +223,8 @@ export interface PlanInput {
   awaitingPull: boolean;
   now: number;
   fullSyncEveryMs: number;
+  /** `fullSyncPhaseMs` of the repository. */
+  fullSyncPhaseMs: number;
 }
 
 export interface PlanResult {
@@ -217,7 +243,7 @@ export function planScheduledSync(input: PlanInput): PlanResult {
   const all = (reason: string): PlanResult => ({ steps: new Set(enabled), verifyPull: false, full: true, reason });
 
   if (!state) return all("no earlier sync was recorded");
-  if (state.options !== input.optionsKey) return all("its options, destination or the app version changed");
+  if (state.options !== input.optionsKey) return all("its options or destination changed, or this version syncs everything once");
 
   const steps = new Set<SyncStep>();
   const reasons: string[] = [];
@@ -245,7 +271,7 @@ function stepRunReason(step: SyncStep, input: PlanInput): string | null {
   if (!recorded) return "it has not succeeded since it was last changed or failed";
   const at = Date.parse(recorded.at);
   if (!Number.isFinite(at)) return "its record is unreadable";
-  if (input.now - at >= input.fullSyncEveryMs - FULL_SYNC_DUE_MARGIN_MS) return "its full sync is due";
+  if (input.now >= nextFullSyncAt(at, input.fullSyncPhaseMs, input.fullSyncEveryMs)) return "its full sync is due";
   if (input.pending.has(step)) return "it has unfinished work";
 
   const { signals } = input;

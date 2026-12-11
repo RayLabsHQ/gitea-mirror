@@ -209,22 +209,22 @@ if (isolated) {
     test("SCHEDULE_SYNC_ONLY_CHANGED and SCHEDULE_FULL_SYNC_EVERY set change detection; unset keeps what is stored (#740)", async () => {
       await createDefaultConfig!({ userId: "user-1" });
       await initializeConfigFromEnv!();
-      expect((await stored()).scheduleConfig).toMatchObject({ syncOnlyChanged: true, fullSyncEvery: "day" });
+      expect((await stored()).scheduleConfig).toMatchObject({ syncOnlyChanged: true, fullSyncEvery: "week" });
 
       process.env.SCHEDULE_SYNC_ONLY_CHANGED = "false";
-      process.env.SCHEDULE_FULL_SYNC_EVERY = "Week";
+      process.env.SCHEDULE_FULL_SYNC_EVERY = "Day";
       await initializeConfigFromEnv!();
-      expect((await stored()).scheduleConfig).toMatchObject({ syncOnlyChanged: false, fullSyncEvery: "week" });
+      expect((await stored()).scheduleConfig).toMatchObject({ syncOnlyChanged: false, fullSyncEvery: "day" });
 
       delete process.env.SCHEDULE_SYNC_ONLY_CHANGED;
       delete process.env.SCHEDULE_FULL_SYNC_EVERY;
       await initializeConfigFromEnv!();
-      expect((await stored()).scheduleConfig).toMatchObject({ syncOnlyChanged: false, fullSyncEvery: "week" });
+      expect((await stored()).scheduleConfig).toMatchObject({ syncOnlyChanged: false, fullSyncEvery: "day" });
 
       // A value that is not day or week is ignored.
       process.env.SCHEDULE_FULL_SYNC_EVERY = "hourly";
       await initializeConfigFromEnv!();
-      expect((await stored()).scheduleConfig.fullSyncEvery).toBe("week");
+      expect((await stored()).scheduleConfig.fullSyncEvery).toBe("day");
     });
 
     test("CLEANUP_DELETE_IF_NOT_IN_GITHUB=true switches cleanup on", async () => {

@@ -15,13 +15,11 @@ export function syncOptionsKey({
   config,
   options,
   location,
-  version,
 }: {
   config: Partial<Config>;
   options: ResolvedMirrorOptions;
   /** Where the mirror is, owner/name. */
   location: string | null | undefined;
-  version?: string;
 }): string {
   const gitea = config.giteaConfig;
   return changeDetectionOptionsKey({
@@ -35,6 +33,5 @@ export function syncOptionsKey({
       blockSyncOnBackupFailure: gitea?.blockSyncOnBackupFailure ?? null,
       mirrorInterval: destinationMirrorInterval(config),
     },
-    version,
   });
 }

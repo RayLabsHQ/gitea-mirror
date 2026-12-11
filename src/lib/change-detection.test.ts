@@ -1,11 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import {
+  CHANGE_DETECTION_EPOCH,
   CHANGE_SIGNAL_MARGIN_MS,
   changeDetectionOptionsKey,
   describeSyncSteps,
   enabledSyncSteps,
   fullSyncIntervalMs,
+  fullSyncPhaseMs,
   GITLAB_ACTIVITY_LAG_MS,
+  nextFullSyncAt,
   planScheduledSync,
   recordSyncedSteps,
   runsStep,
@@ -47,7 +50,9 @@ function input(overrides: Partial<PlanInput> = {}): PlanInput {
     pending: new Set(),
     awaitingPull: false,
     now: NOW,
-    fullSyncEveryMs: DAY,
+    fullSyncEveryMs: 7 * DAY,
+    // The repository's full sync slot three days after its last sync.
+    fullSyncPhaseMs: (SYNCED_AT + 3 * DAY) % (7 * DAY),
     ...overrides,
   };
 }
@@ -90,40 +95,64 @@ describe("planScheduledSync", () => {
   });
 
   describe("full sync (the safety net)", () => {
-    test("is due an hour before the interval ends, so a daily run never waits a second day", () => {
-      const at = NOW - (DAY - HOUR) - 60_000; // 23h01m ago
-      const plan = planScheduledSync(input({ state: state(["code", "other"], { code: { at }, other: { at } }) }));
-      expect(plan.full).toBe(true);
-      expect(plan.reason).toContain("full sync is due");
+    const WEEK = fullSyncIntervalMs("week");
+    /** A phase that puts the repository's slot `offset` after SYNCED_AT. */
+    const slotAfterSync = (offset: number) => (((SYNCED_AT + offset) % WEEK) + WEEK) % WEEK;
+
+    test("weekly unless set to daily", () => {
+      expect(fullSyncIntervalMs(undefined)).toBe(WEEK);
+      expect(fullSyncIntervalMs("week")).toBe(7 * DAY);
+      expect(fullSyncIntervalMs("day")).toBe(DAY);
     });
 
-    test("is not due earlier than that", () => {
-      const at = NOW - 22 * HOUR;
-      const plan = planScheduledSync(
-        input({ signals: { pushedAt: at - HOUR }, state: state(["code", "other"], { code: { at }, other: { at } }) })
-      );
-      expect([...plan.steps]).toEqual([]);
+    test("comes due at the repository's own slot after its last sync", () => {
+      const due = planScheduledSync(input({ fullSyncPhaseMs: slotAfterSync(2 * HOUR) }));
+      expect(due.full).toBe(true);
+      expect(due.reason).toContain("full sync is due");
+      const notYet = planScheduledSync(input({ fullSyncPhaseMs: slotAfterSync(4 * HOUR) }));
+      expect([...notYet.steps]).toEqual([]);
     });
 
-    test("weekly waits a week", () => {
-      const at = NOW - 3 * DAY;
+    test("is never more than one interval after the last sync, and exactly one once at its slot", () => {
+      for (const id of ["a", "b", "c", "repo-123", "another"]) {
+        const phase = fullSyncPhaseMs(id, WEEK);
+        expect(phase).toBeGreaterThanOrEqual(0);
+        expect(phase).toBeLessThan(WEEK);
+        for (const syncedAt of [SYNCED_AT, SYNCED_AT + 1234567, NOW + 3 * DAY]) {
+          const next = nextFullSyncAt(syncedAt, phase, WEEK);
+          expect(next).toBeGreaterThan(syncedAt);
+          expect(next - syncedAt).toBeLessThanOrEqual(WEEK);
+          // Synced at the slot, a little late as a scheduled run is: the
+          // next one is a week after the slot.
+          expect(nextFullSyncAt(next + 20 * 60_000, phase, WEEK)).toBe(next + WEEK);
+        }
+      }
+    });
+
+    test("repositories synced in the same run come due spread over the next week", () => {
+      const perDay = new Array(7).fill(0);
+      for (let i = 0; i < 7000; i++) {
+        const next = nextFullSyncAt(SYNCED_AT, fullSyncPhaseMs(`repo-${i}`, WEEK), WEEK);
+        perDay[Math.floor((next - SYNCED_AT - 1) / DAY)]++;
+      }
+      for (const count of perDay) {
+        expect(count).toBeGreaterThan(850);
+        expect(count).toBeLessThan(1150);
+      }
+    });
+
+    test("comes due for every step at the slot, so labels and advisories (no signal) still get synced", () => {
+      // Issues synced later than the rest still come due at the same slot.
+      const enabled = new Set<SyncStep>(["code", "issues", "other"]);
       const plan = planScheduledSync(
         input({
-          fullSyncEveryMs: fullSyncIntervalMs("week"),
-          signals: { pushedAt: at - HOUR },
-          state: state(["code", "other"], { code: { at }, other: { at } }),
+          enabled,
+          state: state(["code", "issues", "other"], { issues: { at: SYNCED_AT + HOUR } }),
+          signals: { pushedAt: SYNCED_AT - HOUR, issuesAt: SYNCED_AT - HOUR },
+          fullSyncPhaseMs: slotAfterSync(HOUR + 30 * 60_000),
         })
       );
-      expect([...plan.steps]).toEqual([]);
-      expect(fullSyncIntervalMs("week")).toBe(7 * DAY);
-      expect(fullSyncIntervalMs(undefined)).toBe(DAY);
-    });
-
-    test("comes due per step, so labels and advisories (no signal) still get synced", () => {
-      const plan = planScheduledSync(
-        input({ state: state(["code", "other"], { other: { at: NOW - DAY } }) })
-      );
-      expect([...plan.steps]).toEqual(["other"]);
+      expect(plan.full).toBe(true);
     });
   });
 
@@ -321,14 +350,16 @@ describe("enabledSyncSteps", () => {
 });
 
 describe("changeDetectionOptionsKey", () => {
-  test("does not depend on key order, and changes with the options, destination and version", () => {
-    const a = changeDetectionOptionsKey({ options: { a: 1, b: [1, 2] }, destination: { url: "x" }, version: "3.76.0" });
-    const b = changeDetectionOptionsKey({ options: { b: [1, 2], a: 1 }, destination: { url: "x" }, version: "3.76.0" });
+  test("does not depend on key order, and changes with the options, the destination and the epoch", () => {
+    const a = changeDetectionOptionsKey({ options: { a: 1, b: [1, 2] }, destination: { url: "x" } });
+    const b = changeDetectionOptionsKey({ options: { b: [1, 2], a: 1 }, destination: { url: "x" } });
     expect(a).toBe(b);
-    expect(changeDetectionOptionsKey({ options: { a: 2, b: [1, 2] }, destination: { url: "x" }, version: "3.76.0" })).not.toBe(a);
-    expect(changeDetectionOptionsKey({ options: { a: 1, b: [1, 2] }, destination: { url: "y" }, version: "3.76.0" })).not.toBe(a);
-    // An update syncs everything once (hole 5).
-    expect(changeDetectionOptionsKey({ options: { a: 1, b: [1, 2] }, destination: { url: "x" }, version: "3.77.0" })).not.toBe(a);
+    expect(changeDetectionOptionsKey({ options: { a: 2, b: [1, 2] }, destination: { url: "x" } })).not.toBe(a);
+    expect(changeDetectionOptionsKey({ options: { a: 1, b: [1, 2] }, destination: { url: "y" } })).not.toBe(a);
+    // A release that bumps the epoch syncs everything once.
+    expect(
+      changeDetectionOptionsKey({ options: { a: 1, b: [1, 2] }, destination: { url: "x" }, epoch: CHANGE_DETECTION_EPOCH + 1 })
+    ).not.toBe(a);
   });
 });
 

@@ -290,7 +290,7 @@ export const scheduleConfigSchema = z.object({
   // Scheduled syncs skip what did not change on the source (#740), with a
   // full sync of every repository at least once a day or week.
   syncOnlyChanged: z.boolean().default(true),
-  fullSyncEvery: z.enum(["day", "week"]).default("day"),
+  fullSyncEvery: z.enum(["day", "week"]).default("week"),
   skipRecentlyMirrored: z.boolean().default(true),
   recentThreshold: z.number().default(3600000),
   autoImport: z.boolean().default(true),

@@ -714,20 +714,20 @@ test("a schedule more often than hourly is saved and shown as 1h (#740)", () => 
   expect(mapDbScheduleToUi({ ...scheduleConfigSchema.parse({}), interval: 7200 } as never).interval).toBe(7200);
 });
 
-test("syncOnlyChanged and fullSyncEvery round-trip, on and daily by default (#740)", () => {
+test("syncOnlyChanged and fullSyncEvery round-trip, on and weekly by default (#740)", () => {
   const existing = scheduleConfigSchema.parse({});
   expect(existing.syncOnlyChanged).toBe(true);
-  expect(existing.fullSyncEvery).toBe("day");
-  expect(mapDbScheduleToUi(existing)).toMatchObject({ syncOnlyChanged: true, fullSyncEvery: "day" });
+  expect(existing.fullSyncEvery).toBe("week");
+  expect(mapDbScheduleToUi(existing)).toMatchObject({ syncOnlyChanged: true, fullSyncEvery: "week" });
 
-  const saved = mapUiScheduleToDb({ enabled: true, syncOnlyChanged: false, fullSyncEvery: "week" }, existing);
-  expect(saved).toMatchObject({ syncOnlyChanged: false, fullSyncEvery: "week" });
-  expect(mapDbScheduleToUi(saved)).toMatchObject({ syncOnlyChanged: false, fullSyncEvery: "week" });
+  const saved = mapUiScheduleToDb({ enabled: true, syncOnlyChanged: false, fullSyncEvery: "day" }, existing);
+  expect(saved).toMatchObject({ syncOnlyChanged: false, fullSyncEvery: "day" });
+  expect(mapDbScheduleToUi(saved)).toMatchObject({ syncOnlyChanged: false, fullSyncEvery: "day" });
 
   // A save that does not carry them keeps the stored values; nonsense is ignored.
   const kept = mapUiScheduleToDb({ enabled: true, fullSyncEvery: "hour" }, saved);
-  expect(kept).toMatchObject({ syncOnlyChanged: false, fullSyncEvery: "week" });
-  // Stored configs from before #740 read as on and daily.
+  expect(kept).toMatchObject({ syncOnlyChanged: false, fullSyncEvery: "day" });
+  // Stored configs from before #740 read as on and weekly.
   const { syncOnlyChanged: _a, fullSyncEvery: _b, ...old } = existing;
-  expect(mapDbScheduleToUi(old as never)).toMatchObject({ syncOnlyChanged: true, fullSyncEvery: "day" });
+  expect(mapDbScheduleToUi(old as never)).toMatchObject({ syncOnlyChanged: true, fullSyncEvery: "week" });
 });
