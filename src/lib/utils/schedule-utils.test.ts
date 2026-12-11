@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { describe, expect, test } from "bun:test";
 import {
   buildClockCronExpression,
   getNextCronOccurrence,
@@ -51,6 +51,47 @@ test("getNextCronOccurrence - respects timezone", () => {
   // 22:00 IST equals 16:30 UTC
   const next = getNextCronOccurrence("0 22 * * *", from, "Asia/Kolkata");
   expect(next.toISOString()).toBe("2026-03-18T16:30:00.000Z");
+});
+
+describe("getNextCronOccurrence around clock changes", () => {
+  const next = (cron: string, from: string, zone: string) =>
+    getNextCronOccurrence(cron, new Date(from), zone).toISOString();
+
+  test("a time the clock skips moving forward does not run that day", () => {
+    // Berlin goes from 02:00 to 03:00 on 2026-03-29.
+    expect(next("30 2 * * *", "2026-03-28T12:00:00Z", "Europe/Berlin")).toBe("2026-03-30T00:30:00.000Z");
+    expect(next("0 3 * * 0", "2026-03-28T12:00:00Z", "Europe/Berlin")).toBe("2026-03-29T01:00:00.000Z");
+    // New York goes from 02:00 to 03:00 on 2026-03-08.
+    expect(next("0 2 * * *", "2026-03-07T12:00:00Z", "America/New_York")).toBe("2026-03-09T06:00:00.000Z");
+    // Lord Howe moves half an hour, from 02:00 to 02:30 on 2026-10-04.
+    expect(next("15 2 * * *", "2026-10-03T00:00:00Z", "Australia/Lord_Howe")).toBe("2026-10-04T15:15:00.000Z");
+  });
+
+  test("a time the clock shows twice moving back runs the first time, then the second", () => {
+    // Berlin goes from 03:00 back to 02:00 on 2026-10-25.
+    expect(next("30 2 * * *", "2026-10-24T12:00:00Z", "Europe/Berlin")).toBe("2026-10-25T00:30:00.000Z");
+    expect(next("30 2 * * *", "2026-10-25T00:45:00Z", "Europe/Berlin")).toBe("2026-10-25T01:30:00.000Z");
+    expect(next("30 1 * * *", "2026-10-31T12:00:00Z", "America/New_York")).toBe("2026-11-01T05:30:00.000Z");
+    // Lord Howe goes from 02:00 back to 01:30 on 2026-04-05.
+    expect(next("45 1 * * *", "2026-04-04T00:00:00Z", "Australia/Lord_Howe")).toBe("2026-04-04T14:45:00.000Z");
+  });
+
+  test("finds rare dates and reads either day field when both are set", () => {
+    expect(next("0 12 29 2 *", "2026-12-11T12:00:00Z", "UTC")).toBe("2028-02-29T12:00:00.000Z");
+    // The 13th or a Friday: 2026-12-11 is a Friday, past midnight, so the 13th.
+    expect(next("0 0 13 * 5", "2026-12-11T12:00:00Z", "UTC")).toBe("2026-12-13T00:00:00.000Z");
+    expect(() => getNextCronOccurrence("0 0 30 2 *", new Date("2026-12-11T12:00:00Z"), "UTC")).toThrow(
+      "Could not find next cron occurrence"
+    );
+  });
+
+  test("takes milliseconds, not seconds, for weekly, monthly and yearly schedules", () => {
+    const started = performance.now();
+    for (const cron of ["0 3 * * 1", "0 0 1 * *", "0 12 29 2 *", "0 0 1 1 *"]) {
+      getNextCronOccurrence(cron, new Date("2026-12-11T12:00:00Z"), "Europe/Berlin");
+    }
+    expect(performance.now() - started).toBeLessThan(250);
+  });
 });
 
 test("getNextScheduledRun - handles interval and cron schedules", () => {
