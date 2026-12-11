@@ -27,8 +27,9 @@
  *
  * Nothing is deleted from the destination unless Remove old tags is on
  * (#745): then the tags that fall out of the selection go, and so do the
- * images Only these images leaves out, as far as the source still has them
- * with the same image (container-image-prune.ts).
+ * images Only these images leaves out, in images attached to the mirror and
+ * as far as the source still has them with the same image
+ * (container-image-prune.ts).
  *
  * After a copy that sent something, or when nothing is recorded yet, the
  * images are measured on the destination for the Storage page (#679).
@@ -564,15 +565,17 @@ export async function mirrorContainerImagesToGitea({
         sourceName: `${owner}/${name}`,
         destinationName: `${giteaOwner.toLowerCase()}/${name}`,
         picked,
-        attachedElsewhere: async (tag) => {
+        attachedToMirror: async (tag) => {
           const { data } = await httpGet<{ repository?: { name?: string } | null }>(
             `${packagePath(name)}/${encodeURIComponent(tag)}`,
             giteaAuth
           );
           const attached = data?.repository?.name;
-          if (!attached || attached.toLowerCase() === giteaRepoName.toLowerCase()) return false;
-          console.debug(`[Container images] ${name} belongs to ${giteaOwner}/${attached} on the destination, so its tags are left alone`);
-          return true;
+          if (attached?.toLowerCase() === giteaRepoName.toLowerCase()) return true;
+          console.debug(
+            `[Container images] ${name} is ${attached ? `attached to ${giteaOwner}/${attached}` : "not attached to any repository"} on the destination, so its tags are left alone`
+          );
+          return false;
         },
         deleteVersion: async (version) => {
           try {

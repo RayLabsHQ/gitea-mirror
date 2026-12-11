@@ -670,6 +670,26 @@ describe.skipIf(!isolated)("container images (#633)", async () => {
         expect(deletes(destination)).toEqual([]);
       });
 
+      test("an image attached to no repository was put there some other way and is left alone", async () => {
+        const { source, destination, run } = setup({ containerImageLimit: 1 });
+        const tool = addMultiPlatformImage(source, "acme/tool", ["v1"], "t");
+        const dev = addMultiPlatformImage(source, "acme/tool-dev", ["v1"], "d");
+        // The same image as on GitHub, pushed by someone else and never attached.
+        addMultiPlatformImage(destination, "mirror/tool-dev", ["v1"], "d");
+        const { octokit } = fakeOctokit({
+          packages: [
+            { name: "tool", repository: { full_name: "Acme/Tool" } },
+            { name: "tool-dev", repository: { full_name: "Acme/Tool" } },
+          ],
+          versions: { tool: [{ digest: tool.digest, tags: ["v1"] }], "tool-dev": [{ digest: dev.digest, tags: ["v1"] }] },
+        });
+        const repo = repository({ mirrorOverrides: { containerImageNames: ["tool"], containerImageNamesOnly: true } });
+
+        expect(await run(octokit, repo, { containerImageLimit: 1, pruneOldContainerImageTags: true })).toMatchObject({ removed: 0 });
+        expect(tagsOf(destination, "mirror/tool-dev")).toEqual(["v1"]);
+        expect(deletes(destination)).toEqual([]);
+      });
+
       test("past the tag page limit of a public image nothing is removed", async () => {
         const { source, destination, run } = setup({ containerImageLimit: 3 }, {}, { anonymousPull: true, tagPageSize: 1 });
         addMultiPlatformImage(source, "acme/tool", ["latest"], "l");
@@ -677,6 +697,7 @@ describe.skipIf(!isolated)("container images (#633)", async () => {
         addMultiPlatformImage(source, "acme/tool", filler, "f");
         // Copied when the list was shorter: the same image as on GitHub.
         addMultiPlatformImage(destination, "mirror/tool", ["build-0"], "f");
+        destination.links.set("Mirror/tool", "Tool");
         const { octokit } = fakeOctokit({ tokenless: true });
 
         expect(await run(octokit, repository(), { containerImageLimit: 3, pruneOldContainerImageTags: true })).toMatchObject({

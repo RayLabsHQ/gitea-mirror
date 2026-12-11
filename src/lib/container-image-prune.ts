@@ -3,11 +3,14 @@
  * destination that the image settings no longer pick. Off by default, since
  * a sync otherwise only adds.
  *
- * A tag is deleted only when the source still has the same tag pointing at
- * the same image, which is what shows it was copied from there. Tags the
- * source does not have, such as ones pushed straight to the destination or
- * ones the publisher already deleted, stay. So do tags whose image moved on
- * the source since: they are not the same image anymore.
+ * Only images attached to the mirror are touched: the copy attaches every
+ * package it creates, so one attached to nothing or to another repository
+ * was put there some other way. In those, a tag is deleted only when the
+ * source still has the same tag pointing at the same image, which is what
+ * shows it was copied from there. Tags the source does not have, such as ones
+ * pushed straight to the destination or ones the publisher already deleted,
+ * stay. So do tags whose image moved on the source since: they are not the
+ * same image anymore.
  *
  * Gitea and Forgejo keep the platform manifests of a multi-platform tag as
  * versions of their own, named by digest, and keep them, with their layers,
@@ -65,7 +68,7 @@ export async function pruneContainerImageTags({
   sourceName,
   destinationName,
   picked,
-  attachedElsewhere,
+  attachedToMirror,
   deleteVersion,
 }: {
   source: RegistryClient;
@@ -75,11 +78,10 @@ export async function pruneContainerImageTags({
   /** The tags the settings pick, never deleted. Empty for an image left out altogether. */
   picked: ReadonlySet<string>;
   /**
-   * Whether the destination package belongs to another repository, asked
-   * with one of its tags before anything is deleted. Such an image is left
-   * alone: that repository copies it with its own settings.
+   * Whether the destination package is attached to this mirror, asked with
+   * one of its tags before anything is deleted. Any other image is left alone.
    */
-  attachedElsewhere: (tag: string) => Promise<boolean>;
+  attachedToMirror: (tag: string) => Promise<boolean>;
   /** Deletes one version, a tag or a digest. False when the destination did not have it. */
   deleteVersion: (version: string) => Promise<boolean>;
 }): Promise<PrunedImage> {
@@ -88,7 +90,7 @@ export async function pruneContainerImageTags({
   if (!listed || !listed.complete) return result;
   const candidates = listed.tags.filter((tag) => !picked.has(tag));
   if (candidates.length === 0) return result;
-  if (await attachedElsewhere(listed.tags[0])) return result;
+  if (!(await attachedToMirror(listed.tags[0]))) return result;
 
   const platforms = new Set<string>();
   for (const tag of candidates) {
