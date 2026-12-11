@@ -25,6 +25,7 @@ describe.skipIf(!isolated)("container images (#633)", async () => {
     }));
   }
   const {
+    KEEP_TAG_PAGES,
     MAX_PUBLIC_TAG_PAGES,
     containerImageRules,
     githubContainerRegistryUrl,
@@ -78,19 +79,36 @@ describe.skipIf(!isolated)("container images (#633)", async () => {
       ]);
     });
 
-    test("keep tags come along wherever they are, even when a skip pattern matches them", () => {
+    test("keep tags come along wherever they are, even when a skip pattern matches them, with their image's other tags", () => {
       const picked = selectContainerImageTags(versions, rules(1, ["latest", "pr-*"], ["latest", "stable"]));
       expect([...picked.tags]).toEqual([
         ["edge", "sha256:e"],
         ["5f4b990", "sha256:e"],
         ["latest", "sha256:r"],
+        ["v3.62.2", "sha256:r"],
       ]);
+      expect(picked.images).toBe(1);
       expect(picked.missingKeepTags).toEqual(["stable"]);
     });
 
-    test("0 copies only the keep tags", () => {
+    test("the other tags of a keep tag's image still leave out skipped ones (#732)", () => {
+      const picked = selectContainerImageTags(
+        [{ digest: "sha256:s", tags: ["latest", "12.4", "12.4.1", "nightly-1"] }],
+        rules(0, ["nightly-*"], ["latest"])
+      );
+      expect([...picked.tags]).toEqual([
+        ["latest", "sha256:s"],
+        ["12.4", "sha256:s"],
+        ["12.4.1", "sha256:s"],
+      ]);
+    });
+
+    test("0 copies only the images of the keep tags, with their other tags", () => {
       const picked = selectContainerImageTags(versions, rules(0, [], ["latest"]));
-      expect([...picked.tags]).toEqual([["latest", "sha256:r"]]);
+      expect([...picked.tags]).toEqual([
+        ["latest", "sha256:r"],
+        ["v3.62.2", "sha256:r"],
+      ]);
       expect(picked.images).toBe(0);
     });
 
@@ -233,6 +251,67 @@ describe.skipIf(!isolated)("container images (#633)", async () => {
       return { source, destination, run };
     };
 
+    /** Versions newest first: `count` single-tag builds with the given versions spliced in at their positions. */
+    const builds = (count: number, at: Record<number, Version>) => {
+      const list: Version[] = [];
+      for (let i = 0; i < count; i++) {
+        list.push(at[i] ?? { digest: `sha256:${String(i).padStart(64, "0")}`, tags: [`nightly-${count - i}`] });
+      }
+      return list;
+    };
+
+    test("reads past the newest images for the image of an Always copy tag, which comes with its other tags (#732)", async () => {
+      capture();
+      const { source, destination, run } = setup({ containerImageLimit: 1 });
+      const nightly = addMultiPlatformImage(source, "acme/tool", ["nightly-new"], "n", "base");
+      const stable = addMultiPlatformImage(source, "acme/tool", ["latest", "12.4"], "s", "base");
+      const { octokit, requests } = fakeOctokit({
+        versions: {
+          tool: builds(251, {
+            0: { digest: nightly.digest, tags: ["nightly-new"] },
+            180: { digest: stable.digest, tags: ["latest", "12.4"] },
+          }),
+        },
+      });
+
+      expect(await run(octokit)).toEqual({ packages: 1, copied: 3, upToDate: 0, failed: 0 });
+      const stored = destination.manifests.get("mirror/tool")!;
+      expect(digestOf(stored.get("nightly-new"))).toBe(nightly.digest);
+      expect(digestOf(stored.get("latest"))).toBe(stable.digest);
+      expect(digestOf(stored.get("12.4"))).toBe(stable.digest);
+      expect(requests).toEqual([
+        "GET /orgs/Acme/packages page=1",
+        "GET /orgs/Acme/packages/container/tool/versions page=1",
+        "GET /orgs/Acme/packages/container/tool/versions page=2",
+      ]);
+    });
+
+    test("stops looking for an Always copy tag that no image has after a few pages", async () => {
+      capture();
+      const { source, run } = setup({ containerImageLimit: 1, containerImageKeepTags: ["stable"] });
+      const nightly = addMultiPlatformImage(source, "acme/tool", ["nightly-new"], "n", "base");
+      const { octokit, requests } = fakeOctokit({
+        versions: { tool: builds(900, { 0: { digest: nightly.digest, tags: ["nightly-new"] } }) },
+      });
+
+      expect(await run(octokit)).toEqual({ packages: 1, copied: 1, upToDate: 0, failed: 0 });
+      expect(requests.filter((r) => r.includes("/versions"))).toHaveLength(KEEP_TAG_PAGES);
+    });
+
+    test("with Keep latest at 0, the images of the Always copy tags still come with their other tags", async () => {
+      capture();
+      const { source, destination, run } = setup({ containerImageLimit: 0 });
+      const stable = addMultiPlatformImage(source, "acme/tool", ["latest", "12.4"], "s", "base");
+      const { octokit, requests } = fakeOctokit({
+        versions: { tool: builds(30, { 12: { digest: stable.digest, tags: ["latest", "12.4"] } }) },
+      });
+
+      expect(await run(octokit)).toEqual({ packages: 1, copied: 2, upToDate: 0, failed: 0 });
+      const stored = destination.manifests.get("mirror/tool")!;
+      expect([...stored.keys()].filter((key) => !key.startsWith("sha256:")).sort()).toEqual(["12.4", "latest"]);
+      expect(requests.filter((r) => r.includes("/versions"))).toHaveLength(1);
+    });
+
     test("copies the picked tags, attaches the package to the mirror, and a second pass copies nothing", async () => {
       capture();
       const { source, destination, run } = setup({ containerImageLimit: 1, containerImageSkipTags: ["pr-*"] });
@@ -249,18 +328,19 @@ describe.skipIf(!isolated)("container images (#633)", async () => {
         },
       });
 
-      expect(await run(octokit)).toEqual({ packages: 1, copied: 2, upToDate: 0, failed: 0 });
+      expect(await run(octokit)).toEqual({ packages: 1, copied: 3, upToDate: 0, failed: 0 });
       const stored = destination.manifests.get("mirror/tool")!;
       expect(digestOf(stored.get("edge"))).toBe(edge.digest);
       expect(digestOf(stored.get("latest"))).toBe(release.digest);
+      // The other tag of the image latest names comes with it (#732).
+      expect(digestOf(stored.get("v1.0"))).toBe(release.digest);
       expect(stored.has("pr-9")).toBe(false);
-      expect(stored.has("v1.0")).toBe(false);
       expect(destination.links.get("Mirror/tool")).toBe("Tool");
       expect(requests).toEqual([
         "GET /orgs/Acme/packages page=1",
         "GET /orgs/Acme/packages/container/tool/versions page=1",
       ]);
-      expect(logs.find((line) => line.startsWith("[Container images] tool: copied edge, latest"))).toBeDefined();
+      expect(logs.find((line) => line.startsWith("[Container images] tool: copied edge, latest, v1.0"))).toBeDefined();
       expect(warnings).toEqual([]);
       // Nothing left in the temp directory.
       expect(await readdir(path.join(dataDir, "tmp", "release-assets"))).toEqual([]);
@@ -270,7 +350,7 @@ describe.skipIf(!isolated)("container images (#633)", async () => {
       const uploads = blobUploads();
       const puts = manifestPuts();
       const linkPosts = destination.requests.filter((r) => r.method === "POST" && r.path.includes("/-/link/")).length;
-      expect(await run(octokit)).toEqual({ packages: 1, copied: 0, upToDate: 2, failed: 0 });
+      expect(await run(octokit)).toEqual({ packages: 1, copied: 0, upToDate: 3, failed: 0 });
       expect(blobUploads()).toBe(uploads);
       expect(manifestPuts()).toBe(puts);
       expect(destination.requests.filter((r) => r.method === "POST" && r.path.includes("/-/link/")).length).toBe(linkPosts);
