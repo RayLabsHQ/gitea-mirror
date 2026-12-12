@@ -8,6 +8,7 @@ import { db, configs, events, mirrorJobs } from "@/lib/db";
 import { eq, lt, and } from "drizzle-orm";
 import { cleanupIntervalHours } from "@/lib/utils/cleanup-schedule";
 import { formatLogTime } from "@/lib/log-time";
+import { removeOrphanedIssueNumbers } from "@/lib/destination-issue-index";
 
 interface CleanupResult {
   userId: string;
@@ -179,6 +180,15 @@ export async function runAutomaticCleanup(): Promise<CleanupResult[]> {
           error: error instanceof Error ? error.message : 'Unknown error',
         });
       }
+    }
+
+    // The stored issue numbers of deleted repositories (#763), whatever the
+    // retention settings: they are only bookkeeping.
+    try {
+      const removed = removeOrphanedIssueNumbers();
+      if (removed > 0) console.debug(`Removed ${removed} stored issue number(s) of deleted repositories`);
+    } catch (error) {
+      console.debug(`Could not remove the stored issue numbers of deleted repositories: ${error instanceof Error ? error.message : String(error)}`);
     }
 
     // The hourly check logs at info only when a cleanup actually ran (#603).

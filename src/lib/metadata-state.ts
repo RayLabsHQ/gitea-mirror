@@ -1,6 +1,14 @@
 import { parseChangeDetectionState, type ChangeDetectionState } from "@/lib/change-detection";
 import { parseRetryWaits, type RetryWaits } from "@/lib/retry-wait";
 
+/** Where a destination's issues were read, and when on its own clock (#763). */
+export interface DestinationIssueIndexState {
+  /** `host/owner/repo`, lower case. */
+  location: string;
+  /** The destination's Date header at the start of the read. */
+  readAt: string;
+}
+
 interface MetadataComponentsState {
   releases: boolean;
   issues: boolean;
@@ -59,6 +67,12 @@ export interface MetadataSyncCursor {
    * each may be tried again (#701).
    */
   retryWaits?: RetryWaits;
+  /**
+   * Where and when the destination's issues were last read into the stored
+   * map of copies (#763). The next incremental pass reads only what the
+   * destination changed since then; see destination-issue-index.ts.
+   */
+  destinationIndex?: DestinationIssueIndexState;
 }
 
 export interface MetadataSyncCursors {
@@ -220,13 +234,14 @@ function isValidTimestamp(value: unknown): value is string {
 
 function parseSyncCursor(raw: unknown): MetadataSyncCursor | undefined {
   if (!raw || typeof raw !== "object") return undefined;
-  const { lastPassStartedAt, lastFullPassStartedAt, issueState, emptyAtLastFullPass, comments, retryWaits } = raw as {
+  const { lastPassStartedAt, lastFullPassStartedAt, issueState, emptyAtLastFullPass, comments, retryWaits, destinationIndex } = raw as {
     lastPassStartedAt?: unknown;
     lastFullPassStartedAt?: unknown;
     issueState?: unknown;
     emptyAtLastFullPass?: unknown;
     comments?: unknown;
     retryWaits?: unknown;
+    destinationIndex?: unknown;
   };
   if (!isValidTimestamp(lastPassStartedAt) || !isValidTimestamp(lastFullPassStartedAt)) {
     return undefined;
@@ -238,7 +253,14 @@ function parseSyncCursor(raw: unknown): MetadataSyncCursor | undefined {
     ...(emptyAtLastFullPass === true ? { emptyAtLastFullPass: true as const } : {}),
     ...(comments === true ? { comments: true as const } : {}),
     ...withRetryWaits(retryWaits),
+    ...withDestinationIndex(destinationIndex),
   };
+}
+
+function withDestinationIndex(raw: unknown): { destinationIndex?: DestinationIssueIndexState } {
+  const { location, readAt } = (raw ?? {}) as { location?: unknown; readAt?: unknown };
+  if (typeof location !== "string" || !location || !isValidTimestamp(readAt)) return {};
+  return { destinationIndex: { location, readAt } };
 }
 
 function withRetryWaits(raw: unknown): { retryWaits?: RetryWaits } {
