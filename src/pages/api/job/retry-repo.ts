@@ -10,7 +10,7 @@ import {
 } from "@/lib/sources";
 import { db, configs, repositories } from "@/lib/db";
 import { and, eq, inArray, sql } from "drizzle-orm";
-import { getGiteaRepoOwnerAsync, isRepoPresentInGitea } from "@/lib/gitea";
+import { checkRepoLocation, getGiteaRepoOwnerAsync } from "@/lib/gitea";
 import { mirrorRepositoryToDestination, syncRepositoryOnDestination } from "@/lib/mirror-dispatch";
 import { wasSkippedAsInFlight } from "@/lib/utils/in-flight-skip";
 import { usesPushEngine } from "@/lib/destination-connection";
@@ -181,10 +181,13 @@ export const POST: APIRoute = async ({ request, locals }) => {
               sourceUsername: repoSource?.username,
             });
 
-            const present = await isRepoPresentInGitea({
+            // Where it was mirrored first: after a change of strategy the
+            // mirror stays where it is until Move, and looking only where
+            // the new strategy puts it mirrored it again there (#757).
+            const { present } = await checkRepoLocation({
               config,
-              owner,
-              repoName: repo.name,
+              repository: repoData,
+              expectedOwner: owner,
             });
 
             if (present) {

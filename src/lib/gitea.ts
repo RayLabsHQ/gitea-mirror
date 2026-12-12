@@ -631,12 +631,13 @@ export const checkRepoLocation = async ({
     repository.mirroredLocation &&
     repository.mirroredLocation.trim() !== ""
   ) {
-    const [mirroredOwner] = repository.mirroredLocation.split("/");
+    // The recorded name too: a starred repository may be mirrored under another.
+    const [mirroredOwner, mirroredName] = repository.mirroredLocation.split("/");
     if (mirroredOwner) {
       const mirroredPresent = await isRepoPresentInGitea({
         config,
         owner: mirroredOwner,
-        repoName: repository.name,
+        repoName: mirroredName || repository.name,
       });
 
       if (mirroredPresent) {
@@ -2178,7 +2179,8 @@ export async function mirrorGitHubRepoToGiteaOrg({
   octokit: Octokit | null;
   config: Partial<Config>;
   repository: Repository;
-  giteaOrgId: number;
+  /** The organization's id when the caller has it; otherwise it is created only when the mirror is. */
+  giteaOrgId?: number;
   orgName: string;
 }) {
   // Declared here (not inside try) so the catch block can read it.
@@ -2400,6 +2402,12 @@ export async function mirrorGitHubRepoToGiteaOrg({
     // Note: "mirroring" status events are handled by the concurrency system
     // to avoid duplicate events during batch operations
 
+    // The organization is created only now that a new mirror goes into it
+    // (#757). A mirror that already exists, say where an earlier strategy
+    // put it, was reused above and stays there until Move, so a change of
+    // strategy creates no organizations on its own.
+    const orgId = giteaOrgId ?? (await getOrCreateGiteaOrg({ orgName, config }));
+
     const apiUrl = `${config.giteaConfig.url}/api/v1/repos/migrate`;
 
     // Resolve mirror options once for this repository: global config, then any
@@ -2428,7 +2436,7 @@ export async function mirrorGitHubRepoToGiteaOrg({
     // This is required for Forgejo 12+ which rejects URLs with embedded credentials
     const migratePayload: any = {
       clone_addr: cloneAddress,
-      uid: giteaOrgId,
+      uid: orgId,
       repo_name: targetRepoName,
       mirror: true,
       // App-backed mirrors are pulled only when this app has refreshed the
@@ -2915,16 +2923,12 @@ export async function mirrorGitHubOrgRepoToGiteaOrg({
       throw new Error("Gitea config is required.");
     }
 
-    const giteaOrgId = await getOrCreateGiteaOrg({
-      orgName,
-      config,
-    });
-
+    // The organization is created with the mirror, not before the check for
+    // one that already exists (#757).
     return await mirrorGitHubRepoToGiteaOrg({
       octokit,
       config,
       repository,
-      giteaOrgId,
       orgName,
     });
   } catch (error) {
@@ -3146,15 +3150,11 @@ export async function mirrorGitHubOrgToGitea({
               orgName: targetOrgName,
             });
           } else {
-            const ownerOrgId = await getOrCreateGiteaOrg({
-              orgName: owner,
-              config,
-            });
+            // Created with the mirror, if one is created (#757).
             outcome = await mirrorGitHubRepoToGiteaOrg({
               octokit: repoOctokit,
               config,
               repository: repoData,
-              giteaOrgId: ownerOrgId,
               orgName: owner,
             });
           }
