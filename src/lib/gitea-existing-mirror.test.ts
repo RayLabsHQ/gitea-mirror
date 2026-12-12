@@ -59,9 +59,18 @@ let migratePayloads: Array<Record<string, any>> = [];
 let sourceLookups: string[] = [];
 let sourceAnswer: { isPrivate: boolean; visibility: string } | Error | null = null;
 
+// When set, the mirror is only at this owner/name, as after a change of
+// strategy that has not been moved yet (#757).
+let onlyAt: string | null = null;
+// Organizations created on the destination, and what creating one throws.
+let orgCreations: string[] = [];
+let orgCreationError: Error | null = null;
+
 /** Whether the repository is on the destination at this point of the run. */
-const repoThere = () =>
-  !repoGone && (migrateCalls === 0 ? existsBeforeMigrate : existsAfterMigrate);
+const repoThere = (location?: string) =>
+  !repoGone &&
+  (onlyAt === null || location === undefined || location.toLowerCase() === onlyAt.toLowerCase()) &&
+  (migrateCalls === 0 ? existsBeforeMigrate : existsAfterMigrate);
 
 if (isChild) {
   const repositoriesTable = { __table: "repositories" } as any;
@@ -165,7 +174,7 @@ if (isChild) {
     ...actualEnhanced,
     // Gitea's answers during and after an import, as seen on 1.24.7.
     getGiteaRepoInfo: mock(async ({ owner, repoName }: any) => {
-      if (!repoThere()) return null;
+      if (!repoThere(`${owner}/${repoName}`)) return null;
       if (migrateCalls > 0) readsAfterMigrate++;
       if (!existingIsMirror) {
         return { id: 1, name: repoName, owner: { login: owner }, mirror: false, private: false, empty: false };
@@ -182,6 +191,13 @@ if (isChild) {
         mirror_interval: importFinished ? "8h0m0s" : "",
       };
     }),
+    getOrCreateGiteaOrgEnhanced: mock(async ({ orgName }: any) => {
+      orgCreations.push(orgName);
+      if (orgCreationError) throw orgCreationError;
+      return 42;
+    }),
+    // A source search finds nothing, so only the recorded and expected places count.
+    findGiteaMirrorBySource: mock(async () => null),
     syncGiteaRepoEnhanced: mock(async (args: any) => {
       syncCalls.push({ args, importFinishedAtCall: importFinished });
       if (syncError) throw syncError;
@@ -208,11 +224,12 @@ if (isChild) {
   // isRepoPresentInGitea reads the repository through the global fetch.
   globalThis.fetch = mock(async (url: any, init?: RequestInit) => {
     fetchCalls.push({ method: (init?.method ?? "GET").toUpperCase(), url: String(url) });
-    return new Response("{}", { status: repoThere() ? 200 : 404 });
+    const location = String(url).match(/\/api\/v1\/repos\/([^/]+\/[^/?]+)/)?.[1];
+    return new Response("{}", { status: repoThere(location) ? 200 : 404 });
   }) as any;
 }
 
-const { mirrorGithubRepoToGitea, mirrorGitHubRepoToGiteaOrg } = isChild
+const { mirrorGithubRepoToGitea, mirrorGitHubRepoToGiteaOrg, mirrorGitHubOrgRepoToGiteaOrg, checkRepoLocation } = isChild
   ? await import("./gitea")
   : ({} as any);
 const { forgetVisibilityChecks, noteVisibilityConfirmed } = isChild
@@ -292,7 +309,62 @@ beforeEach(() => {
   migratePayloads = [];
   sourceLookups = [];
   sourceAnswer = null;
+  onlyAt = null;
+  orgCreations = [];
+  orgCreationError = null;
   if (isChild) forgetVisibilityChecks();
+});
+
+describe.skipIf(!isChild)("a change of strategy that was not moved yet (#757)", () => {
+  // Mirrored with Single Organization into "single", now Preserve Structure puts it under "acme".
+  const moved = { ...repository, status: "failed", mirroredLocation: "single/demo" };
+  const toAcme = (repo = moved) =>
+    mirrorGitHubOrgRepoToGiteaOrg({ config, octokit: {} as any, repository: repo, orgName: "acme" });
+
+  test("Retry finds the mirror where it was mirrored first", async () => {
+    onlyAt = "single/demo";
+
+    expect(await checkRepoLocation({ config, repository: moved, expectedOwner: "acme" })).toEqual({
+      present: true,
+      actualOwner: "single",
+    });
+    onlyAt = "single/demo-acme";
+    const renamed = { ...moved, mirroredLocation: "single/demo-acme" };
+    expect((await checkRepoLocation({ config, repository: renamed, expectedOwner: "acme" })).present).toBe(true);
+  });
+
+  test("the mirror is synced where it is, and the new strategy's organization is not created", async () => {
+    onlyAt = "single/demo";
+
+    await toAcme();
+
+    expect(orgCreations).toEqual([]);
+    expect(migrateCalls).toBe(0);
+    expect(syncCalls).toHaveLength(1);
+    expect(syncCalls[0].args.repository.mirroredLocation).toBe("single/demo");
+  });
+
+  test("a repository mirrored nowhere gets its organization with the mirror", async () => {
+    existsBeforeMigrate = false;
+    sourceAnswer = { isPrivate: false, visibility: "public" };
+
+    await toAcme({ ...repository, status: "imported", mirroredLocation: "" });
+
+    expect(orgCreations).toEqual(["acme"]);
+    expect(migrateCalls).toBe(1);
+    expect(migratePayloads[0].uid).toBe(42);
+  });
+
+  test("an organization that cannot be created fails the row with the reason", async () => {
+    existsBeforeMigrate = false;
+    orgCreationError = new Error("Permission denied: Your Gitea user account does not have permission to create organizations.");
+
+    await expect(toAcme({ ...repository, status: "imported", mirroredLocation: "" })).rejects.toThrow("Permission denied");
+
+    expect(migrateCalls).toBe(0);
+    const failure = rowWrites.find((write) => write.status === "failed");
+    expect(failure?.errorMessage).toContain("Permission denied");
+  });
 });
 
 for (const path of paths) {
