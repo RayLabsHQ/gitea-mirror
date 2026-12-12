@@ -384,8 +384,8 @@ export function ActivityLog() {
       const res = await response.json();
 
       if (res.success) {
-        // Clear the activities from the UI
-        setActivities([]);
+        // Jobs still running are kept (#756), so read the list again.
+        await fetchActivities(false);
         toast.success(
           t('cleanupSuccess', {
             jobs: res.result.mirrorJobsDeleted,

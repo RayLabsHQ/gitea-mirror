@@ -1,6 +1,6 @@
 import type { APIRoute } from "astro";
 import { db, mirrorJobs, events } from "@/lib/db";
-import { eq, count } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { createSecureErrorResponse } from "@/lib/utils";
 import { requireAuthenticatedUserId } from "@/lib/auth-guards";
 
@@ -10,52 +10,25 @@ export const POST: APIRoute = async ({ request, locals }) => {
     if ("response" in authResult) return authResult.response;
     const userId = authResult.userId;
 
-    // Start a transaction to ensure all operations succeed or fail together
+    // Jobs still running stay (#756): their batch writes its progress to the
+    // row after every repository, and recovery resumes them from it after a
+    // restart. Deleting them made each finished repository run again and
+    // left nothing to resume. Recovery settles running jobs whose process is
+    // gone, and the next clear takes them.
     const result = await db.transaction(async (tx) => {
-      // Count activities before deletion
-      const mirrorJobsCountResult = await tx
-        .select({ count: count() })
-        .from(mirrorJobs)
-        .where(eq(mirrorJobs.userId, userId));
-
-      const eventsCountResult = await tx
-        .select({ count: count() })
-        .from(events)
-        .where(eq(events.userId, userId));
-
-      const totalMirrorJobs = mirrorJobsCountResult[0]?.count || 0;
-      const totalEvents = eventsCountResult[0]?.count || 0;
-
-      console.log(`Found ${totalMirrorJobs} mirror jobs and ${totalEvents} events to delete for user ${userId}`);
-
-      // First, mark all in-progress jobs as completed/failed to allow deletion
-      await tx
-        .update(mirrorJobs)
-        .set({
-          inProgress: false,
-          completedAt: new Date(),
-          status: "failed",
-          message: "Job interrupted and cleaned up by user"
-        })
-        .where(eq(mirrorJobs.userId, userId));
-
-      console.log(`Updated in-progress jobs to allow deletion`);
-
-      // Delete all mirror jobs for the user (now that none are in progress)
-      await tx
+      const deletedJobs = await tx
         .delete(mirrorJobs)
-        .where(eq(mirrorJobs.userId, userId));
+        .where(and(eq(mirrorJobs.userId, userId), eq(mirrorJobs.inProgress, false)))
+        .returning({ id: mirrorJobs.id });
 
-      // Delete all events for the user
-      await tx
+      const deletedEvents = await tx
         .delete(events)
-        .where(eq(events.userId, userId));
+        .where(eq(events.userId, userId))
+        .returning({ id: events.id });
 
       return {
-        mirrorJobsDeleted: totalMirrorJobs,
-        eventsDeleted: totalEvents,
-        totalMirrorJobs,
-        totalEvents,
+        mirrorJobsDeleted: deletedJobs.length,
+        eventsDeleted: deletedEvents.length,
       };
     });
 
