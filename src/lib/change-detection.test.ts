@@ -363,7 +363,7 @@ describe("enabledSyncSteps", () => {
       ["code", "discussions", "images", "issues", "other", "pullRequests", "releases"]
     );
     expect([...enabledSyncSteps(all, null)].length).toBe(7);
-    expect([...enabledSyncSteps(all, "gitlab")].sort()).toEqual(["code", "issues", "other", "pullRequests"]);
+    expect([...enabledSyncSteps(all, "gitlab")].sort()).toEqual(["code", "images", "issues", "other", "pullRequests"]);
     expect([...enabledSyncSteps(all, "gitea")].sort()).toEqual(["code", "issues", "other", "pullRequests", "releases"]);
     expect([...enabledSyncSteps(all, "gitee")].sort()).toEqual(["code", "other", "releases"]);
     expect([...enabledSyncSteps(all, "git")].sort()).toEqual(["code", "other"]);

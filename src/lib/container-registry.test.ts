@@ -20,7 +20,7 @@ import {
 const isolated = runsIsolated(import.meta.path);
 
 describe.skipIf(!isolated)("container registry copy (#633)", async () => {
-  const { RegistryClient, RegistryError, copyImage } = await import("./container-registry");
+  const { KnownBlobs, RegistryClient, RegistryError, copyImage } = await import("./container-registry");
   const running: Array<FakeRegistry | FakeStorage> = [];
   const dirs: string[] = [];
   const registry = (options: Parameters<typeof createFakeRegistry>[0] = {}) => {
@@ -74,6 +74,80 @@ describe.skipIf(!isolated)("container registry copy (#633)", async () => {
     expect(source.requests.filter((r) => r.method === "GET" && r.path.includes("/blobs/"))).toHaveLength(image.blobCount);
     // Nothing is left behind in the temp directory.
     expect(await readdir(dir)).toEqual([]);
+  });
+
+  test("an image on the same base mounts the layers another image already sent, as Gitea keeps them per image (#749)", async () => {
+    const source = registry();
+    const destination = registry({ blobsPerImage: true });
+    const main = addMultiPlatformImage(source, "acme/tool", ["latest"], "a");
+    const branch = addMultiPlatformImage(source, "acme/tool/branch", ["b1"], "b", "a");
+    const { source: from, destination: to } = clients(source, destination);
+    const dir = await tempDir();
+    const knownBlobs = new KnownBlobs(to);
+
+    await copyImage({ source: from, destination: to, sourceName: "acme/tool", destinationName: "mirror/tool", digest: main.digest, tags: ["latest"], tempDir: dir, knownBlobs });
+    const blobGets = () => source.requests.filter((r) => r.method === "GET" && r.path.includes("/blobs/")).length;
+    const before = blobGets();
+    const result = await copyImage({
+      source: from,
+      destination: to,
+      sourceName: "acme/tool/branch",
+      destinationName: "mirror/tool/branch",
+      digest: branch.digest,
+      tags: ["b1"],
+      tempDir: dir,
+      knownBlobs,
+    });
+
+    // The shared base layer was mounted, not downloaded and sent again.
+    expect(result.blobs).toBe(branch.blobCount - 1);
+    expect(blobGets() - before).toBe(branch.blobCount - 1);
+    const mounts = destination.requests.filter((r) => r.method === "POST" && r.path.includes("mount="));
+    expect(mounts).toHaveLength(1);
+    expect(mounts[0].path).toContain("from=mirror%2Ftool");
+    expect(await to.manifestDigest("mirror/tool/branch", "b1")).toBe(branch.digest);
+  });
+
+  test("an image already on the destination is read for its layers only when a copy needs one", async () => {
+    const source = registry();
+    const destination = registry({ blobsPerImage: true });
+    const main = addMultiPlatformImage(source, "acme/tool", ["latest"], "a");
+    const branch = addMultiPlatformImage(source, "acme/tool/branch", ["b1"], "b", "a");
+    const { source: from, destination: to } = clients(source, destination);
+    const dir = await tempDir();
+    await copyImage({ source: from, destination: to, sourceName: "acme/tool", destinationName: "mirror/tool", digest: main.digest, tags: ["latest"], tempDir: dir });
+
+    // A later pass: the main image is up to date, the branch image is new.
+    const knownBlobs = new KnownBlobs(to);
+    knownBlobs.addImage("mirror/tool", main.digest);
+    knownBlobs.addImage("mirror/tool", main.digest);
+    const manifestReads = () => destination.requests.filter((r) => r.method === "GET" && r.path.startsWith("/v2/mirror/tool/manifests/")).length;
+    const readsBefore = manifestReads();
+    const result = await copyImage({
+      source: from,
+      destination: to,
+      sourceName: "acme/tool/branch",
+      destinationName: "mirror/tool/branch",
+      digest: branch.digest,
+      tags: ["b1"],
+      tempDir: dir,
+      knownBlobs,
+    });
+
+    expect(result.blobs).toBe(branch.blobCount - 1);
+    // The index and each manifest it lists, once.
+    expect(manifestReads() - readsBefore).toBe(1 + main.children.length);
+    expect(destination.requests.filter((r) => r.method === "POST" && r.path.includes("mount="))).toHaveLength(1);
+  });
+
+  test("a mount the registry turns into an upload is cancelled, and the blob is sent", async () => {
+    const destination = registry({ blobsPerImage: true });
+    const to = new RegistryClient({ url: destination.url, actions: "pull,push", pinToOrigin: true });
+    const { digest } = destination.addBlob(bytesOf("not in mirror/tool"));
+
+    expect(await to.mountBlob("mirror/other", digest, "mirror/tool")).toBe(false);
+    expect(destination.requests.filter((r) => r.method === "POST")).toHaveLength(1);
+    expect(destination.requests.find((r) => r.method === "DELETE")?.path).toStartWith("/v2/mirror/other/blobs/uploads/");
   });
 
   test("a second copy sends nothing, and a new build sends only what changed", async () => {

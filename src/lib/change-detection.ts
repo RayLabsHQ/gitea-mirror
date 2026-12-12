@@ -174,10 +174,9 @@ export function enabledSyncSteps(
   const readsIssues = kind === "github" || kind === "gitea" || kind === "gitlab";
   if (options.mirrorIssues && readsIssues) steps.add("issues");
   if (options.mirrorPullRequests && readsIssues) steps.add("pullRequests");
-  if (kind === "github") {
-    if (options.mirrorDiscussions) steps.add("discussions");
-    if (options.mirrorContainerImages) steps.add("images");
-  }
+  if (kind === "github" && options.mirrorDiscussions) steps.add("discussions");
+  // Container images come from GitHub Packages and GitLab's registry (#749).
+  if (options.mirrorContainerImages && (kind === "github" || kind === "gitlab")) steps.add("images");
   return steps;
 }
 

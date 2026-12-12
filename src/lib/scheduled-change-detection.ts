@@ -33,6 +33,7 @@ import {
 } from "@/lib/metadata-state";
 import { mirrorHoldsReplacedToken } from "@/lib/mirror-token-version";
 import { getRepositorySource } from "@/lib/source-providers/kinds";
+import type { SourceConnection } from "@/lib/source-providers/types";
 import {
   findSourceForRepository,
   listSources,
@@ -71,6 +72,8 @@ export interface ChangeDetectionDeps {
   githubClient: (source: SourceRecord, token: string, userId: string) => Octokit;
   readGitHubSignals: typeof readGitHubSignals;
   containerImageSignal: (octokit: Octokit, repository: Repository, token: string) => Promise<string | undefined>;
+  /** Each image's tag count and newest tag in a GitLab project (#749); undefined when not known. */
+  gitLabImageSignal: (connection: SourceConnection, project: string) => Promise<string | undefined>;
   probeWiki: (cloneUrl: string, authorization: string | null) => Promise<{ status: number; info: { empty?: true; refsDigest?: string } | null }>;
   /** Gitea's `mirror_updated` for a mirror, null when it is not a mirror there. */
   mirrorUpdated: (config: Partial<Config>, owner: string, name: string) => Promise<string | null>;
@@ -88,6 +91,10 @@ const defaultDeps: ChangeDetectionDeps = {
   containerImageSignal: async (octokit, repository, token) => {
     const { linkedContainerPackageSignal } = await import("@/lib/container-images");
     return linkedContainerPackageSignal(octokit, repository, token);
+  },
+  gitLabImageSignal: async (connection, project) => {
+    const { gitLabImagesSignal } = await import("@/lib/source-providers/gitlab-images");
+    return gitLabImagesSignal(connection, project);
   },
   probeWiki: async (cloneUrl, authorization) => {
     const { probeGitRemote } = await import("@/lib/source-providers/git-source");
@@ -205,6 +212,7 @@ export async function planChangedRepositories<Row extends RepositoryRow>({
   });
 
   await readGitHubSourceSignals(candidates, userId, deps);
+  await readGitLabImageSignals(candidates, deps);
   await readWikiSignals(candidates, deps);
 
   const toSync: Array<PlannedSync<Row>> = [];
@@ -326,6 +334,36 @@ async function readGitHubSourceSignals<Row extends RepositoryRow>(
       }
     }
   }
+}
+
+/**
+ * The images of each GitLab repository that copies them (#749): a listing of
+ * the project's images and one query for the newest tag of 25 of them.
+ */
+async function readGitLabImageSignals<Row extends RepositoryRow>(candidates: Array<Candidate<Row>>, deps: ChangeDetectionDeps) {
+  const withImages = candidates.filter((c) => c.kind === "gitlab" && c.source && c.enabled.has("images"));
+  if (withImages.length === 0) return;
+  const tokens = new Map<string, Promise<string>>();
+  await processInParallel(
+    withImages,
+    async (candidate) => {
+      const source = candidate.source!;
+      try {
+        if (!tokens.has(source.id)) tokens.set(source.id, deps.sourceToken(source).catch(() => ""));
+        const connection: SourceConnection = {
+          provider: "gitlab",
+          url: source.url,
+          username: source.username,
+          token: await tokens.get(source.id)!,
+        };
+        const raw = await deps.gitLabImageSignal(connection, candidate.repo.sourceRepoId || candidate.repo.fullName);
+        if (raw !== undefined) candidate.signals.images = fingerprint(raw);
+      } catch {
+        // Not known: the images step runs.
+      }
+    },
+    4
+  );
 }
 
 /** The source wiki's refs of each repository whose wiki is mirrored. */

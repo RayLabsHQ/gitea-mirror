@@ -36,7 +36,7 @@ A GitHub source can authenticate as a GitHub App installation instead. Create a 
 
 ## GitLab source
 
-A personal access token with `read_api` and `read_repository`. Without a token, only the configured user's public projects and stars are visible.
+A personal access token with `read_api` and `read_repository`. Without a token, only the configured user's public projects and stars are visible. `read_api` also lists and pulls a private project's container images; a group or project access token needs `read_registry` as well to pull them.
 
 ## Gitea, Forgejo and Codeberg sources
 

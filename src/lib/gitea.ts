@@ -68,9 +68,9 @@ import path from "node:path";
 import { persistMetadataPassProgress } from "./metadata-progress-store";
 import { mirrorSecurityAdvisoriesToGitea } from "./security-advisories";
 import { mirrorDiscussionsToGitea } from "./discussions";
-import { mirrorContainerImagesToGitea } from "./container-images";
+import { mirrorContainerImagesToGitea, mirrorGitLabContainerImagesToGitea } from "./container-images";
 // Re-exported so the sync path's dependency bag can carry it like the other metadata steps.
-export { mirrorSecurityAdvisoriesToGitea, mirrorDiscussionsToGitea, mirrorContainerImagesToGitea };
+export { mirrorSecurityAdvisoriesToGitea, mirrorDiscussionsToGitea, mirrorContainerImagesToGitea, mirrorGitLabContainerImagesToGitea };
 import { summarizeReleaseAssets } from "./repository-storage";
 import { recordReleaseAssetStorage } from "./repository-storage-store";
 import { listDestinationPages, listDestinationReleases } from "./destination-listing";
@@ -1059,6 +1059,51 @@ export function metadataReadersFor(
   return { metadataClient: octokit };
 }
 
+/**
+ * Container images from GitHub Packages (#633) or a GitLab project's
+ * registry (#749). A problem is logged; the rest of the sync goes on.
+ */
+async function copyContainerImages({
+  config,
+  octokit,
+  connection,
+  repository,
+  giteaOwner,
+  giteaRepoName,
+  imageOptions,
+}: {
+  config: Partial<Config>;
+  octokit: Octokit | null;
+  connection: SourceConnection;
+  repository: Repository;
+  giteaOwner: string;
+  giteaRepoName: string;
+  imageOptions: Parameters<typeof mirrorContainerImagesToGitea>[0]["imageOptions"];
+}): Promise<void> {
+  try {
+    if (connection.provider === "gitlab") {
+      await mirrorGitLabContainerImagesToGitea({
+        config,
+        connection,
+        project: repository.sourceRepoId || repository.fullName,
+        repository,
+        giteaOwner,
+        giteaRepoName,
+        imageOptions,
+      });
+    } else if (octokit !== null) {
+      await mirrorContainerImagesToGitea({ config, octokit, repository, giteaOwner, giteaRepoName, imageOptions });
+    }
+  } catch (error) {
+    if (isRateLimitError(error)) throw error;
+    console.error(
+      `[Container images] Failed to copy the container images of ${repository.fullName}: ${
+        error instanceof Error ? error.message : String(error)
+      }`
+    );
+  }
+}
+
 /** Repositories told while the app runs that their source has no issues to copy. */
 const toldWithoutIssues = new Set<string>();
 
@@ -1766,25 +1811,16 @@ export const mirrorGithubRepoToGitea = async ({
       metadataUpdated = true;
     }
 
-    // Container images from GitHub Packages (#633).
-    if (mirrorOptions.mirrorContainerImages && octokit !== null) {
-      try {
-        await mirrorContainerImagesToGitea({
-          config,
-          octokit,
-          repository,
-          giteaOwner: repoOwner,
-          giteaRepoName: targetRepoName,
-          imageOptions: mirrorOptions,
-        });
-      } catch (error) {
-        if (isRateLimitError(error)) throw error;
-        console.error(
-          `[Container images] Failed to copy the container images of ${repository.fullName}: ${
-            error instanceof Error ? error.message : String(error)
-          }`
-        );
-      }
+    if (mirrorOptions.mirrorContainerImages) {
+      await copyContainerImages({
+        config,
+        octokit,
+        connection: sourceConnection,
+        repository,
+        giteaOwner: repoOwner,
+        giteaRepoName: targetRepoName,
+        imageOptions: mirrorOptions,
+      });
     }
 
     // Labels-only path; issues run above already creates/reconciles labels.
@@ -2723,25 +2759,16 @@ export async function mirrorGitHubRepoToGiteaOrg({
       metadataUpdated = true;
     }
 
-    // Container images from GitHub Packages (#633).
-    if (mirrorOptions.mirrorContainerImages && octokit !== null) {
-      try {
-        await mirrorContainerImagesToGitea({
-          config,
-          octokit,
-          repository,
-          giteaOwner: orgName,
-          giteaRepoName: targetRepoName,
-          imageOptions: mirrorOptions,
-        });
-      } catch (error) {
-        if (isRateLimitError(error)) throw error;
-        console.error(
-          `[Container images] Failed to copy the container images of ${repository.fullName}: ${
-            error instanceof Error ? error.message : String(error)
-          }`
-        );
-      }
+    if (mirrorOptions.mirrorContainerImages) {
+      await copyContainerImages({
+        config,
+        octokit,
+        connection: sourceConnection,
+        repository,
+        giteaOwner: orgName,
+        giteaRepoName: targetRepoName,
+        imageOptions: mirrorOptions,
+      });
     }
 
     // Labels-only path; issues run above already creates/reconciles labels.

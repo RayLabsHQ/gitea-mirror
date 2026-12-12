@@ -23,7 +23,7 @@ import { cn } from "@/lib/utils";
 import { withBase } from "@/lib/base-path";
 import type { IssueStateFilter, MirrorOverrides, ReleaseType } from "@/lib/db/schema";
 import {
-  CONTAINER_IMAGE_NAME_PART,
+  CONTAINER_IMAGE_NAME,
   compileReleaseTagPattern,
   normalizeContainerImageNames,
   DEFAULT_ISSUE_STATE,
@@ -49,6 +49,7 @@ import {
   normalizeContainerImageTags,
   splitContainerImageTags,
 } from "@/lib/utils/container-image-settings";
+import { normalizeSourceProviderKind } from "@/lib/source-providers/kinds";
 import { ReleaseTagRulesDialog } from "./ReleaseTagRulesDialog";
 
 /**
@@ -196,7 +197,7 @@ function readImageNamesDraft(text: string): { names: string[] | undefined; unusa
     .filter(Boolean);
   return {
     names: normalizeContainerImageNames(entries),
-    unusable: entries.filter((entry) => !CONTAINER_IMAGE_NAME_PART.test(entry.toLowerCase())),
+    unusable: entries.filter((entry) => !CONTAINER_IMAGE_NAME.test(entry.toLowerCase())),
   };
 }
 
@@ -758,6 +759,9 @@ export function MirrorOverridesDialog({
   const imageNamesReason = gating.containerImageNames;
   const imageNamesInvalid = imageNames.unusable.length > 0;
   const imageOwner = targetName.split("/")[0].toLowerCase();
+  // A GitLab project names its images under its own name (#749).
+  const gitLabImages = sourceProvider != null && normalizeSourceProviderKind(sourceProvider) === "gitlab";
+  const imageProject = (targetName.split("/").pop() || targetName).toLowerCase();
   const imageNamesRow = (
     <div key="containerImageNames" className="space-y-1">
       <div className="flex items-center justify-between gap-4">
@@ -786,7 +790,7 @@ export function MirrorOverridesDialog({
         </p>
       ) : (
         <p id="override-containerImageNames-help" className="text-xs text-muted-foreground">
-          {t("imageNamesHelp", { owner: imageOwner })}
+          {gitLabImages ? t("imageNamesHelpGitLab", { project: imageProject }) : t("imageNamesHelp", { owner: imageOwner })}
         </p>
       )}
     </div>
@@ -828,7 +832,9 @@ export function MirrorOverridesDialog({
             ? t("imagesOnlyNeedsName")
             : imagesOnly
               ? t("imagesOnlyOnHelp")
-              : t("imagesOnlyOffHelp")}
+              : gitLabImages
+                ? t("imagesOnlyOffHelpGitLab")
+                : t("imagesOnlyOffHelp")}
         </p>
       )}
     </div>

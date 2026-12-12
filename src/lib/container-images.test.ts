@@ -1,6 +1,7 @@
 /**
  * Container images from GitHub Packages (#633): which tags are picked, and the
- * whole pass against a fake GitHub API, a fake ghcr.io and a fake Gitea.
+ * whole pass against a fake GitHub API, a fake ghcr.io and a fake Gitea. The
+ * GitLab pass (#749) runs against a fake GitLab API and registry.
  * Runs in its own process: other files mock http-client, outbound-url and
  * config-encryption, which the pass uses.
  */
@@ -31,11 +32,13 @@ describe.skipIf(!isolated)("container images (#633)", async () => {
     githubContainerRegistryUrl,
     isSignatureTag,
     mirrorContainerImagesToGitea,
+    mirrorGitLabContainerImagesToGitea,
     registryImageVersions,
     resetContainerImageWarningsForTests,
     selectContainerImageTags,
   } = await import("./container-images");
   const { compileReleaseTagPatterns } = await import("./utils/mirror-overrides");
+  const { gitLabImagesSignal, resetGitLabImageState } = await import("./source-providers/gitlab-images");
 
   let dataDir: string;
   beforeAll(async () => {
@@ -926,6 +929,305 @@ describe.skipIf(!isolated)("container images (#633)", async () => {
       expect(await run(octokit)).toMatchObject({ packages: 1, copied: 0, failed: 1 });
       expect(warnings).toHaveLength(1);
       expect(warnings[0]).toContain("needs the write:package scope");
+    });
+  });
+
+  describe("from a GitLab project (#749)", () => {
+    const running: Array<{ stop(): void }> = [];
+    const warnings: string[] = [];
+    const logs: string[] = [];
+    const saved = { warn: console.warn, log: console.log };
+    afterEach(() => {
+      recorded.length = 0;
+      for (const server of running.splice(0)) server.stop();
+      Object.assign(console, saved);
+      warnings.length = 0;
+      logs.length = 0;
+      resetContainerImageWarningsForTests();
+      resetGitLabImageState();
+    });
+    const capture = () => {
+      console.warn = (...args: unknown[]) => warnings.push(args.map(String).join(" "));
+      console.log = (...args: unknown[]) => logs.push(args.map(String).join(" "));
+    };
+    const tagsOf = (registry: FakeRegistry, name: string) =>
+      [...(registry.manifests.get(name)?.keys() ?? [])].filter((key) => !key.startsWith("sha256:")).sort();
+
+    interface Tag {
+      name: string;
+      digest: string;
+      /** When it was pushed; tags with a larger number are newer. */
+      at: number;
+    }
+    interface Image {
+      id: number;
+      /** Under the project: "" for its own image. */
+      name: string;
+      tags: Tag[];
+    }
+
+    /**
+     * GitLab's registry listing and the GraphQL tag queries, as gitlab.com
+     * answers them, for the project acme/tool. `sorted: false` is an
+     * instance without the registry metadata database, which refuses to sort
+     * tags by when they were pushed.
+     */
+    const fakeGitLab = ({
+      images,
+      registry,
+      sorted = true,
+      listStatus,
+      token = "",
+    }: {
+      images: Image[];
+      registry: string;
+      sorted?: boolean;
+      listStatus?: number;
+      token?: string;
+    }) => {
+      const requests: string[] = [];
+      const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
+        new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
+      const iso = (at: number) => new Date(Date.UTC(2026, 0, 1) + at * 60_000).toISOString();
+      const page = (tags: Tag[], after: string | null) => {
+        const start = after ? tags.findIndex((tag) => tag.name === after) + 1 : 0;
+        const nodes = tags.slice(start, start + 100);
+        return {
+          nodes: nodes.map((tag) => ({ name: tag.name, digest: tag.digest, publishedAt: sorted ? iso(tag.at) : null, createdAt: iso(tag.at) })),
+          pageInfo: { hasNextPage: start + 100 < tags.length, endCursor: nodes.at(-1)?.name ?? null },
+        };
+      };
+      const newestFirst = (tags: Tag[]) => [...tags].sort((a, b) => b.at - a.at);
+      const byName = (tags: Tag[]) => [...tags].sort((a, b) => a.name.localeCompare(b.name));
+      const server = Bun.serve({
+        port: 0,
+        hostname: "127.0.0.1",
+        async fetch(req) {
+          const url = new URL(req.url);
+          if (url.pathname === "/api/v4/projects/acme%2Ftool/registry/repositories") {
+            requests.push("GET registry/repositories");
+            expect(req.headers.get("private-token") ?? "").toBe(token);
+            if (listStatus) return json({ message: `${listStatus}` }, listStatus);
+            return json(
+              images.map((image) => {
+                const path = image.name ? `acme/tool/${image.name}` : "acme/tool";
+                return { id: image.id, name: image.name, path, location: `${new URL(registry).host}/${path}`, tags_count: image.tags.length };
+              }),
+              200,
+              { "x-next-page": "" }
+            );
+          }
+          if (url.pathname === "/api/graphql" && req.method === "POST") {
+            expect(req.headers.get("authorization") ?? "").toBe(token ? `Bearer ${token}` : "");
+            const { query, variables } = (await req.json()) as { query: string; variables: { id?: string; after?: string | null } };
+            const wantsSort = query.includes("PUBLISHED_AT_DESC");
+            if (wantsSort && !sorted) {
+              requests.push("graphql refused");
+              return json({ errors: [{ message: "Sorting by published_at needs the metadata database" }] });
+            }
+            const aliased = [...query.matchAll(/(i\d+): containerRepository\(id: "gid:\/\/gitlab\/ContainerRepository\/(\d+)"\)/g)];
+            if (aliased.length > 0) {
+              requests.push(`graphql signal ${aliased.length}`);
+              const data: Record<string, unknown> = {};
+              for (const [, alias, id] of aliased) {
+                const image = images.find((candidate) => candidate.id === Number(id));
+                data[alias] = image ? { tags: { nodes: page(newestFirst(image.tags), null).nodes.slice(0, 1) } } : null;
+              }
+              return json({ data });
+            }
+            const image = images.find((candidate) => `gid://gitlab/ContainerRepository/${candidate.id}` === variables.id);
+            requests.push(`graphql ${wantsSort ? "sorted" : "named"} ${image?.name || "(own)"} after=${variables.after ?? ""}`);
+            if (!image) return json({ data: { containerRepository: null } });
+            return json({
+              data: { containerRepository: { tags: page(wantsSort ? newestFirst(image.tags) : byName(image.tags), variables.after ?? null) } },
+            });
+          }
+          return json({ message: "404 Not Found" }, 404);
+        },
+      });
+      running.push({ stop: () => server.stop(true) });
+      return { url: `http://127.0.0.1:${server.port}`, requests };
+    };
+
+    const gitLabRepository = (overrides: Record<string, unknown> = {}) =>
+      ({ id: "r2", name: "tool", fullName: "acme/tool", owner: "acme", ...overrides }) as any;
+
+    const world = ({ token = "", ...options }: { token?: string; sorted?: boolean; listStatus?: number } = {}) => {
+      const source = createFakeRegistry(token ? { credentials: { username: "alice", password: token } } : { anonymousPull: true });
+      const destination = createFakeRegistry({ credentials: { password: "gitea_token" } });
+      running.push(source, destination);
+      const images: Image[] = [];
+      const gitlab = fakeGitLab({ images, registry: source.url, token, ...options });
+      const config = {
+        userId: "user-1",
+        giteaConfig: { url: destination.url, token: "gitea_token", defaultOwner: "mirror" },
+      } as any;
+      const run = (imageOptions: Record<string, unknown> = {}, repo = gitLabRepository()) =>
+        mirrorGitLabContainerImagesToGitea({
+          config,
+          connection: { provider: "gitlab", url: gitlab.url, username: "alice", token },
+          project: "acme/tool",
+          repository: repo,
+          giteaOwner: "Mirror",
+          giteaRepoName: "tool",
+          imageOptions,
+        });
+      /** An image in the project's registry, its tags pushed at `at`. */
+      const push = (name: string, tags: string[], seed: string, at: number) => {
+        const path = name ? `acme/tool/${name}` : "acme/tool";
+        const pushed = addMultiPlatformImage(source, path, tags, seed, "base");
+        let image = images.find((candidate) => candidate.name === name);
+        if (!image) images.push((image = { id: 100 + images.length, name, tags: [] }));
+        image.tags = image.tags.filter((tag) => !tags.includes(tag.name));
+        image.tags.push(...tags.map((tag) => ({ name: tag, digest: pushed.digest, at })));
+        return pushed;
+      };
+      return { source, destination, gitlab, images, run, push, connection: { provider: "gitlab" as const, url: gitlab.url, username: "alice", token } };
+    };
+
+    test("copies every image of the project under its name, newest tags first, and attaches them to the mirror", async () => {
+      capture();
+      const { destination, gitlab, run, push } = world();
+      const release = push("", ["v1.0", "latest"], "r", 1);
+      const edge = push("", ["edge"], "e", 3);
+      push("", ["old"], "o", 0);
+      const nightly = push("nightly", ["n-2"], "n", 2);
+      push("nightly", ["n-1"], "m", 1);
+
+      expect(await run({ containerImageLimit: 1 })).toEqual({ packages: 2, copied: 4, upToDate: 0, failed: 0 });
+      expect(tagsOf(destination, "mirror/tool")).toEqual(["edge", "latest", "v1.0"]);
+      expect(digestOf(destination.manifests.get("mirror/tool")!.get("edge"))).toBe(edge.digest);
+      expect(digestOf(destination.manifests.get("mirror/tool")!.get("latest"))).toBe(release.digest);
+      expect(tagsOf(destination, "mirror/tool/nightly")).toEqual(["n-2"]);
+      expect(digestOf(destination.manifests.get("mirror/tool/nightly")!.get("n-2"))).toBe(nightly.digest);
+      expect(destination.links.get("Mirror/tool")).toBe("tool");
+      expect(destination.links.get("Mirror/tool/nightly")).toBe("tool");
+      expect(gitlab.requests).toEqual([
+        "GET registry/repositories",
+        "graphql sorted (own) after=",
+        "graphql sorted nightly after=",
+      ]);
+      expect(logs.find((line) => line.startsWith("[Container images] tool: copied edge, latest, v1.0"))).toBeDefined();
+      expect(logs.find((line) => line.startsWith("[Container images] tool/nightly: copied n-2"))).toBeDefined();
+      expect(recorded).toHaveLength(1);
+      expect(warnings).toEqual([]);
+
+      expect(await run({ containerImageLimit: 1 })).toEqual({ packages: 2, copied: 0, upToDate: 4, failed: 0 });
+    });
+
+    test("a new image on the same base as one already copied mounts the shared layers instead of sending them", async () => {
+      capture();
+      const source = createFakeRegistry({ anonymousPull: true });
+      const destination = createFakeRegistry({ credentials: { password: "gitea_token" }, blobsPerImage: true });
+      running.push(source, destination);
+      const images: Image[] = [];
+      const gitlab = fakeGitLab({ images, registry: source.url });
+      const main = addMultiPlatformImage(source, "acme/tool", ["latest"], "a", "base");
+      const branch = addMultiPlatformImage(source, "acme/tool/branch", ["b1"], "b", "base");
+      images.push({ id: 1, name: "", tags: [{ name: "latest", digest: main.digest, at: 2 }] });
+      images.push({ id: 2, name: "branch", tags: [{ name: "b1", digest: branch.digest, at: 1 }] });
+      const run = (repository: unknown) =>
+        mirrorGitLabContainerImagesToGitea({
+          config: { userId: "user-1", giteaConfig: { url: destination.url, token: "gitea_token", defaultOwner: "mirror" } } as any,
+          connection: { provider: "gitlab", url: gitlab.url, username: "", token: "" },
+          project: "acme/tool",
+          repository: repository as any,
+          giteaOwner: "Mirror",
+          giteaRepoName: "tool",
+          imageOptions: {},
+        });
+
+      const onlyMain = gitLabRepository({ mirrorOverrides: { containerImageNames: ["tool"], containerImageNamesOnly: true } });
+      expect(await run(onlyMain)).toEqual({ packages: 1, copied: 1, upToDate: 0, failed: 0 });
+      // The branch image is new; the main one is up to date and read for its layers.
+      expect(await run(gitLabRepository())).toEqual({ packages: 2, copied: 1, upToDate: 1, failed: 0 });
+      expect(destination.requests.filter((r) => r.method === "POST" && r.path.includes("mount="))).toHaveLength(1);
+      expect(source.requests.filter((r) => r.method === "GET" && r.path.startsWith("/v2/acme/tool/branch/blobs/"))).toHaveLength(
+        branch.blobCount - 1
+      );
+      expect(logs.find((line) => line.startsWith(`[Container images] tool/branch: copied b1 (${branch.blobCount - 1} new layers`))).toBeDefined();
+    });
+
+    test("pulls a private project's images with the source's token", async () => {
+      capture();
+      const { destination, source, run, push } = world({ token: "glpat-source" });
+      push("", ["latest"], "a", 1);
+
+      expect(await run()).toEqual({ packages: 1, copied: 1, upToDate: 0, failed: 0 });
+      expect(tagsOf(destination, "mirror/tool")).toEqual(["latest"]);
+      expect(source.tokenRequests.every((request) => request.authorization?.startsWith("Basic "))).toBe(true);
+      expect(warnings).toEqual([]);
+    });
+
+    test("Only these images picks from the project's images, and Remove old tags clears the rest", async () => {
+      capture();
+      const { destination, run, push } = world();
+      push("", ["latest"], "a", 1);
+      push("nightly", ["n-1"], "n", 1);
+      const only = gitLabRepository({ mirrorOverrides: { containerImageNames: ["tool/nightly"], containerImageNamesOnly: true } });
+
+      expect(await run({}, only)).toEqual({ packages: 1, copied: 1, upToDate: 0, failed: 0 });
+      expect(destination.manifests.has("mirror/tool")).toBe(false);
+      expect(tagsOf(destination, "mirror/tool/nightly")).toEqual(["n-1"]);
+
+      await run();
+      expect(tagsOf(destination, "mirror/tool")).toEqual(["latest"]);
+      expect(await run({ pruneOldContainerImageTags: true }, only)).toMatchObject({ packages: 1, removed: 1 });
+      expect(tagsOf(destination, "mirror/tool")).toEqual([]);
+      expect(tagsOf(destination, "mirror/tool/nightly")).toEqual(["n-1"]);
+      expect(logs).toContain("[Container images] tool: removed latest, since Only these images leaves this image out");
+    });
+
+    test("an instance that cannot sort tags by push time gets them in the order their images were built", async () => {
+      capture();
+      const { destination, gitlab, run, push } = world({ sorted: false });
+      push("", ["b-old"], "o", 1);
+      push("", ["a-new"], "n", 5);
+      push("", ["c-mid"], "m", 3);
+
+      expect(await run({ containerImageLimit: 2, containerImageKeepTags: [] })).toMatchObject({ copied: 2, failed: 0 });
+      expect(tagsOf(destination, "mirror/tool")).toEqual(["a-new", "c-mid"]);
+      expect(gitlab.requests).toEqual(["GET registry/repositories", "graphql refused", "graphql named (own) after="]);
+
+      // Learned once: the next pass asks for the name order straight away.
+      await run({ containerImageLimit: 2, containerImageKeepTags: [] });
+      expect(gitlab.requests.slice(3)).toEqual(["GET registry/repositories", "graphql named (own) after="]);
+    });
+
+    test("a project GitLab shows only to a token gets one warning, and nothing else is asked", async () => {
+      capture();
+      const { gitlab, run } = world({ listStatus: 401 });
+
+      expect(await run()).toEqual({ packages: 0, copied: 0, upToDate: 0, failed: 0 });
+      await run();
+      expect(gitlab.requests).toEqual(["GET registry/repositories", "GET registry/repositories"]);
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toContain("only to a token. Save a token with read_api on the source");
+    });
+
+    test("a project without a registry costs one request and logs nothing above debug", async () => {
+      capture();
+      const { gitlab, destination, run } = world({ listStatus: 404 });
+
+      expect(await run()).toEqual({ packages: 0, copied: 0, upToDate: 0, failed: 0 });
+      expect(gitlab.requests).toEqual(["GET registry/repositories"]);
+      expect(destination.requests).toEqual([]);
+      expect([...warnings, ...logs]).toEqual([]);
+    });
+
+    test("the change signal moves when a tag is pushed, and is not known where tags cannot be sorted", async () => {
+      const { connection, push } = world();
+      push("", ["latest"], "a", 1);
+      push("nightly", ["n-1"], "n", 1);
+      const first = await gitLabImagesSignal(connection, "acme/tool");
+      expect(first).toBeString();
+      expect(await gitLabImagesSignal(connection, "acme/tool")).toBe(first);
+      push("nightly", ["n-2"], "m", 2);
+      expect(await gitLabImagesSignal(connection, "acme/tool")).not.toBe(first);
+
+      const unsorted = world({ sorted: false });
+      unsorted.push("", ["latest"], "a", 1);
+      expect(await gitLabImagesSignal(unsorted.connection, "acme/tool")).toBeUndefined();
     });
   });
 
