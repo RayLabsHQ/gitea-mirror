@@ -977,12 +977,14 @@ describe.skipIf(!isolated)("container images (#633)", async () => {
       registry,
       sorted = true,
       listStatus,
+      listBody,
       token = "",
     }: {
       images: Image[];
       registry: string;
       sorted?: boolean;
       listStatus?: number;
+      listBody?: unknown;
       token?: string;
     }) => {
       const requests: string[] = [];
@@ -1007,7 +1009,7 @@ describe.skipIf(!isolated)("container images (#633)", async () => {
           if (url.pathname === "/api/v4/projects/acme%2Ftool/registry/repositories") {
             requests.push("GET registry/repositories");
             expect(req.headers.get("private-token") ?? "").toBe(token);
-            if (listStatus) return json({ message: `${listStatus}` }, listStatus);
+            if (listStatus) return json(listBody ?? { message: `${listStatus}` }, listStatus);
             return json(
               images.map((image) => {
                 const path = image.name ? `acme/tool/${image.name}` : "acme/tool";
@@ -1052,7 +1054,10 @@ describe.skipIf(!isolated)("container images (#633)", async () => {
     const gitLabRepository = (overrides: Record<string, unknown> = {}) =>
       ({ id: "r2", name: "tool", fullName: "acme/tool", owner: "acme", ...overrides }) as any;
 
-    const world = ({ token = "", ...options }: { token?: string; sorted?: boolean; listStatus?: number } = {}) => {
+    const world = ({
+      token = "",
+      ...options
+    }: { token?: string; sorted?: boolean; listStatus?: number; listBody?: unknown } = {}) => {
       const source = createFakeRegistry(token ? { credentials: { username: "alice", password: token } } : { anonymousPull: true });
       const destination = createFakeRegistry({ credentials: { password: "gitea_token" } });
       running.push(source, destination);
@@ -1213,6 +1218,43 @@ describe.skipIf(!isolated)("container images (#633)", async () => {
       expect(gitlab.requests).toEqual(["GET registry/repositories"]);
       expect(destination.requests).toEqual([]);
       expect([...warnings, ...logs]).toEqual([]);
+    });
+
+    test("a project whose registry is turned off is a project without images, not a refused token (#755)", async () => {
+      capture();
+      // What gitlab.com answers for a project with the registry turned off,
+      // to a token with read_api and without one alike.
+      const { gitlab, destination, run, connection } = world({
+        token: "glpat-x",
+        listStatus: 403,
+        listBody: { message: "403 Forbidden" },
+      });
+
+      expect(await run()).toEqual({ packages: 0, copied: 0, upToDate: 0, failed: 0 });
+      expect(gitlab.requests).toEqual(["GET registry/repositories"]);
+      expect(destination.requests).toEqual([]);
+      expect([...warnings, ...logs]).toEqual([]);
+      // A known answer, so scheduled syncs skip the step until it changes.
+      expect(await gitLabImagesSignal(connection, "acme/tool")).toBe("");
+    });
+
+    test("a token without read_api gets one warning naming the scope", async () => {
+      capture();
+      const { gitlab, run } = world({
+        token: "glpat-x",
+        listStatus: 403,
+        listBody: {
+          error: "insufficient_scope",
+          error_description: "The request requires higher privileges than provided by the access token.",
+          scope: "api read_api",
+        },
+      });
+
+      expect(await run()).toEqual({ packages: 0, copied: 0, upToDate: 0, failed: 0 });
+      await run();
+      expect(gitlab.requests).toEqual(["GET registry/repositories", "GET registry/repositories"]);
+      expect(warnings).toHaveLength(1);
+      expect(warnings[0]).toContain("The token saved on the source needs the read_api scope");
     });
 
     test("the change signal moves when a tag is pushed, and is not known where tags cannot be sorted", async () => {
