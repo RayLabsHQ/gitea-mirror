@@ -15,6 +15,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useRepoSync } from "@/hooks/useSyncRepo";
 import { useConfigStatus } from "@/hooks/useConfigStatus";
 import { stripBasePath, withBase } from "@/lib/base-path";
+import { cn } from "@/lib/utils";
 import { I18nProvider } from "@/i18n/I18nProvider";
 import type { Locale } from "@/i18n/config";
 import type { Messages } from "@/i18n/messages";
@@ -168,15 +169,26 @@ function AppWithProviders({ page: initialPage }: { page: AppProps["page"] }) {
             onClose={() => setSidebarOpen(false)}
             onToggleCollapse={() => setSidebarCollapsed(!sidebarCollapsed)}
           />
-          <section ref={setPageScrollElement} className={`flex-1 min-h-0 p-4 sm:p-6 overflow-y-auto w-full transition-all duration-200 ${
-            sidebarCollapsed ? 'md:w-[calc(100%-5rem)] xl:w-[calc(100%-16rem)]' : 'md:w-[calc(100%-16rem)]'
-          }`}>
-            {currentPage === "dashboard" && <Dashboard />}
-            {currentPage === "repositories" && <Repository />}
-            {currentPage === "organizations" && <Organization />}
-            {currentPage === "storage" && <Storage />}
-            {currentPage === "configuration" && <ConfigTabs />}
-            {currentPage === "activity-log" && <ActivityLog />}
+          {/* The section scrolls at full width, so the scrollbar stays at the
+              window's edge; the page inside stops growing on wide screens and
+              sits in the middle of the space next to the sidebar. */}
+          <section ref={setPageScrollElement} className="flex-1 min-h-0 p-4 sm:p-6 overflow-y-auto">
+            <div
+              className={cn(
+                "mx-auto w-full",
+                // Settings rows read best narrower; tables get more room.
+                currentPage === "configuration" ? "max-w-7xl" : "max-w-[100rem]",
+                // These two size their tables to the window.
+                (currentPage === "repositories" || currentPage === "activity-log") && "h-full"
+              )}
+            >
+              {currentPage === "dashboard" && <Dashboard />}
+              {currentPage === "repositories" && <Repository />}
+              {currentPage === "organizations" && <Organization />}
+              {currentPage === "storage" && <Storage />}
+              {currentPage === "configuration" && <ConfigTabs />}
+              {currentPage === "activity-log" && <ActivityLog />}
+            </div>
           </section>
         </div>
         <Toaster position="top-center" />
