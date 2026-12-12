@@ -2,6 +2,8 @@
  * HTTP client utility functions using fetch() for consistent error handling
  */
 
+import { guardedFetch } from "@/lib/utils/outbound-url";
+
 export interface HttpResponse<T = any> {
   data: T;
   status: number;
@@ -29,13 +31,23 @@ export async function httpRequest<T = any>(
   options: RequestInit = {}
 ): Promise<HttpResponse<T>> {
   try {
-    const response = await fetch(url, {
-      ...options,
-      headers: {
-        'Content-Type': 'application/json',
-        ...options.headers,
+    // The address is the operator's Gitea (checked when it was saved), so the
+    // request goes out as given; redirects are followed only to permitted hosts.
+    // A caller that asks for redirect "manual" gets the redirect back, as
+    // before: Gitea leaves one behind after a rename, and following it on a
+    // DELETE would reach another repository.
+    const followRedirects = options.redirect === undefined || options.redirect === 'follow';
+    const response = await guardedFetch(
+      url,
+      {
+        ...options,
+        headers: {
+          'Content-Type': 'application/json',
+          ...options.headers,
+        },
       },
-    });
+      { checkFirstHop: false, ...(followRedirects ? {} : { maxRedirects: 0 }) }
+    );
 
     // Clone response for error handling
     const responseClone = response.clone();

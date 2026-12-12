@@ -362,6 +362,13 @@ function withoutHeaders(
 export interface GuardedFetchOptions extends OutboundUrlOptions {
   /** How many redirects to follow. At 0 a redirect comes back as the response. */
   maxRedirects?: number;
+  /**
+   * False sends the first request as given, without a check or pinning, and
+   * checks only where redirects lead. For a server the operator set up, whose
+   * address was checked when it was saved: its requests go out as they always
+   * did, but it cannot bounce one to a blocked address.
+   */
+  checkFirstHop?: boolean;
   resolver?: AddressResolver;
   /** Injected in tests; production uses the global fetch. */
   fetchImpl?: typeof fetch;
@@ -389,6 +396,7 @@ export async function guardedFetch(
   init: RequestInit = {},
   {
     maxRedirects = MAX_OUTBOUND_REDIRECTS,
+    checkFirstHop = true,
     publicOnly = false,
     resolver = defaultResolver,
     fetchImpl,
@@ -402,7 +410,10 @@ export async function guardedFetch(
   let body = init.body;
 
   for (let hop = 0; ; hop++) {
-    const target = await resolveOutboundTarget(currentUrl, resolver, { publicOnly });
+    const target: OutboundTarget =
+      hop === 0 && !checkFirstHop
+        ? { url: new URL(currentUrl), requestUrl: currentUrl, headers: {} }
+        : await resolveOutboundTarget(currentUrl, resolver, { publicOnly });
     const hopRequest = new AbortController();
     const response = await doFetch(target.requestUrl, {
       ...init,

@@ -507,13 +507,14 @@ export const isRepoPresentInGitea = async ({
     const decryptedConfig = decryptConfigTokens(config as Config);
 
     // Check if the repository exists at the specified owner location
-    const response = await fetch(
+    const response = await guardedFetch(
       `${config.giteaConfig.url}/api/v1/repos/${owner}/${repoName}`,
       {
         headers: {
           Authorization: `token ${decryptedConfig.giteaConfig.token}`,
         },
-      }
+      },
+      { checkFirstHop: false }
     );
 
     return response.ok;

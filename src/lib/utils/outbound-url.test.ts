@@ -506,6 +506,49 @@ describe("guardedFetch", () => {
     expect(response.status).toBe(302);
   });
 
+  describe("checkFirstHop false", () => {
+    it("sends the first request as given, without a lookup or pinning", async () => {
+      const { seen, fetchImpl } = network(ok);
+      const lookups: string[] = [];
+      const resolver = async (name: string) => {
+        lookups.push(name);
+        return ["10.0.0.7"];
+      };
+      await guardedFetch(
+        "http://gitea:3000/api/v1/user",
+        { headers: { Authorization: "token t" } },
+        { checkFirstHop: false, resolver, fetchImpl }
+      );
+      expect(lookups).toEqual([]);
+      expect(seen[0].url).toBe("http://gitea:3000/api/v1/user");
+      expect(seen[0].headers.authorization).toBe("token t");
+    });
+
+    it("still refuses a redirect to the metadata address", async () => {
+      const { seen, fetchImpl } = network(redirect("http://169.254.169.254/latest/meta-data/"));
+      await expect(
+        guardedFetch("http://gitea:3000/api/v1/user", {}, { checkFirstHop: false, resolver: publicName, fetchImpl })
+      ).rejects.toBeInstanceOf(OutboundUrlError);
+      expect(seen).toHaveLength(1);
+    });
+
+    it("checks and pins the hops after the first", async () => {
+      const { seen, fetchImpl } = network(redirect("/api/v1/user/"), ok);
+      await guardedFetch(
+        "http://gitea:3000/api/v1/user",
+        { headers: { Authorization: "token t" } },
+        { checkFirstHop: false, resolver: async () => ["10.0.0.7"], fetchImpl }
+      );
+      expect(seen.map((request) => request.url)).toEqual([
+        "http://gitea:3000/api/v1/user",
+        "http://10.0.0.7:3000/api/v1/user/",
+      ]);
+      expect(seen[0].headers.host).toBeUndefined();
+      expect(seen[1].headers.host).toBe("gitea:3000");
+      expect(seen.map((request) => request.headers.authorization)).toEqual(["token t", "token t"]);
+    });
+  });
+
   it("refuses a redirect to another scheme", async () => {
     const { fetchImpl } = network(redirect("ftp://git.test/file"));
     await expect(

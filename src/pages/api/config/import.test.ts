@@ -72,8 +72,11 @@ if (isChild) {
     ),
   }));
   mock.module("@/lib/db", () => ({ ...schema, db }));
-  // No DNS in tests: the guard refuses the cloud metadata address only.
+  // No DNS in tests: the guard refuses the cloud metadata address only. The
+  // rest of the module stays real for the modules the route imports.
+  const outbound = await import("@/lib/utils/outbound-url");
   mock.module("@/lib/utils/outbound-url", () => ({
+    ...outbound,
     blockedOutboundUrlReason: mock(async (url: string) =>
       url.includes("169.254.169.254") ? "Link-local addresses are not allowed." : null
     ),
