@@ -159,44 +159,13 @@ describe("issue dedup on retry-after-deadlock", () => {
     ).toBeTruthy();
   });
 
-  test("pre-fetch issues pagination uses Link header (not short-page heuristic)", () => {
-    // The previous `if (pageIssues.length < issuesPerPage) break;`
-    // heuristic was wrong in both directions:
-    //   - Gitea caps response size at `[api].MAX_RESPONSE_ITEMS`
-    //     (default 50), typically lower than `issuesPerPage` (100),
-    //     so the very first page already looks "short" and
-    //     pagination terminated after 50 items. Every issue past
-    //     that was misclassified as new and duplicated on every sync.
-    //   - Naive removal of that break, relying only on "break on
-    //     empty page", can loop forever because some Gitea endpoints
-    //     return the same data on every page when asked for a page
-    //     past the actual end (instead of returning []).
-    //
-    // The correct fix is to use the Link header (RFC 5988): if
-    // `rel="next"` is absent, we're done.
-    //
-    // This test asserts:
-    //   - the broken short-page check is gone
-    //   - the existing-issues loop checks the Link header for next
-    const issuesPaginationRegion = body.substring(
-      body.indexOf("existingGiteaIssues.push"),
-      body.indexOf("issuesPage += 1") + 30
-    );
-    expect(
-      issuesPaginationRegion,
-      "issues pagination region should be present"
-    ).not.toBe("");
-    expect(
-      /\bpageIssues\.length\s*<\s*issuesPerPage\b/.test(issuesPaginationRegion),
-      "the short-page break (pageIssues.length < issuesPerPage) must be removed"
-    ).toBe(false);
-    expect(
-      /existingIssuesRes\.headers\.get\(\s*["']link["']\s*\)/.test(
-        issuesPaginationRegion
-      ) && /rel="next"/.test(issuesPaginationRegion),
-      "the issues pagination loop must use the Link header (rel=\"next\") " +
-        "to decide whether to fetch the next page"
-    ).toBe(true);
+  test("pre-fetch reads the existing issues through the destination index", () => {
+    // The existing issues come from readDestinationIssues (#763), which pages
+    // with listDestinationPages: it stops at X-Total-Count rather than on a
+    // short page, and refuses to go on with a listing that broke off, so no
+    // issue past a failed page is taken for new.
+    expect(/readDestinationIssues\(\{[\s\S]*?kind: "issue"/.test(body)).toBe(true);
+    expect(/\bpageIssues\.length\s*<\s*issuesPerPage\b/.test(body)).toBe(false);
   });
 
   test("per-issue comments pagination also uses Link header (not short-page heuristic)", () => {
@@ -240,17 +209,9 @@ describe("issue dedup on retry-after-deadlock", () => {
       /export async function mirrorGitRepoPullRequestsToGitea\b/
     );
 
-    test("PR pre-fetch pagination uses Link header", () => {
-      expect(
-        /\bpageIssues\.length\s*<\s*prIssuesPerPage\b/.test(prBody),
-        "the short-page break (pageIssues.length < prIssuesPerPage) must be removed"
-      ).toBe(false);
-      // The PR pre-fetch reuses the existingIssuesRes variable name
-      expect(
-        /existingIssuesRes\.headers\.get\(\s*["']link["']\s*\)/.test(prBody) &&
-          /rel="next"/.test(prBody),
-        "the PR pre-fetch loop must use the Link header (rel=\"next\")"
-      ).toBe(true);
+    test("PR pre-fetch reads the existing issues through the destination index", () => {
+      expect(/readDestinationIssues\(\{[\s\S]*?kind: "pull_request"/.test(prBody)).toBe(true);
+      expect(/\bpageIssues\.length\s*<\s*prIssuesPerPage\b/.test(prBody)).toBe(false);
     });
 
     test("PR create path defensively rechecks via [PR #N] before httpPost", () => {

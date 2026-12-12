@@ -32,6 +32,8 @@ export async function listDestinationPages<T = unknown>({
   token,
   max,
   query,
+  pageSize = DESTINATION_PAGE_SIZE,
+  maxPages = MAX_PAGES,
 }: {
   url: string;
   token: string;
@@ -39,12 +41,21 @@ export async function listDestinationPages<T = unknown>({
   max?: number;
   /** Extra query parameters sent with every page, such as filters. */
   query?: Record<string, string>;
+  /**
+   * Items to ask for per page. The server still caps it at its own limit, so
+   * without `X-Total-Count` a page counts as the last one only when it is
+   * shorter than the default.
+   */
+  pageSize?: number;
+  /** Stop, incomplete, after this many pages. */
+  maxPages?: number;
 }): Promise<DestinationListing<T>> {
   const items: T[] = [];
   const filters = query ? `&${new URLSearchParams(query).toString()}` : "";
 
-  for (let page = 1; page <= MAX_PAGES; page++) {
-    const response = await httpGet<T[]>(`${url}?limit=${DESTINATION_PAGE_SIZE}&page=${page}${filters}`, {
+  const shortPage = Math.min(pageSize, DESTINATION_PAGE_SIZE);
+  for (let page = 1; page <= maxPages; page++) {
+    const response = await httpGet<T[]>(`${url}?limit=${pageSize}&page=${page}${filters}`, {
       Authorization: `token ${token}`,
     }).catch(() => null);
     const batch = response?.data;
@@ -55,7 +66,7 @@ export async function listDestinationPages<T = unknown>({
 
     const totalHeader = response?.headers?.get?.("x-total-count");
     const total = totalHeader ? Number(totalHeader) : NaN;
-    const done = Number.isFinite(total) ? items.length >= total : batch.length < DESTINATION_PAGE_SIZE;
+    const done = Number.isFinite(total) ? items.length >= total : batch.length < shortPage;
 
     if (max !== undefined && items.length >= max) {
       return {

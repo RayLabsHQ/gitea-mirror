@@ -1071,7 +1071,44 @@ const latestUpgradeFixtures: Record<string, UpgradeFixture> = {
     seed: seedPre0036Database,
     verify: verify0036Migration,
   },
+  "0037_destination_issue_numbers": {
+    seed: seedPre0037Database,
+    verify: verify0037Migration,
+  },
 };
+
+function seedPre0037Database(db: any) {
+  // A mirrored repository from before the map existed: it starts empty, and
+  // the first sync after the upgrade fills it with a full read.
+  db.run("INSERT INTO users (id, email, username, name) VALUES ('u-din37', 'din37@example.com', 'din37', 'Issue Numbers Thirty-Seven')");
+  db.run(
+    "INSERT INTO configs (id, user_id, name, is_active, github_config, gitea_config, schedule_config, cleanup_config) " +
+      "VALUES ('cfg-din37', 'u-din37', 'Default', 1, '{}', '{}', '{}', '{}')",
+  );
+  db.run(
+    "INSERT INTO repositories (id, user_id, config_id, name, full_name, normalized_full_name, url, clone_url, owner, default_branch, status) " +
+      "VALUES ('repo-din37', 'u-din37', 'cfg-din37', 'demo', 'acme/demo', 'acme/demo', 'https://example.com/acme/demo', 'https://example.com/acme/demo.git', 'acme', 'main', 'mirrored')",
+  );
+}
+
+function verify0037Migration(db: any) {
+  const columns = (db.query("PRAGMA table_info(destination_issue_numbers)").all() as TableInfoRow[]).map((c) => c.name);
+  assert(
+    ["repository_id", "kind", "source_number", "destination_number", "incomplete"].every((name) => columns.includes(name)),
+    `Expected destination_issue_numbers with its columns, got ${JSON.stringify(columns)}`,
+  );
+  const rows = db.query("SELECT COUNT(*) AS n FROM destination_issue_numbers").get() as { n: number };
+  assert(rows.n === 0, "Expected destination_issue_numbers to start empty");
+  db.run(
+    "INSERT INTO destination_issue_numbers (repository_id, kind, source_number, destination_number) VALUES ('repo-din37', 'pull_request', 12, 40)",
+  );
+  const row = db.query("SELECT destination_number, incomplete FROM destination_issue_numbers WHERE repository_id = 'repo-din37'").get() as
+    | { destination_number: number; incomplete: number }
+    | null;
+  assert(row?.destination_number === 40 && row.incomplete === 0, `Expected a row that defaults to complete, got ${JSON.stringify(row)}`);
+  const repo = db.query("SELECT status FROM repositories WHERE id = 'repo-din37'").get() as { status: string } | null;
+  assert(repo?.status === "mirrored", "Expected the existing repository to be untouched");
+}
 
 function seedPre0036Database(db: any) {
   // A config from before the loader recorded what it applied: the first start

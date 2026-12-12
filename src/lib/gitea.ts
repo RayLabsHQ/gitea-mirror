@@ -75,6 +75,7 @@ import { summarizeReleaseAssets } from "./repository-storage";
 import { recordReleaseAssetStorage } from "./repository-storage-store";
 import { listDestinationPages, listDestinationReleases } from "./destination-listing";
 import { loadDestinationLabels } from "./destination-labels";
+import { readDestinationIssues } from "./destination-issue-index";
 import { pointLinksAtMirror } from "./mirror-links";
 export { pointLinksAtMirror };
 import {
@@ -3745,9 +3746,15 @@ export const mirrorGitRepoIssuesToGitea = async ({
     );
     plan = { mode: "full", reason: "the issue state filter changed" };
   }
+  // Where and when this pass read the mirror's issues; kept from the last
+  // pass until it does (#763).
+  let destinationIndex = syncCursor?.destinationIndex;
   const finishPass = async (foundItems?: boolean) => {
     if (resume) await onPassProgress?.(undefined);
-    const cursor = advanceMetadataSyncCursor(syncCursor, plan.mode, passStartedAt, foundItems);
+    const cursor: MetadataSyncCursor = {
+      ...advanceMetadataSyncCursor(syncCursor, plan.mode, passStartedAt, foundItems),
+      ...(destinationIndex ? { destinationIndex } : {}),
+    };
     return issueState === "all" ? cursor : { ...cursor, issueState };
   };
   const keepPassProgress = async () => {
@@ -3829,51 +3836,26 @@ export const mirrorGitRepoIssuesToGitea = async ({
     return Number.isFinite(parsed) ? parsed : null;
   };
 
-  const existingGiteaIssues: any[] = [];
+  // The Gitea copies of the issues this pass works on (#763): all of them
+  // on a full pass, otherwise the changed ones, from the stored map.
+  const destinationIssues = await readDestinationIssues({
+    baseUrl: config.giteaConfig.url,
+    token: decryptedConfig.giteaConfig.token,
+    owner: giteaOwner,
+    repo: repoName,
+    repositoryId: repository.id,
+    kind: "issue",
+    sourceNumberOf: (giteaIssue) => extractGitHubIssueNumber(giteaIssue?.title),
+    mode: plan.mode,
+    previous: syncCursor?.destinationIndex,
+    wanted: filteredIssues.map((issue) => issue.number),
+    expectMapped: !syncCursor?.emptyAtLastFullPass,
+    label: "[Issues]",
+  });
+  destinationIndex = destinationIssues.state;
+  const giteaIssueByGitHubNumber = destinationIssues.bySourceNumber;
   const titleFallbackMap = new Map<string, any[]>();
-  const giteaIssueByGitHubNumber = new Map<number, any>();
-  let issuesPage = 1;
-  const issuesPerPage = 100;
-
-  while (true) {
-    const existingIssuesRes = await httpGet(
-      `${config.giteaConfig.url}/api/v1/repos/${giteaOwner}/${repoName}/issues?state=all&page=${issuesPage}&limit=${issuesPerPage}`,
-      {
-        Authorization: `token ${decryptedConfig.giteaConfig.token}`,
-      }
-    );
-
-    const pageIssues = Array.isArray(existingIssuesRes.data)
-      ? existingIssuesRes.data
-      : [];
-    if (!pageIssues.length) break;
-
-    existingGiteaIssues.push(...pageIssues);
-
-    // Use the Link header (RFC 5988) to decide whether more pages
-    // exist. The old short-page-length heuristic was wrong in both
-    // directions:
-    //   - Gitea caps response size at `[api].MAX_RESPONSE_ITEMS`
-    //     (default 50), typically lower than `issuesPerPage` (100),
-    //     so the very first page already looks "short" and
-    //     pagination terminated after 50 items — every issue past
-    //     that was misclassified as new and duplicated on every sync.
-    //   - For some endpoints Gitea returns the same data on every
-    //     page when the page is past the end, so a naive "break on
-    //     empty" alone can loop forever if the server doesn't return
-    //     []. Link header is the safe signal.
-    const linkHeader = existingIssuesRes.headers.get("link") || "";
-    if (!/\brel="next"/.test(linkHeader)) break;
-    issuesPage += 1;
-  }
-
-  for (const giteaIssue of existingGiteaIssues) {
-    const mappedNumber = extractGitHubIssueNumber(giteaIssue.title);
-    if (mappedNumber !== null) {
-      giteaIssueByGitHubNumber.set(mappedNumber, giteaIssue);
-      continue;
-    }
-
+  for (const giteaIssue of destinationIssues.unmarked) {
     const title = (giteaIssue.title || "").trim();
     if (!title) continue;
     const existing = titleFallbackMap.get(title) || [];
@@ -3887,7 +3869,7 @@ export const mirrorGitRepoIssuesToGitea = async ({
   // issues to mirror: then there is nothing to lose (#621).
   if (
     plan.mode === "incremental" &&
-    giteaIssueByGitHubNumber.size === 0 &&
+    destinationIssues.mappedCount === 0 &&
     !syncCursor?.emptyAtLastFullPass
   ) {
     console.log(
@@ -6077,9 +6059,13 @@ export async function mirrorGitRepoPullRequestsToGitea({
   const triedNumbers = new Set<number>();
   const troubledNumbers = new Set<number>();
   const waitingNumbers = new Set<number>();
+  // Where and when this pass read the mirror's issues; kept from the last
+  // pass until it does (#763).
+  let destinationIndex = syncCursor?.destinationIndex;
   const finishPass = async (foundItems?: boolean) => {
     if (resume) await onPassProgress?.(undefined);
-    const next = advanceMetadataSyncCursor(syncCursor, plan.mode, passStartedAt, foundItems);
+    const next: MetadataSyncCursor = advanceMetadataSyncCursor(syncCursor, plan.mode, passStartedAt, foundItems);
+    if (destinationIndex) next.destinationIndex = destinationIndex;
     if (includeComments && (plan.mode === "full" || syncCursor?.comments)) next.comments = true;
     const waits = capRetryWaits(retryWaits);
     if (waits) next.retryWaits = waits;
@@ -6322,44 +6308,40 @@ export async function mirrorGitRepoPullRequestsToGitea({
     }
   };
 
-  const existingPrIssuesByNumber = new Map<number, any>();
-  let prIssuesPage = 1;
-  const prIssuesPerPage = 100;
-  while (true) {
-    const existingIssuesRes = await httpGet(
-      `${config.giteaConfig.url}/api/v1/repos/${giteaOwner}/${repoName}/issues?state=all&page=${prIssuesPage}&limit=${prIssuesPerPage}`,
-      {
-        Authorization: `token ${decryptedConfig.giteaConfig.token}`,
-      }
-    );
-    const pageIssues = Array.isArray(existingIssuesRes.data)
-      ? existingIssuesRes.data
-      : [];
-    if (!pageIssues.length) break;
-
-    for (const issue of pageIssues) {
-      const match = String(issue.title || "").match(/^\[PR #(\d+)\]/i);
-      if (!match?.[1]) continue;
-      const prNumber = Number.parseInt(match[1], 10);
-      if (Number.isFinite(prNumber)) {
-        existingPrIssuesByNumber.set(prNumber, issue);
-      }
-    }
-
-    // See note on the existing-issues pre-fetch above: rely on Link
-    // header (RFC 5988) rather than short-page heuristic. Gitea caps
-    // page size at MAX_RESPONSE_ITEMS (default 50), and some
-    // endpoints repeat data on out-of-bound pages instead of [].
-    const linkHeader = existingIssuesRes.headers.get("link") || "";
-    if (!/\brel="next"/.test(linkHeader)) break;
-    prIssuesPage += 1;
-  }
+  // The Gitea copies of the pull requests this pass works on (#763): all of
+  // them on a full pass, otherwise the changed and incomplete ones, from the
+  // stored map.
+  const destinationPrIssues = await readDestinationIssues({
+    baseUrl: config.giteaConfig.url,
+    token: decryptedConfig.giteaConfig.token,
+    owner: giteaOwner,
+    repo: repoName,
+    repositoryId: repository.id,
+    kind: "pull_request",
+    sourceNumberOf: (giteaIssue) => {
+      const match = String(giteaIssue?.title || "").match(/^\[PR #(\d+)\]/i);
+      const prNumber = match?.[1] ? Number.parseInt(match[1], 10) : NaN;
+      return Number.isFinite(prNumber) ? prNumber : null;
+    },
+    isIncomplete: (giteaIssue) => {
+      const kind = pullRequestBodyKind(giteaIssue?.body);
+      return kind === "basic" || kind === "partial";
+    },
+    loadIncomplete: true,
+    mode: plan.mode,
+    previous: syncCursor?.destinationIndex,
+    wanted: pullRequests.map((entry) => entry.number),
+    expectMapped: !syncCursor?.emptyAtLastFullPass,
+    label: "[Pull Requests]",
+  });
+  destinationIndex = destinationPrIssues.state;
+  const existingPrIssuesByNumber = destinationPrIssues.bySourceNumber;
 
   // Same guard as the issues pass: a watermark with no mirrored pull
   // request in Gitea means the destination was recreated or emptied.
   if (
     plan.mode === "incremental" &&
-    existingPrIssuesByNumber.size === 0 &&
+    destinationPrIssues.mappedCount === 0 &&
     !syncCursor?.emptyAtLastFullPass
   ) {
     console.log(
@@ -6723,7 +6705,7 @@ export async function mirrorGitRepoPullRequestsToGitea({
             conversation: fetched?.conversation,
           }));
         if (!retryOnly && commentsCopied) completedNumbers.add(pr.number);
-        console.debug(`[Pull Requests] ✅ Successfully created issue for PR #${pr.number}`);
+        console.debug(`[Pull Requests] ✅ ${existingPrIssue ? "Updated" : "Created"} the issue for PR #${pr.number}`);
       } catch (apiError) {
         // A rate limit refusal is not a reason to write a stripped down
         // issue; let it end the pass so the next run redoes this PR (#437).

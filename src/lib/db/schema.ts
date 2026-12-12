@@ -4,7 +4,7 @@ import {
   type SourceProviderKind,
 } from "../source-providers/kinds";
 import type { DestinationProviderKind } from "../destination-kinds";
-import { sqliteTable, text, integer, index, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { sqliteTable, text, integer, index, uniqueIndex, primaryKey } from "drizzle-orm/sqlite-core";
 import { sql } from "drizzle-orm";
 import { DEFAULT_CONTAINER_IMAGE_KEEP_TAGS, DEFAULT_CONTAINER_IMAGE_LIMIT } from "@/lib/utils/container-image-settings";
 import { DEFAULT_UPLOAD_MAX_SIZE_MB, MAX_UPLOAD_MAX_SIZE_MB } from "@/lib/utils/upload-settings";
@@ -848,6 +848,26 @@ export const repositories = sqliteTable("repositories", {
   uniqueIndex("uniq_repositories_user_normalized_full_name").on(table.userId, table.sourceId, table.normalizedFullName),
   index("idx_repositories_mirrored_location").on(table.userId, table.mirroredLocation),
   index("idx_repositories_source_repo_id").on(table.userId, table.sourceRepoId),
+]);
+
+/**
+ * Which destination issue each source issue or pull request was copied to
+ * (#763), so an incremental sync can look up the few that changed instead of
+ * reading every issue of the mirror. Rebuilt by every full read; see
+ * destination-issue-index.ts.
+ */
+export const destinationIssueNumbers = sqliteTable("destination_issue_numbers", {
+  repositoryId: text("repository_id")
+    .notNull()
+    .references(() => repositories.id, { onDelete: "cascade" }),
+  /** "issue" or "pull_request". */
+  kind: text("kind").notNull(),
+  sourceNumber: integer("source_number").notNull(),
+  destinationNumber: integer("destination_number").notNull(),
+  /** Pull requests: the copy holds less than the full version (#629). */
+  incomplete: integer("incomplete", { mode: "boolean" }).notNull().default(false),
+}, (table) => [
+  primaryKey({ columns: [table.repositoryId, table.kind, table.sourceNumber] }),
 ]);
 
 export const mirrorJobs = sqliteTable("mirror_jobs", {

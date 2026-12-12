@@ -51,9 +51,18 @@ describe("sync cursor parsing", () => {
     state.syncCursors.pullRequests = {
       lastPassStartedAt: "2026-09-20T11:00:00.000Z",
       lastFullPassStartedAt: "2026-09-20T11:00:00.000Z",
+      destinationIndex: { location: "gitea.lan:3000/acme/demo", readAt: "2026-09-20T10:59:58.000Z" },
     };
     const reparsed = parseRepositoryMetadataState(serializeRepositoryMetadataState(state));
     expect(reparsed.syncCursors).toEqual(state.syncCursors);
+  });
+
+  test("a destination read without a location or a valid time is dropped (#763)", () => {
+    const cursor = { lastPassStartedAt: "2026-09-20T11:00:00.000Z", lastFullPassStartedAt: "2026-09-20T11:00:00.000Z" };
+    for (const destinationIndex of [{ readAt: "2026-09-20T10:59:58.000Z" }, { location: "a/b/c", readAt: "soon" }, "x"]) {
+      const parsed = parseRepositoryMetadataState({ syncCursors: { pullRequests: { ...cursor, destinationIndex } } });
+      expect(parsed.syncCursors.pullRequests).toEqual(cursor);
+    }
   });
 
   test("malformed cursors are dropped instead of failing the row", () => {
