@@ -2,8 +2,6 @@
  * HTTP client utility functions using fetch() for consistent error handling
  */
 
-import { guardedFetch } from "@/lib/utils/outbound-url";
-
 export interface HttpResponse<T = any> {
   data: T;
   status: number;
@@ -31,23 +29,29 @@ export async function httpRequest<T = any>(
   options: RequestInit = {}
 ): Promise<HttpResponse<T>> {
   try {
-    // The address is the operator's Gitea (checked when it was saved), so the
-    // request goes out as given; redirects are followed only to permitted hosts.
-    // A caller that asks for redirect "manual" gets the redirect back, as
-    // before: Gitea leaves one behind after a rename, and following it on a
-    // DELETE would reach another repository.
-    const followRedirects = options.redirect === undefined || options.redirect === 'follow';
-    const response = await guardedFetch(
-      url,
-      {
-        ...options,
-        headers: {
-          'Content-Type': 'application/json',
-          ...options.headers,
-        },
+    const init: RequestInit = {
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        ...options.headers,
       },
-      { checkFirstHop: false, ...(followRedirects ? {} : { maxRedirects: 0 }) }
-    );
+    };
+    // The browser uses this client too, for the app's own API at a relative
+    // path (#766): those requests go out with fetch as they always did, and
+    // the URL check, which needs Node's net and dns, is never loaded. On the
+    // server the address is the operator's Gitea (checked when it was saved),
+    // so the request goes out as given and redirects are followed only to
+    // permitted hosts. A caller that asks for redirect "manual" gets the
+    // redirect back, as before: Gitea leaves one behind after a rename, and
+    // following it on a DELETE would reach another repository.
+    const checkRedirects = typeof window === 'undefined' && /^https?:\/\//i.test(url);
+    const followRedirects = options.redirect === undefined || options.redirect === 'follow';
+    const response = checkRedirects
+      ? await (await import("@/lib/utils/outbound-url")).guardedFetch(url, init, {
+          checkFirstHop: false,
+          ...(followRedirects ? {} : { maxRedirects: 0 }),
+        })
+      : await fetch(url, init);
 
     // Clone response for error handling
     const responseClone = response.clone();
