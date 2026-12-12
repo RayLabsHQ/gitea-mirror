@@ -843,6 +843,7 @@ export function ConfigTabs() {
       saveFailed={giteaSaveFailed}
       refreshKey={[
         config.giteaConfig.mirrorStrategy,
+        config.giteaConfig.ownReposInOrg,
         config.giteaConfig.organization,
         config.giteaConfig.personalReposOrg,
         config.giteaConfig.starredReposOrg,

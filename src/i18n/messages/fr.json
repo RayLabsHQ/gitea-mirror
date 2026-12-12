@@ -843,6 +843,18 @@
           "description": "Les dépôts étoilés vont là où la stratégie de miroir et les paramètres de destination placent n’importe quel autre dépôt"
         }
       },
+      "ownRepos": "Vos propres dépôts",
+      "ownReposTooltip": "Où Conserver la structure place les dépôts du compte source lui-même",
+      "ownReposModes": {
+        "account": {
+          "label": "Compte de destination",
+          "description": "Ils vont sous {destination}, le compte avec lequel Gitea Mirror se connecte"
+        },
+        "ownerName": {
+          "label": "Nom de leur propriétaire",
+          "description": "Ils vont dans une organisation au nom du compte source, comme {source}/my-repo, comme les dépôts de tous les autres. Elle est créée au besoin"
+        }
+      },
       "starredReposOrg": "Organisation des dépôts étoilés",
       "starredReposOrgTooltip": "Les dépôts étoilés seront rangés à part dans cette organisation",
       "starredReposOrgHelp": "Garder les dépôts étoilés à part",
@@ -909,6 +921,7 @@
       "keepsName": "Garde son nom : {reason}",
       "tagRenamed": "renommé",
       "tagArchived": "archivé",
+      "tagSourceGone": "source disparue",
       "tagNothingToMove": "rien à déplacer",
       "runChecking": "Nouvelle vérification avant le déplacement",
       "movedSome": "{moved, number} sur {total, number} déplacés",

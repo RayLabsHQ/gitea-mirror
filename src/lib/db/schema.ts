@@ -44,6 +44,9 @@ export const githubConfigSchema = z.object({
   // (#637). Null or absent means no limit.
   starredMaxSizeMb: z.number().nullable().optional(),
   mirrorStrategy: z.enum(["preserve", "single-org", "flat-user", "mixed"]).default("preserve"),
+  // preserve (#752): the source account's own repositories go to an
+  // organization with its name, like everyone else's, instead of defaultOwner.
+  ownReposInOrg: z.boolean().default(false),
   defaultOrg: z.string().optional(),
   starredCodeOnly: z.boolean().default(false),
   autoMirrorStarred: z.boolean().default(false),

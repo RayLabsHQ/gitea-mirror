@@ -494,6 +494,7 @@ export function GiteaConfigForm({ config, setConfig, onAutoSave, isAutoSaving, g
             destinationOrg={config.organization}
             starredReposOrg={config.starredReposOrg}
             starredReposMode={config.starredReposMode}
+            ownReposInOrg={config.ownReposInOrg}
             onStrategyChange={setMirrorStrategy}
             githubUsername={githubUsername}
             giteaUsername={config.username}
@@ -507,7 +508,15 @@ export function GiteaConfigForm({ config, setConfig, onAutoSave, isAutoSaving, g
             starredReposOrg={config.starredReposOrg}
             starredReposMode={config.starredReposMode}
             personalReposOrg={config.personalReposOrg}
+            ownReposInOrg={config.ownReposInOrg}
+            sourceUsername={githubUsername}
+            destinationUsername={config.username}
             visibility={config.visibility}
+            onOwnReposInOrgChange={(value) => {
+              const newConfig = { ...config, ownReposInOrg: value };
+              setConfig(newConfig);
+              if (onAutoSave) onAutoSave(newConfig);
+            }}
             onDestinationOrgChange={(org) => {
               const newConfig = { ...config, organization: org };
               setConfig(newConfig);

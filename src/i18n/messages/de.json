@@ -843,6 +843,18 @@
           "description": "Repositories mit Stern landen dort, wo Mirror-Strategie und Zieleinstellungen jedes andere Repository ablegen"
         }
       },
+      "ownRepos": "Eigene Repositories",
+      "ownReposTooltip": "Wohin „Struktur beibehalten“ die Repositories des Quellkontos selbst legt",
+      "ownReposModes": {
+        "account": {
+          "label": "Zielkonto",
+          "description": "Sie landen unter {destination}, dem Konto, mit dem sich Gitea Mirror anmeldet"
+        },
+        "ownerName": {
+          "label": "Name des Besitzers",
+          "description": "Sie landen in einer Organisation mit dem Namen des Quellkontos, etwa {source}/my-repo, wie die Repositories aller anderen. Sie wird bei Bedarf angelegt"
+        }
+      },
       "starredReposOrg": "Organisation für Repositories mit Stern",
       "starredReposOrgTooltip": "Repositories mit Stern werden getrennt in dieser Organisation abgelegt",
       "starredReposOrgHelp": "Repositories mit Stern getrennt halten",
@@ -909,6 +921,7 @@
       "keepsName": "Behält seinen Namen: {reason}",
       "tagRenamed": "umbenannt",
       "tagArchived": "archiviert",
+      "tagSourceGone": "Quelle fehlt",
       "tagNothingToMove": "nichts zu verschieben",
       "runChecking": "Erneute Prüfung vor dem Verschieben",
       "movedSome": "{moved, number} von {total, number} verschoben",

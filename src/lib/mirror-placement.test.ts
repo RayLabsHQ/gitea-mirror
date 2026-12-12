@@ -98,7 +98,6 @@ describe.skipIf(!isChild)("scanPlacement", () => {
 
   test("says why a mirror is not looked at", () => {
     const scan = scanPlacement([
-      scanRow("a/three", "Mirrors/three", "a", { sourceMissingSince: new Date() }),
       scanRow("a/four", "Mirrors/four", "a", { status: "syncing" }),
       scanRow("a/five", "Mirrors/five", "a", {}, false),
       scanRow("a/six", "Mirrors/six", null),
@@ -108,8 +107,18 @@ describe.skipIf(!isChild)("scanPlacement", () => {
       "a/five: mirrored to a different destination",
       "a/four: a sync is in progress",
       "a/six: no destination could be worked out from the settings",
-      "a/three: its source is gone and cleanup is waiting to act",
     ]);
+  });
+
+  test("mirrors whose source is gone move too, marked so the run points their links (#752)", () => {
+    const scan = scanPlacement([
+      scanRow("a/one", "Mirrors/one", "a", { sourceMissingSince: new Date() }),
+      scanRow("a/two", "Mirrors/two", "a"),
+      scanRow("a/three", "a/three", "a", { sourceMissingSince: new Date() }),
+    ]);
+    expect(scan.skipped).toEqual([]);
+    expect(scan.candidates.map((c) => `${c.fullName} ${c.sourceGone}`)).toEqual(["a/one true", "a/two false"]);
+    expect(scan.inPlace).toBe(1);
   });
 
   test("archived mirrors move too, also with the source-missing time archiving left behind", () => {
@@ -120,7 +129,11 @@ describe.skipIf(!isChild)("scanPlacement", () => {
       scanRow("a/four", "a/archived-four", "a", { status: "archived" }),
     ]);
     expect(scan.skipped).toEqual([]);
-    expect(scan.candidates.map((c) => `${c.fullName} ${c.archived}`)).toEqual(["a/one true", "a/three false", "a/two true"]);
+    expect(scan.candidates.map((c) => `${c.fullName} ${c.archived} ${c.sourceGone}`)).toEqual([
+      "a/one true false",
+      "a/three false false",
+      "a/two true false",
+    ]);
     expect(scan.inPlace).toBe(1);
   });
 });
@@ -334,6 +347,17 @@ describe.skipIf(!isChild)("previewPlacement blocks with the right advice", () =>
     d.add({ owner: "Mirrors", name: "tool", mirror: true, original_url: url("acme/tool") });
     const result = await preview(scanPlacement([scanRow("acme/tool", "Mirrors/tool", "acme")]), d.deps);
     expect(result.moves).toHaveLength(1);
+    expect(result.moves[0].archived).toBeUndefined();
+    expect(result.moves[0].sourceGone).toBeUndefined();
+  });
+
+  test("a mirror whose source is gone takes the source name like any other, marked source gone (#752)", async () => {
+    const d = destination();
+    d.add({ owner: "Mirrors", name: "tool-old", mirror: true, original_url: url("acme/tool") });
+    const scan = scanPlacement([scanRow("acme/tool", "Mirrors/tool-old", "acme", { sourceMissingSince: new Date() })]);
+    const result = await preview(scan, d.deps);
+    expect(result.blocked).toEqual([]);
+    expect(result.moves).toMatchObject([{ from: "Mirrors/tool-old", to: "acme/tool", kind: "move", renamed: true, sourceGone: true }]);
     expect(result.moves[0].archived).toBeUndefined();
   });
 

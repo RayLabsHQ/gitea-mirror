@@ -24,14 +24,29 @@ const STARRED_MODE_OPTIONS = [
   { value: "follow-strategy", messageKey: "followStrategy" },
 ] as const satisfies readonly { value: StarredReposMode; messageKey: string }[];
 
+/**
+ * Where Preserve Structure puts the source account's own repositories (#752):
+ * the destination account, or an organization with the source account's
+ * name, the way everyone else's repositories keep their owner's name.
+ */
+const OWN_REPOS_OPTIONS = [
+  { value: false, messageKey: "account" },
+  { value: true, messageKey: "ownerName" },
+] as const;
+
 interface OrganizationConfigurationProps {
   strategy: MirrorStrategy;
   destinationOrg?: string;
   starredReposOrg?: string;
   starredReposMode?: StarredReposMode;
   personalReposOrg?: string;
+  ownReposInOrg?: boolean;
+  /** The source account and the destination account, for the examples. */
+  sourceUsername?: string;
+  destinationUsername?: string;
   visibility: GiteaOrgVisibility;
   onDestinationOrgChange: (org: string) => void;
+  onOwnReposInOrgChange: (value: boolean) => void;
   onStarredReposOrgChange: (org: string) => void;
   onStarredReposModeChange: (mode: StarredReposMode) => void;
   onPersonalReposOrgChange: (org: string) => void;
@@ -50,8 +65,12 @@ export const OrganizationConfiguration: React.FC<OrganizationConfigurationProps>
   starredReposOrg,
   starredReposMode,
   personalReposOrg,
+  ownReposInOrg,
+  sourceUsername,
+  destinationUsername,
   visibility,
   onDestinationOrgChange,
+  onOwnReposInOrgChange,
   onStarredReposOrgChange,
   onStarredReposModeChange,
   onPersonalReposOrgChange,
@@ -59,10 +78,13 @@ export const OrganizationConfiguration: React.FC<OrganizationConfigurationProps>
 }) => {
   const t = useTranslations("config.orgConfig");
   const tc = useTranslations("common");
+  const ts = useTranslations("config.strategy");
+  const usernamePlaceholder = `<${ts("usernamePlaceholder")}>`;
   const activeStarredMode = normalizeStarredReposMode(starredReposMode);
   const activeStarredOption = STARRED_MODE_OPTIONS.find((option) => option.value === activeStarredMode);
   const showStarredReposOrgInput = activeStarredMode === "dedicated-org";
   const showDestinationOrgInput = strategy === "single-org" || strategy === "mixed";
+  const activeOwnRepos = OWN_REPOS_OPTIONS.find((option) => option.value === (ownReposInOrg === true))!;
 
   return (
     <div className="space-y-4">
@@ -173,6 +195,49 @@ export const OrganizationConfiguration: React.FC<OrganizationConfigurationProps>
           ) : (
             <div className="hidden md:block" />
           )}
+        </div>
+      )}
+
+      {strategy === "preserve" && (
+        <div className="space-y-2">
+          <Label className="text-xs font-medium text-muted-foreground flex items-center gap-2">
+            {t("ownRepos")}
+            <TooltipProvider>
+              <Tooltip>
+                <TooltipTrigger>
+                  <Info className="h-3.5 w-3.5 text-muted-foreground" />
+                </TooltipTrigger>
+                <TooltipContent>
+                  <p>{t("ownReposTooltip")}</p>
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
+          </Label>
+          <div className="flex w-full gap-1 rounded-lg bg-muted p-1" role="tablist">
+            {OWN_REPOS_OPTIONS.map((option) => (
+              <button
+                key={option.messageKey}
+                type="button"
+                role="tab"
+                aria-selected={activeOwnRepos.value === option.value}
+                onClick={() => onOwnReposInOrgChange(option.value)}
+                className={cn(
+                  "flex min-h-8 flex-1 items-center justify-center rounded-md px-2 py-1 text-center text-xs leading-tight transition-colors",
+                  activeOwnRepos.value === option.value
+                    ? "bg-background font-medium text-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                {t(`ownReposModes.${option.messageKey}.label`)}
+              </button>
+            ))}
+          </div>
+          <p className="text-[11px] text-muted-foreground/80">
+            {t(`ownReposModes.${activeOwnRepos.messageKey}.description`, {
+              destination: destinationUsername || usernamePlaceholder,
+              source: sourceUsername || usernamePlaceholder,
+            })}
+          </p>
         </div>
       )}
 

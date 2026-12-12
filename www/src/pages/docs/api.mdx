@@ -225,7 +225,7 @@ These calls move existing mirrors to where the current strategy, organization de
 
 `POST /api/placement/preview` with `{ "rename": true }` checks those mirrors on the destination and changes nothing. `rename` (default `true`) gives each moved mirror its source repository's name when that name is free. The answer lists:
 
-- `moves`: `id`, `fullName`, `from` and `to` (owner/name on the destination), `kind` (`move`, or `record` when only Gitea Mirror's record changes), `ownerState` (`account`, `organization` or `new-organization`), `renamed`, and optional `keptNameBecause` and `note`.
+- `moves`: `id`, `fullName`, `from` and `to` (owner/name on the destination), `kind` (`move`, or `record` when only Gitea Mirror's record changes), `ownerState` (`account`, `organization` or `new-organization`), `renamed`, and optional `keptNameBecause`, `note`, and `archived` or `sourceGone`, set for a mirror whose source is gone, which the move also points links for.
 - `blocked`: `id`, `fullName`, `from`, `to`, `reason` and an optional `hint`.
 - `skipped`: `id`, `fullName`, `from` and `reason`, for mirrors that are left out.
 - `inPlace`: how many mirrors are already where the settings put them.

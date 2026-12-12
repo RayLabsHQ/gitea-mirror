@@ -81,6 +81,7 @@ const TOUCHED = [
   "CONTAINER_IMAGE_KEEP_TAGS",
   "PRUNE_OLD_CONTAINER_IMAGE_TAGS",
   "INCLUDE_ARCHIVED",
+  "OWN_REPOS_IN_ORG",
 ];
 
 if (isolated) {
@@ -289,6 +290,23 @@ if (isolated) {
       process.env.MIRROR_STRATEGY = "flat-user";
       await initializeConfigFromEnv!();
       expect((await stored()).githubConfig.mirrorStrategy).toBe("flat-user");
+    });
+
+    test("OWN_REPOS_IN_ORG sets where Preserve puts your own repositories, and unset keeps what is stored (#752)", async () => {
+      await initializeConfigFromEnv!();
+      expect((await stored()).githubConfig.ownReposInOrg).toBe(false);
+
+      process.env.OWN_REPOS_IN_ORG = "true";
+      await initializeConfigFromEnv!();
+      expect((await stored()).githubConfig.ownReposInOrg).toBe(true);
+
+      delete process.env.OWN_REPOS_IN_ORG;
+      await initializeConfigFromEnv!();
+      expect((await stored()).githubConfig.ownReposInOrg).toBe(true);
+
+      process.env.OWN_REPOS_IN_ORG = "false";
+      await initializeConfigFromEnv!();
+      expect((await stored()).githubConfig.ownReposInOrg).toBe(false);
     });
 
     test("RELEASE_PRERELEASE_LIMIT stores 0 as a value, and unset keeps what is stored (#560)", async () => {

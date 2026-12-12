@@ -18,6 +18,7 @@ interface OrganizationStrategyProps {
   destinationOrg?: string;
   starredReposOrg?: string;
   starredReposMode?: StarredReposMode;
+  ownReposInOrg?: boolean;
   onStrategyChange: (strategy: MirrorStrategy) => void;
   githubUsername?: string;
   giteaUsername?: string;
@@ -80,9 +81,10 @@ const MappingPreview: React.FC<{
   destinationOrg?: string;
   starredReposOrg?: string;
   starredReposMode?: StarredReposMode;
+  ownReposInOrg?: boolean;
   githubUsername?: string;
   giteaUsername?: string;
-}> = ({ strategy, config, destinationOrg, starredReposOrg, starredReposMode, githubUsername, giteaUsername }) => {
+}> = ({ strategy, config, destinationOrg, starredReposOrg, starredReposMode, ownReposInOrg, githubUsername, giteaUsername }) => {
   const t = useTranslations("config.strategy");
   const usernamePlaceholder = `<${t("usernamePlaceholder")}>`;
   const displayGithubUsername = githubUsername || usernamePlaceholder;
@@ -107,6 +109,10 @@ const MappingPreview: React.FC<{
         : `${starredReposOrg || "starred"}/starred-repo`;
   
   if (strategy === "preserve") {
+    // Your own repositories keep your name too with ownReposInOrg (#752).
+    const OwnIcon = ownReposInOrg ? Building2 : User;
+    const ownOwner = ownReposInOrg ? displayGithubUsername : displayGiteaUsername;
+    const ownIsPlaceholder = ownReposInOrg ? isGithubPlaceholder : isGiteaPlaceholder;
     return (
       <div className="flex items-center justify-between gap-6">
         <div className="flex-1">
@@ -135,8 +141,8 @@ const MappingPreview: React.FC<{
           <div className="text-xs font-medium text-muted-foreground mb-2">Gitea</div>
           <div className="space-y-1.5">
             <div className={cn("flex items-center gap-2 p-1.5 rounded text-xs", config.repoColors.bg)}>
-              <User className={cn("h-3 w-3", config.repoColors.icon)} />
-              <span className={cn(isGiteaPlaceholder && "text-muted-foreground italic")}>{displayGiteaUsername}/my-repo</span>
+              <OwnIcon className={cn("h-3 w-3", config.repoColors.icon)} />
+              <span className={cn(ownIsPlaceholder && "text-muted-foreground italic")}>{ownOwner}/my-repo</span>
             </div>
             <div className={cn("flex items-center gap-2 p-1.5 rounded text-xs", config.repoColors.bg)}>
               <Building2 className={cn("h-3 w-3", config.repoColors.icon)} />
@@ -298,6 +304,7 @@ export const OrganizationStrategy: React.FC<OrganizationStrategyProps> = ({
   destinationOrg,
   starredReposOrg,
   starredReposMode,
+  ownReposInOrg,
   onStrategyChange,
   githubUsername,
   giteaUsername,
@@ -435,6 +442,7 @@ export const OrganizationStrategy: React.FC<OrganizationStrategyProps> = ({
                           destinationOrg={destinationOrg}
                           starredReposOrg={starredReposOrg}
                           starredReposMode={starredReposMode}
+                          ownReposInOrg={ownReposInOrg}
                           githubUsername={githubUsername}
                           giteaUsername={giteaUsername}
                         />

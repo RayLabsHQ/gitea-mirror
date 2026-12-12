@@ -843,6 +843,18 @@
           "description": "Starred repositories go wherever the mirror strategy and destination settings put any other repository"
         }
       },
+      "ownRepos": "Your own repositories",
+      "ownReposTooltip": "Where Preserve Structure puts the repositories of the source account itself",
+      "ownReposModes": {
+        "account": {
+          "label": "Destination account",
+          "description": "They go under {destination}, the account Gitea Mirror signs in with"
+        },
+        "ownerName": {
+          "label": "Their owner's name",
+          "description": "They go to an organization named after the source account, like {source}/my-repo, as everyone else's repositories do. It is created when needed"
+        }
+      },
       "starredReposOrg": "Starred Repos Organization",
       "starredReposOrgTooltip": "Starred repositories will be organized separately in this organization",
       "starredReposOrgHelp": "Keep starred repos organized separately",
@@ -909,6 +921,7 @@
       "keepsName": "Keeps its name: {reason}",
       "tagRenamed": "renamed",
       "tagArchived": "archived",
+      "tagSourceGone": "source gone",
       "tagNothingToMove": "nothing to move",
       "runChecking": "Checking again before moving",
       "movedSome": "Moved {moved, number} of {total, number}",

@@ -843,6 +843,18 @@
           "description": "Los repositorios con estrella van donde la estrategia de réplica y los ajustes de destino colocan cualquier otro repositorio"
         }
       },
+      "ownRepos": "Tus propios repositorios",
+      "ownReposTooltip": "Dónde coloca Conservar estructura los repositorios de la propia cuenta de origen",
+      "ownReposModes": {
+        "account": {
+          "label": "Cuenta de destino",
+          "description": "Van a {destination}, la cuenta con la que Gitea Mirror inicia sesión"
+        },
+        "ownerName": {
+          "label": "Nombre de su propietario",
+          "description": "Van a una organización con el nombre de la cuenta de origen, como {source}/my-repo, igual que los repositorios de los demás. Se crea cuando hace falta"
+        }
+      },
       "starredReposOrg": "Organización de repositorios con estrella",
       "starredReposOrgTooltip": "Los repositorios con estrella se guardarán aparte en esta organización",
       "starredReposOrgHelp": "Mantén los repositorios con estrella por separado",
@@ -909,6 +921,7 @@
       "keepsName": "Conserva su nombre: {reason}",
       "tagRenamed": "renombrada",
       "tagArchived": "archivada",
+      "tagSourceGone": "sin origen",
       "tagNothingToMove": "nada que mover",
       "runChecking": "Comprobando de nuevo antes de mover",
       "movedSome": "{moved, number} de {total, number} movidas",

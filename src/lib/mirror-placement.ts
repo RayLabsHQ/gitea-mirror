@@ -36,6 +36,11 @@ export interface PlacementCandidate {
    * points its links at the new place, since it does not sync on its own.
    */
   archived: boolean;
+  /**
+   * Its source is gone, so it no longer syncs: the move points its links at
+   * the new place, like an archived mirror's (#752).
+   */
+  sourceGone: boolean;
 }
 
 export interface PlacementSkip {
@@ -55,7 +60,7 @@ const BUSY_STATUSES = new Set(["mirroring", "syncing", "deleting"]);
 
 export interface PlacementScanRow {
   row: Pick<Repository, "id" | "fullName" | "name" | "cloneUrl" | "mirroredLocation" | "status"> & {
-    /** Set while cleanup waits on a source that disappeared (#549). */
+    /** Set once cleanup finds the source gone (#549). */
     sourceMissingSince?: Date | number | null;
   };
   /** Where the settings put the row, or null when it could not be worked out. */
@@ -74,8 +79,11 @@ const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
  * mirrored, and rows the user ignores, are left out silently: the next
  * mirror run puts them in the right place, or nowhere.
  *
- * Archived mirrors move like the others. Their source is gone, so the wait
- * on a missing source, which archiving ended, does not apply to them.
+ * Archived mirrors move like the others, and so do mirrors whose source is
+ * gone while cleanup waits (#752): the mirror is whole on the destination,
+ * and cleanup acts on the recorded location, which the move updates. With
+ * the cleanup action set to skip, or a dry run, the wait never ends, and
+ * leaving them out kept them at the old place for good.
  */
 export function scanPlacement(rows: PlacementScanRow[]): PlacementScan {
   const candidates: PlacementCandidate[] = [];
@@ -89,10 +97,6 @@ export function scanPlacement(rows: PlacementScanRow[]): PlacementScan {
       skipped.push({ id: row.id ?? "", fullName: row.fullName, from: `${from.owner}/${from.name}`, reason });
 
     const archived = row.status === "archived" || from.name.toLowerCase().startsWith("archived-");
-    if (!archived && row.sourceMissingSince) {
-      skip("its source is gone and cleanup is waiting to act");
-      continue;
-    }
     if (BUSY_STATUSES.has(row.status)) {
       skip(`a ${row.status === "deleting" ? "delete" : row.status === "syncing" ? "sync" : "mirror run"} is in progress`);
       continue;
@@ -118,6 +122,7 @@ export function scanPlacement(rows: PlacementScanRow[]): PlacementScan {
       from,
       target: { owner, via: target.via },
       archived,
+      sourceGone: !archived && Boolean(row.sourceMissingSince),
     });
   }
 
@@ -158,6 +163,8 @@ export interface PlannedMove {
   note?: string;
   /** An archived mirror: the move also points the links in its comments at the new place. */
   archived?: boolean;
+  /** A mirror whose source is gone: it does not sync, so the move points its links too (#752). */
+  sourceGone?: boolean;
 }
 
 /** A mirror the preview cannot move, with what to do about it. */

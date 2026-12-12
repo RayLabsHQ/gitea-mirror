@@ -724,6 +724,7 @@ function MoveRow({ move }: { move: PlannedMove }) {
         <Path value={move.to} strong />
         {move.renamed && <Tag>{t("tagRenamed")}</Tag>}
         {move.archived && <Tag>{t("tagArchived")}</Tag>}
+        {move.sourceGone && <Tag>{t("tagSourceGone")}</Tag>}
         {move.kind === "record" && <Tag>{t("tagNothingToMove")}</Tag>}
         {via && <Tag subtle>{via}</Tag>}
       </div>
