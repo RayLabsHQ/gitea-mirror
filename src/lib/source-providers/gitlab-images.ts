@@ -72,6 +72,19 @@ function restHeaders(connection: SourceConnection): Record<string, string> {
 }
 
 /**
+ * Whether GitLab's answer means the project has no registry this source can
+ * see. A project with the registry turned off, or open to its members only
+ * when the source is not one, gets 403 `{"message":"403 Forbidden"}` (#755),
+ * the same with a token as without. A token without read_api gets 403 too,
+ * but with `insufficient_scope`, which is the caller's to report.
+ */
+function isRegistryOff(error: unknown): boolean {
+  if (!(error instanceof SourceApiError)) return false;
+  if (error.status === 404) return true;
+  return error.status === 403 && !/insufficient_scope/.test(error.body ?? "");
+}
+
+/**
  * The project's images. Empty when the project has none or its registry is
  * turned off; throws when GitLab refuses to show them, for the caller to say.
  */
@@ -92,8 +105,7 @@ export async function listGitLabProjectImages(connection: SourceConnection, proj
         { headers: restHeaders(connection), quietStatuses: [401, 403, 404] }
       ));
     } catch (error) {
-      // A project without a registry, or with it turned off.
-      if (error instanceof SourceApiError && error.status === 404 && page === 1) return [];
+      if (page === 1 && isRegistryOff(error)) return [];
       throw error;
     }
     if (!Array.isArray(data) || data.length === 0) break;
