@@ -7,8 +7,8 @@
  * cannot move stay where they are and keep syncing.
  *
  * A sync points the links in copied comments at a moved mirror (#700), but
- * an archived mirror does not sync on its own, so the run points its links
- * as soon as it is in its new place.
+ * an archived mirror, or one whose source is gone, does not sync, so the run
+ * points its links as soon as it is in its new place.
  *
  * One run per user at a time. Its progress lives in memory for the dialog
  * to poll; the activity log keeps the outcome.
@@ -218,8 +218,9 @@ export async function executeMove(move: PlannedMove, deps: PlacementRunDeps): Pr
   const from = splitLocation(move.from)!;
   const to = splitLocation(move.to)!;
 
-  // Archived mirrors do not sync on their own, so nothing else would fix their links.
-  const pointLinks = (location: string) => (move.archived ? deps.pointLinks(move.id, location) : Promise.resolve());
+  // Archived mirrors and mirrors whose source is gone do not sync, so nothing else would fix their links.
+  const pointLinks = (location: string) =>
+    move.archived || move.sourceGone ? deps.pointLinks(move.id, location) : Promise.resolve();
 
   if (move.kind === "record") {
     await deps.record(move.id, move.to);

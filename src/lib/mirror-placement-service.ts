@@ -336,6 +336,7 @@ export async function previewPlacement({
         kind: "record", ownerState: ownerState.kind === "account" ? "account" : "organization", renamed: false, order: "transfer-first",
         note: `Already at ${from} on the destination. Gitea Mirror only updates where it looks for it.`,
         ...(row.archived ? { archived: true } : {}),
+        ...(row.sourceGone ? { sourceGone: true } : {}),
       });
       continue;
     }
@@ -401,6 +402,7 @@ export async function previewPlacement({
         kind: "record", ownerState: ownerState.kind, renamed: false, order: "transfer-first",
         note: `${at.owner}/${at.name} is already a mirror of the same repository, so Gitea Mirror switches to it. ${from} stays on the destination for you to delete.`,
         ...(row.archived ? { archived: true } : {}),
+        ...(row.sourceGone ? { sourceGone: true } : {}),
       });
       continue;
     }
@@ -448,6 +450,7 @@ export async function previewPlacement({
       id: row.id, fullName: row.fullName, from, to: `${target}/${finalName}`, via: row.target.via,
       kind: "move", ownerState: ownerState.kind, renamed, keptNameBecause, order, note,
       ...(row.archived ? { archived: true } : {}),
+      ...(row.sourceGone ? { sourceGone: true } : {}),
     });
   }
 

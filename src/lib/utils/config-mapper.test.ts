@@ -683,6 +683,33 @@ describe("container images (#633)", () => {
   });
 });
 
+describe("own repositories under Preserve Structure (#752)", () => {
+  const roundTrip = (ownReposInOrg: boolean | undefined, existing?: boolean) => {
+    const ui = buildMinimalUiConfigs();
+    const db = mapUiToDbConfig(
+      ui.githubConfig,
+      { ...ui.giteaConfig, ownReposInOrg },
+      ui.mirrorOptions,
+      ui.advancedOptions,
+      existing === undefined ? undefined : { githubConfig: { ownReposInOrg: existing } }
+    );
+    return {
+      stored: db.githubConfig.ownReposInOrg,
+      read: mapDbToUiConfig({ githubConfig: db.githubConfig, giteaConfig: db.giteaConfig }).giteaConfig.ownReposInOrg,
+    };
+  };
+
+  test("round-trips UI -> DB -> UI, off by default", () => {
+    expect(roundTrip(true)).toEqual({ stored: true, read: true });
+    expect(roundTrip(false, true)).toEqual({ stored: false, read: false });
+    expect(roundTrip(undefined)).toEqual({ stored: false, read: false });
+  });
+
+  test("a save without the field keeps what is stored", () => {
+    expect(roundTrip(undefined, true)).toEqual({ stored: true, read: true });
+  });
+});
+
 test("starredMaxSizeMb round-trips UI -> DB -> UI (#637)", () => {
   const ui = buildMinimalUiConfigs();
   ui.githubConfig.starredMaxSizeMb = 500;

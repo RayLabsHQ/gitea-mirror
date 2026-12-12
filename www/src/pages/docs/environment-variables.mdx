@@ -134,6 +134,7 @@ Standard GitHub Enterprise Cloud on `github.com` needs no override. Use a token 
 | `ONLY_MIRROR_ORGS` | `false` | Skip your personal repositories and mirror only organization repositories. |
 | `PRESERVE_ORG_STRUCTURE` | `false` | Keep the GitHub organization structure in Gitea. Shorthand for the `preserve` strategy. |
 | `MIRROR_STRATEGY` | `preserve` | Destination layout: `preserve`, `single-org`, `flat-user`, or `mixed`. Takes precedence over `PRESERVE_ORG_STRUCTURE`. |
+| `OWN_REPOS_IN_ORG` | `false` | With the `preserve` strategy, your own personal repositories go to an organization with your source account's name, like everyone else's, instead of your Gitea account. |
 
 ## Destination
 

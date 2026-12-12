@@ -170,6 +170,17 @@ describe.skipIf(!isChild)("executeMove", () => {
     expect(d.linked).toEqual([["r1", "jeff/archived-bar"]]);
   });
 
+  test("points the links of a mirror whose source is gone too, since it no longer syncs (#752)", async () => {
+    const gone = move({ from: "Mirrors/bar", to: "jeff/bar", renamed: false, sourceGone: true });
+    let d = fakeDestination();
+    await executeMove(gone, d.deps);
+    expect(d.linked).toEqual([["r1", "jeff/bar"]]);
+
+    d = fakeDestination();
+    await executeMove({ ...gone, kind: "record" }, d.deps);
+    expect(d.linked).toEqual([["r1", "jeff/bar"]]);
+  });
+
   test("leaves the links of other mirrors to their next sync, and of a move that did not happen alone", async () => {
     let d = fakeDestination();
     await executeMove(move(), d.deps);

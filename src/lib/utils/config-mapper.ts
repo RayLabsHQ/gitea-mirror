@@ -133,6 +133,7 @@ export function mapUiToDbConfig(
     
     // Mirror strategy
     mirrorStrategy: giteaConfig.mirrorStrategy || "preserve",
+    ownReposInOrg: giteaConfig.ownReposInOrg ?? existing?.githubConfig?.ownReposInOrg ?? false,
     defaultOrg: giteaConfig.organization,
     
     // Advanced options
@@ -281,6 +282,7 @@ export function mapDbToUiConfig(dbConfig: any): {
     starredReposMode: normalizeStarredReposMode(dbConfig.githubConfig?.starredReposMode), // Get from GitHub config
     preserveOrgStructure: dbConfig.giteaConfig?.preserveVisibility || false, // Map preserveVisibility
     mirrorStrategy: dbConfig.githubConfig?.mirrorStrategy || "preserve", // Get from GitHub config
+    ownReposInOrg: dbConfig.githubConfig?.ownReposInOrg ?? false,
     personalReposOrg: undefined, // Not stored in current schema
     issueConcurrency: dbConfig.giteaConfig?.issueConcurrency ?? 3,
     pullRequestConcurrency: dbConfig.giteaConfig?.pullRequestConcurrency ?? 5,

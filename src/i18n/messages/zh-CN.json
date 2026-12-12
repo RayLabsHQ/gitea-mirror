@@ -843,6 +843,18 @@
           "description": "已加星仓库按镜像策略和目标平台设置放置，与其他仓库一致"
         }
       },
+      "ownRepos": "你自己的仓库",
+      "ownReposTooltip": "“保留结构”将源账号本身的仓库放在哪里",
+      "ownReposModes": {
+        "account": {
+          "label": "目标账号",
+          "description": "放在 {destination} 下，即 Gitea Mirror 登录所用的账号"
+        },
+        "ownerName": {
+          "label": "所有者名称",
+          "description": "放到以源账号命名的组织中，例如 {source}/my-repo，与其他人的仓库一样。组织会在需要时创建"
+        }
+      },
       "starredReposOrg": "已加星仓库组织",
       "starredReposOrgTooltip": "已加星仓库将单独存放在此组织中",
       "starredReposOrgHelp": "将已加星仓库单独存放",
@@ -909,6 +921,7 @@
       "keepsName": "保留原名：{reason}",
       "tagRenamed": "已重命名",
       "tagArchived": "已归档",
+      "tagSourceGone": "源已删除",
       "tagNothingToMove": "无需移动",
       "runChecking": "移动前再次检查",
       "movedSome": "已移动 {moved, number}/{total, number}",

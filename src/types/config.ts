@@ -38,6 +38,8 @@ export interface GiteaConfig {
   starredReposMode?: StarredReposMode;
   preserveOrgStructure: boolean;
   mirrorStrategy?: MirrorStrategy; // New field for the strategy
+  /** Preserve only: the source account's own repositories go to an organization with its name (#752). */
+  ownReposInOrg?: boolean;
   personalReposOrg?: string; // Override destination for personal repos
   issueConcurrency?: number;
   pullRequestConcurrency?: number;

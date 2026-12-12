@@ -57,6 +57,7 @@ interface EnvConfig {
     starredLists?: string[];
     starredMaxSizeMb?: number | null;
     mirrorStrategy?: 'preserve' | 'single-org' | 'flat-user' | 'mixed';
+    ownReposInOrg?: boolean;
   };
   gitea: {
     provider?: DestinationProviderKind;
@@ -273,6 +274,7 @@ function parseEnvConfig(env: NodeJS.ProcessEnv = process.env): EnvConfig {
       starredLists,
       starredMaxSizeMb: parseStarredMaxSizeEnv(env.STARRED_MAX_SIZE_MB),
       mirrorStrategy: env.MIRROR_STRATEGY as 'preserve' | 'single-org' | 'flat-user' | 'mixed',
+      ownReposInOrg: envFlag('OWN_REPOS_IN_ORG', env),
     },
     gitea: {
       // DESTINATION_PROVIDER picks Gitea or Forgejo (pull mirrors, same API),
@@ -420,7 +422,7 @@ export const SEEDED_VARIABLES: readonly string[] = [
   'MIRROR_LABELS', 'MIRROR_METADATA', 'MIRROR_MILESTONES', 'MIRROR_ORGANIZATIONS',
   'MIRROR_PULL_REQUESTS', 'MIRROR_PULL_REQUEST_CONCURRENCY', 'MIRROR_RELEASES',
   'MIRROR_SECURITY_ADVISORIES', 'MIRROR_STARRED', 'MIRROR_STARRED_LISTS', 'MIRROR_STRATEGY',
-  'MIRROR_UPLOADS', 'MIRROR_WIKI', 'ONLY_MIRROR_ORGS', 'PRESERVE_ORG_STRUCTURE',
+  'MIRROR_UPLOADS', 'MIRROR_WIKI', 'ONLY_MIRROR_ORGS', 'OWN_REPOS_IN_ORG', 'PRESERVE_ORG_STRUCTURE',
   'PRUNE_OLD_CONTAINER_IMAGE_TAGS', 'PRUNE_OLD_RELEASE_ASSETS', 'RELEASE_ASSET_LIMIT', 'RELEASE_EXCLUDE_TAGS',
   'RELEASE_INCLUDE_TAGS', 'RELEASE_LIMIT', 'RELEASE_PRERELEASE_ASSET_LIMIT',
   'RELEASE_PRERELEASE_LIMIT', 'RELEASE_TYPE', 'SCHEDULE_AUTO_RETRY', 'SCHEDULE_BATCH_SIZE',
@@ -641,6 +643,7 @@ export async function initializeConfigFromEnv(): Promise<void> {
       starredReposMode: envConfig.github.starredReposMode || existingConfig?.[0]?.githubConfig?.starredReposMode || 'dedicated-org',
       starredDuplicateStrategy: envConfig.github.starredDuplicateStrategy || existingConfig?.[0]?.githubConfig?.starredDuplicateStrategy || 'suffix',
       mirrorStrategy,
+      ownReposInOrg: envConfig.github.ownReposInOrg ?? existingConfig?.[0]?.githubConfig?.ownReposInOrg ?? false,
       defaultOrg: envConfig.gitea.organization || existingConfig?.[0]?.githubConfig?.defaultOrg || 'github-mirrors',
       starredCodeOnly: envConfig.github.starredCodeOnly ?? existingConfig?.[0]?.githubConfig?.starredCodeOnly ?? false,
       autoMirrorStarred: envConfig.github.autoMirrorStarred ?? existingConfig?.[0]?.githubConfig?.autoMirrorStarred ?? false,

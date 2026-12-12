@@ -390,16 +390,20 @@ export const getGiteaRepoOwner = ({
       // Keep GitHub structure:
       // - org repos stay in the same org
       // - personal repos owned by other users keep their source owner namespace
-      // - personal repos owned by the configured account go to defaultOwner
+      // - personal repos owned by the configured account go to defaultOwner,
+      //   or keep their owner's name too with ownReposInOrg (#752)
       if (repository.organization) {
         return repository.organization;
       }
 
       const normalizedRepoOwner = repository.owner.trim().toLowerCase();
+      if (normalizedRepoOwner === config.giteaConfig.defaultOwner.trim().toLowerCase()) {
+        return config.giteaConfig.defaultOwner;
+      }
       if (
         normalizedRepoOwner &&
-        configuredGitHubOwner &&
-        normalizedRepoOwner !== configuredGitHubOwner
+        (config.githubConfig.ownReposInOrg === true ||
+          (configuredGitHubOwner && normalizedRepoOwner !== configuredGitHubOwner))
       ) {
         return repository.owner;
       }
@@ -1157,13 +1161,15 @@ export const mirrorGithubRepoToGitea = async ({
       .trim()
       .toLowerCase();
     const normalizedRepoOwner = repository.owner.trim().toLowerCase();
+    // A personal repository that keeps its owner's name in preserve mode:
+    // someone else's, or the source account's own with ownReposInOrg (#752).
     const isExternalPersonalRepoInPreserveMode =
       mirrorStrategy === "preserve" &&
       !repository.organization &&
       !usesStarredDestination(repository, config.githubConfig.starredReposMode) &&
       normalizedRepoOwner !== "" &&
-      configuredGitHubOwner !== "" &&
-      normalizedRepoOwner !== configuredGitHubOwner;
+      (config.githubConfig.ownReposInOrg === true ||
+        (configuredGitHubOwner !== "" && normalizedRepoOwner !== configuredGitHubOwner));
 
     // Determine the actual repository name to use (handle duplicates for starred repos)
     let targetRepoName = repository.name;
