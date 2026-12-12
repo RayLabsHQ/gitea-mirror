@@ -79,6 +79,7 @@ import {
   normalizeUploadMaxSizeMb,
 } from "@/lib/utils/upload-settings";
 import {
+  sourceKindSupportsContainerImages,
   sourceKindSupportsIssues,
   sourceKindSupportsReleases,
   SOURCE_PROVIDER_LABELS,
@@ -143,8 +144,8 @@ export function GitHubMirrorSettings({
   const isPushTarget = isPushDestinationKind(destinationProvider ?? "gitea");
   const destinationLabel = DESTINATION_PROVIDER_LABELS[destinationProvider ?? "gitea"];
   const pushTargetReason = t("content.pushTargetReason", { destination: destinationLabel });
-  // Star lists, security advisories, discussions and container images read
-  // the GitHub API, so they are only offered for GitHub sources.
+  // Star lists, security advisories and discussions read the GitHub API, so
+  // they are only offered for GitHub sources.
   const sourceProvider = githubConfig.provider ?? "github";
   const hasGithubSource =
     sources && sources.length > 0
@@ -158,6 +159,13 @@ export function GitHubMirrorSettings({
       ? sources.some((source) => sourceKindSupportsIssues(source.provider))
       : sourceKindSupportsIssues(sourceProvider);
   const isIssueCapableSource = hasIssueCapableSource && !isPushTarget;
+  // Container images come from GitHub Packages or a GitLab project's
+  // registry (#749).
+  const hasImageSource =
+    sources && sources.length > 0
+      ? sources.some((source) => sourceKindSupportsContainerImages(source.provider))
+      : sourceKindSupportsContainerImages(sourceProvider);
+  const isImageSource = hasImageSource && !isPushTarget;
   // Advisories and discussions only exist on GitHub, so Select all leaves
   // them as they are for other sources.
   const metadataSelectable = (key: string) =>
@@ -1332,17 +1340,17 @@ export function GitHubMirrorSettings({
             description={
               isPushTarget
                 ? pushTargetReason
-                : !isGithubSource
-                  ? t("content.containerImagesNeedGithub")
+                : !isImageSource
+                  ? t("content.containerImagesNeedSource")
                   : mirrorOptions.mirrorContainerImages
                     ? t("content.containerImagesOnDescription", { destination: destinationLabel })
                     : t("content.containerImagesOffDescription")
             }
-            disabled={!isGithubSource}
+            disabled={!isImageSource}
             checked={!!mirrorOptions.mirrorContainerImages}
             onCheckedChange={(checked) => handleMirrorChange('mirrorContainerImages', checked)}
             subContent={
-              mirrorOptions.mirrorContainerImages && isGithubSource ? (
+              mirrorOptions.mirrorContainerImages && isImageSource ? (
                 <div className="max-w-md space-y-3 rounded-lg border bg-muted/30 p-3 pt-2">
                   <div className="flex items-center justify-between gap-3">
                     <label htmlFor="container-image-limit" className="text-[13px]">

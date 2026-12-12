@@ -47,6 +47,8 @@ export class SourceTooLargeError extends Error {
 export interface SourceFetchInit {
   method?: string;
   headers?: Record<string, string>;
+  /** A JSON body, such as a GraphQL query; sent with its Content-Type. */
+  json?: unknown;
   timeoutMs?: number;
   /** Statuses the caller expects and handles, logged at debug instead of warn. */
   quietStatuses?: number[];
@@ -62,7 +64,8 @@ export async function sourceFetch<T>(
   url: string,
   init: SourceFetchInit = {}
 ): Promise<SourceFetchResult<T>> {
-  const { method = "GET", headers = {}, timeoutMs = DEFAULT_SOURCE_TIMEOUT_MS, quietStatuses = [] } = init;
+  const { method = "GET", headers = {}, timeoutMs = DEFAULT_SOURCE_TIMEOUT_MS, quietStatuses = [], json } = init;
+  const body = json === undefined ? undefined : JSON.stringify(json);
 
   // Source URLs are stored by signed in users, so they go through the same
   // outbound guard as every other user supplied URL: link local and
@@ -70,7 +73,8 @@ export async function sourceFetch<T>(
   // address and redirects are not followed (GHSA-p7w3-46pg-mv6h).
   const response = await fetchWaitingOutRateLimit(url, () => ({
     method,
-    headers: { Accept: "application/json", ...headers },
+    headers: { Accept: "application/json", ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...headers },
+    ...(body === undefined ? {} : { body }),
     signal: AbortSignal.timeout(timeoutMs),
   }));
 

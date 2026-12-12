@@ -1678,7 +1678,9 @@ describe("release type filter", () => {
     });
 
     test("Image names (#680): usable names only, lowercased and once, and they count as an override", () => {
-      expect(normalizeContainerImageNames([" Mods ", "mods", "a/b", "", 7, "tool-cli", "-bad"])).toEqual(["mods", "tool-cli"]);
+      expect(normalizeContainerImageNames([" Mods ", "mods", "", 7, "tool-cli", "-bad"])).toEqual(["mods", "tool-cli"]);
+      // Nested names, as ghcr.io and GitLab have them (#749), but no empty parts.
+      expect(normalizeContainerImageNames(["send/Master", "a//b", "/a", "a/", "a/-b"])).toEqual(["send/master"]);
       expect(normalizeContainerImageNames([])).toBeUndefined();
       expect(normalizeContainerImageNames("mods")).toBeUndefined();
       expect(normalizeContainerImageNames(Array.from({ length: 30 }, (_, i) => `img${i}`))).toHaveLength(MAX_CONTAINER_IMAGE_NAMES);
@@ -2355,9 +2357,11 @@ describe("container images (#633)", () => {
     expect(resolve({}, { mirrorOverrides: { mirrorContainerImages: false } as any })).toBe(false);
   });
 
-  test("is off for sources other than GitHub, push targets, and starred repositories mirrored code only", () => {
-    expect(resolve({}, { sourceProvider: "gitlab" } as any)).toBe(false);
+  test("is off for sources other than GitHub and GitLab, push targets, and starred repositories mirrored code only", () => {
+    expect(resolve({}, { sourceProvider: "gitlab" } as any)).toBe(true);
     expect(resolve({}, { sourceProvider: "gitea" } as any)).toBe(false);
+    expect(resolve({}, { sourceProvider: "gitee" } as any)).toBe(false);
+    expect(resolve({}, { sourceProvider: "git" } as any)).toBe(false);
     expect(resolve({ provider: "github" })).toBe(false);
     expect(resolve({}, { isStarred: true }, { starredCodeOnly: true })).toBe(false);
   });
@@ -2495,16 +2499,29 @@ describe("getMirrorOverrideGating - the repository's source (#742)", () => {
     }
   });
 
-  test("other sources disable what only GitHub has, with the image rows under it", () => {
+  test("other sources disable what only GitHub has", () => {
     for (const kind of ["gitlab", "gitea", "forgejo", "gitee", "git"]) {
       const gating = gatingFor(kind);
       for (const key of GITHUB_ONLY_METADATA_KEYS) {
         expect(gating[key]).toBe(MIRROR_GATING_REASONS.sourceGitHubOnly);
       }
-      expect(gating.containerImageNames).toBe(MIRROR_GATING_REASONS.sourceGitHubOnly);
-      expect(gating.containerImageNamesOnly).toBe(MIRROR_GATING_REASONS.sourceGitHubOnly);
+    }
+  });
+
+  test("container images and the rows under them need GitHub or GitLab (#749)", () => {
+    for (const kind of ["github", "gitlab"]) {
+      const gating = gatingFor(kind);
+      expect(gating.mirrorContainerImages).toBeUndefined();
+      expect(gating.containerImageNames).toBeUndefined();
+      expect(gating.containerImageNamesOnly).toBeUndefined();
+    }
+    for (const kind of ["gitea", "forgejo", "gitee", "git"]) {
+      const gating = gatingFor(kind);
+      expect(gating.mirrorContainerImages).toBe(MIRROR_GATING_REASONS.sourceGitHubOrGitLabOnly);
+      expect(gating.containerImageNames).toBe(MIRROR_GATING_REASONS.sourceGitHubOrGitLabOnly);
+      expect(gating.containerImageNamesOnly).toBe(MIRROR_GATING_REASONS.sourceGitHubOrGitLabOnly);
       for (const key of MIRROR_OVERRIDE_IMAGE_KEYS) {
-        expect(gating[key]).toBe(MIRROR_GATING_REASONS.sourceGitHubOnly);
+        expect(gating[key]).toBe(MIRROR_GATING_REASONS.sourceGitHubOrGitLabOnly);
       }
     }
   });
@@ -2551,7 +2568,7 @@ describe("getMirrorOverrideGating - the repository's source (#742)", () => {
         repository: makeRepo({ sourceProvider: kind }),
       });
       const gating = gatingFor(kind);
-      for (const key of [...GITHUB_ONLY_METADATA_KEYS, "mirrorIssues", "mirrorPullRequests", "mirrorReleases"] as const) {
+      for (const key of [...GITHUB_ONLY_METADATA_KEYS, "mirrorContainerImages", "mirrorIssues", "mirrorPullRequests", "mirrorReleases"] as const) {
         expect({ kind, key, gated: gating[key] !== undefined }).toEqual({ kind, key, gated: resolved[key] === false });
       }
     }

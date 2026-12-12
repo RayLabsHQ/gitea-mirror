@@ -425,6 +425,31 @@ export class RegistryClient {
     }
   }
 
+  /**
+   * Mounts a blob another image on this registry has, so it is neither
+   * downloaded nor sent again. Gitea and Forgejo keep blobs per image, and
+   * the images of one project share most of their layers. False when the
+   * registry starts an upload instead, which is cancelled.
+   */
+  async mountBlob(name: string, digest: string, from: string): Promise<boolean> {
+    const query = new URLSearchParams({ mount: digest, from });
+    const response = await this.send(name, `${this.origin}/v2/${name}/blobs/uploads/?${query}`, {
+      method: "POST",
+      headers: { "Content-Length": "0" },
+    });
+    await response.body?.cancel().catch(() => {});
+    if (response.status === 201) return true;
+    const location = response.status === 202 ? response.headers.get("location") : null;
+    if (location) {
+      const target = new URL(location, this.origin);
+      const uploadUrl = this.options.pinToOrigin ? new URL(`${target.pathname}${target.search}`, this.origin) : target;
+      await this.send(name, uploadUrl.toString(), { method: "DELETE" })
+        .then((cancelled) => cancelled.body?.cancel())
+        .catch(() => {});
+    }
+    return false;
+  }
+
   /** Uploads a blob from a file in one request; the registry checks the digest. */
   async uploadBlob(name: string, digest: string, filePath: string): Promise<void> {
     const start = await this.send(name, `${this.origin}/v2/${name}/blobs/uploads/`, {
@@ -485,6 +510,7 @@ export async function copyImage({
   digest,
   tags,
   tempDir,
+  knownBlobs,
 }: {
   source: RegistryClient;
   destination: RegistryClient;
@@ -493,6 +519,8 @@ export async function copyImage({
   digest: string;
   tags: string[];
   tempDir: string;
+  /** Blobs the destination has under other images, mounted instead of sent (#749). */
+  knownBlobs?: KnownBlobs;
 }): Promise<CopyImageResult> {
   const result: CopyImageResult = { blobs: 0, bytes: 0 };
   const refuse = (message: string, status = 0, code?: string) => new RegistryError(message, status, source.origin, code);
@@ -520,11 +548,20 @@ export async function copyImage({
   };
 
   const copyBlob = async (blob: BlobDescriptor) => {
-    if (await destination.hasBlob(destinationName, blob.digest)) return;
+    if (await destination.hasBlob(destinationName, blob.digest)) {
+      knownBlobs?.add(blob.digest, destinationName);
+      return;
+    }
+    const holder = await knownBlobs?.holder(blob.digest, destinationName);
+    if (holder && (await destination.mountBlob(destinationName, blob.digest, holder))) {
+      knownBlobs?.add(blob.digest, destinationName);
+      return;
+    }
     const filePath = path.join(tempDir, blob.digest.slice("sha256:".length));
     try {
       await source.downloadBlob(sourceName, blob, filePath);
       await destination.uploadBlob(destinationName, blob.digest, filePath);
+      knownBlobs?.add(blob.digest, destinationName);
       result.blobs += 1;
       result.bytes += blob.size;
     } finally {
@@ -568,6 +605,69 @@ export async function copyImage({
   for (const blob of blobs) await copyBlob(blob);
   for (const tag of tags) await destination.putManifest(destinationName, tag, manifest);
   return result;
+}
+
+/**
+ * The blobs a destination holds under the images of one pass, so a copy can
+ * mount them instead of downloading and sending them again (#749). Gitea and
+ * Forgejo keep blobs per image, and the images of one project share most of
+ * their layers. Images already up to date are read only when a copy is about
+ * to send a blob, and each only once.
+ */
+export class KnownBlobs {
+  private readonly holders = new Map<string, string>();
+  private readonly unread: Array<{ name: string; digest: string }> = [];
+  private readonly queued = new Set<string>();
+
+  constructor(private readonly registry: RegistryClient) {}
+
+  /** A blob the image `name` has. */
+  add(digest: string, name: string): void {
+    if (!this.holders.has(digest)) this.holders.set(digest, name);
+  }
+
+  /** An image on the destination, by its manifest's digest, to read when a blob is needed. */
+  addImage(name: string, digest: string): void {
+    const key = `${name}@${digest}`;
+    if (this.queued.has(key)) return;
+    this.queued.add(key);
+    this.unread.push({ name, digest });
+  }
+
+  /** An image other than `except` that has the blob, reading the images added until one does. */
+  async holder(digest: string, except: string): Promise<string | undefined> {
+    const known = () => {
+      const name = this.holders.get(digest);
+      return name && name !== except ? name : undefined;
+    };
+    let found = known();
+    while (!found && this.unread.length > 0) {
+      const image = this.unread.shift()!;
+      // Only a shortcut: a manifest that cannot be read leaves the blob to be sent.
+      await this.read(image.name, image.digest).catch(() => {});
+      found = known();
+    }
+    return found;
+  }
+
+  private async read(name: string, digest: string): Promise<void> {
+    const manifest = await this.registry.getManifest(name, digest);
+    if (!manifest) return;
+    const document = parseManifest(manifest, this.registry.origin);
+    const manifests = INDEX_TYPES.has(manifest.mediaType) ? [] : [document];
+    if (INDEX_TYPES.has(manifest.mediaType)) {
+      for (const child of (Array.isArray(document.manifests) ? document.manifests : []).slice(0, MAX_INDEX_MANIFESTS)) {
+        if (!DIGEST.test(String(child?.digest))) continue;
+        const childManifest = await this.registry.getManifest(name, child.digest);
+        if (childManifest) manifests.push(parseManifest(childManifest, this.registry.origin));
+      }
+    }
+    for (const platform of manifests) {
+      for (const blob of [platform.config, ...(Array.isArray(platform.layers) ? platform.layers : [])]) {
+        if (blob && DIGEST.test(String(blob.digest))) this.add(blob.digest, name);
+      }
+    }
+  }
 }
 
 interface ManifestDocument {

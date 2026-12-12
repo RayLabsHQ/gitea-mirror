@@ -8,6 +8,7 @@ import type {
 import { mirrorOverridesSchema } from "@/lib/db/schema";
 import {
   normalizeSourceProviderKind,
+  sourceKindSupportsContainerImages,
   sourceKindSupportsIssues,
   sourceKindSupportsReleases,
 } from "@/lib/source-providers/kinds";
@@ -146,11 +147,17 @@ export type RepositoryListOverrideKey = "containerImageNames" | "containerImageN
 /** One part of a container image name, as the distribution spec allows it. */
 export const CONTAINER_IMAGE_NAME_PART = /^[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*$/;
 
+/**
+ * An image name under an owner: name parts joined by slashes, as ghcr.io and
+ * GitLab allow (`send`, `send/master`), and Gitea and Forgejo store (#749).
+ */
+export const CONTAINER_IMAGE_NAME = /^[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*(?:\/[a-z0-9]+(?:(?:[._]|__|-+)[a-z0-9]+)*)*$/;
+
 export const MAX_CONTAINER_IMAGE_NAMES = 20;
 
 /**
- * The usable image names of a stored list: lowercased, valid as one name part
- * (an image under the repository's owner), without repeats, at most
+ * The usable image names of a stored list: lowercased, valid as an image name
+ * under the repository's owner (slashes allowed), without repeats, at most
  * MAX_CONTAINER_IMAGE_NAMES. Undefined when none is usable, so an empty list
  * is not a pin.
  */
@@ -160,7 +167,7 @@ export function normalizeContainerImageNames(value: unknown): string[] | undefin
   for (const entry of value) {
     if (typeof entry !== "string") continue;
     const name = entry.trim().toLowerCase();
-    if (!CONTAINER_IMAGE_NAME_PART.test(name) || names.includes(name)) continue;
+    if (!CONTAINER_IMAGE_NAME.test(name) || names.includes(name)) continue;
     names.push(name);
     if (names.length >= MAX_CONTAINER_IMAGE_NAMES) break;
   }
@@ -743,11 +750,14 @@ export const ISSUE_METADATA_KEYS = [
   "mirrorUploads",
 ] as const satisfies readonly MirrorOverrideKey[];
 
-/** Flags that only work for GitHub sources: what Gitea, Forgejo and GitLab have no API for. */
+/**
+ * Flags that only work for GitHub sources: what Gitea, Forgejo and GitLab
+ * have no API for. Container images are gated on
+ * `sourceKindSupportsContainerImages` instead, which also allows GitLab (#749).
+ */
 export const GITHUB_ONLY_METADATA_KEYS = [
   "mirrorSecurityAdvisories",
   "mirrorDiscussions",
-  "mirrorContainerImages",
 ] as const satisfies readonly MirrorOverrideKey[];
 
 /**
@@ -924,6 +934,7 @@ export const MIRROR_GATING_REASONS = {
   stableOnly: "stableOnly",
   pushTarget: "pushTarget",
   sourceGitHubOnly: "sourceGitHubOnly",
+  sourceGitHubOrGitLabOnly: "sourceGitHubOrGitLabOnly",
   sourceUnsupported: "sourceUnsupported",
 } as const;
 
@@ -1032,6 +1043,9 @@ export function getMirrorOverrideGating({
       for (const key of GITHUB_ONLY_METADATA_KEYS) {
         gating[key] ??= MIRROR_GATING_REASONS.sourceGitHubOnly;
       }
+    }
+    if (!sourceKindSupportsContainerImages(sourceKind)) {
+      gating.mirrorContainerImages ??= MIRROR_GATING_REASONS.sourceGitHubOrGitLabOnly;
     }
   }
 
@@ -1421,9 +1435,10 @@ export function resolveMirrorOptions({
   }
 
   // Issues and pull requests need a source API that lists them: GitHub's,
-  // a Gitea or Forgejo instance's (#720) or GitLab's (#726); advisories, discussions and
-  // container images need GitHub's. Rows without a source provider predate
-  // the column and came from GitHub.
+  // a Gitea or Forgejo instance's (#720) or GitLab's (#726); advisories and
+  // discussions need GitHub's, and container images GitHub's or GitLab's
+  // (#749). Rows without a source provider predate the column and came from
+  // GitHub.
   const sourceKind = normalizeSourceProviderKind(repository.sourceProvider);
   if (!sourceKindSupportsIssues(sourceKind)) {
     for (const key of ISSUE_METADATA_KEYS) {
@@ -1434,6 +1449,9 @@ export function resolveMirrorOptions({
     for (const key of GITHUB_ONLY_METADATA_KEYS) {
       resolved[key] = false;
     }
+  }
+  if (!sourceKindSupportsContainerImages(sourceKind)) {
+    resolved.mirrorContainerImages = false;
   }
 
   // Releases are listed through the source API, which GitHub and

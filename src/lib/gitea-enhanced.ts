@@ -155,6 +155,8 @@ type SyncDependencies = {
   mirrorDiscussionsToGitea?: typeof import("./discussions")["mirrorDiscussionsToGitea"];
   /** Optional for the same reason as mirrorGiteaSourceReleasesToGitea. */
   mirrorContainerImagesToGitea?: typeof import("./container-images")["mirrorContainerImagesToGitea"];
+  /** Optional for the same reason as mirrorGiteaSourceReleasesToGitea. */
+  mirrorGitLabContainerImagesToGitea?: typeof import("./container-images")["mirrorGitLabContainerImagesToGitea"];
   /** Optional for the same reason as mirrorGiteaSourceReleasesToGitea; tests pass one that does not sleep. */
   waitForGiteaImport?: typeof waitForGiteaImport;
   /** Optional for the same reason as mirrorGiteaSourceReleasesToGitea. */
@@ -1848,8 +1850,34 @@ export async function syncGiteaRepoEnhanced({
         metadataUpdated = true;
       }
 
-      // Container images from GitHub Packages (#633).
-      if (mirrorOptions.mirrorContainerImages && withSource && runsStep(plan, "images")) {
+      // Container images from GitHub Packages (#633) or a GitLab project's
+      // registry (#749).
+      if (mirrorOptions.mirrorContainerImages && withSource && runsStep(plan, "images") && repoSourceKind === "gitlab") {
+        if (repoSource) {
+          try {
+            const mirrorImages =
+              dependencies.mirrorGitLabContainerImagesToGitea ??
+              (await import("./container-images")).mirrorGitLabContainerImagesToGitea;
+            await mirrorImages({
+              config,
+              connection: sourceConnectionFromSource(repoSource, { userId: config.userId }),
+              project: repository.sourceRepoId || repository.fullName,
+              repository,
+              giteaOwner: repoOwner,
+              giteaRepoName: repoName,
+              imageOptions: mirrorOptions,
+            });
+          } catch (imageError) {
+            if (isRateLimitError(imageError)) throw imageError;
+            failedSteps.add("images");
+            console.error(
+              `[Container images] Failed to copy the container images of ${repository.fullName}: ${
+                imageError instanceof Error ? imageError.message : String(imageError)
+              }`
+            );
+          }
+        }
+      } else if (mirrorOptions.mirrorContainerImages && withSource && runsStep(plan, "images")) {
         const octokit = ensureOctokit();
         if (!octokit) {
           console.warn(

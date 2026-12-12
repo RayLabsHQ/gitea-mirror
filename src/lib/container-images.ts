@@ -1,6 +1,7 @@
 /**
- * Container images from GitHub Packages, copied into the destination's own
- * container registry (#633). Gitea and Forgejo both have one.
+ * Container images from GitHub Packages (#633) and GitLab's container
+ * registry (#749), copied into the destination's own container registry.
+ * Gitea and Forgejo both have one.
  *
  * Which images belong to a repository, and which of their tags are newest,
  * GitHub's packages API knows, and it needs a classic token with the
@@ -11,6 +12,12 @@
  * added (#680), for a repository that publishes under other names. With its
  * Only these images switch (#743), those names are the whole list: nothing
  * GitHub links is added, not even the image named after the repository.
+ *
+ * A GitLab project lists its images, and its tags newest first, through
+ * GitLab's own API (source-providers/gitlab-images.ts), without a token for a
+ * public project. Its images keep their names under the project: `send` for
+ * the project's own image and `send/master` for `timvisee/send/master`.
+ * Only these images picks from those names.
  *
  * Images grow like releases do, a build for every commit on busy projects, so
  * only some tags are copied:
@@ -38,7 +45,7 @@ import { rm } from "node:fs/promises";
 import type { Octokit } from "@octokit/rest";
 import type { Config } from "@/types/config";
 import type { Repository } from "./db/schema";
-import { BROKEN_INDEX, RegistryClient, RegistryError, copyImage } from "./container-registry";
+import { BROKEN_INDEX, KnownBlobs, RegistryClient, RegistryError, copyImage } from "./container-registry";
 import { HttpError, httpDelete, httpGet, httpPost } from "./http-client";
 import { pruneContainerImageTags, type PrunedImage } from "./container-image-prune";
 import { isRateLimitError } from "./rate-limit-gate";
@@ -50,6 +57,7 @@ import {
   normalizeContainerImageTags,
 } from "./utils/container-image-settings";
 import {
+  CONTAINER_IMAGE_NAME,
   CONTAINER_IMAGE_NAME_PART,
   compileReleaseTagPatterns,
   normalizeContainerImageNames,
@@ -59,6 +67,9 @@ import {
   releaseTagMatchesAny,
 } from "./utils/mirror-overrides";
 import { createReleaseAssetDir } from "./utils/release-asset-files";
+import { SourceApiError } from "./source-providers/http";
+import { gitLabImageVersions, listGitLabProjectImages } from "./source-providers/gitlab-images";
+import type { SourceConnection } from "./source-providers/types";
 import { measureContainerImages } from "./destination-packages";
 import { recordContainerImageStorage } from "./repository-storage-store";
 
@@ -494,13 +505,13 @@ export async function mirrorContainerImagesToGitea({
   // The images Only these images leaves out: what would be copied without it.
   const leftOut = onlyNamed
     ? (linked ?? (packages ? [] : [ownName])).map((name) => name.toLowerCase()).filter(
-        (name) => !namedImages.includes(name) && CONTAINER_IMAGE_NAME_PART.test(name)
+        (name) => !namedImages.includes(name) && CONTAINER_IMAGE_NAME.test(name)
       )
     : [];
   if (!packages) {
     publicTags = new Map();
     for (const imageName of new Set(onlyNamed ? namedImages : [ownName, ...namedImages])) {
-      if (!CONTAINER_IMAGE_NAME_PART.test(owner) || !CONTAINER_IMAGE_NAME_PART.test(imageName)) {
+      if (!CONTAINER_IMAGE_NAME_PART.test(owner) || !CONTAINER_IMAGE_NAME.test(imageName)) {
         console.debug(`[Container images] ${owner}/${imageName} cannot be an image name`);
         continue;
       }
@@ -524,11 +535,237 @@ export async function mirrorContainerImagesToGitea({
     return result;
   }
 
-  const giteaUrl = config.giteaConfig.url.replace(/\/+$/, "");
+  const images: SourceImage[] = packages.map((packageName) => {
+    const sourceName = `${owner}/${packageName.toLowerCase()}`;
+    return {
+      label: packageName,
+      name: packageName.toLowerCase(),
+      sourceName,
+      versions: async (rules) => {
+        const listed = publicTags?.get(packageName);
+        if (listed) {
+          // Without the packages API there is no list of an image's tags, so
+          // an Always copy tag comes alone.
+          if (rules.limit > 0 && listed.complete) {
+            return {
+              versions: await registryImageVersions(listed.tags, rules, (tag) => source.manifestDigest(sourceName, tag)),
+              complete: true,
+            };
+          }
+          if (rules.limit > 0) {
+            once(
+              `tag-pages:${sourceName}`,
+              "log",
+              `[Container images] ${packageName} has more than ${MAX_PUBLIC_TAG_PAGES * 1000} tags, so only the Always copy tags are copied`
+            );
+          }
+          return { versions: [], complete: listed.complete };
+        }
+        if (rules.limit === 0 && rules.keep.length === 0) return { versions: [], complete: true };
+        // Past the newest images, a few more pages are read for the images
+        // of the Always copy tags, so their other tags come too (#732).
+        const versions = await listContainerImageVersions(octokit, repository, packageName, (found, pages) => {
+          const picked = selectContainerImageTags(found, rules);
+          return picked.images >= rules.limit && (picked.missingKeepTags.length === 0 || pages >= KEEP_TAG_PAGES);
+        });
+        return { versions, complete: true };
+      },
+    };
+  });
+
+  return copyContainerImages({
+    config,
+    repository,
+    giteaOwner,
+    giteaRepoName,
+    imageOptions,
+    fetchImpl,
+    source,
+    sourceLabel: "GitHub",
+    images,
+    leftOut: leftOut.map((name) => ({ label: name, name, sourceName: `${owner}/${name}` })),
+    result,
+  });
+}
+
+/**
+ * The images of a GitLab project (#749): every image in its registry, or
+ * with Only these images the ones named, each under the project's name.
+ */
+export async function mirrorGitLabContainerImagesToGitea({
+  config,
+  connection,
+  project,
+  repository,
+  giteaOwner,
+  giteaRepoName,
+  imageOptions,
+  fetchImpl,
+}: {
+  config: Partial<Config>;
+  /** The GitLab source, with its decrypted token; empty for a public only source. */
+  connection: SourceConnection;
+  /** The project's id, or its full path. */
+  project: string;
+  repository: Repository;
+  giteaOwner: string;
+  giteaRepoName: string;
+  imageOptions: ContainerImageOptions;
+  fetchImpl?: typeof fetch;
+}): Promise<ContainerImageResult> {
+  const result: ContainerImageResult = { packages: 0, copied: 0, upToDate: 0, failed: 0 };
+  if (!config.giteaConfig?.url || !config.giteaConfig?.token) {
+    throw new Error("Gitea URL and token are required to copy container images");
+  }
+  const host = new URL(connection.url).host;
+  const token = connection.token.trim();
+
+  let listed: Awaited<ReturnType<typeof listGitLabProjectImages>>;
+  try {
+    listed = await listGitLabProjectImages(connection, project);
+  } catch (error) {
+    if (error instanceof SourceApiError && (error.status === 401 || error.status === 403)) {
+      once(
+        `gitlab-images-refused:${config.userId ?? ""}:${host}`,
+        "warn",
+        token
+          ? `[Container images] ${host} refused to list the container images of ${repository.fullName}. The token saved on the source needs the read_api scope`
+          : `[Container images] ${host} shows the container images of ${repository.fullName} only to a token. Save a token with read_api on the source to copy them`
+      );
+      return result;
+    }
+    throw error;
+  }
+
+  const repositoryOverrides = parseMirrorOverrides(repository.mirrorOverrides);
+  const namedImages = normalizeContainerImageNames(repositoryOverrides?.containerImageNames) ?? [];
+  const onlyNamed = onlyNamedContainerImages(repositoryOverrides);
+  // The project's own name, which every image of it is named under.
+  const projectPath = listed[0]?.path.slice(0, listed[0].path.length - (listed[0].name ? listed[0].name.length + 1 : 0));
+  const projectName = (projectPath?.split("/").pop() || repository.fullName.split("/").pop() || repository.name).toLowerCase();
+  const registryUrl = listed[0]?.registryUrl;
+
+  const images: SourceImage[] = [];
+  const leftOut: SourceImage[] = [];
+  for (const image of listed) {
+    const name = image.name ? `${projectName}/${image.name}` : projectName;
+    if (!CONTAINER_IMAGE_NAME.test(name) || image.registryUrl !== registryUrl) {
+      console.debug(`[Container images] ${image.path} cannot be copied under the name ${name}`);
+      continue;
+    }
+    const entry: SourceImage = {
+      label: name,
+      name,
+      sourceName: image.path,
+      versions: async (rules) => {
+        if (rules.limit === 0 && rules.keep.length === 0) return { versions: [], complete: true };
+        const read = await gitLabImageVersions(connection, image, (found, pages) => {
+          const picked = selectContainerImageTags(found, rules);
+          return picked.images >= rules.limit && (picked.missingKeepTags.length === 0 || pages >= KEEP_TAG_PAGES);
+        });
+        if (read.complete || rules.limit === 0) return read;
+        once(
+          `gitlab-tag-pages:${host}/${image.path}`,
+          "log",
+          `[Container images] ${host} cannot list the tags of ${name} by when they were pushed, and it has too many to sort here, so only the Always copy tags are copied`
+        );
+        return { versions: [], complete: false };
+      },
+    };
+    if (onlyNamed && !namedImages.includes(name)) leftOut.push(entry);
+    else images.push(entry);
+  }
+  for (const name of onlyNamed ? namedImages : []) {
+    if (!images.some((image) => image.name === name)) {
+      console.debug(`[Container images] ${repository.fullName} has no image ${name} on ${host}`);
+    }
+  }
+
+  const prune = imageOptions?.pruneOldContainerImageTags === true;
+  if (!registryUrl || (images.length === 0 && !(prune && leftOut.length > 0))) {
+    console.debug(`[Container images] No container images on ${host} for ${repository.fullName}`);
+    return result;
+  }
+
+  const source = new RegistryClient(
+    token
+      ? { url: registryUrl, username: connection.username || "oauth2", password: token, actions: "pull", fetchImpl }
+      : { url: registryUrl, actions: "pull", fetchImpl }
+  );
+  return copyContainerImages({
+    config,
+    repository,
+    giteaOwner,
+    giteaRepoName,
+    imageOptions,
+    fetchImpl,
+    source,
+    sourceLabel: host,
+    sourceRefusedHint: token
+      ? `Pulling needs a personal access token with read_api, or a token with read_registry, saved on the ${host} source`
+      : `Pulling a private project's images needs a token with read_api saved on the ${host} source`,
+    images,
+    leftOut: leftOut.map(({ versions: _versions, ...image }) => image),
+    result,
+  });
+}
+
+/** One image on the source, under the name it gets on the destination. */
+export interface SourceImage {
+  /** For log lines: the name as the source spells it. */
+  label: string;
+  /** The package name on the destination, lowercase; may hold slashes. */
+  name: string;
+  /** The repository path in the source registry. */
+  sourceName: string;
+  /**
+   * The image's versions newest first. Not complete when the listing stopped
+   * short, so only the Always copy tags are known and nothing is pruned.
+   */
+  versions?: (rules: ContainerImageRules) => Promise<{ versions: ContainerImageVersion[]; complete: boolean }>;
+}
+
+/**
+ * The destination's half, shared by every source: copy the selected tags of
+ * each image, attach new packages to the mirror, remove old tags with Remove
+ * old tags, and measure what the images take.
+ */
+async function copyContainerImages({
+  config,
+  repository,
+  giteaOwner,
+  giteaRepoName,
+  imageOptions,
+  fetchImpl,
+  source,
+  sourceLabel,
+  sourceRefusedHint,
+  images,
+  leftOut,
+  result,
+}: {
+  config: Partial<Config>;
+  repository: Repository;
+  giteaOwner: string;
+  giteaRepoName: string;
+  imageOptions: ContainerImageOptions;
+  fetchImpl?: typeof fetch;
+  source: RegistryClient;
+  /** Who has to still hold a tag for Remove old tags to delete it: "GitHub", "gitlab.com". */
+  sourceLabel: string;
+  /** Said when the source registry refuses a pull, such as a missing token scope. */
+  sourceRefusedHint?: string;
+  images: SourceImage[];
+  /** Images Only these images leaves out, for Remove old tags. */
+  leftOut: SourceImage[];
+  result: ContainerImageResult;
+}): Promise<ContainerImageResult> {
+  const prune = imageOptions?.pruneOldContainerImageTags === true;
+  const giteaUrl = config.giteaConfig!.url!.replace(/\/+$/, "");
   const giteaToken = decryptConfigTokens(config as Config).giteaConfig.token;
   const destination = new RegistryClient({
     url: giteaUrl,
-    username: config.giteaConfig.defaultOwner,
+    username: config.giteaConfig!.defaultOwner,
     password: giteaToken,
     actions: "pull,push",
     pinToOrigin: true,
@@ -556,13 +793,13 @@ export async function mirrorContainerImagesToGitea({
   const packagePath = (name: string) =>
     `${giteaUrl}/api/v1/packages/${encodeURIComponent(giteaOwner)}/container/${encodeURIComponent(name)}`;
   /** Remove old tags (#745) for one image; a problem is logged and leaves the image as it is. */
-  const pruneImage = async (packageName: string, picked: ReadonlySet<string>): Promise<PrunedImage | null> => {
-    const name = packageName.toLowerCase();
+  const pruneImage = async (image: SourceImage, picked: ReadonlySet<string>): Promise<PrunedImage | null> => {
+    const name = image.name;
     try {
       const pruned = await pruneContainerImageTags({
         source,
         destination,
-        sourceName: `${owner}/${name}`,
+        sourceName: image.sourceName,
         destinationName: `${giteaOwner.toLowerCase()}/${name}`,
         picked,
         attachedToMirror: async (tag) => {
@@ -590,7 +827,7 @@ export async function mirrorContainerImagesToGitea({
       result.removed = (result.removed ?? 0) + pruned.removed.length;
       if (pruned.stayed > 0) {
         console.debug(
-          `[Container images] ${name}: ${pruned.stayed} tag${pruned.stayed === 1 ? "" : "s"} the settings leave out stay, since GitHub does not have ${pruned.stayed === 1 ? "it" : "them"} with the same image`
+          `[Container images] ${name}: ${pruned.stayed} tag${pruned.stayed === 1 ? "" : "s"} the settings leave out stay, since ${sourceLabel} does not have ${pruned.stayed === 1 ? "it" : "them"} with the same image`
         );
       }
       return pruned;
@@ -608,40 +845,23 @@ export async function mirrorContainerImagesToGitea({
     tags.length > 10 ? `${tags.slice(0, 10).join(", ")} and ${tags.length - 10} more` : tags.join(", ");
 
   let tempDir: string | undefined;
+  // The images of one repository share most of their layers, and the
+  // destination keeps them per image: a layer another image has is mounted.
+  const knownBlobs = new KnownBlobs(destination);
   try {
-    for (const packageName of packages) {
+    for (const image of images) {
       result.packages += 1;
-      const sourceName = `${owner}/${packageName.toLowerCase()}`;
-      const destinationName = `${giteaOwner.toLowerCase()}/${packageName.toLowerCase()}`;
+      const packageName = image.label;
+      const sourceName = image.sourceName;
+      const destinationName = `${giteaOwner.toLowerCase()}/${image.name}`;
       const copied: string[] = [];
       let upToDate = 0;
       let layers = 0;
       let bytes = 0;
 
       try {
-        let versions: ContainerImageVersion[] = [];
-        const listed = publicTags?.get(packageName);
-        if (listed) {
-          // Without the packages API there is no list of an image's tags, so
-          // an Always copy tag comes alone.
-          if (rules.limit > 0 && listed.complete) {
-            versions = await registryImageVersions(listed.tags, rules, (tag) => source.manifestDigest(sourceName, tag));
-          } else if (rules.limit > 0) {
-            once(
-              `tag-pages:${sourceName}`,
-              "log",
-              `[Container images] ${packageName} has more than ${MAX_PUBLIC_TAG_PAGES * 1000} tags, so only the Always copy tags are copied`
-            );
-          }
-        } else if (rules.limit > 0 || rules.keep.length > 0) {
-          // Past the newest images, a few more pages are read for the images
-          // of the Always copy tags, so their other tags come too (#732).
-          versions = await listContainerImageVersions(octokit, repository, packageName, (listed, pages) => {
-            const picked = selectContainerImageTags(listed, rules);
-            return picked.images >= rules.limit && (picked.missingKeepTags.length === 0 || pages >= KEEP_TAG_PAGES);
-          });
-        }
-        const selection = selectContainerImageTags(versions, rules);
+        const listing = image.versions ? await image.versions(rules) : { versions: [], complete: true };
+        const selection = selectContainerImageTags(listing.versions, rules);
         for (const tag of selection.missingKeepTags) {
           const digest = await source.manifestDigest(sourceName, tag);
           if (digest) selection.tags.set(tag, digest);
@@ -653,6 +873,7 @@ export async function mirrorContainerImagesToGitea({
         for (const [tag, digest] of selection.tags) {
           if ((await destination.manifestDigest(destinationName, tag)) === digest) {
             upToDate += 1;
+            knownBlobs.addImage(destinationName, digest);
             continue;
           }
           byDigest.set(digest, [...(byDigest.get(digest) ?? []), tag]);
@@ -661,7 +882,7 @@ export async function mirrorContainerImagesToGitea({
         for (const [digest, tags] of byDigest) {
           try {
             tempDir ??= await createReleaseAssetDir("image-");
-            const sent = await copyImage({ source, destination, sourceName, destinationName, digest, tags, tempDir });
+            const sent = await copyImage({ source, destination, sourceName, destinationName, digest, tags, tempDir, knownBlobs });
             copied.push(...tags);
             layers += sent.blobs;
             bytes += sent.bytes;
@@ -678,7 +899,11 @@ export async function mirrorContainerImagesToGitea({
               );
               continue;
             }
-            console.warn(`[Container images] Could not copy ${packageName}:${tags.join(", ")}: ${message(error)}`);
+            const hint =
+              sourceRefusedHint && error instanceof RegistryError && error.refused && error.registry === source.origin
+                ? `. ${sourceRefusedHint}`
+                : "";
+            console.warn(`[Container images] Could not copy ${packageName}:${tags.join(", ")}: ${message(error)}${hint}`);
           }
         }
 
@@ -687,7 +912,7 @@ export async function mirrorContainerImagesToGitea({
             baseUrl: giteaUrl,
             token: giteaToken,
             owner: giteaOwner,
-            name: packageName.toLowerCase(),
+            name: image.name,
             tag: copied[0],
             repositoryName: giteaRepoName,
           });
@@ -702,12 +927,12 @@ export async function mirrorContainerImagesToGitea({
         }
         result.copied += copied.length;
         result.upToDate += upToDate;
-        if (copied.length + upToDate > 0) onDestination.push(packageName.toLowerCase());
+        if (copied.length + upToDate > 0) onDestination.push(image.name);
 
-        // Only from a full selection: past the public tag list's pages it holds
-        // just the Always copy tags, and the rest would look left out.
-        if (prune && (!listed || listed.complete || rules.limit === 0)) {
-          const pruned = await pruneImage(packageName, new Set(selection.tags.keys()));
+        // Only from a full selection: past the listing's pages it holds just
+        // the Always copy tags, and the rest would look left out.
+        if (prune && (listing.complete || rules.limit === 0)) {
+          const pruned = await pruneImage(image, new Set(selection.tags.keys()));
           if (pruned && pruned.removed.length > 0) {
             console.log(`[Container images] ${packageName}: removed old tags ${removedList(pruned.removed)}`);
           }
@@ -727,12 +952,12 @@ export async function mirrorContainerImagesToGitea({
       }
     }
 
-    // Images Only these images leaves out lose every tag copied from GitHub.
-    for (const name of prune ? leftOut : []) {
-      const pruned = await pruneImage(name, new Set());
+    // Images Only these images leaves out lose every tag copied from the source.
+    for (const image of prune ? leftOut : []) {
+      const pruned = await pruneImage(image, new Set());
       if (pruned && pruned.removed.length > 0) {
         console.log(
-          `[Container images] ${name}: removed ${removedList(pruned.removed)}, since Only these images leaves this image out`
+          `[Container images] ${image.name}: removed ${removedList(pruned.removed)}, since Only these images leaves this image out`
         );
       }
     }

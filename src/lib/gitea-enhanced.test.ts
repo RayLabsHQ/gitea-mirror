@@ -3556,6 +3556,80 @@ describe("Enhanced Gitea Operations", () => {
         sourceRows.splice(0, sourceRows.length, ...originalRows);
       }
     });
+
+    test("copies a GitLab project's container images from GitLab, with the source's token (#749)", async () => {
+      const originalRows = sourceRows.splice(0, sourceRows.length, {
+        id: "source-gitlab",
+        userId: "user123",
+        name: "GitLab",
+        provider: "gitlab",
+        url: "https://gitlab.example.com",
+        username: "alice",
+        token: "source-token",
+        enabled: true,
+        createdAt: new Date(0),
+        updatedAt: new Date(0),
+      });
+      try {
+        const config = {
+          userId: "user123",
+          githubConfig: { username: "testuser", token: "github-token", privateRepositories: false, mirrorStarred: false },
+          giteaConfig: {
+            url: "https://gitea.example.com",
+            token: "encrypted-token",
+            defaultOwner: "testuser",
+            mirrorReleases: false,
+            mirrorContainerImages: true,
+          },
+        } as unknown as Partial<Config>;
+        const repository = {
+          id: "repo749",
+          name: "mirror-repo",
+          fullName: "group/sub/mirror-repo",
+          owner: "group",
+          url: "https://gitlab.example.com/group/sub/mirror-repo",
+          cloneUrl: "https://gitlab.example.com/group/sub/mirror-repo.git",
+          isPrivate: false,
+          isStarred: false,
+          status: repoStatusEnum.parse("mirrored"),
+          visibility: "public",
+          userId: "user123",
+          sourceId: "source-gitlab",
+          sourceProvider: "gitlab",
+          sourceUrl: "https://gitlab.example.com",
+          sourceRepoId: "4321",
+          createdAt: new Date(),
+          updatedAt: new Date(),
+        } as unknown as Repository;
+        const gitLabImages = mock(async () => ({ packages: 1, copied: 1, upToDate: 0, failed: 0 }));
+        const gitHubImages = mock(async () => ({ packages: 0, copied: 0, upToDate: 0, failed: 0 }));
+
+        const result = await syncGiteaRepoEnhanced(
+          { config, repository },
+          {
+            getGiteaRepoOwnerAsync: mockGetGiteaRepoOwnerAsync,
+            mirrorGitHubReleasesToGitea: mockMirrorGitHubReleasesToGitea,
+            mirrorGitRepoIssuesToGitea: mockMirrorGitRepoIssuesToGitea,
+            mirrorGitRepoPullRequestsToGitea: mockMirrorGitRepoPullRequestsToGitea,
+            mirrorGitRepoLabelsToGitea: mockMirrorGitRepoLabelsToGitea,
+            mirrorGitRepoMilestonesToGitea: mockMirrorGitRepoMilestonesToGitea,
+            syncRepositoryMetadataToGitea: mockSyncRepositoryMetadataToGitea,
+            mirrorContainerImagesToGitea: gitHubImages,
+            mirrorGitLabContainerImagesToGitea: gitLabImages,
+          }
+        );
+
+        expect(result).toEqual({ success: true });
+        expect(gitHubImages).not.toHaveBeenCalled();
+        expect(gitLabImages).toHaveBeenCalledTimes(1);
+        const call = (gitLabImages.mock.calls[0] as any[])[0];
+        expect(call).toMatchObject({ project: "4321", giteaRepoName: "mirror-repo" });
+        expect(call.connection).toMatchObject({ provider: "gitlab", url: "https://gitlab.example.com", username: "alice" });
+        expect(call.connection.token).toBeString();
+      } finally {
+        sourceRows.splice(0, sourceRows.length, ...originalRows);
+      }
+    });
   });
 
   describe("transferGiteaRepo", () => {

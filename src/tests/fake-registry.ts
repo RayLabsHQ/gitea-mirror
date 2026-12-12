@@ -44,6 +44,12 @@ export interface FakeRegistryOptions {
   failPackageListing?: boolean;
   /** Answer deleting a package version with 403, as for a token that may not. */
   refuseDeletes?: boolean;
+  /**
+   * Keep blobs per image, as Gitea does: an image has only the blobs pushed
+   * or mounted into it, and a blob of another image is mounted with
+   * `?mount=<digest>&from=<image>`.
+   */
+  blobsPerImage?: boolean;
 }
 
 export interface FakeRequest {
@@ -114,6 +120,13 @@ export function createFakeRegistry(options: FakeRegistryOptions = {}): FakeRegis
   const uploads = new Map<string, string>();
   const links = new Map<string, string>();
   const truncate = new Set<string>();
+  const held = new Map<string, Set<string>>();
+  const holds = (name: string, digest: string) => !options.blobsPerImage || !!held.get(name)?.has(digest);
+  const hold = (name: string, digest: string) => {
+    let digests = held.get(name);
+    if (!digests) held.set(name, (digests = new Set()));
+    digests.add(digest);
+  };
   let origin = "";
 
   const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
@@ -257,6 +270,15 @@ export function createFakeRegistry(options: FakeRegistryOptions = {}): FakeRegis
       if (upload) {
         const [, name, id] = upload;
         if (req.method === "POST") {
+          const mount = url.searchParams.get("mount");
+          const from = url.searchParams.get("from");
+          if (mount && from && blobs.has(mount) && holds(from, mount)) {
+            hold(name, mount);
+            return new Response(null, {
+              status: 201,
+              headers: { location: `/v2/${name}/blobs/${mount}`, "docker-content-digest": mount },
+            });
+          }
           const uploadId = crypto.randomUUID();
           uploads.set(uploadId, name);
           const location = `/v2/${name}/blobs/uploads/${uploadId}`;
@@ -270,8 +292,13 @@ export function createFakeRegistry(options: FakeRegistryOptions = {}): FakeRegis
           const digest = url.searchParams.get("digest");
           if (digestOf(bytes) !== digest) return registryError(400, "DIGEST_INVALID");
           blobs.set(digest!, bytes);
+          hold(name, digest!);
           uploads.delete(id);
           return new Response(null, { status: 201, headers: { "docker-content-digest": digest! } });
+        }
+        if (req.method === "DELETE" && uploads.get(id) === name) {
+          uploads.delete(id);
+          return new Response(null, { status: 204 });
         }
         return registryError(404, "BLOB_UPLOAD_UNKNOWN");
       }
@@ -282,7 +309,7 @@ export function createFakeRegistry(options: FakeRegistryOptions = {}): FakeRegis
 
       if (kind === "blobs") {
         const bytes = blobs.get(reference);
-        if (!bytes) return registryError(404, "BLOB_UNKNOWN");
+        if (!bytes || !holds(name, reference)) return registryError(404, "BLOB_UNKNOWN");
         if (req.method === "HEAD") return new Response(null, { status: 200, headers: { "content-length": String(bytes.length) } });
         if (options.storage) {
           return new Response(null, { status: 307, headers: { location: `${options.storage.url}/${reference}` } });
@@ -297,7 +324,7 @@ export function createFakeRegistry(options: FakeRegistryOptions = {}): FakeRegis
         const document = JSON.parse(new TextDecoder().decode(bytes));
         // Gitea refuses a manifest whose blobs or children it does not have.
         for (const blob of [document.config, ...(document.layers ?? [])].filter(Boolean)) {
-          if (!blobs.has(blob.digest)) return registryError(400, "MANIFEST_BLOB_UNKNOWN");
+          if (!blobs.has(blob.digest) || !holds(name, blob.digest)) return registryError(400, "MANIFEST_BLOB_UNKNOWN");
         }
         for (const child of document.manifests ?? []) {
           if (!byRef.has(child.digest)) return registryError(400, "MANIFEST_UNKNOWN");

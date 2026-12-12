@@ -99,6 +99,7 @@ function makeDeps(overrides: Partial<ChangeDetectionDeps> = {}) {
     githubClient: mock(() => ({}) as Octokit),
     readGitHubSignals: mock(async () => new Map()),
     containerImageSignal: mock(async () => undefined as string | undefined),
+    gitLabImageSignal: mock(async () => undefined as string | undefined),
     probeWiki: mock(async () => ({ status: 404, info: null })),
     mirrorUpdated: mock(async () => null as string | null),
     clearPullRequest: mock(async (_id: string, metadata: string | null) => {
@@ -236,6 +237,33 @@ describe("planChangedRepositories", () => {
     const moved = makeDeps({ containerImageSignal: mock(async () => "app@2026-12-11T00:00:00Z#5") });
     const { toSync } = await plan(config, [row], moved);
     expect([...toSync[0].plan.steps]).toEqual(["images"]);
+  });
+
+  test("a GitLab project's images compare a fingerprint of its tags (#749)", async () => {
+    const config = makeConfig({ mirrorContainerImages: true });
+    const gitlab = { ...source, id: "gl", provider: "gitlab", url: "https://gitlab.com", username: "alice" } as unknown as SourceRecord;
+    const gitLabRow = (overrides: Partial<Row> = {}) =>
+      makeRow({ sourceProvider: "gitlab", sourceUrl: "https://gitlab.com", sourceId: "gl", sourceRepoId: "42", ...overrides } as Partial<Row>);
+    const signal = mock(async () => "acme/app#3@latest:sha256:a:2026-12-01T00:00:00Z" as string | undefined);
+    const deps = makeDeps({ listSources: mock(async () => [gitlab]), sourceToken: mock(async () => "glpat"), gitLabImageSignal: signal });
+    noteSourceActivity("repo-1", SYNCED_AT - HOUR, NOW - 60_000);
+    const first = await plan(config, [gitLabRow()], deps);
+    const fingerprintValue = first.toSync[0].plan.signals?.images;
+    expect(fingerprintValue).toBeString();
+    expect(signal).toHaveBeenCalledWith({ provider: "gitlab", url: "https://gitlab.com", username: "alice", token: "glpat" }, "42");
+    expect(deps.readGitHubSignals).not.toHaveBeenCalled();
+
+    const row = recorded(gitLabRow(), config, SYNC_STEPS, { images: fingerprintValue });
+    // Last activity well before the sync, past GitLab's lag.
+    noteSourceActivity(row.id, SYNCED_AT - 3 * HOUR, NOW - 60_000);
+    expect((await plan(config, [row], deps)).skipped).toHaveLength(1);
+
+    signal.mockImplementation(async () => "acme/app#4@v2:sha256:b:2026-12-11T00:00:00Z");
+    expect([...(await plan(config, [row], deps)).toSync[0].plan.steps]).toEqual(["images"]);
+
+    // Not known: the images step runs.
+    signal.mockImplementation(async () => undefined);
+    expect([...(await plan(config, [row], deps)).toSync[0].plan.steps]).toEqual(["images"]);
   });
 
   test("GitLab's last activity also stands for issues and merge requests", async () => {
