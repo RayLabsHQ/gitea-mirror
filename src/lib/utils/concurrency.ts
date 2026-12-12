@@ -166,6 +166,8 @@ export async function processWithRetry<T, R>(
 
   // Track checkpoint counter
   let itemsProcessedSinceLastCheckpoint = 0;
+  // A job whose row is gone fails every checkpoint; it is said once.
+  let checkpointFailed = false;
 
   // The first rate limit refusal ends the run: retrying it, or starting the
   // items behind it, would only send more requests into the same wall
@@ -199,7 +201,16 @@ export async function processWithRetry<T, R>(
           if (publish) {
             itemsProcessedSinceLastCheckpoint = 0;
           }
-          await onCheckpoint(jobId, itemId, publish);
+          // The item is done: failing to record it must not run it again
+          // (#756). At worst a resume after a restart repeats it.
+          try {
+            await onCheckpoint(jobId, itemId, publish);
+          } catch (error) {
+            (checkpointFailed ? console.debug : console.warn)(
+              `[Batch] Could not record ${itemId} as done in job ${jobId}: ${describeError(error)}`
+            );
+            checkpointFailed = true;
+          }
         }
 
         return result;

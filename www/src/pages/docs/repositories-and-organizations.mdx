@@ -190,7 +190,7 @@ Every mirror, sync and cleanup step lands in the Activity Log. Search it, or fil
 
 - **Export** saves the list as CSV or JSON. It uses the filters but not the search text.
 - **Stop pending mirrors** (the amber button) sets every `imported` and `failed` repository to `ignored`. Repositories that are mirroring right now are not affected.
-- **Clear activity history** (the red button) deletes the history. It does not stop anything that is running.
+- **Clear activity history** (the red button) deletes the history. It does not stop anything that is running, and jobs still running stay in the log until they finish.
 
 Warnings show up here too, for example when Gitea has not run a sync it accepted an hour earlier (see [Troubleshooting](/docs/troubleshooting/#a-mirror-stays-on-syncing-or-new-commits-never-arrive)). Old entries are removed after the retention period set under **Database Maintenance** on the Automation tab.
 

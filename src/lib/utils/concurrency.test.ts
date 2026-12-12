@@ -207,6 +207,44 @@ describe("processWithRetry checkpointing", () => {
 
     expect(calls).toEqual(["ok"]);
   });
+
+  test("an item that finished is not run again when its checkpoint fails (#756)", async () => {
+    const runs: string[] = [];
+    const lines: { level: string; line: string }[] = [];
+    const saved = { debug: console.debug, warn: console.warn, error: console.error };
+    for (const level of ["debug", "warn", "error"] as const) {
+      console[level] = (...args: unknown[]) => lines.push({ level, line: args.map(String).join(" ") });
+    }
+    let results: string[];
+    try {
+      results = await processWithRetry(
+        ["a", "b"],
+        async (item) => {
+          runs.push(item);
+          return item;
+        },
+        {
+          concurrencyLimit: 1,
+          maxRetries: 2,
+          retryDelay: 0,
+          jobId: "job-gone",
+          getItemId: (item) => item,
+          onCheckpoint: async () => {
+            throw new Error("Error updating mirror job progress");
+          },
+        },
+      );
+    } finally {
+      Object.assign(console, saved);
+    }
+
+    expect(runs).toEqual(["a", "b"]);
+    expect(results).toEqual(["a", "b"]);
+    expect(lines.filter((entry) => entry.level === "error")).toEqual([]);
+    expect(lines.filter((entry) => entry.level === "warn").map((entry) => entry.line)).toEqual([
+      "[Batch] Could not record a as done in job job-gone: Error updating mirror job progress",
+    ]);
+  });
 });
 
 describe("what a failed item writes to the log (#612)", () => {
