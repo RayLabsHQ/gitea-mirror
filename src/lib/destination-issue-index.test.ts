@@ -70,7 +70,8 @@ describe.skipIf(!isChild)("readDestinationIssues", () => {
     }
   }
   sqlite.run("PRAGMA foreign_keys = OFF");
-  const store = issueIndexStore!(drizzle({ client: sqlite }));
+  // The parent process collects this describe too, without the module.
+  const store = isChild ? issueIndexStore!(drizzle({ client: sqlite })) : (undefined as never);
   const rows = () =>
     sqlite
       .query("SELECT source_number AS n, destination_number AS d, incomplete AS i FROM destination_issue_numbers ORDER BY n")
