@@ -128,6 +128,7 @@ import { resolveDestinationIdentity } from "./destination-connection";
 import { withKeyedLock } from "./utils/keyed-mutex";
 import { claimRepositoryForInFlightWork } from "./utils/repo-status-claim";
 import { IN_FLIGHT_SKIP, type InFlightSkip, wasSkippedAsInFlight } from "./utils/in-flight-skip";
+import { withRequestLog } from "./utils/request-log";
 import { isMigrateCutOff, waitForGiteaImport } from "./gitea-import-wait";
 import { checkSourcePrivacy } from "./source-visibility";
 import { sourceTokenVersion } from "./mirror-token-version";
@@ -4761,6 +4762,9 @@ export async function reconcileReleaseAssets({
   }
 
   const doFetch: typeof fetch = fetchImpl ?? fetch;
+  // The destination's requests show in the debug log (#780); downloads go
+  // through guardedFetch, which logs its own.
+  const giteaFetch = withRequestLog(doFetch);
   const giteaBaseUrl = config.giteaConfig!.url;
   const giteaAuth = { Authorization: `token ${decryptedConfig.giteaConfig!.token}` };
   const assetsUrl = `${giteaBaseUrl}/api/v1/repos/${repoOwner}/${repoName}/releases/${giteaReleaseId}/assets`;
@@ -4771,7 +4775,7 @@ export async function reconcileReleaseAssets({
   // GET as "the release has no assets" is exactly how duplicates appeared.
   let existingAssets: Array<{ id: number; name: string; size: number }>;
   try {
-    const listResponse = await doFetch(assetsUrl, { headers: giteaAuth });
+    const listResponse = await giteaFetch(assetsUrl, { headers: giteaAuth });
     if (!listResponse.ok) {
       throw new Error(`HTTP ${listResponse.status} ${listResponse.statusText}`);
     }
@@ -4805,7 +4809,7 @@ export async function reconcileReleaseAssets({
   for (const assetId of toDelete) {
     const name = nameById.get(assetId);
     try {
-      const deleteResponse = await doFetch(`${assetsUrl}/${assetId}`, {
+      const deleteResponse = await giteaFetch(`${assetsUrl}/${assetId}`, {
         method: "DELETE",
         headers: giteaAuth,
       });
@@ -4875,7 +4879,7 @@ export async function reconcileReleaseAssets({
 
       // Gitea and Forgejo take the name from the query, as they always have.
       upload = await multipartFileBody(filePath, { field: "attachment", fileName: asset.name });
-      const uploadResponse = await doFetch(
+      const uploadResponse = await giteaFetch(
         `${assetsUrl}?name=${encodeURIComponent(asset.name)}`,
         {
           method: "POST",
@@ -4963,7 +4967,8 @@ export async function pruneReleaseAttachments({
   /** Injected in tests; production uses the global fetch. */
   fetchImpl?: typeof fetch;
 }): Promise<{ removed: number; failed: number }> {
-  const doFetch: typeof fetch = fetchImpl ?? fetch;
+  // Only the destination's requests here; they show in the debug log (#780).
+  const doFetch: typeof fetch = withRequestLog(fetchImpl ?? fetch);
   const giteaAuth = { Authorization: `token ${token}` };
   const assetsUrl = `${baseUrl}/api/v1/repos/${repoOwner}/${repoName}/releases/${giteaReleaseId}/assets`;
 

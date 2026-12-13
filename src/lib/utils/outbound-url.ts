@@ -33,6 +33,7 @@
 
 import { isIP } from "node:net";
 import { lookup } from "node:dns/promises";
+import { logRequest } from "./request-log";
 
 export class OutboundUrlError extends Error {
   constructor(message: string) {
@@ -415,14 +416,23 @@ export async function guardedFetch(
         ? { url: new URL(currentUrl), requestUrl: currentUrl, headers: {} }
         : await resolveOutboundTarget(currentUrl, resolver, { publicOnly });
     const hopRequest = new AbortController();
-    const response = await doFetch(target.requestUrl, {
-      ...init,
-      ...(method ? { method } : {}),
-      body,
-      headers: { ...headers, ...target.headers },
-      redirect: "manual",
-      signal: init.signal ? AbortSignal.any([init.signal, hopRequest.signal]) : hopRequest.signal,
-    });
+    const startedAt = performance.now();
+    let response: Response;
+    try {
+      response = await doFetch(target.requestUrl, {
+        ...init,
+        ...(method ? { method } : {}),
+        body,
+        headers: { ...headers, ...target.headers },
+        redirect: "manual",
+        signal: init.signal ? AbortSignal.any([init.signal, hopRequest.signal]) : hopRequest.signal,
+      });
+    } catch (error) {
+      logRequest(method, currentUrl, startedAt, error);
+      throw error;
+    }
+    // Every hop is a request of its own, a redirect included (#780).
+    logRequest(method, currentUrl, startedAt, response);
 
     if (maxRedirects === 0 || !REDIRECT_STATUSES.has(response.status)) return response;
     const location = response.headers.get("location");
