@@ -1,17 +1,34 @@
-import { afterEach, describe, expect, test } from "bun:test";
-import {
-  createLinkCheck,
-  originalLinksForCopy,
-  removeCopiesOverLimit,
-  replaceCopyLink,
-  summarizeIssueAttachments,
-} from "./issue-attachments";
+import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { runsIsolated } from "@/tests/isolated";
+
+// Other files mock the HTTP client, and those mocks leak into this one, so
+// it runs in its own process with its own mock that records the writes.
+const isChild = runsIsolated(import.meta.path);
+
+const requests: Array<{ method: string; url: string; body?: unknown }> = [];
+if (isChild) {
+  const real = await import("@/lib/http-client");
+  mock.module("@/lib/http-client", () => ({
+    ...real,
+    httpPatch: async (url: string, body?: unknown) => {
+      requests.push({ method: "PATCH", url, body });
+      return { data: {}, status: 200, statusText: "OK", headers: new Headers() };
+    },
+    httpDelete: async (url: string) => {
+      requests.push({ method: "DELETE", url });
+      return { data: {}, status: 204, statusText: "No Content", headers: new Headers() };
+    },
+  }));
+}
+
+const { createLinkCheck, originalLinksForCopy, removeCopiesOverLimit, replaceCopyLink, summarizeIssueAttachments } =
+  await import("./issue-attachments");
 
 const UUID = "4a6c875b-cc68-4017-bd0d-8133a8969d6c";
 const OTHER = "2f126962-c858-4556-9ace-d19298ce3cf9";
 const MB = 1024 * 1024;
 
-describe("originalLinksForCopy (#777)", () => {
+describe.skipIf(!isChild)("originalLinksForCopy (#777)", () => {
   test("rebuilds the links a copy's name keeps", () => {
     expect(originalLinksForCopy(`${UUID}.png`)).toEqual([`https://github.com/user-attachments/assets/${UUID}`]);
     expect(originalLinksForCopy(`${UUID}.mp4`, "https://git.example.com/")).toEqual([
@@ -30,7 +47,7 @@ describe("originalLinksForCopy (#777)", () => {
   });
 });
 
-describe("replaceCopyLink (#777)", () => {
+describe.skipIf(!isChild)("replaceCopyLink (#777)", () => {
   test("replaces the path and the full address, and nothing else", () => {
     const text = `![a](/attachments/${UUID}) and https://gitea.example.com/attachments/${UUID} but /attachments/${OTHER}`;
     expect(replaceCopyLink(text, `/attachments/${UUID}`, "https://github.com/x", "https://gitea.example.com")).toBe(
@@ -39,21 +56,12 @@ describe("replaceCopyLink (#777)", () => {
   });
 });
 
-describe("removeCopiesOverLimit (#777)", () => {
-  const realFetch = globalThis.fetch;
-  afterEach(() => {
-    globalThis.fetch = realFetch;
+describe.skipIf(!isChild)("removeCopiesOverLimit (#777)", () => {
+  beforeEach(() => {
+    requests.length = 0;
   });
 
   test("puts the original back, then deletes only the mirror's copies whose original answers", async () => {
-    const requests: Array<{ method: string; url: string; body?: string }> = [];
-    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-      requests.push({ method: init?.method ?? "GET", url: String(input), body: init?.body as string | undefined });
-      return new Response(init?.method === "DELETE" ? null : "{}", {
-        status: init?.method === "DELETE" ? 204 : 200,
-        headers: init?.method === "DELETE" ? {} : { "Content-Type": "application/json" },
-      });
-    }) as unknown as typeof fetch;
 
     const big = { id: 1, name: `${UUID}.png`, size: 30 * MB, uuid: "d1", browser_download_url: "https://gitea.example.com/attachments/d1" };
     const small = { id: 2, name: `${OTHER}.png`, size: MB, uuid: "d2", browser_download_url: "https://gitea.example.com/attachments/d2" };
@@ -95,17 +103,12 @@ describe("removeCopiesOverLimit (#777)", () => {
       "PATCH https://gitea.example.com/api/v1/repos/acme/app/issues/7",
       "DELETE https://gitea.example.com/api/v1/repos/acme/app/issues/7/assets/1",
     ]);
-    expect(JSON.parse(requests[0].body!)).toEqual({
+    expect(requests[0].body).toEqual({
       body: `see https://github.com/user-attachments/assets/${UUID} and /attachments/d2`,
     });
   });
 
   test("keeps a copy whose original does not answer", async () => {
-    let requests = 0;
-    globalThis.fetch = (async () => {
-      requests += 1;
-      return new Response("{}", { status: 200, headers: { "Content-Type": "application/json" } });
-    }) as unknown as typeof fetch;
 
     const result = await removeCopiesOverLimit({
       baseUrl: "https://gitea.example.com",
@@ -130,11 +133,11 @@ describe("removeCopiesOverLimit (#777)", () => {
     });
 
     expect(result).toEqual({ removed: 0, removedBytes: 0, kept: 1, failed: 0 });
-    expect(requests).toBe(0);
+    expect(requests).toEqual([]);
   });
 });
 
-describe("createLinkCheck (#777)", () => {
+describe.skipIf(!isChild)("createLinkCheck (#777)", () => {
   test("passes only a link that serves a file of the copy's size", async () => {
     const answers: Record<string, Response> = {
       "http://203.0.113.5/a": new Response(null, { status: 206, headers: { "Content-Range": "bytes 0-0/2048" } }),
@@ -154,7 +157,7 @@ describe("createLinkCheck (#777)", () => {
   });
 });
 
-describe("summarizeIssueAttachments (#776)", () => {
+describe.skipIf(!isChild)("summarizeIssueAttachments (#776)", () => {
   test("counts every file on issues and comments", () => {
     expect(
       summarizeIssueAttachments({
