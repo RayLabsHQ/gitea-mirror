@@ -555,7 +555,16 @@
         "uploadsOnDescription": "复制到其在 {destination} 上所在的 Issue 或评论中，并改为链接该副本",
         "uploadsOffDescription": "上传到 Issue、Pull Request、讨论和安全公告中的图片和文件保留在源平台上",
         "largestFile": "最大文件（MB）",
-        "uploadsHelp": "更大的上传文件保留其原始链接。"
+        "uploadsHelp": "更大的上传文件保留其原始链接。",
+        "removeCopies": "删除超过 {limit} MB 的副本",
+        "removeCopiesRunning": "正在删除副本，{done}/{total}",
+        "removeCopiesTitle": "删除超过 {limit} MB 的副本？",
+        "removeCopiesDescription": "超过 {limit} MB 的上传文件副本会从 {destination} 上的 Issue 和评论中删除，文本重新链接到原始文件。",
+        "removeCopiesKept": "如果原始链接已无法访问，或副本名称没有保留原始链接（例如较早的 GitHub 图片和 GitLab 上传文件），副本会保留。存储页面上的体积也会一并刷新。",
+        "removeCopiesConfirm": "删除副本",
+        "removeCopiesStarted": "正在删除超过 {limit} MB 的副本",
+        "removeCopiesFailed": "无法开始删除副本",
+        "removeCopiesResult": "已删除 {removed, plural, other {# 个副本}}（{size}）{kept, plural, =0 {} other {，保留 # 个找不到原始链接的副本}}{failed, plural, =0 {} other {，# 个删除失败并保留}}"
       }
     },
     "tabs": {
@@ -1482,7 +1491,11 @@
     "releaseHeavyLabel": "Release 附件占用了该仓库的大部分空间",
     "releaseHeavyTooltip": "Release 附件占该仓库的 {percent}%。在其镜像选项中调低 Release 数量上限，下次同步时会删除最旧的 Release。",
     "imageCount": "{count, plural, other {# 个镜像}}",
-    "footnote": "体积为目标平台报告的数值：Git 与 LFS 合计，加上其存储的 Release 附件和容器镜像。每次同步都会根据已获取的数据记录这些数值，容器镜像会在复制了新内容的同步之后统计。“刷新体积”会按需从目标平台读取全部数值。同步记录的 Git 体积是在拉取之前读取的，因此会滞后一次同步。这里只统计这些镜像：目标平台自身的数据库和搜索索引、Wiki、Issue 附件以及 gitea-mirror 未管理的仓库都不包含在内，因此其磁盘上的数据目录会大于此总计。"
+    "footnote": "体积为目标平台报告的数值：Git 与 LFS 合计，加上其存储的 Release 附件、容器镜像以及 Issue 和评论中的附件。每次同步都会根据已获取的数据记录这些数值，容器镜像会在复制了新内容的同步之后统计。“刷新体积”会按需从目标平台读取全部数值，附件也只由它统计，仅限复制上传文件的仓库。同步记录的 Git 体积是在拉取之前读取的，因此会滞后一次同步。这里只统计这些镜像：目标平台自身的数据库和搜索索引、Wiki 以及 gitea-mirror 未管理的仓库都不包含在内，因此其磁盘上的数据目录会大于此总计。",
+    "issueAttachments": "Issue 附件",
+    "issueAttachmentsDescription": "占总计 {percent}%，共 {count, plural, other {# 个文件}}",
+    "columnAttachments": "附件",
+    "attachmentCount": "{count, plural, other {# 个文件}}"
   },
   "activity": {
     "statusLabel": {

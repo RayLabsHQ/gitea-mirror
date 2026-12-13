@@ -267,6 +267,13 @@
       "when": 1797097000447,
       "tag": "0037_destination_issue_numbers",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "6",
+      "when": 1797149769960,
+      "tag": "0038_issue_attachment_storage",
+      "breakpoints": true
     }
   ]
 }

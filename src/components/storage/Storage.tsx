@@ -7,6 +7,7 @@ import {
   HardDrive,
   Info,
   Package,
+  Paperclip,
   RefreshCw,
   ScanSearch,
   Search,
@@ -62,6 +63,7 @@ type SortKey =
   | "releaseAssetsSize"
   | "releaseAssetsCount"
   | "containerImagesSize"
+  | "issueAttachmentsSize"
   | "total"
   | "checkedAt";
 
@@ -80,19 +82,32 @@ function isReleaseHeavy(repo: StorageRepository): boolean {
   return assets >= RELEASE_HEAVY_MIN_BYTES && assets >= repo.total * RELEASE_HEAVY_SHARE;
 }
 
-/** Git + LFS, release assets and container images as one bar, scaled against the panel's largest row. */
-function SplitBar({ git, assets, images, max }: { git: number; assets: number; images: number; max: number }) {
+/** Git + LFS, release assets, container images and issue attachments as one bar, scaled against the panel's largest row. */
+function SplitBar({
+  git,
+  assets,
+  images,
+  attachments,
+  max,
+}: {
+  git: number;
+  assets: number;
+  images: number;
+  attachments: number;
+  max: number;
+}) {
   const width = (value: number) => `${max > 0 ? (value / max) * 100 : 0}%`;
   return (
     <div className="flex h-2 w-full overflow-hidden rounded-full bg-muted">
       <div className="h-full bg-primary" style={{ width: width(git) }} />
       <div className="h-full bg-amber-500" style={{ width: width(assets) }} />
       <div className="h-full bg-blue-500" style={{ width: width(images) }} />
+      <div className="h-full bg-violet-500" style={{ width: width(attachments) }} />
     </div>
   );
 }
 
-function Legend({ showImages }: { showImages: boolean }) {
+function Legend({ showImages, showAttachments }: { showImages: boolean; showAttachments: boolean }) {
   const t = useTranslations("storage");
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-normal text-muted-foreground">
@@ -110,6 +125,12 @@ function Legend({ showImages }: { showImages: boolean }) {
           {t("containerImages")}
         </span>
       )}
+      {showAttachments && (
+        <span className="flex items-center gap-1.5">
+          <span className="h-2 w-2 rounded-full bg-violet-500" />
+          {t("issueAttachments")}
+        </span>
+      )}
     </div>
   );
 }
@@ -121,6 +142,7 @@ interface BarRow {
   git: number;
   assets: number;
   images: number;
+  attachments: number;
   total: number;
 }
 
@@ -129,11 +151,13 @@ function BarPanel({
   icon,
   rows,
   showImages,
+  showAttachments,
 }: {
   title: string;
   icon: React.ReactNode;
   rows: BarRow[];
   showImages: boolean;
+  showAttachments: boolean;
 }) {
   const max = rows.reduce((largest, row) => Math.max(largest, row.total), 0);
   return (
@@ -143,7 +167,7 @@ function BarPanel({
           {icon}
           {title}
         </CardTitle>
-        <Legend showImages={showImages} />
+        <Legend showImages={showImages} showAttachments={showAttachments} />
       </CardHeader>
       <CardContent className="flex flex-col gap-3.5">
         {rows.map((row) => (
@@ -157,7 +181,7 @@ function BarPanel({
               </span>
               <span className="shrink-0 tabular-nums text-muted-foreground">{formatBytes(row.total)}</span>
             </div>
-            <SplitBar git={row.git} assets={row.assets} images={row.images} max={max} />
+            <SplitBar git={row.git} assets={row.assets} images={row.images} attachments={row.attachments} max={max} />
           </div>
         ))}
       </CardContent>
@@ -184,7 +208,7 @@ function SortHeader({
     <button
       type="button"
       onClick={() => onSort(sortKey)}
-      className={cn("flex items-center gap-1 hover:text-foreground", active ? "text-foreground" : "text-muted-foreground", className)}
+      className={cn("flex items-center gap-1 whitespace-nowrap hover:text-foreground", active ? "text-foreground" : "text-muted-foreground", className)}
     >
       {label}
       {active && <Arrow className="h-3.5 w-3.5" />}
@@ -408,6 +432,7 @@ export function Storage() {
     git: owner.destinationSize,
     assets: owner.releaseAssetsSize,
     images: owner.containerImagesSize,
+    attachments: owner.issueAttachmentsSize,
     total: owner.total,
   }));
   const largestRows: BarRow[] = overview.repositories.slice(0, BAR_ROWS).map((repo) => ({
@@ -416,12 +441,16 @@ export function Storage() {
     git: repo.destinationSize ?? 0,
     assets: repo.releaseAssetsSize ?? 0,
     images: repo.containerImagesSize ?? 0,
+    attachments: repo.issueAttachmentsSize ?? 0,
     total: repo.total,
   }));
   const unmeasured = Math.max(0, totals.mirrored - totals.measured);
   // Container images get their card, column and legend entry once any were
   // measured; accounts that don't copy images see the page as before.
   const showImages = overview.repositories.some((repo) => repo.containerImagesSize !== null);
+  // The same for the files attached to issues and comments (#776).
+  const showAttachments = overview.repositories.some((repo) => repo.issueAttachmentsSize !== null);
+  const extraCards = Number(showImages) + Number(showAttachments);
 
   return (
     <TooltipProvider>
@@ -429,7 +458,9 @@ export function Storage() {
         <div
           className={cn(
             "grid grid-cols-2 gap-3 sm:gap-4 md:gap-6",
-            showImages ? "lg:grid-cols-3 xl:grid-cols-5" : "lg:grid-cols-4"
+            extraCards === 0 && "lg:grid-cols-4",
+            extraCards === 1 && "lg:grid-cols-3 xl:grid-cols-5",
+            extraCards === 2 && "lg:grid-cols-3"
           )}
         >
           <StatusCard
@@ -437,7 +468,7 @@ export function Storage() {
             value={formatBytes(totals.total)}
             icon={<HardDrive className="h-4 w-4" />}
             description={t("totalStoredDescription")}
-            className={showImages ? "col-span-2 xl:col-span-1" : undefined}
+            className={extraCards === 1 ? "col-span-2 xl:col-span-1" : undefined}
           />
           <StatusCard
             title="Git + LFS"
@@ -465,6 +496,17 @@ export function Storage() {
               })}
             />
           )}
+          {showAttachments && (
+            <StatusCard
+              title={t("issueAttachments")}
+              value={formatBytes(totals.issueAttachmentsSize)}
+              icon={<Paperclip className="h-4 w-4" />}
+              description={t("issueAttachmentsDescription", {
+                percent: percent(totals.issueAttachmentsSize, totals.total),
+                count: totals.issueAttachmentsCount,
+              })}
+            />
+          )}
           <StatusCard
             title={t("measured")}
             value={`${totals.measured.toLocaleString(formatLocale())} / ${totals.mirrored.toLocaleString(formatLocale())}`}
@@ -475,10 +517,10 @@ export function Storage() {
 
         <div className="flex flex-col lg:flex-row gap-6">
           <div className="w-full lg:w-1/2">
-            <BarPanel title={t("byOwner")} icon={<HardDrive className="h-5 w-5 text-muted-foreground" />} rows={ownerRows} showImages={showImages} />
+            <BarPanel title={t("byOwner")} icon={<HardDrive className="h-5 w-5 text-muted-foreground" />} rows={ownerRows} showImages={showImages} showAttachments={showAttachments} />
           </div>
           <div className="w-full lg:w-1/2">
-            <BarPanel title={t("largestRepositories")} icon={<Database className="h-5 w-5 text-muted-foreground" />} rows={largestRows} showImages={showImages} />
+            <BarPanel title={t("largestRepositories")} icon={<Database className="h-5 w-5 text-muted-foreground" />} rows={largestRows} showImages={showImages} showAttachments={showAttachments} />
           </div>
         </div>
 
@@ -518,7 +560,14 @@ export function Storage() {
           </div>
 
           <div className="overflow-x-auto" data-testid="storage-table">
-            <div className={cn("border rounded-md", showImages ? "min-w-[62rem]" : "min-w-[56rem]")}>
+            <div
+              className={cn(
+                "border rounded-md",
+                extraCards === 0 && "min-w-[56rem]",
+                extraCards === 1 && "min-w-[62rem]",
+                extraCards === 2 && "min-w-[68rem]"
+              )}
+            >
               <div className="h-[45px] flex items-center border-b bg-muted/50 text-sm font-medium">
                 <div className="h-full p-3 flex items-center flex-[2.4] sticky left-0 z-10 bg-background before:absolute before:inset-0 before:-z-10 before:bg-muted/50">
                   <SortHeader label={t("columnRepository")} sortKey="fullName" sort={sort} onSort={handleSort} />
@@ -538,6 +587,16 @@ export function Storage() {
                 {showImages && (
                   <div className="h-full p-3 flex items-center justify-end flex-[1]">
                     <SortHeader label={t("columnImages")} sortKey="containerImagesSize" sort={sort} onSort={handleSort} />
+                  </div>
+                )}
+                {showAttachments && (
+                  <div className="h-full p-3 flex items-center justify-end flex-[1]">
+                    <SortHeader
+                      label={t("columnAttachments")}
+                      sortKey="issueAttachmentsSize"
+                      sort={sort}
+                      onSort={handleSort}
+                    />
                   </div>
                 )}
                 <div className="h-full p-3 flex items-center justify-end flex-[1]">
@@ -624,6 +683,18 @@ export function Storage() {
                         }
                       >
                         {repo.containerImagesSize === null ? <span className="text-muted-foreground">-</span> : formatBytes(repo.containerImagesSize)}
+                      </div>
+                    )}
+                    {showAttachments && (
+                      <div
+                        className="h-full px-3 py-2 flex items-center justify-end flex-[1] tabular-nums"
+                        title={
+                          repo.issueAttachmentsCount
+                            ? t("attachmentCount", { count: repo.issueAttachmentsCount })
+                            : undefined
+                        }
+                      >
+                        {repo.issueAttachmentsSize === null ? <span className="text-muted-foreground">-</span> : formatBytes(repo.issueAttachmentsSize)}
                       </div>
                     )}
                     <div className="h-full px-3 py-2 flex items-center justify-end flex-[1] tabular-nums font-medium">

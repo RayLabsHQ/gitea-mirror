@@ -555,7 +555,16 @@
         "uploadsOnDescription": "Copied into the issue or comment they appear in on {destination}, which then links the copy",
         "uploadsOffDescription": "Images and files uploaded to issues, pull requests, discussions and advisories stay on the source",
         "largestFile": "Largest file (MB)",
-        "uploadsHelp": "Larger uploads keep their original link."
+        "uploadsHelp": "Larger uploads keep their original link.",
+        "removeCopies": "Remove copies over {limit} MB",
+        "removeCopiesRunning": "Removing copies, {done} of {total}",
+        "removeCopiesTitle": "Remove copies over {limit} MB?",
+        "removeCopiesDescription": "Copies of uploads larger than {limit} MB are deleted from the issues and comments on {destination}, and the text links the original again.",
+        "removeCopiesKept": "A copy stays when its original can no longer be opened, or when its name does not keep the original link, as with older GitHub images and GitLab uploads. The sizes on the Storage page are refreshed too.",
+        "removeCopiesConfirm": "Remove copies",
+        "removeCopiesStarted": "Removing copies over {limit} MB",
+        "removeCopiesFailed": "Could not start removing copies",
+        "removeCopiesResult": "Removed {removed, plural, one {# copy} other {# copies}} ({size}){kept, plural, =0 {} one {, kept # whose original could not be found} other {, kept # whose originals could not be found}}{failed, plural, =0 {} other {, # failed and stay}}"
       }
     },
     "tabs": {
@@ -1482,7 +1491,11 @@
     "releaseHeavyLabel": "Release assets take most of this repository",
     "releaseHeavyTooltip": "Release assets are {percent}% of this repository. A lower release limit in its Mirror options removes the oldest releases on the next sync.",
     "imageCount": "{count, plural, one {# image} other {# images}}",
-    "footnote": "Sizes are what the destination reports: Git and LFS together, plus the release assets and container images it stores. Each sync records them from data it already fetches, and container images are measured after a sync that copies something new. Refresh sizes reads all of them from the destination on demand. The Git size a sync records is read before it pulls, so it trails by one sync. Only these mirrors are counted: the destination's own database and search indexes, wikis, files attached to issues and repositories gitea-mirror doesn't manage are not, so its data folder on disk is bigger than the total."
+    "footnote": "Sizes are what the destination reports: Git and LFS together, plus the release assets and container images it stores and the files attached to issues and comments. Each sync records them from data it already fetches, and container images are measured after a sync that copies something new. Refresh sizes reads all of them from the destination on demand, and is the only thing that measures attachments, for repositories that copy uploads. The Git size a sync records is read before it pulls, so it trails by one sync. Only these mirrors are counted: the destination's own database and search indexes, wikis and repositories gitea-mirror doesn't manage are not, so its data folder on disk is bigger than the total.",
+    "issueAttachments": "Issue attachments",
+    "issueAttachmentsDescription": "{percent}% of the total, {count, plural, one {# file} other {# files}}",
+    "columnAttachments": "Attachments",
+    "attachmentCount": "{count, plural, one {# file} other {# files}}"
   },
   "activity": {
     "statusLabel": {

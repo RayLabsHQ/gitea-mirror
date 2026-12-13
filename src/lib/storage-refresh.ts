@@ -9,7 +9,14 @@
  * - repositories that mirror releases get their release listing read;
  * - for owners with a mirror that copies container images, one listing of
  *   the owner's container packages, and the files of the versions that
- *   belong to each such mirror (#679).
+ *   belong to each such mirror (#679);
+ * - repositories that copy uploads get their issues and comments listed, for
+ *   the files attached to them (#776).
+ *
+ * Started from the size limit for copies, a run also removes the copies of
+ * uploads larger than the limit, putting their original links back (#777).
+ * That reads the source only to check each original link still serves the
+ * same file.
  *
  * Runs in the background, one run per user at a time. Progress lives in memory
  * and the storage overview reports it.
@@ -26,6 +33,15 @@ import { getGiteaRepoOwnerAsync } from "./gitea";
 import { resolveMirrorOptionsForRepository } from "./utils/mirror-overrides";
 import { listDestinationOwnerRepositories, listDestinationReleases } from "./destination-listing";
 import { countsAsStorageMirror, destinationSizeColumns, summarizeReleaseAssets } from "./repository-storage";
+import {
+  createLinkCheck,
+  listIssueAttachments,
+  removeCopiesOverLimit,
+  summarizeIssueAttachments,
+  type LinkCheck,
+} from "./issue-attachments";
+import { findSourceForRepository, listSources, sourceAccessToken, type SourceRecord } from "./sources";
+import { DEFAULT_UPLOAD_MAX_SIZE_MB, normalizeUploadMaxSizeMb } from "./utils/upload-settings";
 import {
   containerVersionsForMirror,
   listContainerPackageVersions,
@@ -50,6 +66,23 @@ export interface StorageRefreshProgress {
   failed: number;
   startedAt: string;
   finishedAt: string | null;
+  /** Set when the run also removes the copies of uploads over the size limit (#777). */
+  removal?: CopyRemovalProgress;
+}
+
+export interface CopyRemovalProgress {
+  /** The size limit for copies the run removes above, in MB. */
+  limitMb: number;
+  removed: number;
+  removedBytes: number;
+  /** Over the limit but kept: the original link could not be found. */
+  kept: number;
+  failed: number;
+}
+
+export interface StartStorageRefreshOptions {
+  /** Also remove the copies of uploads larger than the size limit for copies. */
+  removeCopiesOverLimit?: boolean;
 }
 
 /** The destination's answer for one repository, the fields used here. */
@@ -68,6 +101,17 @@ interface Target {
   recorded: boolean;
   releases: boolean;
   images: boolean;
+  /** Copies uploads, so its issues and comments are listed for their attachments. */
+  attachments: boolean;
+}
+
+/** What removing copies needs for the run: the account the mirror writes with, and the limit. */
+interface RemovalContext {
+  account: string;
+  limitBytes: number;
+  progress: CopyRemovalProgress;
+  /** Per repository: a Gitea or Forgejo source's address, and the check for its original links. */
+  forRepository: (repository: Repository) => Promise<{ giteaSource?: string; checkLink: LinkCheck }>;
 }
 
 const runs = new Map<string, StorageRefreshProgress>();
@@ -88,9 +132,17 @@ export type StartStorageRefreshResult =
   | { ok: false; status: number; error: string };
 
 /** Start a run for the user, or report the one already running. */
-export async function startStorageRefresh(userId: string): Promise<StartStorageRefreshResult> {
+export async function startStorageRefresh(
+  userId: string,
+  options: StartStorageRefreshOptions = {}
+): Promise<StartStorageRefreshResult> {
   const previous = runs.get(userId);
-  if (previous?.running) return { ok: true, progress: { ...previous } };
+  if (previous?.running) {
+    if (options.removeCopiesOverLimit && !previous.removal) {
+      return { ok: false, status: 409, error: "Refresh sizes is running. Try again when it ends" };
+    }
+    return { ok: true, progress: { ...previous } };
+  }
 
   // Claimed before the first await so a second click cannot start a twin.
   const progress: StorageRefreshProgress = {
@@ -130,6 +182,15 @@ export async function startStorageRefresh(userId: string): Promise<StartStorageR
       return refuse(400, "Sizes are read from Gitea and Forgejo destinations only");
     }
     config = configRow as unknown as Partial<Config>;
+    if (options.removeCopiesOverLimit) {
+      progress.removal = {
+        limitMb: normalizeUploadMaxSizeMb(configRow.giteaConfig.uploadMaxSizeMb) ?? DEFAULT_UPLOAD_MAX_SIZE_MB,
+        removed: 0,
+        removedBytes: 0,
+        kept: 0,
+        failed: 0,
+      };
+    }
 
     const rows = await db.select().from(repositories).where(eq(repositories.userId, userId));
     targets = (rows as Repository[]).filter((row) =>
@@ -139,6 +200,7 @@ export async function startStorageRefresh(userId: string): Promise<StartStorageR
         destinationSize: row.destinationSize ?? null,
         releaseAssetsSize: row.releaseAssetsSize ?? null,
         containerImagesSize: row.containerImagesSize ?? null,
+        issueAttachmentsSize: row.issueAttachmentsSize ?? null,
       })
     );
   } catch (error) {
@@ -147,7 +209,7 @@ export async function startStorageRefresh(userId: string): Promise<StartStorageR
   }
 
   progress.total = targets.length;
-  const run = measureAll(config, targets, progress)
+  const run = measureAll(config, targets, progress, userId)
     .catch((error) => {
       console.error(
         `[Storage] Refresh sizes stopped for user ${userId}: ${error instanceof Error ? error.message : String(error)}`
@@ -162,6 +224,14 @@ export async function startStorageRefresh(userId: string): Promise<StartStorageR
       console.log(
         `[Storage] Refreshed sizes for user ${userId}: ${progress.measured} measured, ${progress.missing} not found, ${progress.failed} failed`
       );
+      const removal = progress.removal;
+      if (removal) {
+        const line = `[Uploads] Removed ${removal.removed} ${removal.removed === 1 ? "copy" : "copies"} over ${
+          removal.limitMb
+        } MB for user ${userId}, ${removal.kept} kept because the original link could not be found, ${removal.failed} failed`;
+        if (removal.failed > 0) console.warn(line);
+        else console.log(line);
+      }
     });
   inFlight.set(userId, run);
 
@@ -175,19 +245,75 @@ function parseLocation(location: string | null | undefined): { owner: string; na
   return { owner: trimmed.slice(0, slash), name: trimmed.slice(slash + 1) };
 }
 
+/** The account the mirror writes with, the limit, and how to check each repository's original links. */
+async function removalContext(
+  baseUrl: string,
+  token: string,
+  userId: string,
+  progress: CopyRemovalProgress
+): Promise<RemovalContext | null> {
+  const account = await httpGet<{ login?: string }>(`${baseUrl}/api/v1/user`, { Authorization: `token ${token}` }).then(
+    ({ data }) => data?.login?.toLowerCase(),
+    () => undefined
+  );
+  if (!account) {
+    console.warn(
+      "[Uploads] Could not read which account the mirror writes with, so no copies were removed. The destination token needs the read:user scope"
+    );
+    return null;
+  }
+  const sources = await listSources(userId).catch(() => [] as SourceRecord[]);
+  const tokens = new Map<string, Promise<string>>();
+  const sourceToken = (source: SourceRecord) => {
+    let value = tokens.get(source.id);
+    if (!value) {
+      value = sourceAccessToken(source).catch(() => "");
+      tokens.set(source.id, value);
+    }
+    return value;
+  };
+  return {
+    account,
+    limitBytes: progress.limitMb * 1024 * 1024,
+    progress,
+    forRepository: async (repository) => {
+      const source = findSourceForRepository(repository, sources);
+      const giteaSource = source?.provider === "gitea" ? source.url.replace(/\/+$/, "") : undefined;
+      // A private repository's uploads need its token, sent only to its own host.
+      const sourceHost = source ? new URL(giteaSource ?? "https://github.com").host : "";
+      const header =
+        source && repository.isPrivate === true && (source.provider === "github" || giteaSource)
+          ? await sourceToken(source).then((value) => (value ? `token ${value}` : undefined))
+          : undefined;
+      return {
+        giteaSource,
+        checkLink: createLinkCheck({
+          authorization: (url) => (header && new URL(url).host === sourceHost ? header : undefined),
+        }),
+      };
+    },
+  };
+}
+
 async function measureAll(
   config: Partial<Config>,
   rows: Repository[],
-  progress: StorageRefreshProgress
+  progress: StorageRefreshProgress,
+  userId: string
 ): Promise<void> {
   const baseUrl = config.giteaConfig!.url.replace(/\/+$/, "");
   const token = decryptConfigTokens(config as Config).giteaConfig.token;
+  const removal = progress.removal ? await removalContext(baseUrl, token, userId, progress.removal) : null;
 
   // Where each mirror is, or where a sync would look for it.
   const targets: Target[] = [];
   for (const repository of rows) {
     const options = await resolveMirrorOptionsForRepository({ config, repository });
-    const what = { releases: options.mirrorReleases, images: options.mirrorContainerImages };
+    const what = {
+      releases: options.mirrorReleases,
+      images: options.mirrorContainerImages,
+      attachments: options.mirrorMetadata && options.mirrorUploads,
+    };
     const recorded = parseLocation(repository.mirroredLocation);
     if (recorded) {
       targets.push({ repository, ...recorded, recorded: true, ...what });
@@ -239,7 +365,7 @@ async function measureAll(
     targets,
     async (target) => {
       try {
-        const outcome = await measureOne({ baseUrl, token, target, listings, packages });
+        const outcome = await measureOne({ baseUrl, token, target, listings, packages, removal });
         progress[outcome] += 1;
       } catch (error) {
         progress.failed += 1;
@@ -262,12 +388,14 @@ async function measureOne({
   target,
   listings,
   packages,
+  removal,
 }: {
   baseUrl: string;
   token: string;
   target: Target;
   listings: Map<string, Map<string, DestinationRepository>>;
   packages: Map<string, DestinationPackageVersion[]>;
+  removal: RemovalContext | null;
 }): Promise<"measured" | "missing" | "failed"> {
   let info = listings.get(target.owner.toLowerCase())?.get(target.name.toLowerCase()) ?? null;
   if (!info) {
@@ -294,6 +422,8 @@ async function measureOne({
       | "releaseAssetsCount"
       | "containerImagesSize"
       | "containerImagesCount"
+      | "issueAttachmentsSize"
+      | "issueAttachmentsCount"
       | "storageCheckedAt"
     >
   > = { ...destinationSizeColumns(info, now) };
@@ -327,6 +457,43 @@ async function measureOne({
         columns.containerImagesCount = storage.images;
         columns.storageCheckedAt = now;
       }
+    }
+  }
+
+  if (target.attachments) {
+    const repo = info.name || target.name;
+    const listing = await listIssueAttachments({ baseUrl, token, owner, repo });
+    let summary = summarizeIssueAttachments(listing);
+    if (removal) {
+      const { giteaSource, checkLink } = await removal.forRepository(target.repository);
+      const removed = await removeCopiesOverLimit({
+        baseUrl,
+        token,
+        owner,
+        repo,
+        account: removal.account,
+        limitBytes: removal.limitBytes,
+        listing,
+        giteaSource,
+        checkLink,
+      });
+      removal.progress.removed += removed.removed;
+      removal.progress.removedBytes += removed.removedBytes;
+      removal.progress.kept += removed.kept;
+      removal.progress.failed += removed.failed;
+      if (removed.removed > 0) {
+        console.log(
+          `[Uploads] Removed ${removed.removed} ${removed.removed === 1 ? "copy" : "copies"} over ${
+            removal.progress.limitMb
+          } MB from ${owner}/${repo}, putting the original links back`
+        );
+      }
+      summary = { count: summary.count - removed.removed, bytes: summary.bytes - removed.removedBytes };
+    }
+    if (listing.complete) {
+      columns.issueAttachmentsSize = summary.bytes;
+      columns.issueAttachmentsCount = summary.count;
+      columns.storageCheckedAt = now;
     }
   }
 

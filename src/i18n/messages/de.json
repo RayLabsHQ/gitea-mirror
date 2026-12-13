@@ -555,7 +555,16 @@
         "uploadsOnDescription": "In das Issue oder den Kommentar auf {destination} kopiert, in dem sie vorkommen, der dann auf die Kopie verlinkt",
         "uploadsOffDescription": "Bilder und Dateien, die in Issues, Pull Requests, Diskussionen und Hinweisen hochgeladen wurden, bleiben auf der Quelle",
         "largestFile": "Größte Datei (MB)",
-        "uploadsHelp": "Größere Uploads behalten ihren ursprünglichen Link."
+        "uploadsHelp": "Größere Uploads behalten ihren ursprünglichen Link.",
+        "removeCopies": "Kopien über {limit} MB entfernen",
+        "removeCopiesRunning": "Kopien werden entfernt, {done} von {total}",
+        "removeCopiesTitle": "Kopien über {limit} MB entfernen?",
+        "removeCopiesDescription": "Kopien von Uploads, die größer als {limit} MB sind, werden aus den Issues und Kommentaren auf {destination} gelöscht, und der Text verlinkt wieder das Original.",
+        "removeCopiesKept": "Eine Kopie bleibt, wenn ihr Original nicht mehr antwortet oder ihr Name den ursprünglichen Link nicht enthält, wie bei älteren GitHub-Bildern und GitLab-Uploads. Die Größen auf der Speicherseite werden ebenfalls aktualisiert.",
+        "removeCopiesConfirm": "Kopien entfernen",
+        "removeCopiesStarted": "Kopien über {limit} MB werden entfernt",
+        "removeCopiesFailed": "Das Entfernen der Kopien konnte nicht gestartet werden",
+        "removeCopiesResult": "{removed, plural, one {# Kopie} other {# Kopien}} entfernt ({size}){kept, plural, =0 {} other {, # behalten, deren Original nicht gefunden wurde}}{failed, plural, =0 {} other {, # fehlgeschlagen und behalten}}"
       }
     },
     "tabs": {
@@ -1482,7 +1491,11 @@
     "releaseHeavyLabel": "Release-Assets belegen den Großteil dieses Repositorys",
     "releaseHeavyTooltip": "Release-Assets machen {percent} % dieses Repositorys aus. Ein niedrigeres Release-Limit in seinen Mirror-Optionen entfernt bei der nächsten Synchronisierung die ältesten Releases.",
     "imageCount": "{count, plural, one {# Image} other {# Images}}",
-    "footnote": "Die Größen sind das, was das Ziel meldet: Git und LFS zusammen, dazu die Release-Assets und Container-Images, die es speichert. Jede Synchronisierung erfasst sie aus Daten, die sie ohnehin abruft, und Container-Images werden nach einer Synchronisierung gemessen, die etwas Neues kopiert. „Größen aktualisieren“ liest sie alle bei Bedarf vom Ziel. Die Git-Größe, die eine Synchronisierung erfasst, wird vor dem Pull gelesen und hinkt daher eine Synchronisierung hinterher. Gezählt werden nur diese Mirrors: die eigene Datenbank und die Suchindizes des Ziels, Wikis, an Issues angehängte Dateien und Repositories, die gitea-mirror nicht verwaltet, gehören nicht dazu, daher ist sein Datenordner auf der Festplatte größer als die Gesamtsumme."
+    "footnote": "Die Größen sind das, was das Ziel meldet: Git und LFS zusammen, dazu die Release-Assets und Container-Images, die es speichert, und die an Issues und Kommentare angehängten Dateien. Jede Synchronisierung erfasst sie aus Daten, die sie ohnehin abruft, und Container-Images werden nach einer Synchronisierung gemessen, die etwas Neues kopiert. „Größen aktualisieren“ liest sie alle bei Bedarf vom Ziel und misst als Einziges die Anhänge, für Repositories, die Uploads kopieren. Die Git-Größe, die eine Synchronisierung erfasst, wird vor dem Pull gelesen und hinkt daher eine Synchronisierung hinterher. Gezählt werden nur diese Mirrors: die eigene Datenbank und die Suchindizes des Ziels, Wikis und Repositories, die gitea-mirror nicht verwaltet, gehören nicht dazu, daher ist sein Datenordner auf der Festplatte größer als die Gesamtsumme.",
+    "issueAttachments": "Issue-Anhänge",
+    "issueAttachmentsDescription": "{percent} % der Gesamtmenge, {count, plural, one {# Datei} other {# Dateien}}",
+    "columnAttachments": "Anhänge",
+    "attachmentCount": "{count, plural, one {# Datei} other {# Dateien}}"
   },
   "activity": {
     "statusLabel": {
