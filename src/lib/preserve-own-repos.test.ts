@@ -106,3 +106,27 @@ describe.skipIf(!isolated)("Preserve Structure with your own repositories (#752)
     expect(gitea.resolveDestinationOwner({ config: cfg, repository: repo("zwimer/foo") })).toBe("zwimer");
   });
 });
+
+describe.skipIf(!isolated)("Preserve Structure with a Git URL source (#764)", () => {
+  const gist = (fullName: string, repoOwner: string) =>
+    repo(fullName, {
+      owner: repoOwner,
+      sourceProvider: "git",
+      sourceUrl: "https://gist.github.com",
+    } as Partial<Repository>);
+
+  test("a repository in a folder keeps the folder as its owner", () => {
+    // The source has no account, so its username is empty.
+    expect(owner(config(), gist("frankrolf/705464bc", "frankrolf"), "")).toBe("frankrolf");
+    expect(owner(config(), gist("frankrolf/705464bc", "frankrolf"))).toBe("frankrolf");
+  });
+
+  test("one at the root of the host stays with the destination account", () => {
+    expect(owner(config(), gist("gist.github.com/705464bc", "gist.github.com"), "")).toBe("mirror-bot");
+  });
+
+  test("the other strategies are unchanged", () => {
+    expect(owner(config({ mirrorStrategy: "flat-user" }), gist("frankrolf/705464bc", "frankrolf"), "")).toBe("mirror-bot");
+    expect(owner(config({ mirrorStrategy: "single-org" }), gist("frankrolf/705464bc", "frankrolf"), "")).toBe("github-mirrors");
+  });
+});

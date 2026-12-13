@@ -48,7 +48,7 @@ What to expect:
 - Cleanup never treats these repositories as deleted upstream.
 - Force push detection is not available. For protection against rewritten history, use the **Always Backup** snapshot strategy; see [Force-push protection](/docs/force-push-protection/).
 - Only http and https URLs work. SSH remotes are not supported.
-- The folder a repository sits in is used as its owner, so `https://git.example.org/team/project.git` is owned by `team`. A repository at the root of the host is owned by the host name.
+- The folder a repository sits in is used as its owner, so `https://git.example.org/team/project.git` is owned by `team`. Under the **Preserve** strategy its mirror goes to an organization with that name, the way someone else's GitHub repository does; a gist added as `https://gist.github.com/<user>/<id>` lands under `<user>`. A repository at the root of the host is owned by the host name, and its mirror goes to your account.
 
 ## Tokens
 
