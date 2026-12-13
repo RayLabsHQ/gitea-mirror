@@ -27,7 +27,7 @@ import {
 } from "./source-providers";
 import { GiteaSourceProvider } from "./source-providers/gitea-source";
 import { GiteeSourceProvider } from "./source-providers/gitee-source";
-import { SOURCE_PROVIDER_LABELS, normalizeSourceProviderKind, sourceKindSupportsIssues } from "./source-providers/kinds";
+import { SOURCE_PROVIDER_LABELS, getRepositorySource, normalizeSourceProviderKind, sourceKindSupportsIssues } from "./source-providers/kinds";
 import type { SourceConnection, SourceRelease } from "./source-providers/types";
 import {
   decryptSourceToken,
@@ -286,6 +286,27 @@ export const getOrganizationConfig = async ({
 };
 
 /**
+ * True for a repository of a Git URL source that sits in a folder, like
+ * `gist.github.com/<user>/<id>`. Such a source has no account of its own, so
+ * none of its repositories is the user's own, and preserve keeps the folder
+ * as the owner (#764). One at the root of the host has only the host name
+ * standing in for an owner, and stays with the default owner.
+ */
+export function isGitUrlRepositoryInFolder(
+  repository: Pick<Repository, "owner" | "sourceProvider" | "sourceUrl">
+): boolean {
+  const source = getRepositorySource(repository);
+  if (source.provider !== "git") return false;
+  const owner = repository.owner.trim().toLowerCase();
+  if (!owner) return false;
+  try {
+    return owner !== new URL(source.url).hostname.toLowerCase();
+  } catch {
+    return true;
+  }
+}
+
+/**
  * Enhanced async version of getGiteaRepoOwner that supports organization overrides
  */
 export const getGiteaRepoOwnerAsync = async ({
@@ -404,6 +425,7 @@ export const getGiteaRepoOwner = ({
       if (
         normalizedRepoOwner &&
         (config.githubConfig.ownReposInOrg === true ||
+          isGitUrlRepositoryInFolder(repository) ||
           (configuredGitHubOwner && normalizedRepoOwner !== configuredGitHubOwner))
       ) {
         return repository.owner;
@@ -1210,13 +1232,15 @@ export const mirrorGithubRepoToGitea = async ({
       .toLowerCase();
     const normalizedRepoOwner = repository.owner.trim().toLowerCase();
     // A personal repository that keeps its owner's name in preserve mode:
-    // someone else's, or the source account's own with ownReposInOrg (#752).
+    // someone else's, the source account's own with ownReposInOrg (#752), or
+    // one in a folder of a Git URL source (#764).
     const isExternalPersonalRepoInPreserveMode =
       mirrorStrategy === "preserve" &&
       !repository.organization &&
       !usesStarredDestination(repository, config.githubConfig.starredReposMode) &&
       normalizedRepoOwner !== "" &&
       (config.githubConfig.ownReposInOrg === true ||
+        isGitUrlRepositoryInFolder(repository) ||
         (configuredGitHubOwner !== "" && normalizedRepoOwner !== configuredGitHubOwner));
 
     // Determine the actual repository name to use (handle duplicates for starred repos)

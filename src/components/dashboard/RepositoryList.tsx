@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { GitFork } from "lucide-react";
 import { SiGithub } from "react-icons/si";
 import type { Repository } from "@/lib/db/schema";
-import { buildGiteaWebUrl } from "@/lib/gitea-url";
+import { repositoryDestinationLink } from "@/lib/gitea-url";
 import { useGiteaConfig } from "@/hooks/useGiteaConfig";
 import { withBase } from "@/lib/base-path";
 import { useTranslations } from "use-intl";
@@ -20,29 +20,21 @@ export function RepositoryList({ repositories }: RepositoryListProps) {
   const tStatus = useTranslations("status");
   const { giteaConfig } = useGiteaConfig();
 
-  const destination = destinationInfo(giteaConfig);
-
-  // Helper function to construct the destination repository URL
-  const getGiteaRepoUrl = (repository: Repository): string | null => {
-    // Only provide links for repositories that have been or are being mirrored
+  // The repository's page on the destination its mirror is on, with that
+  // destination's icon and name. Only repositories that have been or are
+  // being mirrored have one.
+  const getDestinationLink = (repository: Repository) => {
     const validStatuses = ['mirroring', 'mirrored', 'syncing', 'synced', 'archived'];
-    if (!validStatuses.includes(repository.status)) {
-      return null;
-    }
-
-    // Use mirroredLocation if available, otherwise construct from repository data
-    let repoPath: string;
-    if (repository.mirroredLocation) {
-      repoPath = repository.mirroredLocation;
-    } else {
-      // Fallback: construct the path based on repository data
-      // If repository has organization and preserveOrgStructure would be true, use org
-      // Otherwise use the repository owner
-      const owner = repository.organization || repository.owner;
-      repoPath = `${owner}/${repository.name}`;
-    }
-
-    return buildGiteaWebUrl(giteaConfig, repoPath);
+    const owner = repository.organization || repository.owner;
+    const link = repositoryDestinationLink(
+      repository,
+      giteaConfig,
+      repository.mirroredLocation || `${owner}/${repository.name}`
+    );
+    return {
+      ...destinationInfo({ provider: link.provider }),
+      url: validStatuses.includes(repository.status) ? link.url : null,
+    };
   };
 
   return (
@@ -111,15 +103,15 @@ export function RepositoryList({ repositories }: RepositoryListProps) {
 
                 <div className="flex items-center gap-1 flex-shrink-0">
                   {(() => {
-                    const giteaUrl = getGiteaRepoUrl(repo);
+                    const destination = getDestinationLink(repo);
 
                     // Same rule as the Repositories page: a repository that is
                     // being mirrored, syncing or archived already has a page
                     // on the destination (#512).
-                    return giteaUrl ? (
+                    return destination.url ? (
                       <Button variant="ghost" size="icon" className="h-8 w-8" asChild>
                         <a
-                          href={giteaUrl}
+                          href={destination.url}
                           target="_blank"
                           rel="noopener noreferrer"
                           title={t("viewOn", { platform: destination.label })}

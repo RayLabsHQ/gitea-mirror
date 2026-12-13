@@ -17,7 +17,7 @@ import { SiGithub } from "react-icons/si";
 import type { MirrorOverrides, Repository } from "@/lib/db/schema";
 import { Button } from "@/components/ui/button";
 import { cn, formatLastSyncTime } from "@/lib/utils";
-import { buildGiteaWebUrl } from "@/lib/gitea-url";
+import { repositoryDestinationLink } from "@/lib/gitea-url";
 import type { FilterParams } from "@/types/filter";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useGiteaConfig } from "@/hooks/useGiteaConfig";
@@ -354,25 +354,26 @@ export default function RepositoryTable({
   // The configured destination: drives the icon, label and tooltips of the target links.
   const destination = destinationInfo(giteaConfig);
 
-  // Helper function to construct the destination repository URL
-  const getGiteaRepoUrl = (repository: Repository): string | null => {
-    // Only provide links for repositories that have been or are being mirrored
+  // The repository's page on the destination its mirror is on, with that
+  // destination's icon and name. Only repositories that have been or are
+  // being mirrored have one.
+  const getDestinationLink = (repository: Repository): DestinationLink => {
     const validStatuses = ['mirroring', 'mirrored', 'syncing', 'synced', 'archived'];
-    if (!validStatuses.includes(repository.status)) {
-      return null;
-    }
-
-    // Use mirroredLocation if available, otherwise construct from repository data
-    let repoPath: string;
-    if (repository.mirroredLocation) {
-      repoPath = repository.mirroredLocation;
-    } else {
-      // Fallback: construct the path based on repository data
-      const owner = repository.organization || repository.owner;
-      repoPath = `${owner}/${repository.name}`;
-    }
-
-    return buildGiteaWebUrl(giteaConfig, repoPath);
+    // Before the mirror records its location, the owner the mirror resolves
+    // to stands in for it (#764).
+    const owner =
+      (repository.id ? destinationOwners?.[repository.id] : undefined) ||
+      repository.organization ||
+      repository.owner;
+    const link = repositoryDestinationLink(
+      repository,
+      giteaConfig,
+      repository.mirroredLocation || `${owner}/${repository.name}`
+    );
+    return {
+      ...destinationInfo({ provider: link.provider }),
+      url: validStatuses.includes(repository.status) ? link.url : null,
+    };
   };
 
   const hasAnyFilter = [
@@ -586,7 +587,7 @@ export default function RepositoryTable({
   const rowContext: RepositoryRowContext = {
     giteaConfig,
     destination,
-    getGiteaRepoUrl,
+    getDestinationLink,
     onSelect: handleSelectRepo,
     onShiftSelect: handleShiftRangeSelect,
     onUpdateDestination: handleUpdateDestination,
@@ -609,7 +610,7 @@ export default function RepositoryTable({
     const queued = Boolean(repo.id && queuedIds.has(repo.id));
     const shownStatus = displayStatus(repo.status, queued);
     const isSelected = repo.id ? selectedRepoIds.has(repo.id) : false;
-    const giteaUrl = getGiteaRepoUrl(repo);
+    const destinationLink = getDestinationLink(repo);
 
     return (
       <Card>
@@ -832,23 +833,23 @@ export default function RepositoryTable({
                     <span className="text-xs">{repositorySourceInfo(repo).label}</span>
                   </a>
                 </Button>
-                {giteaUrl ? (
+                {destinationLink.url ? (
                   <Button variant="outline" size="default" className="flex-1 h-10 min-w-0" asChild>
                     <a
-                      href={giteaUrl}
+                      href={destinationLink.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      title={t("viewOn", { platform: destination.label })}
+                      title={t("viewOn", { platform: destinationLink.label })}
                       className="flex items-center justify-center gap-2"
                     >
-                      <DestinationIcon provider={destination.provider} className="h-4 w-4 flex-shrink-0" />
-                      <span className="text-xs">{destination.label}</span>
+                      <DestinationIcon provider={destinationLink.provider} className="h-4 w-4 flex-shrink-0" />
+                      <span className="text-xs">{destinationLink.label}</span>
                     </a>
                   </Button>
                 ) : (
                   <Button variant="outline" size="default" disabled className="flex-1 h-10 min-w-0">
-                    <DestinationIcon provider={destination.provider} className="h-4 w-4" />
-                    <span className="text-xs ml-2">{destination.label}</span>
+                    <DestinationIcon provider={destinationLink.provider} className="h-4 w-4" />
+                    <span className="text-xs ml-2">{destinationLink.label}</span>
                   </Button>
                 )}
               </div>
@@ -1168,10 +1169,13 @@ export default function RepositoryTable({
   );
 }
 
+/** A repository's link to its mirror, and the destination that mirror is on. */
+type DestinationLink = ReturnType<typeof destinationInfo> & { url: string | null };
+
 type RepositoryRowContext = {
   giteaConfig: ReturnType<typeof useGiteaConfig>["giteaConfig"];
   destination: ReturnType<typeof destinationInfo>;
-  getGiteaRepoUrl: (repository: Repository) => string | null;
+  getDestinationLink: (repository: Repository) => DestinationLink;
   onSelect: (repoId: string, checked: boolean, index: number) => void;
   onShiftSelect: (index: number) => void;
   onUpdateDestination: (
@@ -1406,11 +1410,11 @@ const RepositoryTableRow = memo(function RepositoryTableRow({
         {/* Links */}
         <div className="h-full p-3 flex items-center justify-center gap-x-2 flex-[0.8]">
           {(() => {
-            const giteaUrl = context.getGiteaRepoUrl(repo);
+            const link = context.getDestinationLink(repo);
 
             // Determine tooltip based on status and configuration
             let tooltip: string;
-            const destination = context.destination.label;
+            const destination = link.label;
             if (!context.giteaConfig?.url) {
               tooltip = t("destinationNotConfigured", { destination });
             } else if (repo.status === 'imported') {
@@ -1419,26 +1423,26 @@ const RepositoryTableRow = memo(function RepositoryTableRow({
               tooltip = t("mirroringFailed");
             } else if (repo.status === 'mirroring') {
               tooltip = t("beingMirrored", { destination });
-            } else if (giteaUrl) {
+            } else if (link.url) {
               tooltip = t("viewOn", { platform: destination });
             } else {
               tooltip = t("destinationUnavailable", { destination });
             }
 
-            return giteaUrl ? (
+            return link.url ? (
               <Button variant="ghost" size="icon" asChild>
                 <a
-                  href={giteaUrl}
+                  href={link.url}
                   target="_blank"
                   rel="noopener noreferrer"
                   title={tooltip}
                 >
-                  <DestinationIcon provider={context.destination.provider} className="h-4 w-4" />
+                  <DestinationIcon provider={link.provider} className="h-4 w-4" />
                 </a>
               </Button>
             ) : (
               <Button variant="ghost" size="icon" disabled title={tooltip}>
-                <DestinationIcon provider={context.destination.provider} className="h-4 w-4" />
+                <DestinationIcon provider={link.provider} className="h-4 w-4" />
               </Button>
             );
           })()}
