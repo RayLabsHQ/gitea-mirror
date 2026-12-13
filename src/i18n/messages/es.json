@@ -1847,7 +1847,17 @@
         "updatedDesc": "Actualizados recientemente",
         "updatedAsc": "Actualizados hace más tiempo",
         "nameAsc": "Nombre (A-Z)",
-        "nameDesc": "Nombre (Z-A)"
+        "nameDesc": "Nombre (Z-A)",
+        "mirroredDesc": "Replicados recientemente",
+        "mirroredAsc": "Replicados hace más tiempo",
+        "ownerAsc": "Propietario (A-Z)",
+        "ownerDesc": "Propietario (Z-A)",
+        "organizationAsc": "Organización (A-Z)",
+        "organizationDesc": "Organización (Z-A)",
+        "statusAsc": "Estado",
+        "statusDesc": "Estado (invertido)",
+        "sourceAsc": "Origen (A-Z)",
+        "sourceDesc": "Origen (Z-A)"
       }
     },
     "actions": {
@@ -1907,7 +1917,8 @@
       "mirrorOptionsUpdateFailed": "No se pudieron actualizar las opciones de réplica",
       "moveFailed": "No se pudo mover la réplica",
       "destinationUpdated": "Destino actualizado",
-      "updateFailed": "No se pudo actualizar el repositorio"
+      "updateFailed": "No se pudo actualizar el repositorio",
+      "sortBySource": "Ordenar por origen"
     },
     "add": {
       "title": "Añadir repositorio",

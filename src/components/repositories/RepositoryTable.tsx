@@ -1,6 +1,7 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslations } from "use-intl";
 import { SourceIcon, repositorySourceInfo } from "@/components/source/SourceIcon";
+import { getRepositorySource } from "@/lib/source-providers/kinds";
 import { DestinationIcon, destinationInfo } from "@/components/destination/DestinationIcon";
 import {
   getCoreRowModel,
@@ -9,10 +10,11 @@ import {
   useReactTable,
   type ColumnDef,
   type ColumnFiltersState,
+  type SortingFn,
   type SortingState,
 } from "@tanstack/react-table";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { Container, FlipHorizontal, GitFork, MoreVertical, RefreshCw, RotateCcw, Star, Lock, Ban, Check, ChevronDown, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronsUpDown, Container, FlipHorizontal, GitFork, MoreVertical, RefreshCw, RotateCcw, Star, Lock, Ban, Check, ChevronDown, SlidersHorizontal, Trash2, X } from "lucide-react";
 import { SiGithub } from "react-icons/si";
 import type { MirrorOverrides, Repository } from "@/lib/db/schema";
 import { Button } from "@/components/ui/button";
@@ -85,9 +87,65 @@ export const REPOSITORY_SORT_OPTIONS = [
   { value: "imported-asc", labelKey: "importedAsc" },
   { value: "updated-desc", labelKey: "updatedDesc" },
   { value: "updated-asc", labelKey: "updatedAsc" },
+  { value: "mirrored-desc", labelKey: "mirroredDesc" },
+  { value: "mirrored-asc", labelKey: "mirroredAsc" },
   { value: "name-asc", labelKey: "nameAsc" },
   { value: "name-desc", labelKey: "nameDesc" },
+  { value: "owner-asc", labelKey: "ownerAsc" },
+  { value: "owner-desc", labelKey: "ownerDesc" },
+  { value: "organization-asc", labelKey: "organizationAsc" },
+  { value: "organization-desc", labelKey: "organizationDesc" },
+  { value: "status-asc", labelKey: "statusAsc" },
+  { value: "status-desc", labelKey: "statusDesc" },
+  { value: "source-asc", labelKey: "sourceAsc" },
+  { value: "source-desc", labelKey: "sourceDesc" },
 ] as const;
+
+/**
+ * What each sort orders by: the table column, and whether the first click
+ * on its header puts the newest first. The sort is kept in the URL as
+ * `<field>-asc` or `<field>-desc` (#773).
+ */
+const SORT_FIELDS = {
+  imported: { column: "importedAt", descFirst: true },
+  updated: { column: "updatedAt", descFirst: true },
+  mirrored: { column: "lastMirrored", descFirst: true },
+  name: { column: "name", descFirst: false },
+  owner: { column: "owner", descFirst: false },
+  organization: { column: "destinationOrganization", descFirst: false },
+  status: { column: "status", descFirst: false },
+  source: { column: "source", descFirst: false },
+} as const;
+
+type SortField = keyof typeof SORT_FIELDS;
+
+function parseSort(sort: string | undefined): { field: SortField; desc: boolean } {
+  const match = /^([a-z]+)-(asc|desc)$/.exec(sort ?? "");
+  if (match && Object.hasOwn(SORT_FIELDS, match[1])) {
+    return { field: match[1] as SortField, desc: match[2] === "desc" };
+  }
+  return { field: "imported", desc: true };
+}
+
+/** Text sorts ignore case and read numbers as numbers, so repo2 comes before repo10. */
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+const sortText: SortingFn<Repository> = (a, b, columnId) =>
+  collator.compare(a.getValue<string>(columnId), b.getValue<string>(columnId));
+
+/** Host of the source a repository came from, so each host's repositories sort together. */
+function sourceHost(repository: Repository): string {
+  try {
+    return new URL(getRepositorySource(repository).url).host.toLowerCase();
+  } catch {
+    return "";
+  }
+}
+
+/** Statuses sort in the order the Status filter lists them. */
+function statusRank(status: string): number {
+  const index = REPOSITORY_FILTER_STATUSES.indexOf(status);
+  return index === -1 ? REPOSITORY_FILTER_STATUSES.length : index;
+}
 
 interface RepositoryTableProps {
   repositories: Repository[];
@@ -152,21 +210,14 @@ function getTimestamp(value: Date | string | null | undefined): number {
 }
 
 function getTableSorting(sortOrder: string | undefined): SortingState {
-  switch (sortOrder ?? "imported-desc") {
-    case "imported-asc":
-      return [{ id: "importedAt", desc: false }];
-    case "updated-desc":
-      return [{ id: "updatedAt", desc: true }];
-    case "updated-asc":
-      return [{ id: "updatedAt", desc: false }];
-    case "name-asc":
-      return [{ id: "fullName", desc: false }];
-    case "name-desc":
-      return [{ id: "fullName", desc: true }];
-    case "imported-desc":
-    default:
-      return [{ id: "importedAt", desc: true }];
-  }
+  const { field, desc } = parseSort(sortOrder);
+  const column = SORT_FIELDS[field].column;
+  // Rows that tie, such as one owner's repositories, follow by name.
+  const ties = [
+    { id: "name", desc: false },
+    { id: "fullName", desc: false },
+  ].filter((tie) => tie.id !== column);
+  return [{ id: column, desc }, ...ties];
 }
 
 export default function RepositoryTable({
@@ -430,11 +481,20 @@ export default function RepositoryTable({
       {
         id: "fullName",
         accessorFn: (row) => row.fullName,
+        sortingFn: sortText,
+      },
+      {
+        id: "name",
+        accessorFn: (row) => row.name,
+        sortingFn: sortText,
+        enableGlobalFilter: false,
+        enableColumnFilter: false,
       },
       {
         id: "owner",
         accessorFn: (row) => row.owner,
         filterFn: "equalsString",
+        sortingFn: sortText,
       },
       {
         id: "organization",
@@ -446,6 +506,7 @@ export default function RepositoryTable({
         accessorFn: (row) =>
           row.id ? destinationOwners?.[row.id] ?? "" : "",
         filterFn: "equalsString",
+        sortingFn: sortText,
         enableGlobalFilter: false,
       },
       {
@@ -454,6 +515,8 @@ export default function RepositoryTable({
         accessorFn: (row) => displayStatus(row.status, Boolean(row.id && queuedIds.has(row.id))),
         // Any of the picked statuses (#580).
         filterFn: (row, columnId, value: string[]) => matchesStatusFilter(row.getValue<string>(columnId), value),
+        sortingFn: (a, b, columnId) =>
+          statusRank(a.getValue<string>(columnId)) - statusRank(b.getValue<string>(columnId)),
       },
       {
         id: "hasOverrides",
@@ -472,6 +535,21 @@ export default function RepositoryTable({
       {
         id: "updatedAt",
         accessorFn: (row) => getTimestamp(row.updatedAt),
+        enableGlobalFilter: false,
+        enableColumnFilter: false,
+      },
+      {
+        id: "lastMirrored",
+        accessorFn: (row) => getTimestamp(row.lastMirrored),
+        enableGlobalFilter: false,
+        enableColumnFilter: false,
+      },
+      {
+        // The source's host: GitLab, each Gitea host and GitHub each sit
+        // together (#773).
+        id: "source",
+        accessorFn: (row) => sourceHost(row),
+        sortingFn: sortText,
         enableGlobalFilter: false,
         enableColumnFilter: false,
       },
@@ -860,6 +938,43 @@ export default function RepositoryTable({
     );
   };
 
+  // Clicking a header sorts by it, and clicking it again reverses the
+  // order. The Sort menu shows the same choice (#773).
+  const currentSort = parseSort(filter.sort);
+  const handleSort = (field: SortField) => {
+    const desc = currentSort.field === field ? !currentSort.desc : SORT_FIELDS[field].descFirst;
+    setFilter({ ...filter, sort: `${field}-${desc ? "desc" : "asc"}` });
+  };
+  const headerCells = (
+    <>
+      <SortHeader field="name" sort={currentSort} onSort={handleSort} className="px-0 flex-[2.3]">
+        {t("columns.repository")}
+      </SortHeader>
+      <SortHeader field="owner" sort={currentSort} onSort={handleSort} className="flex-[1]">
+        {t("columns.owner")}
+      </SortHeader>
+      <SortHeader field="organization" sort={currentSort} onSort={handleSort} className="flex-[1]">
+        {t("columns.organization")}
+      </SortHeader>
+      <SortHeader field="mirrored" sort={currentSort} onSort={handleSort} className="flex-[1]">
+        {t("columns.lastMirrored")}
+      </SortHeader>
+      <SortHeader field="status" sort={currentSort} onSort={handleSort} className="flex-[1]">
+        {t("columns.status")}
+      </SortHeader>
+      <div className="h-full p-3 text-sm font-medium flex-[1]">{t("columns.actions")}</div>
+      <SortHeader
+        field="source"
+        sort={currentSort}
+        onSort={handleSort}
+        title={t("sortBySource")}
+        className="flex-[0.8] text-center"
+      >
+        {t("columns.links")}
+      </SortHeader>
+    </>
+  );
+
   /* Sits above the table in both the loading and loaded states so the
      controls do not appear and disappear as data arrives. */
   const filterRow = (
@@ -994,23 +1109,7 @@ export default function RepositoryTable({
             <div className="h-full p-3 flex items-center justify-center flex-[0.3]">
               <Skeleton className="h-4 w-4" />
             </div>
-            <div className="h-full py-3 text-sm font-medium flex-[2.3]">
-              {t("columns.repository")}
-            </div>
-            <div className="h-full p-3 text-sm font-medium flex-[1]">{t("columns.owner")}</div>
-            <div className="h-full p-3 text-sm font-medium flex-[1]">
-              {t("columns.organization")}
-            </div>
-            <div className="h-full p-3 text-sm font-medium flex-[1]">
-              {t("columns.lastMirrored")}
-            </div>
-            <div className="h-full p-3 text-sm font-medium flex-[1]">{t("columns.status")}</div>
-            <div className="h-full p-3 text-sm font-medium flex-[1]">
-              {t("columns.actions")}
-            </div>
-            <div className="h-full p-3 text-sm font-medium flex-[0.8] text-center">
-              {t("columns.links")}
-            </div>
+            {headerCells}
           </div>
 
           {Array.from({ length: 5 }).map((_, i) => (
@@ -1110,23 +1209,7 @@ export default function RepositoryTable({
                   aria-label={t("selectAllAria")}
                 />
               </div>
-              <div className="h-full py-3 text-sm font-medium flex-[2.3]">
-                {t("columns.repository")}
-              </div>
-              <div className="h-full p-3 text-sm font-medium flex-[1]">{t("columns.owner")}</div>
-              <div className="h-full p-3 text-sm font-medium flex-[1]">
-                {t("columns.organization")}
-              </div>
-              <div className="h-full p-3 text-sm font-medium flex-[1]">
-                {t("columns.lastMirrored")}
-              </div>
-              <div className="h-full p-3 text-sm font-medium flex-[1]">{t("columns.status")}</div>
-              <div className="h-full p-3 text-sm font-medium flex-[1]">
-                {t("columns.actions")}
-              </div>
-              <div className="h-full p-3 text-sm font-medium flex-[0.8] text-center">
-                {t("columns.links")}
-              </div>
+              {headerCells}
             </div>
 
             <RepositoryTableRows
@@ -1165,6 +1248,47 @@ export default function RepositoryTable({
           }
         }}
       />
+    </div>
+  );
+}
+
+/** A column header that sorts the table by its field; a second click reverses it (#773). */
+function SortHeader({
+  field,
+  sort,
+  onSort,
+  title,
+  className,
+  children,
+}: {
+  field: SortField;
+  sort: { field: SortField; desc: boolean };
+  onSort: (field: SortField) => void;
+  title?: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  const active = sort.field === field;
+  const Icon = active ? (sort.desc ? ArrowDown : ArrowUp) : ChevronsUpDown;
+  return (
+    <div className={cn("h-full p-3 text-sm font-medium", className)}>
+      <button
+        type="button"
+        onClick={() => onSort(field)}
+        title={title}
+        className="group -mx-1 inline-flex cursor-pointer items-center gap-1 rounded-sm px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        {children}
+        <Icon
+          aria-hidden
+          className={cn(
+            "h-3.5 w-3.5 shrink-0",
+            active
+              ? "text-foreground"
+              : "text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"
+          )}
+        />
+      </button>
     </div>
   );
 }

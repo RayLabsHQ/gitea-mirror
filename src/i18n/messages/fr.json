@@ -1847,7 +1847,17 @@
         "updatedDesc": "Mis à jour récemment",
         "updatedAsc": "Mis à jour il y a longtemps",
         "nameAsc": "Nom (A-Z)",
-        "nameDesc": "Nom (Z-A)"
+        "nameDesc": "Nom (Z-A)",
+        "mirroredDesc": "Mis en miroir récemment",
+        "mirroredAsc": "Mis en miroir il y a longtemps",
+        "ownerAsc": "Propriétaire (A-Z)",
+        "ownerDesc": "Propriétaire (Z-A)",
+        "organizationAsc": "Organisation (A-Z)",
+        "organizationDesc": "Organisation (Z-A)",
+        "statusAsc": "Statut",
+        "statusDesc": "Statut (inversé)",
+        "sourceAsc": "Source (A-Z)",
+        "sourceDesc": "Source (Z-A)"
       }
     },
     "actions": {
@@ -1907,7 +1917,8 @@
       "mirrorOptionsUpdateFailed": "Échec de la mise à jour des options de miroir",
       "moveFailed": "Échec du déplacement du miroir",
       "destinationUpdated": "Destination mise à jour",
-      "updateFailed": "Échec de la mise à jour du dépôt"
+      "updateFailed": "Échec de la mise à jour du dépôt",
+      "sortBySource": "Trier par source"
     },
     "add": {
       "title": "Ajouter un dépôt",

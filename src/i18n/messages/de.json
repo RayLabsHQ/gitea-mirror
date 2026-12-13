@@ -1847,7 +1847,17 @@
         "updatedDesc": "Zuletzt aktualisiert",
         "updatedAsc": "Am längsten nicht aktualisiert",
         "nameAsc": "Name (A-Z)",
-        "nameDesc": "Name (Z-A)"
+        "nameDesc": "Name (Z-A)",
+        "mirroredDesc": "Zuletzt gespiegelt",
+        "mirroredAsc": "Am längsten nicht gespiegelt",
+        "ownerAsc": "Besitzer (A-Z)",
+        "ownerDesc": "Besitzer (Z-A)",
+        "organizationAsc": "Organisation (A-Z)",
+        "organizationDesc": "Organisation (Z-A)",
+        "statusAsc": "Status",
+        "statusDesc": "Status (umgekehrt)",
+        "sourceAsc": "Quelle (A-Z)",
+        "sourceDesc": "Quelle (Z-A)"
       }
     },
     "actions": {
@@ -1907,7 +1917,8 @@
       "mirrorOptionsUpdateFailed": "Mirror-Optionen konnten nicht aktualisiert werden",
       "moveFailed": "Mirror konnte nicht verschoben werden",
       "destinationUpdated": "Ziel aktualisiert",
-      "updateFailed": "Repository konnte nicht aktualisiert werden"
+      "updateFailed": "Repository konnte nicht aktualisiert werden",
+      "sortBySource": "Nach Quelle sortieren"
     },
     "add": {
       "title": "Repository hinzufügen",

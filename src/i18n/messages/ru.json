@@ -1847,7 +1847,17 @@
         "updatedDesc": "Недавно обновлённые",
         "updatedAsc": "Давно обновлённые",
         "nameAsc": "Имя (A-Z)",
-        "nameDesc": "Имя (Z-A)"
+        "nameDesc": "Имя (Z-A)",
+        "mirroredDesc": "Недавно зеркалированные",
+        "mirroredAsc": "Давно зеркалированные",
+        "ownerAsc": "Владелец (A-Z)",
+        "ownerDesc": "Владелец (Z-A)",
+        "organizationAsc": "Организация (A-Z)",
+        "organizationDesc": "Организация (Z-A)",
+        "statusAsc": "Статус",
+        "statusDesc": "Статус (в обратном порядке)",
+        "sourceAsc": "Источник (A-Z)",
+        "sourceDesc": "Источник (Z-A)"
       }
     },
     "actions": {
@@ -1907,7 +1917,8 @@
       "mirrorOptionsUpdateFailed": "Не удалось обновить параметры зеркала",
       "moveFailed": "Не удалось переместить зеркало",
       "destinationUpdated": "Назначение обновлено",
-      "updateFailed": "Не удалось обновить репозиторий"
+      "updateFailed": "Не удалось обновить репозиторий",
+      "sortBySource": "Сортировать по источнику"
     },
     "add": {
       "title": "Добавить репозиторий",
