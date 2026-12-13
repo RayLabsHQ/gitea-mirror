@@ -7,17 +7,18 @@ describe("request log (#780)", () => {
     process.env.NODE_ENV = nodeEnv;
   });
 
-  test("the URL keeps its path and paging but loses credentials", () => {
+  test("the URL keeps its path and paging, and nothing that could be a secret", () => {
     const plain = "https://gitea.example.com/api/v1/repos/acme/tool/issues?state=all&limit=50&page=3";
     expect(urlForLog(plain)).toBe(plain);
-    expect(urlForLog("https://bot:hunter2@gitea.example.com/api/v1/user")).toBe("https://gitea.example.com/api/v1/user");
+    expect(urlForLog("https://bot:hunter2@gitea.example.com/api/v1/user#frag")).toBe("https://gitea.example.com/api/v1/user");
     const signed = urlForLog(
-      "https://release-assets.githubusercontent.com/x?sp=r&sig=abc&jwt=eyJ.x.y&X-Amz-Signature=def&X-Amz-Security-Token=ghi&page=2"
+      "https://release-assets.githubusercontent.com/x?sp=r&sig=abc&jwt=eyJ.x.y&X-Amz-Signature=def&dl=ghi&page=2"
     );
-    expect(signed).not.toMatch(/abc|eyJ|def|ghi/);
-    expect(signed).toContain("sp=r");
+    expect(signed).not.toMatch(/abc|eyJ|def|ghi|=r\b/);
+    expect(signed).toContain("sig=***");
+    expect(signed).toContain("dl=***");
     expect(signed).toContain("page=2");
-    expect(urlForLog("not a url?token=abc")).toBe("not a url");
+    expect(urlForLog("not a url?token=abc#x")).toBe("not a url");
   });
 
   test("one debug line per request, with the status or the failure and the time", async () => {

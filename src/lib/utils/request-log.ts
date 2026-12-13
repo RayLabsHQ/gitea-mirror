@@ -8,29 +8,49 @@
  * log went quiet for as long as it read thousands of issues and comments.
  * The time is until the answer's headers arrived, not its whole body.
  *
- * The URL loses what could let someone in: a user and password in it, and
- * the value of any query parameter that looks like a token or a signature,
- * such as the signed links release downloads redirect to.
+ * Logs get pasted into issues, so the URL keeps only what is known to be
+ * harmless: no user and password, no fragment, and query values only for
+ * the paging and filter parameters listed here. Any other parameter shows
+ * its name with `***`, since a signed download link or a host's own token
+ * parameter can be called anything.
  */
 
-const SECRET_PARAM = /token|secret|pass|sig|credential|key|auth|jwt|session|code/i;
+const PARAMS_KEPT = new Set([
+  "page",
+  "limit",
+  "per_page",
+  "state",
+  "type",
+  "since",
+  "before",
+  "sort",
+  "order",
+  "direction",
+  "name",
+  "ref",
+  "n",
+  "last",
+  "scope",
+  "service",
+]);
 
-/** The URL as it goes in the log, without credentials. */
+/** The URL as it goes in the log, without anything that could be a secret. */
 export function urlForLog(raw: string): string {
   let url: URL;
   try {
     url = new URL(raw);
   } catch {
-    return raw.split("?")[0];
+    return raw.split(/[?#]/)[0];
   }
   let changed = false;
-  if (url.username || url.password) {
+  if (url.username || url.password || url.hash) {
     url.username = "";
     url.password = "";
+    url.hash = "";
     changed = true;
   }
   for (const key of new Set(url.searchParams.keys())) {
-    if (SECRET_PARAM.test(key)) {
+    if (!PARAMS_KEPT.has(key.toLowerCase())) {
       url.searchParams.set(key, "***");
       changed = true;
     }
