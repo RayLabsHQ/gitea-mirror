@@ -12,7 +12,8 @@ import type { Config, Repository } from "@/lib/db/schema";
 import type { SyncPlan } from "@/lib/change-detection";
 import { usesPushEngine } from "@/lib/destination-connection";
 import { withRepositoryLog } from "@/lib/log-context";
-import { leaveRepositoryQueue } from "@/lib/repository-queue";
+import { currentBatchQueuedAt, leaveRepositoryQueue } from "@/lib/repository-queue";
+import { ALREADY_DONE_SKIP } from "@/lib/utils/in-flight-skip";
 
 export interface MirrorRepositoryArgs {
   config: Partial<Config>;
@@ -42,6 +43,8 @@ export interface MirrorDispatchDeps {
     giteaOrgId?: number;
   }) => Promise<unknown>;
   giteaSync: (args: SyncRepositoryArgs) => Promise<unknown>;
+  /** When the repository last finished a mirror or sync, in ms. Without it nothing is skipped. */
+  lastMirroredAt?: (repositoryId: string) => Promise<number | null>;
 }
 
 export type MirrorTransport = "pull" | "push";
@@ -53,10 +56,38 @@ export function resolveMirrorTransport(config: Partial<Config> | null | undefine
 
 // Every line written while one repository is mirrored or synced names it (#652).
 export function createMirrorDispatcher(deps: MirrorDispatchDeps) {
+  /**
+   * Whether another run finished this repository after the batch running it
+   * queued it (#781): a Sync on a repository already waiting in a bigger
+   * run, or the same repository in several jobs a restart resumes. Work
+   * outside a batch always runs.
+   */
+  async function doneSinceQueued(repository: Repository): Promise<boolean> {
+    const queuedAt = currentBatchQueuedAt();
+    if (queuedAt === undefined || !repository.id || !deps.lastMirroredAt) return false;
+    let at: number | null;
+    try {
+      at = await deps.lastMirroredAt(repository.id);
+    } catch (error) {
+      console.debug(
+        `Could not read when ${repository.fullName} last synced, so it syncs again: ${
+          error instanceof Error ? error.message : String(error)
+        }`
+      );
+      return false;
+    }
+    // Stored in whole seconds: only a later second counts, so a run that
+    // finished in the second the batch was queued does not stand in for it.
+    if (at === null || Math.floor(at / 1000) <= Math.floor(queuedAt / 1000)) return false;
+    console.log(`Skipping ${repository.fullName}: another run synced it after this one queued it`);
+    return true;
+  }
+
   return {
     async mirror({ config, octokit, repository, orgName, giteaOrgId }: MirrorRepositoryArgs): Promise<unknown> {
       // Started, so no longer waiting in a batch (#733).
       leaveRepositoryQueue(config.userId, repository.id);
+      if (await doneSinceQueued(repository)) return ALREADY_DONE_SKIP;
       return withRepositoryLog(repository.fullName, () => {
         if (resolveMirrorTransport(config) === "push") {
           return deps.push({ config, repository, mode: "mirror" });
@@ -69,6 +100,7 @@ export function createMirrorDispatcher(deps: MirrorDispatchDeps) {
     },
     async sync({ config, repository, plan }: SyncRepositoryArgs): Promise<unknown> {
       leaveRepositoryQueue(config.userId, repository.id);
+      if (await doneSinceQueued(repository)) return ALREADY_DONE_SKIP;
       return withRepositoryLog(repository.fullName, () => {
         if (resolveMirrorTransport(config) === "push") {
           return deps.push({ config, repository, mode: "sync" });
@@ -99,6 +131,16 @@ const defaultDispatcher = createMirrorDispatcher({
   giteaSync: async ({ config, repository, plan }) => {
     const { syncGiteaRepo } = await import("@/lib/gitea");
     return syncGiteaRepo({ config, repository, plan });
+  },
+  lastMirroredAt: async (repositoryId) => {
+    const { db, repositories } = await import("@/lib/db");
+    const { eq } = await import("drizzle-orm");
+    const [row] = await db
+      .select({ lastMirrored: repositories.lastMirrored })
+      .from(repositories)
+      .where(eq(repositories.id, repositoryId))
+      .limit(1);
+    return row?.lastMirrored ? new Date(row.lastMirrored).getTime() : null;
   },
 });
 

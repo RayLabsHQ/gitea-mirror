@@ -5,7 +5,8 @@
 import { describe, expect, mock, test } from "bun:test";
 import { createMirrorDispatcher, resolveMirrorTransport, type MirrorDispatchDeps } from "./mirror-dispatch";
 import { currentLogRepository } from "./log-context";
-import { queueRepositories, queuedRepositories, resetRepositoryQueueForTests } from "./repository-queue";
+import { inQueuedBatch, queueRepositories, queuedRepositories, resetRepositoryQueueForTests } from "./repository-queue";
+import { ALREADY_DONE_SKIP } from "./utils/in-flight-skip";
 
 function deps() {
   return {
@@ -104,5 +105,29 @@ describe("the queue (#733)", () => {
     await dispatcher.mirror({ config: configFor("github"), octokit: null, repository });
     expect(queuedRepositories("u1").map((entry) => entry.id)).toEqual(["r2"]);
     resetRepositoryQueueForTests();
+  });
+});
+
+describe("repositories another run finished (#781)", () => {
+  test("a batch skips one finished in a later second than it was queued, and nothing else", async () => {
+    const queuedAt = Date.UTC(2026, 11, 13, 12, 0, 0, 500);
+    let lastMirrored: number | null = queuedAt + 1000;
+    const d = { ...deps(), lastMirroredAt: async () => lastMirrored };
+    const dispatcher = createMirrorDispatcher(d);
+    const config = configFor("gitea");
+
+    expect(await inQueuedBatch(queuedAt, () => dispatcher.sync({ config, repository }))).toBe(ALREADY_DONE_SKIP);
+    expect(await inQueuedBatch(queuedAt, () => dispatcher.mirror({ config, octokit: null, repository }))).toBe(ALREADY_DONE_SKIP);
+    expect(d.giteaSync).not.toHaveBeenCalled();
+    expect(d.giteaMirror).not.toHaveBeenCalled();
+
+    // Outside a batch, such as a single Retry, it always runs.
+    expect(await dispatcher.sync({ config, repository })).toBe("gitea-sync");
+
+    // The same second as the queueing, before it, or never: it runs.
+    for (const at of [queuedAt + 200, queuedAt - 60_000, null]) {
+      lastMirrored = at;
+      expect(await inQueuedBatch(queuedAt, () => dispatcher.sync({ config, repository }))).toBe("gitea-sync");
+    }
   });
 });

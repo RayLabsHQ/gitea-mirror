@@ -34,7 +34,7 @@ Repositories added before Gitea Mirror kept these ids get theirs the next time a
 | `mirroring` | The first mirror is running. |
 | `mirrored` | The mirror exists on the destination. |
 | `syncing`, `synced` | A sync is running, or the last one finished. |
-| Queued | Waiting its turn in a mirror or sync run, such as **Sync** on many repositories or a scheduled sync. Shown on the page only: the stored status stays what it was, so the API and the CSV export never say `queued`. |
+| Queued | Waiting its turn in a mirror or sync run, such as **Sync** on many repositories or a scheduled sync. Shown on the page only: the stored status stays what it was, so the API and the CSV export never say `queued`. A repository waiting in more than one run is synced once: **Sync** on a queued repository syncs it right away, and the run it was waiting in skips it when its turn comes, unless that sync failed. |
 | `failed` | The last mirror or sync failed. On a wide screen, hover the badge to read the error. |
 | `ignored` | You chose to skip it. Mirror runs, syncs and the scheduler leave it alone. |
 | `pending-approval` | [Force-push protection](/docs/force-push-protection/) held a sync until you approve it. |

@@ -20,6 +20,7 @@ import {
   resolveGitHubApiBaseUrl,
 } from './sources';
 import { processWithResilience } from './utils/concurrency';
+import { queueRepositories } from './repository-queue';
 import { isRateLimitError } from './rate-limit-gate';
 import { repositoryVisibilityEnum, repoStatusEnum } from '@/types/Repository';
 import type { Repository } from './db/schema';
@@ -176,6 +177,15 @@ export async function initializeRecovery(options: {
 
       console.log(`Found ${interruptedJobs.length} interrupted jobs. Starting recovery...`);
 
+      // The jobs resume one after another. Their repositories all show as
+      // queued from the start, not only the current job's (#781).
+      const waiting = new Map(
+        interruptedJobs.map((job) => [
+          job.id,
+          queueRepositories(job.userId, remainingItemIds(job), job.jobType === 'sync' ? 'sync' : 'mirror'),
+        ])
+      );
+
       // Process each interrupted job with individual error handling
       let successCount = 0;
       let failureCount = 0;
@@ -241,6 +251,8 @@ export async function initializeRecovery(options: {
           } catch (updateError) {
             console.error(`Failed to mark job ${job.id} as failed:`, updateError);
           }
+        } finally {
+          waiting.get(job.id)?.();
         }
       }
 
@@ -267,6 +279,21 @@ export async function initializeRecovery(options: {
 
   recoveryInProgress = false;
   return false;
+}
+
+/** The items a job has not finished yet. */
+function remainingItemIds(job: { itemIds?: unknown; completedItemIds?: unknown }): string[] {
+  const items = Array.isArray(job.itemIds) ? (job.itemIds as string[]) : [];
+  const done = new Set(Array.isArray(job.completedItemIds) ? (job.completedItemIds as string[]) : []);
+  return items.filter((id) => !done.has(id));
+}
+
+/**
+ * When a job first asked for its items. A repository another run finished
+ * after that, such as one in two jobs a restart left, is skipped (#781).
+ */
+function jobQueuedAt(job: { timestamp?: unknown }): Date | undefined {
+  return job.timestamp instanceof Date ? job.timestamp : undefined;
 }
 
 /**
@@ -382,6 +409,7 @@ async function recoverMirrorJob(job: any, remainingItemIds: string[]) {
       getItemId: (repo) => repo.id,
       getItemName: (repo) => repo.name,
       resumeFromJobId: job.id,
+      queuedAt: jobQueuedAt(job),
       concurrencyLimit: 2, // Reduced concurrency for recovery to be more stable
       maxRetries: 3, // Increased retries for recovery
       retryDelay: 3000, // Longer delay for recovery
@@ -469,6 +497,7 @@ async function recoverSyncJob(job: any, remainingItemIds: string[]) {
       getItemId: (repo) => repo.id,
       getItemName: (repo) => repo.name,
       resumeFromJobId: job.id,
+      queuedAt: jobQueuedAt(job),
       concurrencyLimit: 3, // Reduced concurrency for recovery
       maxRetries: 3, // Increased retries for recovery
       retryDelay: 3000, // Longer delay for recovery

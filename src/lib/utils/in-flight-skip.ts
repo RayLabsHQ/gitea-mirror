@@ -5,9 +5,16 @@
  */
 export const IN_FLIGHT_SKIP = Object.freeze({ skipped: true, reason: "already-in-progress" } as const);
 
-export type InFlightSkip = typeof IN_FLIGHT_SKIP;
+/**
+ * What a mirror or sync returns when another run already brought the
+ * repository up to date after this run queued it (#781). Callers treat it
+ * like the in-flight skip: not mirrored or synced by this run.
+ */
+export const ALREADY_DONE_SKIP = Object.freeze({ skipped: true, reason: "already-done" } as const);
 
-/** True when a mirror or sync result is the in-flight skip marker. */
+export type InFlightSkip = typeof IN_FLIGHT_SKIP | typeof ALREADY_DONE_SKIP;
+
+/** True when a mirror or sync result is one of the skip markers. */
 export function wasSkippedAsInFlight(result: unknown): result is InFlightSkip {
   return (
     !!result &&

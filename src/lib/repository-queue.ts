@@ -8,7 +8,15 @@
  * what a restart left again when it resumes the batch. A repository leaves
  * the queue when work on it starts, and whatever a batch did not reach (a
  * rate limit, a failure) leaves when the batch ends.
+ *
+ * Several batches can hold the same repository: a Sync on one that is
+ * already queued starts it at once, and a restart resumes every job that
+ * was cut short. Each item of a batch runs inside `inQueuedBatch` with the
+ * time the batch queued it, so the dispatcher can skip a repository that
+ * another run brought up to date since (#781).
  */
+
+import { AsyncLocalStorage } from "node:async_hooks";
 
 export type QueueKind = "mirror" | "sync";
 
@@ -63,6 +71,27 @@ export function leaveRepositoryQueue(userId: string | null | undefined, id: stri
 /** The user's waiting repositories, next first. */
 export function queuedRepositories(userId: string): Array<{ id: string; kind: QueueKind }> {
   return [...(queues.get(userId) ?? [])].map(([id, entry]) => ({ id, kind: entry.kind }));
+}
+
+// The server entry, the middleware and the startup scripts can each carry a
+// copy of this module; they must share one store.
+const BATCH_KEY = Symbol.for("gitea-mirror.queued-batch");
+
+function batchStore(): AsyncLocalStorage<{ queuedAt: number }> {
+  const holder = globalThis as unknown as Record<symbol, AsyncLocalStorage<{ queuedAt: number }> | undefined>;
+  return (holder[BATCH_KEY] ??= new AsyncLocalStorage<{ queuedAt: number }>());
+}
+
+/** Run one item of a batch that queued its repositories at `queuedAt`. */
+export function inQueuedBatch<T>(queuedAt: Date | number, work: () => T): T {
+  const at = queuedAt instanceof Date ? queuedAt.getTime() : queuedAt;
+  if (!Number.isFinite(at)) return work();
+  return batchStore().run({ queuedAt: at }, work);
+}
+
+/** When the batch running the current item queued it, in ms; undefined outside a batch. */
+export function currentBatchQueuedAt(): number | undefined {
+  return batchStore().getStore()?.queuedAt;
 }
 
 export function resetRepositoryQueueForTests(): void {

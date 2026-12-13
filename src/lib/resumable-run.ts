@@ -11,7 +11,7 @@
  * The bookkeeping never fails the run: when the database refuses a write, a
  * warning is logged and the run carries on, as it did without a job.
  */
-import { queueRepositories } from "@/lib/repository-queue";
+import { inQueuedBatch, queueRepositories } from "@/lib/repository-queue";
 import { JOB_HEARTBEAT_INTERVAL_MS } from "@/lib/interrupted-job-detection";
 
 export interface ResumableRun {
@@ -19,6 +19,11 @@ export interface ResumableRun {
   readonly jobId: string | null;
   /** How many items were marked done so far. */
   readonly doneCount: number;
+  /**
+   * Run the work on one item. A repository another run finished after this
+   * run started is skipped instead (#781).
+   */
+  item<T>(work: () => T): T;
   /** Record an item as handled, whatever its outcome, so a resume skips it. */
   done(itemId: string, itemName?: string): Promise<void>;
   /** Close the job. Items not marked done are left to the next run. */
@@ -44,6 +49,8 @@ export async function startResumableRun({
   // The repositories waiting for this run show as queued (#733); each
   // leaves when the dispatcher starts on it, the rest at finish.
   const leaveQueue = queueRepositories(userId, itemIds, jobType);
+  const queuedAt = Date.now();
+  const item = <T>(work: () => T): T => inQueuedBatch(queuedAt, work);
 
   let jobId: string | null = null;
   try {
@@ -68,6 +75,7 @@ export async function startResumableRun({
       get doneCount() {
         return doneCount;
       },
+      item,
       done: async () => {
         doneCount += 1;
       },
@@ -94,6 +102,7 @@ export async function startResumableRun({
     get doneCount() {
       return doneCount;
     },
+    item,
     async done(itemId, itemName) {
       if (finished) return;
       doneCount += 1;
