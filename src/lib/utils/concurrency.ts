@@ -3,7 +3,7 @@ import {
   SHUTDOWN_INTERRUPTED_MESSAGE,
 } from "@/lib/interrupted-job-detection";
 import { isRateLimitError } from "@/lib/rate-limit-gate";
-import { leaveRepositoryQueue, queueRepositories } from "@/lib/repository-queue";
+import { inQueuedBatch, leaveRepositoryQueue, queueRepositories } from "@/lib/repository-queue";
 
 /**
  * Thrown by processWithRetry when a batch stopped because the source is rate
@@ -289,6 +289,11 @@ export async function processWithResilience<T, R>(
     getItemName: (item: T) => string; // Required function to get a display name for each item
     checkpointInterval?: number;
     resumeFromJobId?: string; // Optional job ID to resume from
+    /**
+     * When the items were asked for; a resumed job passes when it was first
+     * created. An item another run finished after this is skipped (#781).
+     */
+    queuedAt?: Date;
   }
 ): Promise<R[]> {
   const {
@@ -297,6 +302,7 @@ export async function processWithResilience<T, R>(
     getItemId,
     getItemName,
     resumeFromJobId,
+    queuedAt = new Date(),
     checkpointInterval = 10, // Increased from 5 to reduce event frequency
     ...otherOptions
   } = options;
@@ -420,7 +426,7 @@ export async function processWithResilience<T, R>(
       itemsToProcess,
       (item) => {
         leaveRepositoryQueue(userId, getItemId(item));
-        return processItem(item);
+        return inQueuedBatch(queuedAt, () => processItem(item));
       },
       {
         ...otherOptions,

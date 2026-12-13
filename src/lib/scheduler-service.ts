@@ -749,7 +749,7 @@ async function runScheduledSync(config: any): Promise<void> {
                         candidateName: repository.name,
                       });
                       if (existing) {
-                        const outcome = await syncRepositoryOnDestination({ config, repository });
+                        const outcome = await run.item(() => syncRepositoryOnDestination({ config, repository }));
                         if (!wasSkippedAsInFlight(outcome)) {
                           console.log(`[Scheduler] Re-synced failed repository with live mirror: ${repo.fullName}`);
                         }
@@ -758,7 +758,8 @@ async function runScheduledSync(config: any): Promise<void> {
                       }
                     }
 
-                    const outcome = await mirrorRepositoryToDestination({ octokit: await resolveOctokit(repo), repository, config });
+                    const octokit = await resolveOctokit(repo);
+                    const outcome = await run.item(() => mirrorRepositoryToDestination({ octokit, repository, config }));
                     if (!wasSkippedAsInFlight(outcome)) {
                       console.log(`[Scheduler] Auto-mirrored repository: ${repo.fullName}`);
                     }
@@ -974,7 +975,8 @@ async function syncSingleRepository(config: any, repo: any, run?: ResumableRun, 
       visibility: repositoryVisibilityEnum.parse(repo.visibility),
     };
     
-    const outcome = await syncRepositoryOnDestination(plan ? { config, repository, plan } : { config, repository });
+    const args = plan ? { config, repository, plan } : { config, repository };
+    const outcome = await (run ? run.item(() => syncRepositoryOnDestination(args)) : syncRepositoryOnDestination(args));
     // Skipped because another run owns it: that run syncs it, and the skip
     // was logged where it happened (#744).
     if (!wasSkippedAsInFlight(outcome)) {
@@ -1211,11 +1213,8 @@ async function performInitialAutoStart(): Promise<void> {
                       visibility: repositoryVisibilityEnum.parse(repo.visibility),
                     };
 
-                    const outcome = await mirrorRepositoryToDestination({
-                      octokit: await resolveOctokit(repo),
-                      repository,
-                      config
-                    });
+                    const octokit = await resolveOctokit(repo);
+                    const outcome = await run.item(() => mirrorRepositoryToDestination({ octokit, repository, config }));
                     if (!wasSkippedAsInFlight(outcome)) {
                       console.log(`[Scheduler] Successfully mirrored repository: ${repo.fullName}`);
                     }
