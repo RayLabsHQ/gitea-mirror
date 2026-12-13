@@ -145,7 +145,7 @@ GitHub request lines name the request path instead, such as `GET /repos/bar/foo/
 
 | Level | Shows |
 | --- | --- |
-| `debug` | Everything, down to each GitHub request and each release, issue and pull request a sync looks at. Use it while setting up or chasing a problem. |
+| `debug` | Everything, down to each release, issue and pull request a sync looks at, and each request the server sends, to GitHub, the destination or any other host, with its status and how long the answer took. Use it while setting up or chasing a problem, such as a sync that has been quiet for a long time. |
 | `info` | What happened: syncs started and finished, repositories mirrored, releases and files added, cleanup actions, plus warnings and errors. A sync where nothing changed adds about a line per repository. |
 | `warn` | Warnings and errors only. |
 | `error` | Errors only. |

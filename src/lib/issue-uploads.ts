@@ -67,6 +67,7 @@ import { listDestinationPages } from "@/lib/destination-listing";
 import { httpGet, httpPatch } from "@/lib/http-client";
 import { downloadWithLimits, DownloadLimitError } from "@/lib/utils/bounded-download";
 import { guardedFetch, OutboundUrlError } from "@/lib/utils/outbound-url";
+import { withRequestLog } from "@/lib/utils/request-log";
 import { multipartFileBody, type MultipartFileBody } from "@/lib/utils/multipart-file-body";
 import { createReleaseAssetDir } from "@/lib/utils/release-asset-files";
 import type { RepositoryMetadataState } from "@/lib/metadata-state";
@@ -689,6 +690,9 @@ export async function createUploadCopier({
 }: UploadCopierOptions): Promise<UploadCopier> {
   if (!config.giteaConfig?.url) throw new Error("Gitea URL is required to copy uploads");
   const doFetch = fetchImpl ?? (((input, init) => fetch(input, init)) as typeof fetch);
+  // Uploads to the destination show in the debug log (#780); downloads go
+  // through guardedFetch, which logs its own.
+  const giteaFetch = withRequestLog(doFetch);
   const token = decryptConfigTokens(config as Config).giteaConfig.token;
   const instance = config.giteaConfig.url.replace(/\/+$/, "");
   const base = `${instance}/api/v1/repos/${encodeURIComponent(giteaOwner)}/${encodeURIComponent(giteaRepoName)}`;
@@ -844,7 +848,7 @@ export async function createUploadCopier({
       const assetsUrl =
         target.kind === "issue" ? `${base}/issues/${target.number}/assets` : `${base}/issues/comments/${target.id}/assets`;
       body = await multipartFileBody(filePath, { field: "attachment", fileName: name });
-      const response = await doFetch(`${assetsUrl}?name=${encodeURIComponent(name)}`, {
+      const response = await giteaFetch(`${assetsUrl}?name=${encodeURIComponent(name)}`, {
         method: "POST",
         headers: { ...auth, "Content-Type": body.contentType },
         body: body.body,
