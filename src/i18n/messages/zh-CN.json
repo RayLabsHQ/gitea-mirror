@@ -1491,8 +1491,8 @@
     "releaseHeavyLabel": "Release 附件占用了该仓库的大部分空间",
     "releaseHeavyTooltip": "Release 附件占该仓库的 {percent}%。在其镜像选项中调低 Release 数量上限，下次同步时会删除最旧的 Release。",
     "imageCount": "{count, plural, other {# 个镜像}}",
-    "footnote": "体积为目标平台报告的数值：Git 与 LFS 合计，加上其存储的 Release 附件、容器镜像以及 Issue 和评论中的附件。每次同步都会根据已获取的数据记录这些数值，容器镜像会在复制了新内容的同步之后统计。“刷新体积”会按需从目标平台读取全部数值，附件也只由它统计，仅限复制上传文件的仓库。同步记录的 Git 体积是在拉取之前读取的，因此会滞后一次同步。这里只统计这些镜像：目标平台自身的数据库和搜索索引、Wiki 以及 gitea-mirror 未管理的仓库都不包含在内，因此其磁盘上的数据目录会大于此总计。",
-    "issueAttachments": "Issue 附件",
+    "footnote": "体积为目标平台报告的数值：Git 与 LFS 合计，加上其存储的 Release 附件、容器镜像以及 Issue、Pull Request、讨论、安全公告及其评论中的附件。每次同步都会根据已获取的数据记录这些数值，容器镜像会在复制了新内容的同步之后统计。“刷新体积”会按需从目标平台读取全部数值，附件也只由它统计，仅限复制上传文件的仓库。同步记录的 Git 体积是在拉取之前读取的，因此会滞后一次同步。这里只统计这些镜像：目标平台自身的数据库和搜索索引、Wiki 以及 gitea-mirror 未管理的仓库都不包含在内，因此其磁盘上的数据目录会大于此总计。",
+    "issueAttachments": "附件",
     "issueAttachmentsDescription": "占总计 {percent}%，共 {count, plural, other {# 个文件}}",
     "columnAttachments": "附件",
     "attachmentCount": "{count, plural, other {# 个文件}}"
