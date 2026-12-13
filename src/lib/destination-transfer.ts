@@ -52,8 +52,8 @@ export class MoveMirrorError extends Error {
   }
 }
 
-/** Letters, digits, dots, dashes and underscores: what Gitea accepts for an owner name. */
-export const OWNER_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+/** What Gitea accepts for an owner name; kept here for the callers that import it from this module. */
+export { OWNER_NAME_PATTERN } from "@/lib/destination-owner-name";
 
 export function splitLocation(
   location: string | null | undefined

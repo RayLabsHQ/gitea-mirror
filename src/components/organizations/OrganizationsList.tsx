@@ -11,6 +11,7 @@ import Fuse from "fuse.js";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { buildGiteaWebUrl } from "@/lib/gitea-url";
+import { destinationOwnerName } from "@/lib/destination-owner-name";
 import { MirrorDestinationEditor } from "./MirrorDestinationEditor";
 import { DestinationIcon, destinationInfo } from "@/components/destination/DestinationIcon";
 import type { OrganizationMoveResult } from "@/lib/destination-transfer";
@@ -132,8 +133,9 @@ export function OrganizationList({
       return null;
     }
 
-    // Use destinationOrg if available, otherwise use the organization name
-    const orgName = organization.destinationOrg || organization.name;
+    // Its own destination, or where the strategy puts its repositories
+    const orgName =
+      organization.destinationOrg || (organization.name ? defaultDestinationFor(organization.name) : "");
     if (!orgName) {
       return null;
     }
@@ -238,7 +240,8 @@ export function OrganizationList({
     if (strategy === "flat-user") {
       return giteaConfig?.username || orgName;
     }
-    return orgName;
+    // The organization's own name, or the closest one the destination accepts (#771).
+    return destinationOwnerName(orgName, giteaConfig?.provider, giteaConfig?.username || orgName);
   };
 
   const hasAnyFilter = Object.values(filter).some(
