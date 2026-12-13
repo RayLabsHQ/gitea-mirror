@@ -202,7 +202,7 @@ const OWNER_BLOCKS: Record<"user" | "no-access" | "invalid" | "reserved", (owner
   }),
   invalid: (owner) => ({
     reason: `${owner} is not a valid organization name on the destination.`,
-    hint: "Organization names may only use letters, digits, dots, dashes and underscores.",
+    hint: "Organization names start with a letter or digit, use only letters, digits, dots, dashes and underscores, never two of the last three in a row or at the end, and are at most 40 characters long.",
   }),
   reserved: (owner) => ({
     reason: `The destination keeps the name ${owner} for itself, so no organization can have it.`,

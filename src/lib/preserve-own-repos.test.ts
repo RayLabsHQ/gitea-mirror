@@ -130,3 +130,29 @@ describe.skipIf(!isolated)("Preserve Structure with a Git URL source (#764)", ()
     expect(owner(config({ mirrorStrategy: "single-org" }), gist("frankrolf/705464bc", "frankrolf"), "")).toBe("github-mirrors");
   });
 });
+
+describe.skipIf(!isolated)("Names the destination refuses (#771)", () => {
+  const fromGitLab = (fullName: string, overrides: Partial<Repository> = {}) =>
+    repo(fullName, { sourceProvider: "gitlab", sourceUrl: "https://gitlab.com", ...overrides } as Partial<Repository>);
+
+  test("an organization Gitea refuses goes to the closest valid name", () => {
+    const group = fromGitLab("_foo/bar", { organization: "_foo" } as Partial<Repository>);
+    expect(owner(config(), group)).toBe("foo");
+    expect(owner(config({ mirrorStrategy: "mixed" }), group)).toBe("foo");
+    expect(owner(config(), fromGitLab("alice_/tool"))).toBe("alice");
+    expect(
+      owner(config(), repo("~sircmpwn/hare", { owner: "~sircmpwn", sourceProvider: "git", sourceUrl: "https://git.sr.ht" } as Partial<Repository>), "")
+    ).toBe("sircmpwn");
+  });
+
+  test("valid names and push destinations are left alone", () => {
+    expect(owner(config(), fromGitLab("foo.bar/tool", { organization: "foo.bar" } as Partial<Repository>))).toBe("foo.bar");
+    const gitlabDestination = config();
+    gitlabDestination.giteaConfig = { ...gitlabDestination.giteaConfig, provider: "gitlab" } as any;
+    expect(owner(gitlabDestination, fromGitLab("_foo/bar", { organization: "_foo" } as Partial<Repository>))).toBe("_foo");
+  });
+
+  test("a name with nothing valid left goes to the destination account", () => {
+    expect(owner(config(), fromGitLab("___/bar", { organization: "___" } as Partial<Repository>))).toBe("mirror-bot");
+  });
+});

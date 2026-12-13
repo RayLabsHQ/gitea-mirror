@@ -28,6 +28,7 @@ import {
 import { GiteaSourceProvider } from "./source-providers/gitea-source";
 import { GiteeSourceProvider } from "./source-providers/gitee-source";
 import { SOURCE_PROVIDER_LABELS, getRepositorySource, normalizeSourceProviderKind, sourceKindSupportsIssues } from "./source-providers/kinds";
+import { destinationOwnerName } from "./destination-owner-name";
 import type { SourceConnection, SourceRelease } from "./source-providers/types";
 import {
   decryptSourceToken,
@@ -382,12 +383,16 @@ export const getGiteaRepoOwner = ({
     throw new Error("Gitea username is required.");
   }
 
+  // A source's owner or organization name, as the destination can have it (#771).
+  const fromSource = (name: string) =>
+    destinationOwnerName(name, config.giteaConfig!.provider, config.giteaConfig!.defaultOwner);
+
   // Starred repositories have their own placement unless they follow the
   // strategy like everything else (#551).
   if (usesStarredDestination(repository, config.githubConfig.starredReposMode)) {
     const starredReposMode = config.githubConfig.starredReposMode || "dedicated-org";
     if (starredReposMode === "preserve-owner") {
-      return repository.organization || repository.owner;
+      return fromSource(repository.organization || repository.owner);
     }
     return config.githubConfig.starredReposOrg || "starred";
   }
@@ -415,7 +420,7 @@ export const getGiteaRepoOwner = ({
       // - personal repos owned by the configured account go to defaultOwner,
       //   or keep their owner's name too with ownReposInOrg (#752)
       if (repository.organization) {
-        return repository.organization;
+        return fromSource(repository.organization);
       }
 
       const normalizedRepoOwner = repository.owner.trim().toLowerCase();
@@ -428,7 +433,7 @@ export const getGiteaRepoOwner = ({
           isGitUrlRepositoryInFolder(repository) ||
           (configuredGitHubOwner && normalizedRepoOwner !== configuredGitHubOwner))
       ) {
-        return repository.owner;
+        return fromSource(repository.owner);
       }
 
       // Personal repos from the configured GitHub account go to the configured default owner
@@ -450,7 +455,7 @@ export const getGiteaRepoOwner = ({
       // Mixed mode: personal repos to single org, organization repos preserve structure
       if (repository.organization) {
         // Organization repos preserve their structure
-        return repository.organization;
+        return fromSource(repository.organization);
       }
       // Personal repos go to configured organization (same as single-org)
       if (config.giteaConfig.organization) {
@@ -496,7 +501,11 @@ export const resolveDestinationOwner = ({
   if (usesStarredDestination(repository, config.githubConfig.starredReposMode)) {
     const starredReposMode = config.githubConfig.starredReposMode || "dedicated-org";
     if (starredReposMode === "preserve-owner") {
-      return repository.organization || repository.owner;
+      return destinationOwnerName(
+        repository.organization || repository.owner,
+        config.giteaConfig.provider,
+        config.giteaConfig.defaultOwner
+      );
     }
     return config.githubConfig.starredReposOrg || "starred";
   }
@@ -3045,9 +3054,11 @@ export async function mirrorGitHubOrgToGitea({
       });
       console.log(`Using single organization strategy: all repos will go to ${targetOrgName}`);
     } else if (mirrorStrategy === "preserve") {
-      // For preserve strategy, create/use an org with the same name as GitHub
-      targetOrgName = organization.name;
-      giteaOrgId = pushTransport ? undefined : await getOrCreateGiteaOrg({
+      // For preserve strategy, create/use an org with the same name as the
+      // source, or the closest one the destination accepts (#771)
+      const defaultOwner = config.giteaConfig?.defaultOwner || "";
+      targetOrgName = destinationOwnerName(organization.name, config.giteaConfig?.provider, defaultOwner);
+      giteaOrgId = pushTransport || targetOrgName === defaultOwner ? undefined : await getOrCreateGiteaOrg({
         orgId: organization.id,
         orgName: targetOrgName,
         config,

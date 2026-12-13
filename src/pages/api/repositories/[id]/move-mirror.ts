@@ -55,7 +55,7 @@ export const POST: APIRoute = async ({ params, request, locals }) => {
       return jsonResponse({
         data: {
           success: false,
-          error: "The destination owner may only contain letters, digits, dots, dashes and underscores",
+          error: "Owner names on the destination start with a letter or digit, use only letters, digits, dots, dashes and underscores, never two of the last three in a row or at the end, and are at most 40 characters long",
         },
         status: 400,
       });
