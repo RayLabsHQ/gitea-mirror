@@ -98,7 +98,7 @@ export async function listPublishedSecurityAdvisories(
     const status = (error as { status?: number })?.status;
     if (status === 403 || status === 404) {
       console.warn(
-        `[Advisories] Cannot read security advisories of ${owner}/${repo} (HTTP ${status}); skipping. A GitHub App needs the "Repository security advisories" read permission for private repositories.`
+        `[Advisories] Cannot read security advisories of ${owner}/${repo} (HTTP ${status}); skipping. A GitHub App needs the "Repository security advisories" read permission.`
       );
       return [];
     }
@@ -180,7 +180,8 @@ export interface SecurityAdvisoryMirrorResult {
 /**
  * Mirror the published security advisories of one GitHub repository as issues
  * on its destination. One GitHub request per sync (a cheap 304 when nothing
- * changed); the destination is only read when the repository has advisories.
+ * changed), none for a private repository; the destination is only read when
+ * the repository has advisories.
  */
 export async function mirrorSecurityAdvisoriesToGitea({
   config,
@@ -201,6 +202,13 @@ export async function mirrorSecurityAdvisoriesToGitea({
   const result: SecurityAdvisoryMirrorResult = { created: 0, updated: 0, closed: 0 };
   if (!config.giteaConfig?.url || !config.giteaConfig?.token) {
     throw new Error("Gitea config is required for mirroring security advisories");
+  }
+
+  // GitHub has repository security advisories on public repositories only,
+  // and answers 404 for a private one whatever the token (#767).
+  if (repository.isPrivate) {
+    console.debug(`[Advisories] ${repository.fullName} is private; GitHub has security advisories only on public repositories`);
+    return result;
   }
 
   const [owner, repo] = repository.fullName.split("/");
