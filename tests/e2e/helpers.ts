@@ -525,35 +525,27 @@ export function extractSetCookies(
 }
 
 /**
- * Sign in via the browser UI so the browser context gets session cookies.
+ * Signs the browser in and opens the dashboard. Fails unless the dashboard
+ * loads the settings from the API: the API checks elsewhere cannot see a
+ * web interface that never reaches the server (#766).
  */
 export async function signInViaBrowser(page: Page): Promise<string> {
+  // page.request shares the browser's cookies.
   const signInResp = await postAuth(page.request, "/sign-in/email", {
     email: APP_USER_EMAIL,
     password: APP_USER_PASS,
   });
+  expect(signInResp.ok(), `sign-in answered ${signInResp.status()}`).toBe(true);
 
-  if (!signInResp.ok()) {
-    const signUpResp = await postAuth(page.request, "/sign-up/email", {
-      name: APP_USER_NAME,
-      email: APP_USER_EMAIL,
-      password: APP_USER_PASS,
-    });
-    console.log(`[Browser] Sign-up status: ${signUpResp.status()}`);
-
-    const retryResp = await postAuth(page.request, "/sign-in/email", {
-      email: APP_USER_EMAIL,
-      password: APP_USER_PASS,
-    });
-    if (!retryResp.ok()) {
-      console.log(`[Browser] Sign-in retry failed: ${retryResp.status()}`);
-    }
-  }
-
+  const settings = page.waitForResponse(
+    (response) =>
+      new URL(response.url()).pathname === "/api/config" && response.request().method() === "GET",
+    { timeout: 30_000 },
+  );
   await page.goto(`${APP_URL}/`);
-  await page.waitForLoadState("networkidle");
-  const url = page.url();
-  console.log(`[Browser] After sign-in, URL: ${url}`);
+  const response = await settings.catch(() => null);
+  expect(response, "the dashboard never asked the API for the settings").toBeTruthy();
+  expect(response!.status(), "the dashboard could not load the settings").toBe(200);
 
   const cookies = await page.context().cookies();
   return cookies.map((c) => `${c.name}=${c.value}`).join("; ");

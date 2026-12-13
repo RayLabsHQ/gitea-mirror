@@ -108,6 +108,83 @@ function runMigrations(db: Database, selectedMigrations: Migration[]) {
   }
 }
 
+/**
+ * From this migration on, each one must leave a database the previous release
+ * can still run on, so going back to it is only a matter of starting it (see
+ * Migrations in CLAUDE.md): no table or column goes away, and a column added
+ * to an existing table is nullable or has a default, or the previous release
+ * could not insert rows. A migration that has to break this says why on a
+ * line of its own, `-- breaks-rollback: <why>`, and its release notes tell
+ * people to restore the database copy to go back.
+ */
+const ROLLBACK_SAFE_FROM = 38;
+
+type SchemaShape = Map<string, Map<string, { required: boolean }>>;
+
+function schemaShape(db: Database): SchemaShape {
+  const tables = db
+    .query(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name <> '__drizzle_migrations'",
+    )
+    .all() as { name: string }[];
+  const shape: SchemaShape = new Map();
+  for (const { name } of tables) {
+    const columns = db.query(`PRAGMA table_info("${name.replace(/"/g, '""')}")`).all() as TableInfoRow[];
+    shape.set(
+      name,
+      new Map(columns.map((column) => [column.name, { required: column.notnull === 1 && column.dflt_value === null && column.pk === 0 }])),
+    );
+  }
+  return shape;
+}
+
+function rollbackProblems(before: SchemaShape, after: SchemaShape): string[] {
+  const problems: string[] = [];
+  for (const [table, columns] of before) {
+    const next = after.get(table);
+    if (!next) {
+      problems.push(`removes or renames the table ${table}`);
+      continue;
+    }
+    for (const column of columns.keys()) {
+      if (!next.has(column)) problems.push(`removes or renames ${table}.${column}`);
+    }
+    for (const [column, info] of next) {
+      if (!columns.has(column) && info.required) {
+        problems.push(`adds ${table}.${column} as NOT NULL without a default`);
+      }
+    }
+  }
+  return problems;
+}
+
+function validateRollbackSafety(selectedMigrations: Migration[], from = ROLLBACK_SAFE_FROM): number {
+  const db = new Database(":memory:");
+  let checked = 0;
+  try {
+    selectedMigrations.forEach((migration, index) => {
+      const before = index >= from ? schemaShape(db) : null;
+      runMigration(db, migration);
+      if (!before) return;
+      checked++;
+      if (migration.statements.some((statement) => /^\s*--\s*breaks-rollback:\s*\S/m.test(statement))) {
+        console.warn(`${migration.entry.tag} is marked breaks-rollback: going back past it needs the database copy.`);
+        return;
+      }
+      const problems = rollbackProblems(before, schemaShape(db));
+      assert(
+        problems.length === 0,
+        `${migration.entry.tag} would stop the previous release from running on the migrated database: it ${problems.join("; ")}. ` +
+          "Keep the old table or column until a later release, give the new column a default, or, if this is intended, " +
+          "add a line \"-- breaks-rollback: <why>\" to the migration.",
+      );
+    });
+  } finally {
+    db.close();
+  }
+  return checked;
+}
+
 function seedPre0009Database(db: Database) {
   // Seed every existing table so ALTER TABLE paths run against non-empty data.
   db.run("INSERT INTO users (id, email, username, name) VALUES ('u1', 'u1@example.com', 'user1', 'User One')");
@@ -1714,6 +1791,8 @@ function validateMigrations() {
     upgradeDb.close();
   }
 
+  const rollbackChecked = validateRollbackSafety(migrations);
+
   // Exercise the runtime repair for the issue #312 duplicate-column crash.
   validateBroken0013Repair();
 
@@ -1721,7 +1800,7 @@ function validateMigrations() {
   validateStranded0016Repair();
 
   console.log(
-    `Validated ${migrations.length} migrations from scratch and upgrade path for ${latestMigration.entry.tag}, plus the #312 SSO-column repair and the better-auth 1.7 rc repair.`,
+    `Validated ${migrations.length} migrations from scratch and upgrade path for ${latestMigration.entry.tag}, ${rollbackChecked} of them for going back to the previous release, plus the #312 SSO-column repair and the better-auth 1.7 rc repair.`,
   );
 }
 

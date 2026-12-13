@@ -25,6 +25,7 @@ import {
   getRepositoryIds,
   runRepoJob,
   saveConfig,
+  signInViaBrowser,
   triggerMirrorJobs,
   waitFor,
 } from "./helpers";
@@ -206,5 +207,21 @@ test.describe("E2E: Mirror workflow", () => {
     expect(await giteaApi.getFileContent(GITEA_MIRROR_ORG, "dotfiles", "CHANGELOG.md")).toContain(
       "Pushed after the first mirror",
     );
+  });
+
+  test("Step 8: the web interface shows the mirrored repositories", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await signInViaBrowser(page);
+
+    await page.goto(`${APP_URL}/repositories`);
+    for (const name of PERSONAL) {
+      await expect(
+        page.getByText(name, { exact: true }).filter({ visible: true }).first(),
+        `${name} on the Repositories page`,
+      ).toBeVisible({ timeout: 30_000 });
+    }
+    await expect(page.locator("[data-sonner-toast]", { hasText: /error/i })).toHaveCount(0);
+    expect(errors).toEqual([]);
   });
 });

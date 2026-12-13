@@ -102,9 +102,29 @@ bun run build
 
 Then restart the app (`bun run start`, or your systemd service).
 
+### A copy before each update
+
+When Gitea Mirror starts on a version other than the one that last used the database, or has database migrations to apply, it first saves a copy of the database in `database-backups/` in the data directory, named after the version that left it, such as `gitea-mirror-v3.78.4-20261213T010500Z.db`. It keeps the newest three and deletes older ones, and the log says when it saves one:
+
+```
+Saved a copy of the database before updating from v3.78.4 to v3.79.0: database-backups/gitea-mirror-v3.78.4-20261213T010500Z.db (12.4 MB)
+```
+
+The copies take room for three more databases. One that cannot be saved, on a full disk for example, is logged as a warning and the start goes on. They hold the same encrypted tokens as the database and only the app's user can read them. They do not replace your own backups, since they sit on the same disk and the secrets are not in them.
+
 ### Going back
 
-Downgrades are not tested. If an upgrade goes wrong, start the version you had before and restore the backup you took before upgrading.
+Pin the tag of the version you had before and start it on the same data directory. Database changes are kept so that the previous release still runs on an upgraded database, and a release that cannot keep to that says so in its release notes.
+
+If the data itself went wrong, put a copy back. With the quick start compose file, as root so the files keep their owner:
+
+```bash
+docker compose stop
+mv data/gitea-mirror.db data/gitea-mirror.db.bad
+cp -p data/database-backups/gitea-mirror-v3.78.4-20261213T010500Z.db data/gitea-mirror.db
+```
+
+Then set `image: ghcr.io/raylabshq/gitea-mirror:v3.78.4`, the version in the copy's name, and run `docker compose up -d`. Whatever changed after the copy was saved, such as repositories added, settings and activity, goes with it. Mirrors on Gitea are not affected, and the next sync catches up.
 
 ## Pinning a version
 
