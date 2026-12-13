@@ -6,6 +6,8 @@ import { migrate } from "drizzle-orm/bun-sqlite/migrator";
 import { repairDuplicateSsoColumns, restoreSsoDataAfter0013, repairStrandedBetterAuth17Schema } from "./migration-repairs";
 import { resolveDbPath } from "./path";
 import { openDatabase } from "./open";
+import { backupBeforeVersionChange, recordDatabaseVersion } from "./version-backup";
+import { knownAppVersion } from "../app-version";
 
 // Skip database initialization in test environment
 let db: ReturnType<typeof drizzle>;
@@ -93,6 +95,17 @@ if (process.env.NODE_ENV !== "test") {
         console.log("📦 First time setup - running initial migrations...");
       }
 
+      // Before anything changes the database, keep it as the last version
+      // left it. A copy that fails does not stop the start.
+      const version = knownAppVersion();
+      try {
+        backupBeforeVersionChange(sqlite, { dbPath, version, migrationsFolder: "./drizzle" });
+      } catch (error) {
+        console.warn(
+          `Could not save a copy of the database before this version changes it; starting without one: ${error instanceof Error ? error.message : String(error)}`
+        );
+      }
+
       // Fix any migrations that were recorded but actually failed (e.g. v3.13.0 bug)
       repairFailedMigrations();
 
@@ -111,6 +124,8 @@ if (process.env.NODE_ENV !== "test") {
 
       // Re-apply any SSO provider data preserved by the repair above.
       restoreSsoDataAfter0013(sqlite, preservedSsoData);
+
+      recordDatabaseVersion(sqlite, version);
 
       console.log("✅ Database migrations completed successfully");
     } catch (error) {

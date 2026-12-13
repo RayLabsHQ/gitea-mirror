@@ -72,6 +72,8 @@ Main tables: `configs` (per user settings, tokens encrypted), `sources`, `reposi
 
 Tokens are encrypted at rest with AES-256-GCM. Use the helpers in `src/lib/utils/config-encryption.ts` to read them. The SQLite journal mode is the default (delete), not WAL.
 
+Migrations must leave a database the previous release can still run on, so going back is only a matter of starting it: add tables, and columns that are nullable or have a default; remove or rename a table or column only a release after the code stopped using it. `bun run test:migrations` checks this for migrations from 0038 on. A migration that has to break it carries a line `-- breaks-rollback: <why>`, and its release notes tell people to restore the database copy to go back. Those copies are made at startup, before a new version or new migrations touch the database: `src/lib/db/version-backup.ts` saves it to `database-backups/` next to it, named after the version that left it, and keeps the newest three. The version that last ran is kept in SQLite's `user_version`.
+
 ### Mirroring
 
 1. Repositories are imported from a source (status `imported`), by the user or by the scheduler.

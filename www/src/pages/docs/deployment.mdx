@@ -443,6 +443,7 @@ Everything that must survive a restart lives in one directory, `/app/data` in Do
 | Path | Contents |
 |---|---|
 | `gitea-mirror.db` | SQLite database: configuration, repositories, jobs, activity, users, sessions. |
+| `database-backups/` | Copies of the database saved before a new version changed it, the newest three. See [Backups and upgrades](/docs/backups-and-upgrades/#a-copy-before-each-update). |
 | `.better_auth_secret` | Generated session secret, if you did not supply one. |
 | `.encryption_secret` | Generated encryption secret, if you did not supply one. |
 | `repo-backups/` | Git bundle snapshots, when force-push protection is set to create them. |
