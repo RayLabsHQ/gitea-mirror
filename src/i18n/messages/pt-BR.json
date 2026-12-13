@@ -555,7 +555,16 @@
         "uploadsOnDescription": "Copiados para a issue ou o comentário em que aparecem no {destination}, que então aponta para a cópia",
         "uploadsOffDescription": "Imagens e arquivos enviados em issues, pull requests, discussões e avisos ficam na origem",
         "largestFile": "Maior arquivo (MB)",
-        "uploadsHelp": "Uploads maiores mantêm o link original."
+        "uploadsHelp": "Uploads maiores mantêm o link original.",
+        "removeCopies": "Remover cópias acima de {limit} MB",
+        "removeCopiesRunning": "Removendo cópias, {done} de {total}",
+        "removeCopiesTitle": "Remover as cópias acima de {limit} MB?",
+        "removeCopiesDescription": "As cópias de uploads maiores que {limit} MB são apagadas das issues e comentários em {destination}, e o texto volta a apontar para o original.",
+        "removeCopiesKept": "Uma cópia fica quando o original não responde mais, ou quando o nome dela não guarda o link original, como nas imagens antigas do GitHub e nos uploads do GitLab. Os tamanhos da página Armazenamento também são atualizados.",
+        "removeCopiesConfirm": "Remover cópias",
+        "removeCopiesStarted": "Removendo as cópias acima de {limit} MB",
+        "removeCopiesFailed": "Não foi possível começar a remover as cópias",
+        "removeCopiesResult": "{removed, plural, one {# cópia removida} other {# cópias removidas}} ({size}){kept, plural, =0 {} one {, # mantida porque o original não foi encontrado} other {, # mantidas porque o original não foi encontrado}}{failed, plural, =0 {} other {, # falharam e ficam}}"
       }
     },
     "tabs": {
@@ -1482,7 +1491,11 @@
     "releaseHeavyLabel": "Arquivos de releases ocupam a maior parte deste repositório",
     "releaseHeavyTooltip": "Arquivos de releases são {percent}% deste repositório. Um limite de releases menor nas opções de espelho dele remove as releases mais antigas na próxima sincronização.",
     "imageCount": "{count, plural, one {# imagem} other {# imagens}}",
-    "footnote": "Os tamanhos são os que o destino informa: Git e LFS juntos, mais os arquivos de releases e as imagens de contêiner que ele armazena. Cada sincronização os registra a partir de dados que já obtém, e as imagens de contêiner são medidas após uma sincronização que copia algo novo. Atualizar tamanhos lê todos eles do destino sob demanda. O tamanho do Git que uma sincronização registra é lido antes do pull, então fica uma sincronização atrasado. Só estes espelhos são contados: o banco de dados e os índices de busca do próprio destino, wikis, arquivos anexados a issues e repositórios que o gitea-mirror não gerencia ficam de fora, então a pasta de dados dele no disco é maior que o total."
+    "footnote": "Os tamanhos são os que o destino informa: Git e LFS juntos, mais os arquivos de releases e as imagens de contêiner que ele armazena e os arquivos anexados a issues e comentários. Cada sincronização os registra a partir de dados que já obtém, e as imagens de contêiner são medidas após uma sincronização que copia algo novo. Atualizar tamanhos lê todos eles do destino sob demanda, e é o único que mede os anexos, nos repositórios que copiam uploads. O tamanho do Git que uma sincronização registra é lido antes do pull, então fica uma sincronização atrasado. Só estes espelhos são contados: o banco de dados e os índices de busca do próprio destino, wikis e repositórios que o gitea-mirror não gerencia ficam de fora, então a pasta de dados dele no disco é maior que o total.",
+    "issueAttachments": "Anexos de issues",
+    "issueAttachmentsDescription": "{percent}% do total, {count, plural, one {# arquivo} other {# arquivos}}",
+    "columnAttachments": "Anexos",
+    "attachmentCount": "{count, plural, one {# arquivo} other {# arquivos}}"
   },
   "activity": {
     "statusLabel": {

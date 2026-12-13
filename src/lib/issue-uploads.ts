@@ -658,12 +658,12 @@ function formatSize(bytes: number): string {
 const MAX_UPLOAD_RETRIES = 500;
 
 /** Titles of the issues the mirror writes; with the author check, the sweep leaves others alone. */
-const MIRRORED_ISSUE_TITLE = /^\[(?:GH-ISSUE #\d+|PR #\d+|GH-DISCUSSION #\d+|GHSA(?:-[23456789cfghjmpqrvwx]{4}){3})\]/i;
+export const MIRRORED_ISSUE_TITLE = /^\[(?:GH-ISSUE #\d+|PR #\d+|GH-DISCUSSION #\d+|GHSA(?:-[23456789cfghjmpqrvwx]{4}){3})\]/i;
 
 /** The hidden marker every mirrored comment starts with. */
-const MIRRORED_COMMENT = /^\s*<!--\s*gh-[a-z-]+-id:/i;
+export const MIRRORED_COMMENT = /^\s*<!--\s*gh-[a-z-]+-id:/i;
 
-interface SweptIssue {
+export interface SweptIssue {
   number: number;
   title?: string;
   user?: { login?: string } | null;
@@ -671,7 +671,7 @@ interface SweptIssue {
   assets?: DestinationAttachment[] | null;
 }
 
-interface SweptComment {
+export interface SweptComment {
   id: number;
   user?: { login?: string } | null;
   body?: string | null;

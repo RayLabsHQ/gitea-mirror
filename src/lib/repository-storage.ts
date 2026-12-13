@@ -4,8 +4,8 @@
  * carries `size`, and the release listing the retention pass reads carries
  * every asset's size. Container images are read from the destination's
  * package files after a copy that sent something (#679). Refresh sizes
- * (storage-refresh.ts) reads the same on request. Nothing here makes a
- * request.
+ * (storage-refresh.ts) reads the same on request, and the files attached to
+ * issues and comments (#776). Nothing here makes a request.
  */
 
 import { isPushDestinationKind } from "./destination-kinds";
@@ -59,6 +59,8 @@ export interface StorageSourceRow {
   releaseAssetsCount: number | null;
   containerImagesSize: number | null;
   containerImagesCount: number | null;
+  issueAttachmentsSize?: number | null;
+  issueAttachmentsCount?: number | null;
   storageCheckedAt: Date | null;
 }
 
@@ -75,6 +77,8 @@ export interface StorageRepository {
   releaseAssetsCount: number | null;
   containerImagesSize: number | null;
   containerImagesCount: number | null;
+  issueAttachmentsSize: number | null;
+  issueAttachmentsCount: number | null;
   total: number;
   checkedAt: string | null;
 }
@@ -84,6 +88,7 @@ export interface StorageOwner {
   destinationSize: number;
   releaseAssetsSize: number;
   containerImagesSize: number;
+  issueAttachmentsSize: number;
   total: number;
   repositories: number;
 }
@@ -96,6 +101,8 @@ export interface StorageOverview {
     releaseAssetsCount: number;
     containerImagesSize: number;
     containerImagesCount: number;
+    issueAttachmentsSize: number;
+    issueAttachmentsCount: number;
     /** Repositories with at least one recorded number. */
     measured: number;
     /** Repositories with a mirror on a Gitea or Forgejo destination. */
@@ -110,10 +117,15 @@ export interface StorageOverview {
 const MIRROR_EXISTS_STATUSES = new Set(["mirrored", "synced", "syncing", "archived", "pending-approval"]);
 
 type MeasuredRow = Pick<StorageSourceRow, "destinationSize" | "releaseAssetsSize"> &
-  Partial<Pick<StorageSourceRow, "containerImagesSize">>;
+  Partial<Pick<StorageSourceRow, "containerImagesSize" | "issueAttachmentsSize">>;
 
 function isMeasured(row: MeasuredRow): boolean {
-  return row.destinationSize !== null || row.releaseAssetsSize !== null || (row.containerImagesSize ?? null) !== null;
+  return (
+    row.destinationSize !== null ||
+    row.releaseAssetsSize !== null ||
+    (row.containerImagesSize ?? null) !== null ||
+    (row.issueAttachmentsSize ?? null) !== null
+  );
 }
 
 /**
@@ -143,7 +155,8 @@ export function buildStorageOverview(rows: ReadonlyArray<StorageSourceRow>): Sto
     const destinationSize = row.destinationSize ?? 0;
     const releaseAssetsSize = row.releaseAssetsSize ?? 0;
     const containerImagesSize = row.containerImagesSize ?? 0;
-    const total = destinationSize + releaseAssetsSize + containerImagesSize;
+    const issueAttachmentsSize = row.issueAttachmentsSize ?? 0;
+    const total = destinationSize + releaseAssetsSize + containerImagesSize + issueAttachmentsSize;
 
     repositories.push({
       id: row.id,
@@ -155,6 +168,8 @@ export function buildStorageOverview(rows: ReadonlyArray<StorageSourceRow>): Sto
       releaseAssetsCount: row.releaseAssetsCount,
       containerImagesSize: row.containerImagesSize,
       containerImagesCount: row.containerImagesCount,
+      issueAttachmentsSize: row.issueAttachmentsSize ?? null,
+      issueAttachmentsCount: row.issueAttachmentsCount ?? null,
       total,
       checkedAt: row.storageCheckedAt ? row.storageCheckedAt.toISOString() : null,
     });
@@ -164,12 +179,14 @@ export function buildStorageOverview(rows: ReadonlyArray<StorageSourceRow>): Sto
       destinationSize: 0,
       releaseAssetsSize: 0,
       containerImagesSize: 0,
+      issueAttachmentsSize: 0,
       total: 0,
       repositories: 0,
     };
     group.destinationSize += destinationSize;
     group.releaseAssetsSize += releaseAssetsSize;
     group.containerImagesSize += containerImagesSize;
+    group.issueAttachmentsSize += issueAttachmentsSize;
     group.total += total;
     group.repositories += 1;
     owners.set(owner, group);
@@ -186,6 +203,8 @@ export function buildStorageOverview(rows: ReadonlyArray<StorageSourceRow>): Sto
       releaseAssetsCount: repositories.reduce((sum, repo) => sum + (repo.releaseAssetsCount ?? 0), 0),
       containerImagesSize: repositories.reduce((sum, repo) => sum + (repo.containerImagesSize ?? 0), 0),
       containerImagesCount: repositories.reduce((sum, repo) => sum + (repo.containerImagesCount ?? 0), 0),
+      issueAttachmentsSize: repositories.reduce((sum, repo) => sum + (repo.issueAttachmentsSize ?? 0), 0),
+      issueAttachmentsCount: repositories.reduce((sum, repo) => sum + (repo.issueAttachmentsCount ?? 0), 0),
       measured: repositories.length,
       mirrored,
     },

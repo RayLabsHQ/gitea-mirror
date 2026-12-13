@@ -91,6 +91,8 @@ describe("buildStorageOverview", () => {
       releaseAssetsCount: 4,
       containerImagesSize: 0,
       containerImagesCount: 0,
+      issueAttachmentsSize: 0,
+      issueAttachmentsCount: 0,
       measured: 3,
       mirrored: 4,
     });
@@ -116,8 +118,8 @@ describe("buildStorageOverview", () => {
 
   test("groups by destination owner", () => {
     expect(buildStorageOverview(rows).owners).toEqual([
-      { owner: "archive", destinationSize: 500, releaseAssetsSize: 700, containerImagesSize: 0, total: 1200, repositories: 2 },
-      { owner: "me", destinationSize: 50, releaseAssetsSize: 0, containerImagesSize: 0, total: 50, repositories: 1 },
+      { owner: "archive", destinationSize: 500, releaseAssetsSize: 700, containerImagesSize: 0, issueAttachmentsSize: 0, total: 1200, repositories: 2 },
+      { owner: "me", destinationSize: 50, releaseAssetsSize: 0, containerImagesSize: 0, issueAttachmentsSize: 0, total: 50, repositories: 1 },
     ]);
   });
 
@@ -138,7 +140,7 @@ describe("buildStorageOverview", () => {
       ["b", 100, 1],
     ]);
     expect(overview.owners).toEqual([
-      { owner: "archive", destinationSize: 300, releaseAssetsSize: 0, containerImagesSize: 1000, total: 1300, repositories: 2 },
+      { owner: "archive", destinationSize: 300, releaseAssetsSize: 0, containerImagesSize: 1000, issueAttachmentsSize: 0, total: 1300, repositories: 2 },
     ]);
   });
 

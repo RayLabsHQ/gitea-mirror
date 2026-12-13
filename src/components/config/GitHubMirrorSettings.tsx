@@ -5,6 +5,7 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { RemoveLargeCopiesButton } from "./RemoveLargeCopiesButton";
 import { Input } from "@/components/ui/input";
 import {
   Tooltip,
@@ -1501,6 +1502,12 @@ export function GitHubMirrorSettings({
                   <p className="text-xs text-muted-foreground">
                     {t("content.uploadsHelp")}
                   </p>
+                  <div className="pt-1.5">
+                    <RemoveLargeCopiesButton
+                      limitMb={mirrorOptions.uploadMaxSizeMb ?? DEFAULT_UPLOAD_MAX_SIZE_MB}
+                      destination={destinationLabel}
+                    />
+                  </div>
                 </div>
               ) : undefined
             }

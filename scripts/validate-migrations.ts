@@ -1152,7 +1152,41 @@ const latestUpgradeFixtures: Record<string, UpgradeFixture> = {
     seed: seedPre0037Database,
     verify: verify0037Migration,
   },
+  "0038_issue_attachment_storage": {
+    seed: seedPre0038Database,
+    verify: verify0038Migration,
+  },
 };
+
+function seedPre0038Database(db: any) {
+  // A measured mirror from before attachments were measured: its numbers
+  // stay, and the new ones start empty until Refresh sizes reads them.
+  db.run("INSERT INTO users (id, email, username, name) VALUES ('u-att38', 'att38@example.com', 'att38', 'Attachments Thirty-Eight')");
+  db.run(
+    "INSERT INTO configs (id, user_id, name, is_active, github_config, gitea_config, schedule_config, cleanup_config) " +
+      "VALUES ('cfg-att38', 'u-att38', 'Default', 1, '{}', '{}', '{}', '{}')",
+  );
+  db.run(
+    "INSERT INTO repositories (id, user_id, config_id, name, full_name, normalized_full_name, url, clone_url, owner, default_branch, status, destination_size, release_assets_size) " +
+      "VALUES ('repo-att38', 'u-att38', 'cfg-att38', 'demo', 'acme/demo', 'acme/demo', 'https://example.com/acme/demo', 'https://example.com/acme/demo.git', 'acme', 'main', 'mirrored', 2048, 512)",
+  );
+}
+
+function verify0038Migration(db: any) {
+  const row = db
+    .query("SELECT destination_size, release_assets_size, issue_attachments_size, issue_attachments_count FROM repositories WHERE id = 'repo-att38'")
+    .get() as
+    | { destination_size: number; release_assets_size: number; issue_attachments_size: number | null; issue_attachments_count: number | null }
+    | null;
+  assert(
+    row?.destination_size === 2048 && row.release_assets_size === 512,
+    `Expected the stored sizes to be untouched, got ${JSON.stringify(row)}`,
+  );
+  assert(
+    row?.issue_attachments_size === null && row.issue_attachments_count === null,
+    `Expected the attachment columns to start empty, got ${JSON.stringify(row)}`,
+  );
+}
 
 function seedPre0037Database(db: any) {
   // A mirrored repository from before the map existed: it starts empty, and
