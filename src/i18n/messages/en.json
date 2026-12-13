@@ -1847,7 +1847,17 @@
         "updatedDesc": "Recently Updated",
         "updatedAsc": "Oldest Updated",
         "nameAsc": "Name (A-Z)",
-        "nameDesc": "Name (Z-A)"
+        "nameDesc": "Name (Z-A)",
+        "mirroredDesc": "Recently Mirrored",
+        "mirroredAsc": "Oldest Mirrored",
+        "ownerAsc": "Owner (A-Z)",
+        "ownerDesc": "Owner (Z-A)",
+        "organizationAsc": "Organization (A-Z)",
+        "organizationDesc": "Organization (Z-A)",
+        "statusAsc": "Status",
+        "statusDesc": "Status (reversed)",
+        "sourceAsc": "Source (A-Z)",
+        "sourceDesc": "Source (Z-A)"
       }
     },
     "actions": {
@@ -1907,7 +1917,8 @@
       "mirrorOptionsUpdateFailed": "Failed to update mirror options",
       "moveFailed": "Failed to move the mirror",
       "destinationUpdated": "Destination updated",
-      "updateFailed": "Failed to update repository"
+      "updateFailed": "Failed to update repository",
+      "sortBySource": "Sort by source"
     },
     "add": {
       "title": "Add Repository",

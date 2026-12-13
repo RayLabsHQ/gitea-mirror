@@ -1847,7 +1847,17 @@
         "updatedDesc": "最近更新",
         "updatedAsc": "最早更新",
         "nameAsc": "名称 (A-Z)",
-        "nameDesc": "名称 (Z-A)"
+        "nameDesc": "名称 (Z-A)",
+        "mirroredDesc": "最近镜像",
+        "mirroredAsc": "最早镜像",
+        "ownerAsc": "所属者 (A-Z)",
+        "ownerDesc": "所属者 (Z-A)",
+        "organizationAsc": "组织 (A-Z)",
+        "organizationDesc": "组织 (Z-A)",
+        "statusAsc": "状态",
+        "statusDesc": "状态 (倒序)",
+        "sourceAsc": "源平台 (A-Z)",
+        "sourceDesc": "源平台 (Z-A)"
       }
     },
     "actions": {
@@ -1907,7 +1917,8 @@
       "mirrorOptionsUpdateFailed": "更新镜像选项失败",
       "moveFailed": "移动镜像失败",
       "destinationUpdated": "目标位置已更新",
-      "updateFailed": "更新仓库失败"
+      "updateFailed": "更新仓库失败",
+      "sortBySource": "按源平台排序"
     },
     "add": {
       "title": "添加仓库",
