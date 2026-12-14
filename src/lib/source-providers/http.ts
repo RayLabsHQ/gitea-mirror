@@ -52,6 +52,11 @@ export interface SourceFetchInit {
   timeoutMs?: number;
   /** Statuses the caller expects and handles, logged at debug instead of warn. */
   quietStatuses?: number[];
+  /**
+   * Follow one redirect to the same host, the answer a renamed or moved
+   * repository's old address gets from Gitea, Forgejo and GitLab.
+   */
+  followSameHostRedirect?: boolean;
 }
 
 export interface SourceFetchResult<T> {
@@ -66,19 +71,28 @@ export async function sourceFetch<T>(
 ): Promise<SourceFetchResult<T>> {
   const { method = "GET", headers = {}, timeoutMs = DEFAULT_SOURCE_TIMEOUT_MS, quietStatuses = [], json } = init;
   const body = json === undefined ? undefined : JSON.stringify(json);
-
-  // Source URLs are stored by signed in users, so they go through the same
-  // outbound guard as every other user supplied URL: link local and
-  // metadata addresses are refused, plain http is pinned to the checked
-  // address and redirects are not followed (GHSA-p7w3-46pg-mv6h).
-  const response = await fetchWaitingOutRateLimit(url, () => ({
+  const request = (): RequestInit => ({
     method,
     headers: { Accept: "application/json", ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...headers },
     ...(body === undefined ? {} : { body }),
     signal: AbortSignal.timeout(timeoutMs),
-  }));
+  });
 
-  if (!response.ok) await failed(response, method, url, quietStatuses);
+  // Source URLs are stored by signed in users, so they go through the same
+  // outbound guard as every other user supplied URL: link local and
+  // metadata addresses are refused, plain http is pinned to the checked
+  // address and redirects are not followed (GHSA-p7w3-46pg-mv6h), except one
+  // to the same host when the caller asks for it.
+  let target = url;
+  let response = await fetchWaitingOutRateLimit(target, request);
+  const next = init.followSameHostRedirect && method === "GET" ? sameHostRedirect(target, response) : null;
+  if (next) {
+    await response.text().catch(() => "");
+    target = next;
+    response = await fetchWaitingOutRateLimit(target, request);
+  }
+
+  if (!response.ok) await failed(response, method, target, quietStatuses);
 
   if (response.status === 204) {
     return { data: undefined as T, response };
@@ -86,6 +100,20 @@ export async function sourceFetch<T>(
 
   const data = (await response.json()) as T;
   return { data, response };
+}
+
+const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+
+/** Where a redirect leads, when it stays on the host it came from. */
+function sameHostRedirect(from: string, response: Response): string | null {
+  const location = REDIRECT_STATUSES.has(response.status) ? response.headers.get("location") : null;
+  if (!location) return null;
+  try {
+    const next = new URL(location, from);
+    return next.origin === new URL(from).origin ? next.toString() : null;
+  } catch {
+    return null;
+  }
 }
 
 /**

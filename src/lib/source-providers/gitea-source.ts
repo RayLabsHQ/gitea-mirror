@@ -434,7 +434,7 @@ export class GiteaSourceProvider implements SourceProvider {
     try {
       const { data } = await sourceFetch<GiteaRepository>(
         `${this.apiRoot}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`,
-        { headers: this.headers() }
+        { headers: this.headers(), followSameHostRedirect: true }
       );
       const isOrganization = await this.isOrganization(
         data.owner?.login || data.owner?.username || owner

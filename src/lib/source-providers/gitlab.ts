@@ -430,7 +430,7 @@ export class GitLabSourceProvider implements SourceProvider {
     try {
       const { data } = await sourceFetch<GitLabProject>(
         `${this.apiRoot}/projects/${encodeURIComponent(`${owner}/${name}`)}`,
-        { headers: this.headers() }
+        { headers: this.headers(), followSameHostRedirect: true }
       );
       return mapGitLabProject(data, this.connection);
     } catch (error) {
