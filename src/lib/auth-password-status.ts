@@ -8,6 +8,20 @@ import {
   type PasswordLoginPolicy,
 } from "./auth-password-guard";
 
+export async function countUsers(): Promise<number> {
+  const [row] = await db.select({ count: sql<number>`count(*)` }).from(users);
+  return Number(row?.count ?? 0);
+}
+
+export async function hasVerifiedSsoProvider(): Promise<boolean> {
+  const [row] = await db
+    .select({ id: ssoProviders.id })
+    .from(ssoProviders)
+    .where(eq(ssoProviders.domainVerified, true))
+    .limit(1);
+  return Boolean(row);
+}
+
 /**
  * Evaluates the live email/password login policy against the environment and
  * database. Fast-paths without touching the database when
@@ -15,37 +29,19 @@ import {
  */
 export async function getPasswordLoginPolicy(): Promise<PasswordLoginPolicy> {
   const disableRequested = isPasswordLoginDisableRequested();
-  if (!disableRequested) {
-    const policy = resolvePasswordLoginPolicy({
-      disableRequested: false,
-      userCount: 0,
-      hasVerifiedSsoProvider: false,
-      headerAuthEnabled: false,
-    });
-    notePasswordLoginSafetyFallback(policy);
-    return policy;
-  }
-
-  const [userRow] = await db
-    .select({ count: sql<number>`count(*)` })
-    .from(users);
-  const userCount = Number(userRow?.count ?? 0);
-
-  const headerAuthEnabled = isHeaderAuthEnabled();
-  let hasVerifiedSsoProvider = false;
-  if (userCount > 0 && !headerAuthEnabled) {
-    const [providerRow] = await db
-      .select({ id: ssoProviders.id })
-      .from(ssoProviders)
-      .where(eq(ssoProviders.domainVerified, true))
-      .limit(1);
-    hasVerifiedSsoProvider = Boolean(providerRow);
+  let userCount = 0;
+  let headerAuthEnabled = false;
+  let verifiedSso = false;
+  if (disableRequested) {
+    userCount = await countUsers();
+    headerAuthEnabled = isHeaderAuthEnabled();
+    verifiedSso = userCount > 0 && !headerAuthEnabled && (await hasVerifiedSsoProvider());
   }
 
   const policy = resolvePasswordLoginPolicy({
-    disableRequested: true,
+    disableRequested,
     userCount,
-    hasVerifiedSsoProvider,
+    hasVerifiedSsoProvider: verifiedSso,
     headerAuthEnabled,
   });
   notePasswordLoginSafetyFallback(policy);

@@ -14,6 +14,7 @@ import { headerAuthPlugin } from "./auth-header-plugin";
 import { isHeaderAuthEnabled } from "./auth-header";
 import { apiKeyGuardPlugin } from "./auth-api-key-guard";
 import { passwordLoginGuardPlugin } from "./auth-password-guard";
+import { countUsers, hasVerifiedSsoProvider } from "./auth-password-status";
 import { signupGuardPlugin } from "./auth-signup-guard";
 import { oauthClientPrivileges, ownerGuardPlugin } from "./auth-owner-guard";
 import { knownAppVersion } from "./app-version";
@@ -471,24 +472,7 @@ export const auth = betterAuth({
     // reset endpoints when AUTH_DISABLE_PASSWORD_LOGIN=true and an alternative
     // sign-in method (a verified SSO provider or header auth) is active.
     // See auth-password-guard.ts.
-    passwordLoginGuardPlugin({
-      countUsers: async () => {
-        const { db, users } = await import("./db");
-        const { sql } = await import("drizzle-orm");
-        const [row] = await db.select({ count: sql<number>`count(*)` }).from(users);
-        return Number(row?.count ?? 0);
-      },
-      hasVerifiedSsoProvider: async () => {
-        const { db, ssoProviders } = await import("./db");
-        const [row] = await db
-          .select({ id: ssoProviders.id })
-          .from(ssoProviders)
-          .where(eq(ssoProviders.domainVerified, true))
-          .limit(1);
-        return Boolean(row);
-      },
-      isHeaderAuthEnabled,
-    }),
+    passwordLoginGuardPlugin({ countUsers, hasVerifiedSsoProvider, isHeaderAuthEnabled }),
 
     // Refuses email sign-up once an account exists unless
     // AUTH_ALLOW_SIGNUP=true. The signup page only redirected; the endpoint
