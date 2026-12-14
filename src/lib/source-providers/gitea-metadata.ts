@@ -32,7 +32,7 @@
 import type { Octokit } from "@octokit/rest";
 import { DiffFileCounter } from "./diff-files";
 import { SourceApiError, SourceTooLargeError, sourceFetch, sourceFetchText, withQuery } from "./http";
-import { giteaPageSize } from "@/lib/gitea-page-size";
+import { SOURCE_PAGE_TIMEOUT_MS, giteaPageSize, readPage } from "@/lib/gitea-page-size";
 import {
   byTime,
   isoTime,
@@ -272,9 +272,12 @@ class MetadataReader {
     return `/repos/${encodeURIComponent(String(params.owner))}/${encodeURIComponent(String(params.repo))}`;
   }
 
-  async get<T>(path: string, query: Query = {}, quietStatuses?: number[]) {
+  async get<T>(path: string, query: Query = {}, quietStatuses?: number[], page?: boolean) {
+    const url = withQuery(`${this.apiRoot}${path}`, query);
+    const read = () =>
+      sourceFetch<T>(url, { headers: this.headers(), quietStatuses, ...(page ? { timeoutMs: SOURCE_PAGE_TIMEOUT_MS } : {}) });
     try {
-      return await sourceFetch<T>(withQuery(`${this.apiRoot}${path}`, query), { headers: this.headers(), quietStatuses });
+      return await (page ? readPage(read, `page ${query.page} of ${this.apiRoot}${path}`, quietStatuses) : read());
     } catch (error) {
       throw missingScope(error, new URL(this.origin).host) ?? error;
     }
@@ -367,7 +370,7 @@ class MetadataReader {
     for (let page = 1; page <= MAX_PAGES; page += 1) {
       const limit = maxItems === undefined ? serverPage : Math.min(serverPage, maxItems - count);
       if (limit <= 0) break;
-      const { data, response } = await this.get<T[]>(path, { ...query, limit, page }, quietStatuses);
+      const { data, response } = await this.get<T[]>(path, { ...query, limit, page }, quietStatuses, true);
       if (!Array.isArray(data) || data.length === 0) break;
       // Some lists, like an issue's comments, ignore paging and answer
       // everything every time.

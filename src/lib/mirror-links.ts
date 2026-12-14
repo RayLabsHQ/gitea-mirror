@@ -15,7 +15,7 @@
  */
 
 import { ANSWER_LINE, DISCUSSION_LABEL } from "./discussions";
-import { giteaPageSize } from "./gitea-page-size";
+import { giteaPageSize, readPage } from "./gitea-page-size";
 import { httpGet, httpPatch } from "./http-client";
 import type { RepositoryMetadataState } from "./metadata-state";
 import { decryptConfigTokens } from "./utils/config-encryption";
@@ -134,9 +134,10 @@ export async function relinkMirror({
     const pageSize = await giteaPageSize(base, (settings) => requests.get(settings, auth).then(({ data }) => data));
     let listed = 0;
     for (let page = 1; page <= MAX_PAGES; page++) {
-      const response = await requests
-        .get<T[]>(`${base}${path}?limit=${pageSize}&page=${page}${query}`, auth)
-        .catch(() => null);
+      const response = await readPage(
+        () => requests.get<T[]>(`${base}${path}?limit=${pageSize}&page=${page}${query}`, auth),
+        `page ${page} of ${base}${path}`
+      ).catch(() => null);
       const batch = response?.data;
       if (!Array.isArray(batch)) return false;
       batch.forEach(onItem);

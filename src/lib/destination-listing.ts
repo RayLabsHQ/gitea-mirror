@@ -11,7 +11,7 @@
  */
 
 import { httpGet } from "./http-client";
-import { GITEA_DEFAULT_PAGE_SIZE, giteaPageSize } from "./gitea-page-size";
+import { GITEA_DEFAULT_PAGE_SIZE, giteaPageSize, readPage } from "./gitea-page-size";
 
 export const DESTINATION_PAGE_SIZE = GITEA_DEFAULT_PAGE_SIZE;
 
@@ -68,9 +68,10 @@ export async function listDestinationPages<T = unknown>({
   const limit = pageSize ?? serverPage;
   const shortPage = Math.min(limit, serverPage);
   for (let page = 1; page <= maxPages; page++) {
-    const response = await httpGet<T[]>(`${url}?limit=${limit}&page=${page}${filters}`, {
-      Authorization: `token ${token}`,
-    }).catch(() => null);
+    const response = await readPage(
+      () => httpGet<T[]>(`${url}?limit=${limit}&page=${page}${filters}`, { Authorization: `token ${token}` }),
+      `page ${page} of ${url}`
+    ).catch(() => null);
     const batch = response?.data;
     if (!Array.isArray(batch)) return { items, complete: false, truncated: false };
     if (batch.length === 0) return { items, complete: true, truncated: false };

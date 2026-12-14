@@ -18,7 +18,7 @@ import {
   toOptionalDate,
   withQuery,
 } from "./http";
-import { giteaPageSize } from "@/lib/gitea-page-size";
+import { SOURCE_PAGE_TIMEOUT_MS, giteaPageSize, readPage } from "@/lib/gitea-page-size";
 import type {
   ListRepositoriesOptions,
   SourceAccount,
@@ -274,7 +274,10 @@ export class GiteaSourceProvider implements SourceProvider {
         limit: pageSize,
         page,
       });
-      const { data, response } = await sourceFetch<T[]>(url, { headers: this.headers() });
+      const { data, response } = await readPage(
+        () => sourceFetch<T[]>(url, { headers: this.headers(), timeoutMs: SOURCE_PAGE_TIMEOUT_MS }),
+        `page ${page} of ${this.apiRoot}${path}`
+      );
       if (!Array.isArray(data) || data.length === 0) break;
       items.push(...data);
       if (maxItems !== undefined && items.length >= maxItems) break;

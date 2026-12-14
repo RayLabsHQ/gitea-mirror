@@ -34,3 +34,43 @@ export function giteaPageSize(url: string, read: (settingsUrl: string) => Promis
   sizes.set(root, { at: Date.now(), size });
   return size;
 }
+
+/**
+ * How long a Gitea or Forgejo source gets to answer a page, longer than the
+ * 30 seconds other source requests get: a page can be large (#784).
+ */
+export const SOURCE_PAGE_TIMEOUT_MS = 60_000;
+
+/** How long a page that failed waits before its one more try. */
+const PAGE_RETRY_DELAY_MS = 10_000;
+
+/**
+ * Whether a failed page is worth one more try: no answer in time, a dropped
+ * connection, or a server error. A refusal (4xx) would only be refused again.
+ */
+function mayPass(error: unknown, expected: number[]): boolean {
+  const status = (error as { status?: unknown } | null)?.status;
+  if (typeof status === "number" && status > 0) return status >= 500 && !expected.includes(status);
+  return (error as { name?: unknown } | null)?.name !== "SourceTooLargeError";
+}
+
+/**
+ * Reads one page of a Gitea or Forgejo listing, and once more after a short
+ * wait when it failed for a reason that may pass. A large page can take a
+ * busy server close to a proxy's timeout (#784); one slow answer should not
+ * cost a repository its sync. Statuses in `expected` are answers the caller
+ * handles, like Forgejo's 500 for a pull request whose fork is gone (#727),
+ * and are not tried again.
+ */
+export async function readPage<T>(read: () => Promise<T>, what: string, expected: number[] = []): Promise<T> {
+  try {
+    return await read();
+  } catch (error) {
+    if (!mayPass(error, expected)) throw error;
+    console.debug(
+      `Reading ${what} failed (${error instanceof Error ? error.message : String(error)}); trying once more in ${PAGE_RETRY_DELAY_MS / 1000}s`
+    );
+    await new Promise((resolve) => setTimeout(resolve, PAGE_RETRY_DELAY_MS));
+    return read();
+  }
+}
