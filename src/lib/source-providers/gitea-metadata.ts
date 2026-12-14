@@ -36,6 +36,7 @@ import { giteaPageSize } from "@/lib/gitea-page-size";
 import {
   byTime,
   isoTime,
+  type IssueCommentsReader,
   listEndpoint,
   markdownText,
   metadataClient,
@@ -335,15 +336,36 @@ class MetadataReader {
     }
   }
 
-  /** Every page of a list, or the first `maxItems` items. */
-  async list<T>(path: string, query: Query = {}, maxItems?: number, quietStatuses?: number[]): Promise<T[]> {
-    const items: T[] = [];
-    let previousFirst: unknown;
-    const serverPage = await giteaPageSize(`${this.apiRoot}/settings/api`, (settings) =>
+  /** Items per page, as large as the server allows (#784). */
+  pageSize(): Promise<number> {
+    return giteaPageSize(`${this.apiRoot}/settings/api`, (settings) =>
       sourceFetch(settings, { headers: this.headers(), quietStatuses: [404] }).then(({ data }) => data)
     );
+  }
+
+  /** How many items a list holds, from X-Total-Count; undefined when the server does not say. */
+  async total(path: string, query: Query = {}): Promise<number | undefined> {
+    const { response } = await this.get<unknown>(path, { ...query, limit: 1, page: 1 });
+    const total = Number(response.headers.get("x-total-count") ?? Number.NaN);
+    return Number.isFinite(total) ? total : undefined;
+  }
+
+  /**
+   * Every page of a list, or the first `maxItems` items, handed to `visit`
+   * as each page is read. Returns how many items were read.
+   */
+  async each<T>(
+    path: string,
+    query: Query,
+    visit: (page: T[]) => void,
+    maxItems?: number,
+    quietStatuses?: number[]
+  ): Promise<number> {
+    let count = 0;
+    let previousFirst: unknown;
+    const serverPage = await this.pageSize();
     for (let page = 1; page <= MAX_PAGES; page += 1) {
-      const limit = maxItems === undefined ? serverPage : Math.min(serverPage, maxItems - items.length);
+      const limit = maxItems === undefined ? serverPage : Math.min(serverPage, maxItems - count);
       if (limit <= 0) break;
       const { data, response } = await this.get<T[]>(path, { ...query, limit, page }, quietStatuses);
       if (!Array.isArray(data) || data.length === 0) break;
@@ -352,11 +374,19 @@ class MetadataReader {
       const first = (data[0] as { id?: unknown })?.id;
       if (page > 1 && first !== undefined && first === previousFirst) break;
       previousFirst = first;
-      items.push(...data);
+      visit(maxItems === undefined ? data : data.slice(0, maxItems - count));
+      count += data.length;
       const total = Number(response.headers.get("x-total-count") ?? Number.NaN);
-      if (Number.isFinite(total) ? items.length >= total : data.length < limit) break;
+      if (Number.isFinite(total) ? count >= total : data.length < limit) break;
     }
-    return maxItems === undefined ? items : items.slice(0, maxItems);
+    return maxItems === undefined ? count : Math.min(count, maxItems);
+  }
+
+  /** Every page of a list, or the first `maxItems` items. */
+  async list<T>(path: string, query: Query = {}, maxItems?: number, quietStatuses?: number[]): Promise<T[]> {
+    const items: T[] = [];
+    await this.each<T>(path, query, (page) => items.push(...page), maxItems, quietStatuses);
+    return items;
   }
 
   user(user: GiteaUser | null | undefined, originalAuthor?: string) {
@@ -593,6 +623,60 @@ export function createGiteaMetadataClient(connection: SourceConnection): Octokit
   const sortedIssues = (listed: Params[], params: Params) =>
     listed.sort(byTime(params.sort === "updated" ? "updated_at" : "created_at", params.direction ?? "desc"));
 
+  /**
+   * The comments of the issues a pass copies them for, from one listing of
+   * the repository's comments instead of a request per issue, when that
+   * takes fewer requests. The listing holds every comment in the repository,
+   * pull requests' too, so it pays off when most issues are read: a first
+   * mirror or a full sync. Only the comments of `issues` are kept.
+   */
+  const issueComments: IssueCommentsReader = async ({ owner, repo, issues }) => {
+    const pageSize = await reader.pageSize();
+    const perIssue = issues.reduce((sum, issue) => sum + Math.max(1, Math.ceil(issue.comments / pageSize)), 0);
+    if (perIssue <= 2) return undefined;
+    const path = `${reader.repoPath({ owner, repo })}/issues/comments`;
+    try {
+      const total = await reader.total(path);
+      if (total === undefined || Math.ceil(total / pageSize) >= perIssue) return undefined;
+      const wanted = new Map(issues.map((issue) => [issue.number, issue.comments]));
+      const byIssue = new Map<number, ReturnType<MetadataReader["comment"]>[]>();
+      const read = await reader.each<GiteaComment & { issue_url?: string; pull_request_url?: string }>(
+        path,
+        {},
+        (page) => {
+          for (const comment of page) {
+            const number = Number(/\/(\d+)$/.exec(comment.issue_url || comment.pull_request_url || "")?.[1]);
+            if (!wanted.has(number)) continue;
+            const comments = byIssue.get(number) ?? [];
+            comments.push(reader.comment(comment));
+            byIssue.set(number, comments);
+          }
+        }
+      );
+      console.debug(
+        `[Issues] Read ${read} comment(s) in one listing of the repository's comments instead of ${perIssue} request(s) per issue`
+      );
+      return {
+        async take(number) {
+          const expected = wanted.get(number);
+          if (expected === undefined) return undefined;
+          wanted.delete(number);
+          const comments = byIssue.get(number) ?? [];
+          byIssue.delete(number);
+          // Fewer than the issue listing counted, say one added since: read
+          // this issue's own.
+          if (comments.length < expected) return undefined;
+          return comments.sort(byTime("created_at", "asc"));
+        },
+      };
+    } catch (error) {
+      console.debug(
+        `[Issues] Could not list the repository's comments, reading them per issue: ${error instanceof Error ? error.message : String(error)}`
+      );
+      return undefined;
+    }
+  };
+
   return metadataClient(new URL(connection.url).host, {
     issues: {
       listForRepo: listEndpoint(async (params) => {
@@ -662,5 +746,5 @@ export function createGiteaMetadataClient(connection: SourceConnection): Octokit
     repos: {
       get: async (params: Params) => reader.get<Record<string, unknown>>(reader.repoPath(params)).then(({ data }) => ({ data })),
     },
-  });
+  }, issueComments);
 }

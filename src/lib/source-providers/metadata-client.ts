@@ -7,6 +7,7 @@
 import type { Octokit } from "@octokit/rest";
 
 const SOURCE_NAME = Symbol.for("gitea-mirror.metadata-source-name");
+const ISSUE_COMMENTS = Symbol.for("gitea-mirror.metadata-issue-comments");
 
 /**
  * Where the issues a metadata client reads are kept, for the text written
@@ -46,13 +47,43 @@ export function markdownText(text: string): string {
   return text.replace(/([\\[\]])/g, "\\$1");
 }
 
+/** Comments handed out by issue number; undefined means read that issue's on its own. */
+export interface IssueCommentsLoader {
+  take(number: number): Promise<any[] | undefined>;
+}
+
 /**
- * The client the passes are handed: `paginate`, the REST members given, and
- * the source's name for metadataSourceName.
+ * Reads the comments of the issues a pass copies them for in fewer requests
+ * than one per issue, or answers undefined when that would not save any.
+ * `comments` is each issue's count from the issue listing.
  */
-export function metadataClient(name: string, rest: Record<string, Record<string, unknown>>): Octokit {
+export type IssueCommentsReader = (args: {
+  owner: string;
+  repo: string;
+  issues: Array<{ number: number; comments: number }>;
+}) => Promise<IssueCommentsLoader | undefined>;
+
+/** The source's IssueCommentsReader, if it has one, for the pass's issues. */
+export async function sourceIssueComments(
+  client: unknown,
+  args: Parameters<IssueCommentsReader>[0]
+): Promise<IssueCommentsLoader | undefined> {
+  const read = (client as { [ISSUE_COMMENTS]?: unknown } | null | undefined)?.[ISSUE_COMMENTS];
+  return typeof read === "function" ? (read as IssueCommentsReader)(args) : undefined;
+}
+
+/**
+ * The client the passes are handed: `paginate`, the REST members given, the
+ * source's name for metadataSourceName, and its IssueCommentsReader if any.
+ */
+export function metadataClient(
+  name: string,
+  rest: Record<string, Record<string, unknown>>,
+  issueComments?: IssueCommentsReader
+): Octokit {
   const client = {
     [SOURCE_NAME]: name,
+    [ISSUE_COMMENTS]: issueComments,
     paginate: async (endpoint: Endpoint, params?: Params, map?: (response: { data: any[] }, done: () => void) => any[]) => {
       const items = endpoint.readAll ? await endpoint.readAll(params ?? {}) : (await endpoint(params ?? {})).data;
       return map ? map({ data: items }, () => {}) : items;
