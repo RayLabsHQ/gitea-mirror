@@ -185,7 +185,9 @@
     "redirecting": "Redirection...",
     "missingSsoEmail": "Veuillez saisir votre e-mail ou choisir un fournisseur",
     "ssoFailed": "Échec de la connexion SSO (HTTP {status})",
-    "noAccount": "Pas de compte ? Contactez votre administrateur."
+    "noAccount": "Pas de compte ? Contactez votre administrateur.",
+    "passwordDisabledTitle": "La connexion par mot de passe est désactivée",
+    "passwordDisabledHeaderHint": "Connectez-vous via le proxy inverse configuré pour cette instance."
   },
   "notFound": {
     "title": "Page introuvable",
@@ -1141,8 +1143,12 @@
       "signInMethods": "Méthodes de connexion",
       "emailPassword": "E-mail et mot de passe",
       "defaultBadge": "PAR DÉFAUT",
-      "emailPasswordDescription": "Comptes intégrés, toujours disponibles",
-      "emailPasswordInfo": "Toujours activé pour que vous ne puissiez jamais perdre l’accès.",
+      "emailPasswordDescription": "Se connecter avec un e-mail et un mot de passe locaux",
+      "emailPasswordDisabledDescription": "Désactivée par AUTH_DISABLE_PASSWORD_LOGIN",
+      "emailPasswordInfo": "Activée par défaut. Définissez AUTH_DISABLE_PASSWORD_LOGIN=true une fois qu’un fournisseur SSO vérifié ou l’authentification par en-tête est actif pour la désactiver.",
+      "emailPasswordDisabledInfo": "Contrôlée par AUTH_DISABLE_PASSWORD_LOGIN. Supprimez cette variable et redémarrez pour réactiver la connexion par e-mail et mot de passe.",
+      "emailPasswordSafetyInfo": "AUTH_DISABLE_PASSWORD_LOGIN est définie, mais la connexion par e-mail et mot de passe reste active tant qu’aucun fournisseur SSO vérifié ni l’authentification par en-tête n’est actif.",
+      "emailPasswordSafetyNotice": "AUTH_DISABLE_PASSWORD_LOGIN est définie. La connexion par e-mail et mot de passe sera désactivée automatiquement dès qu’un fournisseur SSO vérifié ou l’authentification par en-tête sera actif.",
       "ssoOidc": "Authentification unique (OIDC)",
       "ssoOidcDescription": "Connexion via un fournisseur d’identité externe",
       "ssoOidcOwnerOnly": "Les fournisseurs d’identité sont gérés par le propriétaire de l’instance, c’est-à-dire le premier compte créé sur cette instance.",

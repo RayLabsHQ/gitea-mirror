@@ -185,7 +185,9 @@
     "redirecting": "Перенаправление...",
     "missingSsoEmail": "Введите почту или выберите провайдера",
     "ssoFailed": "Не удалось войти через SSO (HTTP {status})",
-    "noAccount": "Нет учётной записи? Обратитесь к администратору."
+    "noAccount": "Нет учётной записи? Обратитесь к администратору.",
+    "passwordDisabledTitle": "Вход по паролю отключён",
+    "passwordDisabledHeaderHint": "Войдите через обратный прокси, настроенный для этого экземпляра."
   },
   "notFound": {
     "title": "Страница не найдена",
@@ -1141,8 +1143,12 @@
       "signInMethods": "Способы входа",
       "emailPassword": "Email и пароль",
       "defaultBadge": "ПО УМОЛЧАНИЮ",
-      "emailPasswordDescription": "Встроенные учётные записи, доступны всегда",
-      "emailPasswordInfo": "Всегда включено, чтобы вы никогда не потеряли доступ.",
+      "emailPasswordDescription": "Вход с локальным email и паролем",
+      "emailPasswordDisabledDescription": "Отключено переменной AUTH_DISABLE_PASSWORD_LOGIN",
+      "emailPasswordInfo": "Включено по умолчанию. Задайте AUTH_DISABLE_PASSWORD_LOGIN=true, когда активен проверенный SSO-провайдер или аутентификация по заголовкам, чтобы отключить этот способ.",
+      "emailPasswordDisabledInfo": "Управляется переменной AUTH_DISABLE_PASSWORD_LOGIN. Уберите её и перезапустите сервер, чтобы снова включить вход по email и паролю.",
+      "emailPasswordSafetyInfo": "Переменная AUTH_DISABLE_PASSWORD_LOGIN задана, но вход по email и паролю остаётся включённым, пока не активен хотя бы один проверенный SSO-провайдер или аутентификация по заголовкам.",
+      "emailPasswordSafetyNotice": "Переменная AUTH_DISABLE_PASSWORD_LOGIN задана. Вход по email и паролю отключится автоматически, как только будет активен проверенный SSO-провайдер или аутентификация по заголовкам.",
       "ssoOidc": "Единый вход (OIDC)",
       "ssoOidcDescription": "Вход через внешнего провайдера удостоверений",
       "ssoOidcOwnerOnly": "Провайдерами удостоверений управляет владелец экземпляра, то есть первая учётная запись, созданная на этом экземпляре.",

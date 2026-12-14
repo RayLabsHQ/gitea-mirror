@@ -185,7 +185,9 @@
     "redirecting": "Redirecionando...",
     "missingSsoEmail": "Digite seu e-mail ou escolha um provedor",
     "ssoFailed": "Falha no login SSO (HTTP {status})",
-    "noAccount": "Não tem uma conta? Fale com o administrador."
+    "noAccount": "Não tem uma conta? Fale com o administrador.",
+    "passwordDisabledTitle": "O login com senha está desativado",
+    "passwordDisabledHeaderHint": "Entre pelo proxy reverso configurado para esta instância."
   },
   "notFound": {
     "title": "Página não encontrada",
@@ -1141,8 +1143,12 @@
       "signInMethods": "Métodos de login",
       "emailPassword": "E-mail e senha",
       "defaultBadge": "PADRÃO",
-      "emailPasswordDescription": "Contas integradas, sempre disponíveis",
-      "emailPasswordInfo": "Sempre ativado para que você nunca fique sem acesso.",
+      "emailPasswordDescription": "Entrar com e-mail e senha locais",
+      "emailPasswordDisabledDescription": "Desativado por AUTH_DISABLE_PASSWORD_LOGIN",
+      "emailPasswordInfo": "Ativado por padrão. Defina AUTH_DISABLE_PASSWORD_LOGIN=true quando houver um provedor SSO verificado ou autenticação por cabeçalho ativa para desativá-lo.",
+      "emailPasswordDisabledInfo": "Controlado por AUTH_DISABLE_PASSWORD_LOGIN. Remova a variável e reinicie para reativar o login com e-mail e senha.",
+      "emailPasswordSafetyInfo": "AUTH_DISABLE_PASSWORD_LOGIN está definida, mas o login com e-mail e senha permanece ativo até que haja pelo menos um provedor SSO verificado ou autenticação por cabeçalho ativa.",
+      "emailPasswordSafetyNotice": "AUTH_DISABLE_PASSWORD_LOGIN está definida. O login com e-mail e senha será desativado automaticamente assim que um provedor SSO verificado ou a autenticação por cabeçalho estiver ativa.",
       "ssoOidc": "Login único (OIDC)",
       "ssoOidcDescription": "Entre por meio de um provedor de identidade externo",
       "ssoOidcOwnerOnly": "Os provedores de identidade são gerenciados pelo proprietário da instância, a primeira conta criada nesta instância.",

@@ -185,7 +185,9 @@
     "redirecting": "Redirigiendo...",
     "missingSsoEmail": "Introduce tu correo o elige un proveedor",
     "ssoFailed": "Falló el inicio de sesión SSO (HTTP {status})",
-    "noAccount": "¿No tienes cuenta? Contacta con tu administrador."
+    "noAccount": "¿No tienes cuenta? Contacta con tu administrador.",
+    "passwordDisabledTitle": "El inicio de sesión con contraseña está desactivado",
+    "passwordDisabledHeaderHint": "Inicia sesión a través del proxy inverso configurado para esta instancia."
   },
   "notFound": {
     "title": "Página no encontrada",
@@ -1141,8 +1143,12 @@
       "signInMethods": "Métodos de inicio de sesión",
       "emailPassword": "Correo y contraseña",
       "defaultBadge": "PREDETERMINADO",
-      "emailPasswordDescription": "Cuentas integradas, siempre disponibles",
-      "emailPasswordInfo": "Siempre activado para que nunca te quedes sin acceso.",
+      "emailPasswordDescription": "Inicia sesión con correo y contraseña locales",
+      "emailPasswordDisabledDescription": "Desactivado por AUTH_DISABLE_PASSWORD_LOGIN",
+      "emailPasswordInfo": "Activado de forma predeterminada. Configura AUTH_DISABLE_PASSWORD_LOGIN=true cuando haya un proveedor SSO verificado o autenticación por cabecera activa para desactivarlo.",
+      "emailPasswordDisabledInfo": "Se controla con AUTH_DISABLE_PASSWORD_LOGIN. Quita la variable y reinicia para volver a activar el inicio de sesión con correo y contraseña.",
+      "emailPasswordSafetyInfo": "AUTH_DISABLE_PASSWORD_LOGIN está configurada, pero el inicio de sesión con correo y contraseña permanece activo hasta que haya al menos un proveedor SSO verificado o autenticación por cabecera activa.",
+      "emailPasswordSafetyNotice": "AUTH_DISABLE_PASSWORD_LOGIN está configurada. El inicio de sesión con correo y contraseña se desactivará automáticamente en cuanto haya un proveedor SSO verificado o autenticación por cabecera activa.",
       "ssoOidc": "Inicio de sesión único (OIDC)",
       "ssoOidcDescription": "Inicia sesión a través de un proveedor de identidad externo",
       "ssoOidcOwnerOnly": "Los proveedores de identidad los gestiona el propietario de la instancia, la primera cuenta creada en esta instancia.",
