@@ -424,8 +424,8 @@ async function linkPackage({
 }
 
 function formatSize(bytes: number): string {
-  const mb = bytes / (1024 * 1024);
-  return mb >= 1 ? `${Math.round(mb)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  const mb = bytes / 1_000_000;
+  return mb >= 1 ? `${Math.round(mb)} MB` : `${Math.max(1, Math.round(bytes / 1000))} KB`;
 }
 
 export async function mirrorContainerImagesToGitea({

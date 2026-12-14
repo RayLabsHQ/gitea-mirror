@@ -744,7 +744,7 @@ describe.skipIf(!isChild)("the summary line", () => {
   it("says what was copied and why the rest stays on GitHub, in words", () => {
     expect(describeUploadCounts(none, { destination: "Gitea" })).toBeNull();
     expect(
-      describeUploadCounts({ ...none, copied: 3, bytes: 1.5 * 1024 * 1024 }, { edited: 2, destination: "Forgejo" })
+      describeUploadCounts({ ...none, copied: 3, bytes: 1_500_000 }, { edited: 2, destination: "Forgejo" })
     ).toBe("Copied 3 files uploaded on GitHub to Forgejo (1.5 MB) and pointed 2 issues and comments at the copies");
     expect(
       describeUploadCounts(

@@ -37,8 +37,8 @@ export type BoundedDownload =
   | { ok: false; status: number; statusText: string };
 
 function formatBytes(bytes: number): string {
-  const mib = bytes / (1024 * 1024);
-  return mib >= 1 ? `${Math.round(mib)} MB` : `${bytes} bytes`;
+  const mb = bytes / 1_000_000;
+  return mb >= 1 ? `${Math.round(mb)} MB` : `${bytes} bytes`;
 }
 
 function formatDuration(ms: number): string {

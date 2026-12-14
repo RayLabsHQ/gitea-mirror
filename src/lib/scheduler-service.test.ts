@@ -831,13 +831,13 @@ describe.skipIf(!isChild)("Scheduler public-only sources (WP4)", () => {
         owner: "other-org",
         fullName: "other-org/small-star",
         isStarred: true,
-        size: 100 * 1024,
+        size: 97_656, // KB of 1024 bytes, just under 100 MB
       }),
       makeGitRepo("huge-star", {
         owner: "other-org",
         fullName: "other-org/huge-star",
         isStarred: true,
-        size: 100 * 1024 + 1,
+        size: 97_657,
       }),
     ];
 

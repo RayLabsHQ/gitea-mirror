@@ -31,9 +31,9 @@ describe("normalizeStarredMaxSizeMb", () => {
 });
 
 describe("exceedsStarredSizeLimit", () => {
-  test("compares the source size in KB with the limit in MB", () => {
-    expect(exceedsStarredSizeLimit({ size: 100 * 1024 }, 100)).toBe(false);
-    expect(exceedsStarredSizeLimit({ size: 100 * 1024 + 1 }, 100)).toBe(true);
+  test("compares the source size in KB of 1024 bytes with the limit in decimal MB", () => {
+    expect(exceedsStarredSizeLimit({ size: 97_656 }, 100)).toBe(false);
+    expect(exceedsStarredSizeLimit({ size: 97_657 }, 100)).toBe(true);
   });
 
   test("never holds back without a limit", () => {

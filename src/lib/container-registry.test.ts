@@ -395,7 +395,7 @@ describe.skipIf(!isolated)("container registry copy (#633)", async () => {
       });
       try {
         const client = new RegistryClient({ url: `http://127.0.0.1:${endless.port}`, actions: "pull" });
-        await expect(client.listTags("acme/tool", 1)).rejects.toThrow("larger than 1024 KB");
+        await expect(client.listTags("acme/tool", 1)).rejects.toThrow("larger than 1049 KB");
       } finally {
         endless.stop(true);
       }

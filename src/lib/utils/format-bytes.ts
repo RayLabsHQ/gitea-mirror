@@ -1,19 +1,19 @@
 import { formatLocale } from "@/i18n/format-locale";
 
-const UNITS = ["B", "KiB", "MiB", "GiB", "TiB", "PiB"] as const;
+const UNITS = ["B", "KB", "MB", "GB", "TB", "PB"] as const;
 
 /**
- * A byte count in binary units, the way Gitea and Forgejo show repository
- * sizes: one decimal below 100 of a unit, none above. The number follows the
- * interface language ("1,5 MiB" in German).
+ * A byte count in decimal units, 1 KB being 1000 bytes like the MB of every
+ * size setting (#791): one decimal below 100 of a unit, none above. The
+ * number follows the interface language ("1,5 MB" in German).
  */
 export function formatBytes(bytes: number, locale: string | undefined = formatLocale()): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
 
   let value = bytes;
   let unit = 0;
-  while (value >= 1024 && unit < UNITS.length - 1) {
-    value /= 1024;
+  while (value >= 1000 && unit < UNITS.length - 1) {
+    value /= 1000;
     unit += 1;
   }
 

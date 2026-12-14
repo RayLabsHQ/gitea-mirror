@@ -282,7 +282,7 @@ async function removalContext(
   };
   return {
     account,
-    limitBytes: progress.limitMb * 1024 * 1024,
+    limitBytes: progress.limitMb * 1_000_000,
     progress,
     forRepository: async (repository) => {
       const source = findSourceForRepository(repository, sources);

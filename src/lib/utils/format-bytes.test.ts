@@ -2,19 +2,19 @@ import { describe, expect, test } from "bun:test";
 import { formatBytes } from "./format-bytes";
 
 describe("formatBytes", () => {
-  test("uses binary units like Gitea", () => {
+  test("uses decimal units like the size settings (#791)", () => {
     expect(formatBytes(512)).toBe("512 B");
-    expect(formatBytes(1536)).toBe("1.5 KiB");
-    expect(formatBytes(5 * 1024 ** 2)).toBe("5.0 MiB");
-    expect(formatBytes(141 * 1024 ** 3)).toBe("141 GiB");
-    expect(formatBytes(2.25 * 1024 ** 4)).toBe("2.3 TiB");
+    expect(formatBytes(1500)).toBe("1.5 KB");
+    expect(formatBytes(5 * 1000 ** 2)).toBe("5.0 MB");
+    expect(formatBytes(141 * 1000 ** 3)).toBe("141 GB");
+    expect(formatBytes(2.25 * 1000 ** 4)).toBe("2.3 TB");
   });
 
   test("writes the number the interface language's way", () => {
-    expect(formatBytes(1536, "de")).toBe("1,5 KiB");
-    expect(formatBytes(1536, "fr")).toBe("1,5 KiB");
-    expect(formatBytes(141 * 1024 ** 3, "de")).toBe("141 GiB");
-    expect(formatBytes(1010 * 1024 ** 2, "en-US")).toBe("1010 MiB");
+    expect(formatBytes(1500, "de")).toBe("1,5 KB");
+    expect(formatBytes(1500, "fr")).toBe("1,5 KB");
+    expect(formatBytes(141 * 1000 ** 3, "de")).toBe("141 GB");
+    expect(formatBytes(999.6 * 1000 ** 2, "en-US")).toBe("1000 MB");
   });
 
   test("shows nothing as zero", () => {
