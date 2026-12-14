@@ -10,8 +10,10 @@
  * - for owners with a mirror that copies container images, one listing of
  *   the owner's container packages, and the files of the versions that
  *   belong to each such mirror (#679);
- * - repositories that copy uploads get their issues and comments listed, for
- *   the files attached to them (#776).
+ * - repositories that copy uploads and were never measured get their issues
+ *   and comments listed, for the files attached to them (#776). After that
+ *   their syncs keep the totals current (attachment-totals.ts), so a run does
+ *   not list them again (#785).
  *
  * Started from the size limit for copies, a run also removes the copies of
  * uploads larger than the limit, putting their original links back (#777).
@@ -19,7 +21,8 @@
  * same file.
  *
  * Runs in the background, one run per user at a time. Progress lives in memory
- * and the storage overview reports it.
+ * and the storage overview reports it. Its lines, the debug line of each
+ * request included, start with [Storage], so they are not taken for a sync's.
  */
 
 import { eq, sql } from "drizzle-orm";
@@ -49,6 +52,7 @@ import {
   type DestinationPackageVersion,
 } from "./destination-packages";
 import { processInParallel } from "./utils/concurrency";
+import { withRepositoryLog } from "./log-context";
 
 // Requests in flight against the destination at once.
 const CONCURRENCY = 4;
@@ -101,7 +105,10 @@ interface Target {
   recorded: boolean;
   releases: boolean;
   images: boolean;
-  /** Copies uploads, so its issues and comments are listed for their attachments. */
+  /**
+   * Copies uploads and has no attachment totals yet, or copies over the limit
+   * are being removed: its issues and comments are listed for their attachments.
+   */
   attachments: boolean;
 }
 
@@ -209,7 +216,8 @@ export async function startStorageRefresh(
   }
 
   progress.total = targets.length;
-  const run = measureAll(config, targets, progress, userId)
+  // The tag the log puts on a repository's lines, here naming the run.
+  const run = withRepositoryLog("Storage", () => measureAll(config, targets, progress, userId))
     .catch((error) => {
       console.error(
         `[Storage] Refresh sizes stopped for user ${userId}: ${error instanceof Error ? error.message : String(error)}`
@@ -312,7 +320,10 @@ async function measureAll(
     const what = {
       releases: options.mirrorReleases,
       images: options.mirrorContainerImages,
-      attachments: options.mirrorMetadata && options.mirrorUploads,
+      attachments:
+        options.mirrorMetadata &&
+        options.mirrorUploads &&
+        (removal !== null || (repository.issueAttachmentsSize ?? null) === null),
     };
     const recorded = parseLocation(repository.mirroredLocation);
     if (recorded) {

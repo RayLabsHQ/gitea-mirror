@@ -51,7 +51,8 @@ export async function listDestinationPages<T = unknown>({
   maxPages?: number;
 }): Promise<DestinationListing<T>> {
   const items: T[] = [];
-  const filters = query ? `&${new URLSearchParams(query).toString()}` : "";
+  const params = new URLSearchParams(query ?? {}).toString();
+  const filters = params ? `&${params}` : "";
 
   const shortPage = Math.min(pageSize, DESTINATION_PAGE_SIZE);
   for (let page = 1; page <= maxPages; page++) {
