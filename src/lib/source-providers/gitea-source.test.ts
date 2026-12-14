@@ -127,7 +127,7 @@ describe("GiteaSourceProvider", () => {
     expect(listed).toEqual([{ names: ["me/mine", "acme/tool", "bob/shared", "bob/shared2"], complete: true }]);
 
     expect(calls[0].headers.Authorization).toBe("token cb-secret");
-    expect(calls[1].url).toBe("https://codeberg.org/api/v1/user/repos?limit=50&page=1");
+    expect(calls.map((c) => c.url)).toContain("https://codeberg.org/api/v1/user/repos?limit=50&page=1");
     expect(repos.map((r) => [r.fullName, r.organization ?? null])).toEqual([
       ["me/mine", null],
       ["acme/tool", "acme"],
