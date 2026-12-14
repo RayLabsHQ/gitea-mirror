@@ -32,6 +32,7 @@
 import type { Octokit } from "@octokit/rest";
 import { DiffFileCounter } from "./diff-files";
 import { SourceApiError, SourceTooLargeError, sourceFetch, sourceFetchText, withQuery } from "./http";
+import { giteaPageSize } from "@/lib/gitea-page-size";
 import {
   byTime,
   isoTime,
@@ -338,8 +339,11 @@ class MetadataReader {
   async list<T>(path: string, query: Query = {}, maxItems?: number, quietStatuses?: number[]): Promise<T[]> {
     const items: T[] = [];
     let previousFirst: unknown;
+    const serverPage = await giteaPageSize(`${this.apiRoot}/settings/api`, (settings) =>
+      sourceFetch(settings, { headers: this.headers(), quietStatuses: [404] }).then(({ data }) => data)
+    );
     for (let page = 1; page <= MAX_PAGES; page += 1) {
-      const limit = maxItems === undefined ? PAGE_SIZE : Math.min(PAGE_SIZE, maxItems - items.length);
+      const limit = maxItems === undefined ? serverPage : Math.min(serverPage, maxItems - items.length);
       if (limit <= 0) break;
       const { data, response } = await this.get<T[]>(path, { ...query, limit, page }, quietStatuses);
       if (!Array.isArray(data) || data.length === 0) break;

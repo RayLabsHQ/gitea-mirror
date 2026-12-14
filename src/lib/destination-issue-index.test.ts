@@ -133,7 +133,7 @@ describe.skipIf(!isChild)("readDestinationIssues", () => {
     expect(Number.isFinite(Date.parse(result.state!.readAt))).toBe(true);
     // Asked for 100 a page; the server's cap of 50 makes it 3 pages.
     expect(listings()).toHaveLength(3);
-    expect(listings()[0]).toContain("limit=100");
+    expect(listings()[0]).toContain("limit=50");
     expect(rows()).toHaveLength(120);
     expect(rows().find((row) => row.n === 2)?.i).toBe(1);
   });

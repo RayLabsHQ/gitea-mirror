@@ -84,6 +84,10 @@ Installing is one compose file and one command, see the [Quickstart](/docs/quick
 
 On the schedule you set under **Configuration > Automation**: every hour up to once a day, from a start time you pick. An interval such as `30m`, or a cron expression, can be set with `SCHEDULE_INTERVAL`. Gitea and Forgejo also refresh each pull mirror on their own interval, 8 hours by default.
 
+### Can it read large mirrors in fewer requests?
+
+Gitea and Forgejo give at most 50 items per page unless `MAX_RESPONSE_ITEMS` is raised in the `[api]` section of their `app.ini`. Gitea Mirror asks each server for that limit and pages by it, up to 1000 items, on the destination and on Gitea and Forgejo sources. A repository with tens of thousands of issues and comments is then read in fewer, larger pages, which is also less work for the server, since a page far into a long list costs it more than an early one. A changed limit is picked up within ten minutes, without a restart.
+
 ### What does it need to run?
 
 Docker, Kubernetes, a Proxmox LXC container, Nix or Bun, on amd64 or arm64. Gitea Mirror keeps its settings and job history in SQLite; the mirrors themselves live on your Gitea or Forgejo server. Push targets add a bare clone of each repository to the data directory, so budget roughly their size on top.

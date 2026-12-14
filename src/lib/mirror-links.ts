@@ -15,7 +15,7 @@
  */
 
 import { ANSWER_LINE, DISCUSSION_LABEL } from "./discussions";
-import { DESTINATION_PAGE_SIZE } from "./destination-listing";
+import { giteaPageSize } from "./gitea-page-size";
 import { httpGet, httpPatch } from "./http-client";
 import type { RepositoryMetadataState } from "./metadata-state";
 import { decryptConfigTokens } from "./utils/config-encryption";
@@ -131,17 +131,18 @@ export async function relinkMirror({
   // large repository holds tens of thousands of comments. False when a page
   // could not be read.
   const eachItem = async <T>(path: string, query: string, onItem: (item: T) => void): Promise<boolean> => {
+    const pageSize = await giteaPageSize(base, (settings) => requests.get(settings, auth).then(({ data }) => data));
     let listed = 0;
     for (let page = 1; page <= MAX_PAGES; page++) {
       const response = await requests
-        .get<T[]>(`${base}${path}?limit=${DESTINATION_PAGE_SIZE}&page=${page}${query}`, auth)
+        .get<T[]>(`${base}${path}?limit=${pageSize}&page=${page}${query}`, auth)
         .catch(() => null);
       const batch = response?.data;
       if (!Array.isArray(batch)) return false;
       batch.forEach(onItem);
       listed += batch.length;
       const total = Number(response?.headers?.get?.("x-total-count") ?? NaN);
-      if (batch.length === 0 || (Number.isFinite(total) ? listed >= total : batch.length < DESTINATION_PAGE_SIZE)) {
+      if (batch.length === 0 || (Number.isFinite(total) ? listed >= total : batch.length < pageSize)) {
         return true;
       }
     }

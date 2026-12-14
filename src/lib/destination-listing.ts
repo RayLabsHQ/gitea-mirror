@@ -6,11 +6,21 @@
  * releases with `per_page` got 30 back, so a loop that stopped on a short page
  * only ever saw the newest 30. Pages are asked for with `limit` and a listing
  * ends once `X-Total-Count` is reached; without that header, on a short page.
+ *
+ * Pages are as large as the server allows (#784, gitea-page-size.ts).
  */
 
 import { httpGet } from "./http-client";
+import { GITEA_DEFAULT_PAGE_SIZE, giteaPageSize } from "./gitea-page-size";
 
-export const DESTINATION_PAGE_SIZE = 50;
+export const DESTINATION_PAGE_SIZE = GITEA_DEFAULT_PAGE_SIZE;
+
+/** The destination's page size (gitea-page-size.ts). */
+export function destinationPageSize(url: string, token: string): Promise<number> {
+  return giteaPageSize(url, (settings) =>
+    httpGet(settings, { Authorization: `token ${token}` }).then(({ data }) => data)
+  );
+}
 
 // A server that ignores `page` would otherwise be listed forever.
 const MAX_PAGES = 1000;
@@ -32,7 +42,7 @@ export async function listDestinationPages<T = unknown>({
   token,
   max,
   query,
-  pageSize = DESTINATION_PAGE_SIZE,
+  pageSize,
   maxPages = MAX_PAGES,
 }: {
   url: string;
@@ -42,9 +52,9 @@ export async function listDestinationPages<T = unknown>({
   /** Extra query parameters sent with every page, such as filters. */
   query?: Record<string, string>;
   /**
-   * Items to ask for per page. The server still caps it at its own limit, so
-   * without `X-Total-Count` a page counts as the last one only when it is
-   * shorter than the default.
+   * Items to ask for per page, by default as many as the server gives. The
+   * server still caps it at its own limit, so without `X-Total-Count` a page
+   * counts as the last one only when it is shorter than that limit.
    */
   pageSize?: number;
   /** Stop, incomplete, after this many pages. */
@@ -54,9 +64,11 @@ export async function listDestinationPages<T = unknown>({
   const params = new URLSearchParams(query ?? {}).toString();
   const filters = params ? `&${params}` : "";
 
-  const shortPage = Math.min(pageSize, DESTINATION_PAGE_SIZE);
+  const serverPage = await destinationPageSize(url, token);
+  const limit = pageSize ?? serverPage;
+  const shortPage = Math.min(limit, serverPage);
   for (let page = 1; page <= maxPages; page++) {
-    const response = await httpGet<T[]>(`${url}?limit=${pageSize}&page=${page}${filters}`, {
+    const response = await httpGet<T[]>(`${url}?limit=${limit}&page=${page}${filters}`, {
       Authorization: `token ${token}`,
     }).catch(() => null);
     const batch = response?.data;

@@ -45,6 +45,8 @@ function serve(
   requestedUrls = [];
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     const url = String(input);
+    // The page size the server allows (#784); unknown here, so 50.
+    if (url.endsWith("/settings/api")) return new Response("not found", { status: 404 });
     requestedUrls.push(url);
     const params = new URL(url).searchParams;
     const page = Number(params.get("page") ?? "1");

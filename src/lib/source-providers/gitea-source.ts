@@ -18,6 +18,7 @@ import {
   toOptionalDate,
   withQuery,
 } from "./http";
+import { giteaPageSize } from "@/lib/gitea-page-size";
 import type {
   ListRepositoriesOptions,
   SourceAccount,
@@ -30,7 +31,6 @@ import type {
 } from "./types";
 
 // Gitea caps page size at MAX_RESPONSE_ITEMS, 50 by default.
-const PAGE_SIZE = 50;
 const MAX_PAGES = 1000;
 
 export interface GiteaUser {
@@ -261,9 +261,12 @@ export class GiteaSourceProvider implements SourceProvider {
     enough?: (itemsSoFar: T[]) => boolean
   ): Promise<T[]> {
     const items: T[] = [];
+    const serverPage = await giteaPageSize(`${this.apiRoot}/settings/api`, (settings) =>
+      sourceFetch(settings, { headers: this.headers(), quietStatuses: [404] }).then(({ data }) => data)
+    );
     for (let page = 1; page <= MAX_PAGES; page += 1) {
       const pageSize =
-        maxItems === undefined ? PAGE_SIZE : Math.min(PAGE_SIZE, maxItems - items.length);
+        maxItems === undefined ? serverPage : Math.min(serverPage, maxItems - items.length);
       if (pageSize <= 0) break;
 
       const url = withQuery(`${this.apiRoot}${path}`, {
