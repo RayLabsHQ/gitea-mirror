@@ -161,6 +161,8 @@ function fakeGitea({
   };
   const requests = {
     get: (async (url: string) => {
+      // The page size the server allows (#784); unknown here, so 50.
+      if (url.endsWith("/settings/api")) throw new Error("404");
       gets.push(url);
       if (pageFails && url.includes(pageFails)) throw new Error("502");
       if (url.includes("/issues/comments?")) return page(comments, url);

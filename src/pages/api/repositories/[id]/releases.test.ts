@@ -122,6 +122,8 @@ function servePages(pages: unknown[]) {
   requestedUrls = [];
   let index = 0;
   globalThis.fetch = mockFetch(async (url: string) => {
+    // The page size the server allows (#784); unknown here, so 50.
+    if (url.endsWith("/settings/api")) return new Response("not found", { status: 404 });
     requestedUrls.push(url);
     const batch = pages[index++];
     return batch instanceof Response ? batch : createMockResponse(batch);

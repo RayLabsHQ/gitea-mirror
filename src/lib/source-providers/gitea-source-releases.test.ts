@@ -59,6 +59,8 @@ function fakeSource(options: FakeOptions) {
 
   globalThis.fetch = (async (input: any, init?: any) => {
     const url = typeof input === "string" ? input : String(input);
+    // The page size the server allows (#784); unknown here, so 50.
+    if (url.endsWith("/settings/api")) return new Response("not found", { status: 404 });
     const headers = new Headers(init?.headers ?? {});
     requests.push({ url, authorization: headers.get("authorization") });
 

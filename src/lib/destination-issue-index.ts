@@ -26,7 +26,7 @@ import { and, eq, notInArray } from "drizzle-orm";
 import type { BunSQLiteDatabase } from "drizzle-orm/bun-sqlite";
 import { db } from "@/lib/db";
 import { destinationIssueNumbers, repositories } from "@/lib/db/schema";
-import { listDestinationPages } from "@/lib/destination-listing";
+import { destinationPageSize, listDestinationPages } from "@/lib/destination-listing";
 import { httpGet, HttpError } from "@/lib/http-client";
 import {
   INCREMENTAL_SYNC_SAFETY_MARGIN_MS,
@@ -110,8 +110,6 @@ export function removeOrphanedIssueNumbers(database: BunSQLiteDatabase<any> = db
   return Number(result?.changes ?? 0);
 }
 
-/** Pages are asked for 100 at a time: Gitea pages by offset, so fewer pages is less work for it. */
-const ISSUE_PAGE_SIZE = 100;
 /** Lookups by number sent at once. */
 const LOOKUP_CONCURRENCY = 5;
 
@@ -217,7 +215,6 @@ export async function readDestinationIssues(options: ReadDestinationIssuesOption
       url: issuesUrl,
       token,
       query,
-      pageSize: ISSUE_PAGE_SIZE,
       maxPages,
     });
     // A partial read would make items that are there look new.
@@ -317,7 +314,7 @@ export async function readDestinationIssues(options: ReadDestinationIssuesOption
       if (row.incomplete && !bySourceNumber.has(row.sourceNumber)) lookups.add(row.sourceNumber);
     }
   }
-  const fullReadPages = total === null ? Infinity : Math.ceil(total / ISSUE_PAGE_SIZE);
+  const fullReadPages = total === null ? Infinity : Math.ceil(total / (await destinationPageSize(issuesUrl, token)));
   if (lookups.size > fullReadPages) {
     return fullRead(`${lookups.size} ${noun} to look up, more requests than reading them all`);
   }

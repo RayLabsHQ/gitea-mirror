@@ -39,6 +39,8 @@ function fakeForgejo(routes: Record<string, Listing | unknown>) {
   const requests: URL[] = [];
   globalThis.fetch = (async (input: any, init?: any) => {
     const url = new URL(typeof input === "string" ? input : String(input));
+    // The page size the server allows (#784); unknown here, so 50.
+    if (url.pathname.endsWith("/settings/api")) return new Response("not found", { status: 404 });
     requests.push(url);
     expect(init?.headers?.Authorization ?? init?.headers?.authorization).toBe("token source-token");
     const route = routes[url.pathname];
