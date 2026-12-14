@@ -55,7 +55,7 @@ const REVIEW_CACHE_SIZE = 32;
 /** Server errors a read with a fallback handles itself, so they are logged at debug. */
 const SERVER_ERRORS = [500, 502, 503, 504];
 /** The largest diff read in place of a pull request's changed files list. */
-const MAX_DIFF_BYTES = 64 * 1024 * 1024;
+const MAX_DIFF_BYTES = 64_000_000;
 
 interface GiteaUser {
   login?: string;
@@ -298,7 +298,7 @@ class MetadataReader {
       });
     } catch (error) {
       if (error instanceof SourceTooLargeError) {
-        throw diffNotAvailable(`${failure.message}, and its diff is larger than ${MAX_DIFF_BYTES / 1024 / 1024} MB`);
+        throw diffNotAvailable(`${failure.message}, and its diff is larger than ${MAX_DIFF_BYTES / 1_000_000} MB`);
       }
       console.debug(
         `[Metadata] Could not read ${pullPath}.diff either: ${error instanceof Error ? error.message : String(error)}`
