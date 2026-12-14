@@ -87,6 +87,7 @@ import {
 } from "./pull-request-comments";
 import { createUploadCopier, gitLabUploadSource, giteaUploadSource, type UploadCopier, type UploadSource } from "./issue-uploads";
 import { createGiteaMetadataClient, metadataSourceName } from "./source-providers/gitea-metadata";
+import { sourceIssueComments } from "./source-providers/metadata-client";
 import { createGitLabMetadataClient } from "./source-providers/gitlab-metadata";
 import {
   advanceMetadataSyncCursor,
@@ -3933,6 +3934,10 @@ export const mirrorGitRepoIssuesToGitea = async ({
 
   // Import the processWithRetry function
   const { processWithRetry } = await import("@/lib/utils/concurrency");
+  // Issues a create was sent for in this pass. Only those can have been
+  // created by an attempt that then failed, so only they are searched for
+  // before creating again.
+  const createAttempted = new Set<number>();
 
   const rawIssueConcurrency = config.giteaConfig?.issueConcurrency ?? 3;
   const issueConcurrencyLimit =
@@ -3943,30 +3948,37 @@ export const mirrorGitRepoIssuesToGitea = async ({
   noteMetadataConcurrency(config.userId, "issues", issueConcurrencyLimit);
 
   // The comments of the issues this pass copies them for, read 50 issues to
-  // a GraphQL query instead of one REST request each; REST still reads
-  // whatever GraphQL could not.
+  // a GraphQL query instead of one REST request each, or for a Gitea or
+  // Forgejo source in one listing of the repository's comments when that
+  // takes fewer requests; REST still reads whatever these could not.
+  const commentIssues = includeComments
+    ? filteredIssues.filter(
+        (issue) =>
+          issue.comments !== 0 &&
+          classifyPassItem({
+            number: issue.number,
+            updatedAt: issue.updated_at,
+            plan,
+            cursor: syncCursor,
+            resume,
+            existsInDestination: giteaIssueByGitHubNumber.has(issue.number),
+          }) === "sync" &&
+          !waitsFor(issue) &&
+          (issueState === "all" || issue.state === issueState || giteaIssueByGitHubNumber.has(issue.number))
+      )
+    : [];
   const issueComments = includeComments
-    ? await createIssueCommentsLoader({
+    ? (await createIssueCommentsLoader({
         octokit,
         owner,
         repo,
-        order: filteredIssues
-          .filter(
-            (issue) =>
-              issue.comments !== 0 &&
-              classifyPassItem({
-                number: issue.number,
-                updatedAt: issue.updated_at,
-                plan,
-                cursor: syncCursor,
-                resume,
-                existsInDestination: giteaIssueByGitHubNumber.has(issue.number),
-              }) === "sync" &&
-              !waitsFor(issue) &&
-              (issueState === "all" || issue.state === issueState || giteaIssueByGitHubNumber.has(issue.number))
-          )
-          .map((issue) => issue.number),
-      })
+        order: commentIssues.map((issue) => issue.number),
+      })) ??
+      (await sourceIssueComments(octokit, {
+        owner,
+        repo,
+        issues: commentIssues.map((issue) => ({ number: issue.number, comments: issue.comments ?? 0 })),
+      }))
     : undefined;
 
   let unchangedIssueCount = 0;
@@ -4123,6 +4135,10 @@ export const mirrorGitRepoIssuesToGitea = async ({
       }
 
       let targetIssueNumber: number;
+      // Created by this call: it has no comments on the destination yet,
+      // so there is nothing to read back before adding them. A retry finds
+      // the issue in giteaIssueByGitHubNumber and reads them as before.
+      let createdNow = false;
       if (existingIssue) {
         targetIssueNumber = existingIssue.number;
         const milestoneChange = giteaMilestoneEdit(existingIssue, milestoneIds, issue.milestone);
@@ -4155,19 +4171,23 @@ export const mirrorGitRepoIssuesToGitea = async ({
         // and PostgreSQL (40P01); SQLite escapes because writes
         // serialize globally.
         let recheckHit: any = null;
-        try {
-          const recheck = await httpGet(
-            `${config.giteaConfig!.url}/api/v1/repos/${giteaOwner}/${repoName}/issues?state=all&type=issues&q=${encodeURIComponent(`[GH-ISSUE #${issue.number}]`)}`,
-            {
-              Authorization: `token ${decryptedConfig.giteaConfig!.token}`,
-            }
-          );
-          const candidates = Array.isArray(recheck.data) ? recheck.data : [];
-          recheckHit = candidates.find(
-            (c: any) => extractGitHubIssueNumber(c.title) === issue.number
-          ) ?? null;
-        } catch (_recheckErr) {
-          // Best-effort; fall through to create.
+        // Only after a create was sent for it in this pass: the map read
+        // at the start knows every issue created before.
+        if (createAttempted.has(issue.number)) {
+          try {
+            const recheck = await httpGet(
+              `${config.giteaConfig!.url}/api/v1/repos/${giteaOwner}/${repoName}/issues?state=all&type=issues&q=${encodeURIComponent(`[GH-ISSUE #${issue.number}]`)}`,
+              {
+                Authorization: `token ${decryptedConfig.giteaConfig!.token}`,
+              }
+            );
+            const candidates = Array.isArray(recheck.data) ? recheck.data : [];
+            recheckHit = candidates.find(
+              (c: any) => extractGitHubIssueNumber(c.title) === issue.number
+            ) ?? null;
+          } catch (_recheckErr) {
+            // Best-effort; fall through to create.
+          }
         }
 
         if (recheckHit) {
@@ -4192,6 +4212,7 @@ export const mirrorGitRepoIssuesToGitea = async ({
           );
           rememberGiteaMilestone(recheckHit, milestoneChange);
         } else {
+          createAttempted.add(issue.number);
           const createdIssue = await httpPost(
             `${config.giteaConfig!.url}/api/v1/repos/${giteaOwner}/${repoName}/issues`,
             issuePayload,
@@ -4200,6 +4221,7 @@ export const mirrorGitRepoIssuesToGitea = async ({
             }
           );
           targetIssueNumber = createdIssue.data.number;
+          createdNow = true;
           // Cache the new issue immediately so a subsequent retry of
           // this callback (e.g. triggered by a later step like comment
           // sync failing) doesn't lose track of it.
@@ -4275,28 +4297,14 @@ export const mirrorGitRepoIssuesToGitea = async ({
         // Process comments sequentially to preserve historical ordering
         if (sortedComments.length > 0) {
           const existingComments: any[] = [];
-          let commentsPage = 1;
-          const commentsPerPage = 100;
-          while (true) {
-            const existingCommentsRes = await httpGet(
-              `${config.giteaConfig!.url}/api/v1/repos/${giteaOwner}/${repoName}/issues/${targetIssueNumber}/comments?page=${commentsPage}&limit=${commentsPerPage}`,
-              {
-                Authorization: `token ${decryptedConfig.giteaConfig!.token}`,
-              }
-            );
-            const pageComments = Array.isArray(existingCommentsRes.data)
-              ? existingCommentsRes.data
-              : [];
-            if (!pageComments.length) break;
-            existingComments.push(...pageComments);
-            // Use the Link header to decide whether more pages exist.
-            // See note on the existing-issues pagination above; the
-            // same Gitea behaviors (MAX_RESPONSE_ITEMS cap and
-            // repeated-data on out-of-bound pages) apply here.
-            const commentsLinkHeader =
-              existingCommentsRes.headers.get("link") || "";
-            if (!/\brel="next"/.test(commentsLinkHeader)) break;
-            commentsPage += 1;
+          if (!createdNow) {
+            const listing = await listDestinationPages<any>({
+              url: `${config.giteaConfig!.url}/api/v1/repos/${giteaOwner}/${repoName}/issues/${targetIssueNumber}/comments`,
+              token: decryptedConfig.giteaConfig!.token,
+            });
+            // Without the full list a comment already there would be posted again.
+            if (!listing.complete) throw new Error("could not list the comments already in Gitea");
+            existingComments.push(...listing.items);
           }
           const mirroredCommentIds = new Set<number>();
           const existingCommentBodies = new Set<string>();
@@ -6423,6 +6431,9 @@ export async function mirrorGitRepoPullRequestsToGitea({
   }
 
   const { processWithRetry } = await import("@/lib/utils/concurrency");
+  // Pull requests a create was sent for in this pass; only those are
+  // searched for before creating (see createAttempted in the issues pass).
+  const prCreateAttempted = new Set<number>();
 
   const rawPullConcurrency = config.giteaConfig?.pullRequestConcurrency ?? 5;
   const pullRequestConcurrencyLimit =
@@ -6632,7 +6643,7 @@ export async function mirrorGitRepoPullRequestsToGitea({
         // then thrown on the addLabel/repository-counter update. The
         // pre-fetched map doesn't know about it, so without this check
         // processWithRetry would create a duplicate every retry.
-        if (!existingPrIssue) {
+        if (!existingPrIssue && prCreateAttempted.has(pr.number)) {
           try {
             const recheck = await httpGet(
               `${config.giteaConfig!.url}/api/v1/repos/${giteaOwner}/${repoName}/issues?state=all&type=issues&q=${encodeURIComponent(`[PR #${pr.number}]`)}`,
@@ -6684,6 +6695,7 @@ export async function mirrorGitRepoPullRequestsToGitea({
           rememberGiteaMilestone(existingPrIssue, milestoneChange);
         } else {
           console.debug(`[Pull Requests] Creating enriched issue for PR #${pr.number}: ${pr.title}`);
+          prCreateAttempted.add(pr.number);
           const createdPrIssue = await httpPost(
             `${config.giteaConfig!.url}/api/v1/repos/${giteaOwner}/${repoName}/issues`,
             issueData,
@@ -6776,7 +6788,7 @@ export async function mirrorGitRepoPullRequestsToGitea({
           // Defensive recheck — same pattern as the enriched create
           // branch above. Without this, the basic-info fallback would
           // dup on retry-after-deadlock just like the enriched path.
-          if (!existingPrIssue) {
+          if (!existingPrIssue && prCreateAttempted.has(pr.number)) {
             try {
               const recheck = await httpGet(
                 `${config.giteaConfig!.url}/api/v1/repos/${giteaOwner}/${repoName}/issues?state=all&type=issues&q=${encodeURIComponent(`[PR #${pr.number}]`)}`,
@@ -6834,6 +6846,7 @@ export async function mirrorGitRepoPullRequestsToGitea({
             );
             rememberGiteaMilestone(existingPrIssue, milestoneChange);
           } else {
+            prCreateAttempted.add(pr.number);
             const createdBasicPrIssue = await httpPost(
               `${config.giteaConfig!.url}/api/v1/repos/${giteaOwner}/${repoName}/issues`,
               basicIssueData,

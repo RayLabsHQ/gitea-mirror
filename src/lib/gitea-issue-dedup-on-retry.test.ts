@@ -168,32 +168,18 @@ describe("issue dedup on retry-after-deadlock", () => {
     expect(/\bpageIssues\.length\s*<\s*issuesPerPage\b/.test(body)).toBe(false);
   });
 
-  test("per-issue comments pagination also uses Link header (not short-page heuristic)", () => {
-    // Same correctness concerns as issues pagination above. The per-
-    // issue comments endpoint is subject to the same Gitea page-size
-    // cap, and naive empty-page detection has the same risk.
-    expect(
-      /\bpageComments\.length\s*<\s*commentsPerPage\b/.test(body),
-      "the short-page break (pageComments.length < commentsPerPage) must be removed"
-    ).toBe(false);
-    // Look only at the comments-fetch region (not the whole file) so
-    // a future caller using a different response variable name in
-    // another place won't false-positive this assertion.
+  test("per-issue comments are read through listDestinationPages", () => {
+    // Like the issues above: listDestinationPages stops at X-Total-Count
+    // rather than on a short page, and a listing that broke off throws
+    // instead of letting comments already there be posted again.
     const commentsRegion = body.substring(
-      body.indexOf("existingComments.push"),
-      body.indexOf("commentsPage += 1") + 30
+      body.indexOf("const existingComments"),
+      body.indexOf("const mirroredCommentIds")
     );
-    expect(
-      commentsRegion,
-      "comments pagination region should be present"
-    ).not.toBe("");
-    expect(
-      /existingCommentsRes\.headers\.get\(\s*["']link["']\s*\)/.test(
-        commentsRegion
-      ) && /rel="next"/.test(commentsRegion),
-      "the comments pagination loop must use the Link header (rel=\"next\") " +
-        "to decide whether to fetch the next page"
-    ).toBe(true);
+    expect(commentsRegion, "comments listing region should be present").not.toBe("");
+    expect(/listDestinationPages/.test(commentsRegion)).toBe(true);
+    expect(/!listing\.complete\)\s*throw/.test(commentsRegion)).toBe(true);
+    expect(/\bpageComments\.length\s*<\s*commentsPerPage\b/.test(body)).toBe(false);
   });
 
   describe("PR mirror has the same guarantees", () => {
