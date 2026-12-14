@@ -71,7 +71,7 @@ const BAR_ROWS = 8;
 // Repositories where release assets are at least half the space, and enough
 // of it to matter, get a hint about the release limit.
 const RELEASE_HEAVY_SHARE = 0.5;
-const RELEASE_HEAVY_MIN_BYTES = 50 * 1024 * 1024;
+const RELEASE_HEAVY_MIN_BYTES = 50_000_000;
 
 function percent(part: number, whole: number): number {
   return whole > 0 ? Math.round((part / whole) * 100) : 0;

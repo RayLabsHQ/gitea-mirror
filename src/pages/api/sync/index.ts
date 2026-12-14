@@ -128,7 +128,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
             `Skipped ${tooLarge.length} starred repositories above the ${starredMaxSizeMb} MB size limit on source ${source.name}`
           );
           for (const repo of tooLarge) {
-            console.debug(`Skipped starred repository ${repo.fullName} (${Math.round((repo.size ?? 0) / 1024)} MB), above the size limit`);
+            console.debug(`Skipped starred repository ${repo.fullName} (${Math.round(((repo.size ?? 0) * 1024) / 1_000_000)} MB), above the size limit`);
           }
         }
 

@@ -655,8 +655,8 @@ export interface UploadCopierOptions {
 }
 
 function formatSize(bytes: number): string {
-  const mb = bytes / (1024 * 1024);
-  return mb >= 1 ? `${mb.toFixed(mb >= 10 ? 0 : 1)} MB` : `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  const mb = bytes / 1_000_000;
+  return mb >= 1 ? `${mb.toFixed(mb >= 10 ? 0 : 1)} MB` : `${Math.max(1, Math.round(bytes / 1000))} KB`;
 }
 
 /** How many issues, and how many comments, a sweep remembers to try again. */
@@ -705,8 +705,9 @@ export async function createUploadCopier({
   const describeTarget = (target: UploadTarget) =>
     target.kind === "issue" ? `issue #${target.number}` : `comment ${target.id}`;
 
+  // Largest file is in decimal MB (#791).
   const ownLimit =
-    (normalizeUploadMaxSizeMb(config.giteaConfig.uploadMaxSizeMb) ?? DEFAULT_UPLOAD_MAX_SIZE_MB) * 1024 * 1024;
+    (normalizeUploadMaxSizeMb(config.giteaConfig.uploadMaxSizeMb) ?? DEFAULT_UPLOAD_MAX_SIZE_MB) * 1_000_000;
 
   // Only a private repository's uploads need the token; see the top of the file.
   const uploadSource = uploadsFrom ?? (await githubUploadSource(octokit, source));
@@ -723,6 +724,7 @@ export async function createUploadCopier({
           .split(",")
           .map((entry) => entry.trim().toLowerCase())
           .filter(Boolean),
+        // Gitea's MAX_SIZE is in its own MB, which it counts as 1024 * 1024 bytes.
         maxBytes: typeof data?.max_size === "number" && data.max_size > 0 ? data.max_size * 1024 * 1024 : undefined,
       }),
       // An older server without the endpoint: try, and let it refuse.

@@ -7,10 +7,11 @@
  * of auto-mirroring and "Mirror All". A repository can still be mirrored by
  * hand.
  *
- * The limit is in MB. Sources report sizes in KB (GitHub's REST `size` and
- * GraphQL `diskUsage`), which is the packed size of the git data: an
- * approximation, good enough to keep out the obviously huge ones. A size of 0
- * means empty or unknown, and is never above a limit.
+ * The limit is in decimal MB, a million bytes (#791). Sources report sizes in
+ * KB of 1024 bytes (GitHub's REST `size` and GraphQL `diskUsage`), which is
+ * the packed size of the git data: an approximation, good enough to keep out
+ * the obviously huge ones. A size of 0 means empty or unknown, and is never
+ * above a limit.
  */
 
 /** A limit of 1 MB or more, or null for no limit. Fractions are dropped. */
@@ -29,14 +30,14 @@ export function starredMaxSizeMbOf(
   return normalizeStarredMaxSizeMb(githubConfig?.starredMaxSizeMb);
 }
 
-/** Whether a repository's reported size (KB) is above a limit in MB. */
+/** Whether a repository's reported size (KB of 1024 bytes) is above a limit in MB. */
 export function exceedsStarredSizeLimit(
   repo: { size?: number | null },
   maxSizeMb: number | null
 ): boolean {
   if (maxSizeMb === null) return false;
   const sizeKb = repo.size ?? 0;
-  return Number.isFinite(sizeKb) && sizeKb > maxSizeMb * 1024;
+  return Number.isFinite(sizeKb) && sizeKb * 1024 > maxSizeMb * 1_000_000;
 }
 
 /**

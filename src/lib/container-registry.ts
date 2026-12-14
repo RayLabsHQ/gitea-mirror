@@ -153,7 +153,7 @@ function cappedSignal(): { signal: AbortSignal; abort: () => void } {
  * sends without end cannot fill memory.
  */
 async function readCapped(response: Response, max: number, abort: () => void, what: string, registry: string): Promise<Uint8Array> {
-  const tooLarge = () => new RegistryError(`${what} is larger than ${Math.round(max / 1024)} KB`, 0, registry);
+  const tooLarge = () => new RegistryError(`${what} is larger than ${Math.round(max / 1000)} KB`, 0, registry);
   if (Number(response.headers.get("content-length")) > max) {
     abort();
     throw tooLarge();
