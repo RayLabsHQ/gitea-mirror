@@ -185,7 +185,9 @@
     "redirecting": "Redirecting...",
     "missingSsoEmail": "Please enter your email or select a provider",
     "ssoFailed": "SSO sign-in failed (HTTP {status})",
-    "noAccount": "Don't have an account? Contact your administrator."
+    "noAccount": "Don't have an account? Contact your administrator.",
+    "passwordDisabledTitle": "Password login is disabled",
+    "passwordDisabledHeaderHint": "Sign in through the reverse proxy configured for this instance."
   },
   "notFound": {
     "title": "Page Not Found",
@@ -1141,8 +1143,12 @@
       "signInMethods": "Sign-in Methods",
       "emailPassword": "Email & Password",
       "defaultBadge": "DEFAULT",
-      "emailPasswordDescription": "Built-in accounts, always available",
-      "emailPasswordInfo": "Always enabled so you can never lock yourself out.",
+      "emailPasswordDescription": "Sign in with a local email and password",
+      "emailPasswordDisabledDescription": "Disabled by AUTH_DISABLE_PASSWORD_LOGIN",
+      "emailPasswordInfo": "Enabled by default. Set AUTH_DISABLE_PASSWORD_LOGIN=true once a verified SSO provider or header authentication is active to turn it off.",
+      "emailPasswordDisabledInfo": "Controlled by AUTH_DISABLE_PASSWORD_LOGIN. Unset it and restart to turn email and password login back on.",
+      "emailPasswordSafetyInfo": "AUTH_DISABLE_PASSWORD_LOGIN is set, but email and password login stays on until at least one verified SSO provider or header authentication is active.",
+      "emailPasswordSafetyNotice": "AUTH_DISABLE_PASSWORD_LOGIN is set. Email and password login will turn off automatically once a verified SSO provider or header authentication is active.",
       "ssoOidc": "Single Sign-On (OIDC)",
       "ssoOidcDescription": "Sign in through an external identity provider",
       "ssoOidcOwnerOnly": "Identity providers are managed by the instance owner, the first account created on this instance.",

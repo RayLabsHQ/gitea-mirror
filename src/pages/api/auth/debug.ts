@@ -2,6 +2,7 @@ import type { APIRoute } from "astro";
 import { auth } from "@/lib/auth";
 import { ENV } from "@/lib/config";
 import { requireAuthenticatedUserId } from "@/lib/auth-guards";
+import { getPasswordLoginPolicy } from "@/lib/auth-password-status";
 
 export const GET: APIRoute = async ({ request, locals }) => {
   // Only available in development
@@ -16,10 +17,12 @@ export const GET: APIRoute = async ({ request, locals }) => {
     const authResult = await requireAuthenticatedUserId({ request, locals });
     if ("response" in authResult) return authResult.response;
 
+    const passwordPolicy = await getPasswordLoginPolicy();
     const info = {
       baseURL: auth.options.baseURL,
       basePath: auth.options.basePath,
-      emailPasswordEnabled: auth.options.emailAndPassword?.enabled,
+      emailPasswordEnabled:
+        Boolean(auth.options.emailAndPassword?.enabled) && passwordPolicy.enabled,
     };
 
     return new Response(JSON.stringify({

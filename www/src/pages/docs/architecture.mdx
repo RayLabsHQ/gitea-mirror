@@ -217,7 +217,7 @@ The **shutdown manager** tracks running jobs and persists their state when a ter
 
 Better Auth handles sessions, with three sign-in paths, plus API keys for scripts.
 
-Email and password authentication is always available. The first account to sign up becomes the admin.
+Email and password authentication is enabled by default and can be disabled via `AUTH_DISABLE_PASSWORD_LOGIN=true` once SSO or header authentication is active. The first account to sign up becomes the admin.
 
 OIDC and SSO providers are registered through the Access tab of the Configuration page rather than through configuration files, so adding a provider does not require a restart.
 

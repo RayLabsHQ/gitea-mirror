@@ -11,7 +11,10 @@ import { eq } from "drizzle-orm";
 import { withBase } from "./base-path";
 import { colorEnabled } from "./log-level";
 import { headerAuthPlugin } from "./auth-header-plugin";
+import { isHeaderAuthEnabled } from "./auth-header";
 import { apiKeyGuardPlugin } from "./auth-api-key-guard";
+import { passwordLoginGuardPlugin } from "./auth-password-guard";
+import { countUsers, hasVerifiedSsoProvider } from "./auth-password-status";
 import { signupGuardPlugin } from "./auth-signup-guard";
 import { oauthClientPrivileges, ownerGuardPlugin } from "./auth-owner-guard";
 import { knownAppVersion } from "./app-version";
@@ -464,6 +467,12 @@ export const auth = betterAuth({
     // Refuses /api-key/* calls that arrive with the key header, so a key
     // can never create, list or revoke keys. See auth-api-key-guard.ts.
     apiKeyGuardPlugin(),
+
+    // Refuses email/password sign-in, sign-up (once a user exists) and password
+    // reset endpoints when AUTH_DISABLE_PASSWORD_LOGIN=true and an alternative
+    // sign-in method (a verified SSO provider or header auth) is active.
+    // See auth-password-guard.ts.
+    passwordLoginGuardPlugin({ countUsers, hasVerifiedSsoProvider, isHeaderAuthEnabled }),
 
     // Refuses email sign-up once an account exists unless
     // AUTH_ALLOW_SIGNUP=true. The signup page only redirected; the endpoint

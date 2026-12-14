@@ -16,6 +16,9 @@ interface AuthMethods {
       domain: string;
     }>;
   };
+  headerAuth: {
+    enabled: boolean;
+  };
   oidc: {
     enabled: boolean;
   };
@@ -29,6 +32,9 @@ export function useAuthMethods() {
     sso: {
       enabled: false,
       providers: [],
+    },
+    headerAuth: {
+      enabled: false,
     },
     oidc: {
       enabled: false,
@@ -48,7 +54,7 @@ export function useAuthMethods() {
       const providers = methods.sso?.providers ?? [];
 
       setAuthMethods({
-        emailPassword: true, // Always enabled
+        emailPassword: methods.emailPassword !== false,
         sso: {
           enabled: providers.length > 0,
           providers: providers.map(p => ({
@@ -56,6 +62,9 @@ export function useAuthMethods() {
             providerId: p.providerId,
             domain: p.domain,
           })),
+        },
+        headerAuth: {
+          enabled: methods.headerAuth?.enabled === true,
         },
         oidc: {
           enabled: methods.oidc?.enabled === true,

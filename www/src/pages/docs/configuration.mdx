@@ -102,7 +102,7 @@ The generic webhook sends a JSON POST containing `title`, `message`, `type`, and
 
 ### Access
 
-This tab configures how people sign in, and the API keys scripts use. Email and password authentication is always available. On top of that you can register OIDC or SSO providers, and enable header authentication for deployments sitting behind a reverse proxy that already handles identity, such as Authentik or Authelia.
+This tab configures how people sign in, and the API keys scripts use. Email and password authentication is enabled by default and can be turned off with `AUTH_DISABLE_PASSWORD_LOGIN=true` once SSO or header authentication is active. On top of that you can register OIDC or SSO providers, and enable header authentication for deployments sitting behind a reverse proxy that already handles identity, such as Authentik or Authelia.
 
 Header authentication reads the username, email, and display name from configurable request headers. It can optionally auto-provision accounts on first sight of a new user, restricted to an allowlist of email domains.
 

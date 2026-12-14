@@ -6,13 +6,13 @@ description: Sign in with email and password, an external OIDC identity provider
 
 # Authentication
 
-Gitea Mirror handles sign-in through [Better Auth](https://better-auth.com) with session cookies. Three methods can get a user into the app: email and password, single sign-on against an external identity provider, and header authentication behind a reverse proxy. Email and password is always available. The other two are additive, so turning on SSO does not switch off the local login.
+Gitea Mirror handles sign-in through [Better Auth](https://better-auth.com) with session cookies. Three methods can get a user into the app: email and password, single sign-on against an external identity provider, and header authentication behind a reverse proxy. Email and password is on by default, and turning on SSO or header auth does not switch it off unless you set `AUTH_DISABLE_PASSWORD_LOGIN=true`.
 
 Gitea Mirror can also act as an OIDC provider for other applications, which is covered at the end of this page.
 
 ## Email and password
 
-This method is always enabled and needs no configuration.
+This method is enabled by default and needs no configuration. Once a verified SSO provider or header authentication is active, you can turn it off with `AUTH_DISABLE_PASSWORD_LOGIN=true` (see [Disabling email and password login](#disabling-email-and-password-login)).
 
 ### Creating the first account
 
@@ -52,6 +52,15 @@ If both the phone and the backup codes are gone, turn 2FA off from the command l
 ```bash
 bun run disable-2fa -- --email=user@example.com
 ```
+
+### Disabling email and password login
+
+To make SSO (or header authentication) the only way to sign in, set `AUTH_DISABLE_PASSWORD_LOGIN=true` and restart.
+
+- The login page hides the email and password form and shows only SSO (or a notice to sign in through your reverse proxy when only header authentication is active).
+- The server refuses email and password sign-in (`POST /api/auth/sign-in/email`), email sign-up (`POST /api/auth/sign-up/email`, even when `AUTH_ALLOW_SIGNUP=true`), and password reset endpoints with HTTP 403 (`PASSWORD_LOGIN_DISABLED`).
+- **Lockout safety:** the variable is ignored until at least one user account exists (so first-run `/signup` still works) and either a verified SSO provider is configured or `HEADER_AUTH_ENABLED=true` is set. If you delete your last SSO provider while header authentication is off, email and password login turns back on automatically. **Configuration > Access** shows the live state under **Sign-in Methods**.
+- **Recovery:** if your identity provider is unavailable or misconfigured, unset `AUTH_DISABLE_PASSWORD_LOGIN` (or set it to `false`) and restart to restore email and password login.
 
 ### Required secret
 
@@ -184,7 +193,7 @@ The trust model is scoped to the Domain field you set on the provider:
 
 ### Signing in
 
-When at least one provider is configured, the login page shows **Email** and **SSO** tabs. On the SSO tab a user either clicks a provider button or enters their work email, which routes them to the provider matching that email domain.
+When at least one provider is configured, the login page shows **Email** and **SSO** tabs (or only SSO when `AUTH_DISABLE_PASSWORD_LOGIN=true` is active). On the SSO view a user either clicks a provider button or enters their work email, which routes them to the provider matching that email domain.
 
 ## Header authentication
 

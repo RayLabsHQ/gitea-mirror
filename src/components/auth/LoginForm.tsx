@@ -19,6 +19,7 @@ import {
   DEFAULT_AUTH_METHOD,
   getLastAuthMethod,
   resolveInitialAuthMethod,
+  resolveLoginViewMode,
   setLastAuthMethod,
   type AuthMethod,
 } from '@/lib/utils/auth-method';
@@ -59,6 +60,7 @@ export function LoginForm() {
 
   async function handleLogin(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (!authMethods.emailPassword) return;
     setIsLoading(true);
     const form = e.currentTarget;
     const formData = new FormData(form);
@@ -135,6 +137,145 @@ export function LoginForm() {
     }
   }
 
+  const loginViewMode = resolveLoginViewMode({
+    email: authMethods.emailPassword,
+    sso: authMethods.sso.enabled,
+  });
+
+  const emailLoginContent = (
+    <>
+      <CardContent>
+        <form id="login-form" onSubmit={handleLogin}>
+          <div className="space-y-4">
+            <div>
+              <label htmlFor="email" className="block text-sm font-medium mb-1">
+                {t('email')}
+              </label>
+              <input
+                id="email"
+                name="email"
+                type="email"
+                required
+                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                placeholder={t('emailPlaceholder')}
+                disabled={isLoading}
+              />
+            </div>
+            <div>
+              <label htmlFor="password" className="block text-sm font-medium mb-1">
+                {t('password')}
+              </label>
+              <div className="relative">
+                <input
+                  id="password"
+                  name="password"
+                  type={showPassword ? "text" : "password"}
+                  required
+                  className="w-full rounded-md border border-input bg-background px-3 py-2 pr-10 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  placeholder={t('passwordPlaceholder')}
+                  disabled={isLoading}
+                />
+                <button
+                  type="button"
+                  className="absolute inset-y-0 right-0 flex items-center pr-3"
+                  onClick={() => setShowPassword(!showPassword)}
+                  tabIndex={-1}
+                  aria-label={showPassword ? tCommon('hidePassword') : tCommon('showPassword')}
+                >
+                  {showPassword ? (
+                    <EyeOff className="h-4 w-4 text-muted-foreground hover:text-foreground transition-colors" />
+                  ) : (
+                    <Eye className="h-4 w-4 text-muted-foreground hover:text-foreground transition-colors" />
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+        </form>
+      </CardContent>
+      <CardFooter>
+        <Button type="submit" form="login-form" className="w-full" disabled={isLoading}>
+          {isLoading ? t('loggingIn') : t('logIn')}
+        </Button>
+      </CardFooter>
+    </>
+  );
+
+  const ssoLoginContent = (
+    <>
+      <CardContent>
+        <div className="space-y-4">
+          {authMethods.sso.providers.length > 0 && (
+            <>
+              <div className="space-y-2">
+                <p className="text-sm text-muted-foreground text-center">
+                  {t('ssoOrganization')}
+                </p>
+                {authMethods.sso.providers.map(provider => (
+                  <Button
+                    key={provider.id}
+                    variant="outline"
+                    className="w-full"
+                    onClick={() => handleSSOLogin(provider.domain, provider.providerId)}
+                    disabled={isLoading}
+                  >
+                    <Globe className="h-4 w-4 mr-2" />
+                    {t('ssoSignInWith', { domain: provider.domain })}
+                  </Button>
+                ))}
+              </div>
+
+              <div className="relative">
+                <div className="absolute inset-0 flex items-center">
+                  <Separator />
+                </div>
+                <div className="relative flex justify-center text-xs uppercase">
+                  <span className="bg-background px-2 text-muted-foreground">{tCommon('or')}</span>
+                </div>
+              </div>
+            </>
+          )}
+
+          <form
+            id="sso-login-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleSSOLogin(undefined, undefined);
+            }}
+          >
+            <div>
+              <label htmlFor="sso-email" className="block text-sm font-medium mb-1">
+                {t('workEmail')}
+              </label>
+              <input
+                id="sso-email"
+                type="email"
+                value={ssoEmail}
+                onChange={(e) => setSsoEmail(e.target.value)}
+                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                placeholder={t('workEmailPlaceholder')}
+                disabled={isLoading}
+              />
+              <p className="text-xs text-muted-foreground mt-1">
+                {t('ssoRedirectHint')}
+              </p>
+            </div>
+          </form>
+        </div>
+      </CardContent>
+      <CardFooter>
+        <Button
+          type="submit"
+          form="sso-login-form"
+          className="w-full"
+          disabled={isLoading || !ssoEmail}
+        >
+          {isLoading ? t('redirecting') : t('continueWithSso')}
+        </Button>
+      </CardFooter>
+    </>
+  );
+
   return (
     <>
       <Card className="w-full max-w-md">
@@ -163,192 +304,42 @@ export function LoginForm() {
               <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
             </div>
           </CardContent>
+        ) : loginViewMode === 'tabs' ? (
+          <Tabs
+            value={activeTab}
+            onValueChange={(value) => setActiveTab(value as AuthMethod)}
+            className="w-full"
+          >
+            <TabsList className="grid w-full grid-cols-2 mx-6" style={{ width: 'calc(100% - 3rem)' }}>
+              <TabsTrigger value="email">
+                <Mail className="h-4 w-4 mr-2" />
+                {t('email')}
+              </TabsTrigger>
+              <TabsTrigger value="sso">
+                <Globe className="h-4 w-4 mr-2" />
+                {t('ssoTab')}
+              </TabsTrigger>
+            </TabsList>
+
+            <TabsContent value="email">
+              {emailLoginContent}
+            </TabsContent>
+
+            <TabsContent value="sso">
+              {ssoLoginContent}
+            </TabsContent>
+          </Tabs>
+        ) : loginViewMode === 'sso' ? (
+          ssoLoginContent
+        ) : loginViewMode === 'email' ? (
+          emailLoginContent
         ) : (
-          <>
-            {/* Show tabs only if multiple auth methods are available */}
-            {authMethods.sso.enabled && authMethods.emailPassword ? (
-              <Tabs
-                value={activeTab}
-                onValueChange={(value) => setActiveTab(value as AuthMethod)}
-                className="w-full"
-              >
-                <TabsList className="grid w-full grid-cols-2 mx-6" style={{ width: 'calc(100% - 3rem)' }}>
-                  <TabsTrigger value="email">
-                    <Mail className="h-4 w-4 mr-2" />
-                    {t('email')}
-                  </TabsTrigger>
-                  <TabsTrigger value="sso">
-                    <Globe className="h-4 w-4 mr-2" />
-                    {t('ssoTab')}
-                  </TabsTrigger>
-                </TabsList>
-
-                <TabsContent value="email">
-                  <CardContent>
-                    <form id="login-form" onSubmit={handleLogin}>
-                      <div className="space-y-4">
-                        <div>
-                          <label htmlFor="email" className="block text-sm font-medium mb-1">
-                            {t('email')}
-                          </label>
-                          <input
-                            id="email"
-                            name="email"
-                            type="email"
-                            required
-                            className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                            placeholder={t('emailPlaceholder')}
-                            disabled={isLoading}
-                          />
-                        </div>
-                        <div>
-                          <label htmlFor="password" className="block text-sm font-medium mb-1">
-                            {t('password')}
-                          </label>
-                          <div className="relative">
-                            <input
-                              id="password"
-                              name="password"
-                              type={showPassword ? "text" : "password"}
-                              required
-                              className="w-full rounded-md border border-input bg-background px-3 py-2 pr-10 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                              placeholder={t('passwordPlaceholder')}
-                              disabled={isLoading}
-                            />
-                            <button
-                              type="button"
-                              className="absolute inset-y-0 right-0 flex items-center pr-3"
-                              onClick={() => setShowPassword(!showPassword)}
-                              tabIndex={-1}
-                              aria-label={showPassword ? tCommon('hidePassword') : tCommon('showPassword')}
-                            >
-                              {showPassword ? (
-                                <EyeOff className="h-4 w-4 text-muted-foreground hover:text-foreground transition-colors" />
-                              ) : (
-                                <Eye className="h-4 w-4 text-muted-foreground hover:text-foreground transition-colors" />
-                              )}
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    </form>
-                  </CardContent>
-                  <CardFooter>
-                    <Button type="submit" form="login-form" className="w-full" disabled={isLoading}>
-                      {isLoading ? t('loggingIn') : t('logIn')}
-                    </Button>
-                  </CardFooter>
-                </TabsContent>
-
-                <TabsContent value="sso">
-                  <CardContent>
-                    <div className="space-y-4">
-                      {authMethods.sso.providers.length > 0 && (
-                        <>
-                          <div className="space-y-2">
-                            <p className="text-sm text-muted-foreground text-center">
-                              {t('ssoOrganization')}
-                            </p>
-                            {authMethods.sso.providers.map(provider => (
-                              <Button
-                                key={provider.id}
-                                variant="outline"
-                                className="w-full"
-                                onClick={() => handleSSOLogin(provider.domain, provider.providerId)}
-                                disabled={isLoading}
-                              >
-                                <Globe className="h-4 w-4 mr-2" />
-                                {t('ssoSignInWith', { domain: provider.domain })}
-                              </Button>
-                            ))}
-                          </div>
-                          
-                          <div className="relative">
-                            <div className="absolute inset-0 flex items-center">
-                              <Separator />
-                            </div>
-                            <div className="relative flex justify-center text-xs uppercase">
-                              <span className="bg-background px-2 text-muted-foreground">{tCommon('or')}</span>
-                            </div>
-                          </div>
-                        </>
-                      )}
-                      
-                      <div>
-                        <label htmlFor="sso-email" className="block text-sm font-medium mb-1">
-                          {t('workEmail')}
-                        </label>
-                        <input
-                          id="sso-email"
-                          type="email"
-                          value={ssoEmail}
-                          onChange={(e) => setSsoEmail(e.target.value)}
-                          className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                          placeholder={t('workEmailPlaceholder')}
-                          disabled={isLoading}
-                        />
-                        <p className="text-xs text-muted-foreground mt-1">
-                          {t('ssoRedirectHint')}
-                        </p>
-                      </div>
-                    </div>
-                  </CardContent>
-                  <CardFooter>
-                    <Button 
-                      className="w-full" 
-                      onClick={() => handleSSOLogin(undefined, undefined)}
-                      disabled={isLoading || !ssoEmail}
-                    >
-                      {isLoading ? t('redirecting') : t('continueWithSso')}
-                    </Button>
-                  </CardFooter>
-                </TabsContent>
-              </Tabs>
-            ) : (
-              // Single auth method - show email/password only
-              <>
-                <CardContent>
-                  <form id="login-form" onSubmit={handleLogin}>
-                    <div className="space-y-4">
-                      <div>
-                        <label htmlFor="email" className="block text-sm font-medium mb-1">
-                          {t('email')}
-                        </label>
-                        <input
-                          id="email"
-                          name="email"
-                          type="email"
-                          required
-                          className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                          placeholder={t('emailPlaceholder')}
-                          disabled={isLoading}
-                        />
-                      </div>
-                      <div>
-                        <label htmlFor="password" className="block text-sm font-medium mb-1">
-                          {t('password')}
-                        </label>
-                        <input
-                          id="password"
-                          name="password"
-                          type="password"
-                          required
-                          className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                          placeholder={t('passwordPlaceholder')}
-                          disabled={isLoading}
-                        />
-                      </div>
-                    </div>
-                  </form>
-                </CardContent>
-                <CardFooter>
-                  <Button type="submit" form="login-form" className="w-full" disabled={isLoading}>
-                    {isLoading ? t('loggingIn') : t('logIn')}
-                  </Button>
-                </CardFooter>
-              </>
-            )}
-          </>
+          <CardContent>
+            <div className="rounded-md border border-border bg-muted/40 p-4 text-center space-y-1">
+              <p className="text-sm font-medium">{t('passwordDisabledTitle')}</p>
+              <p className="text-xs text-muted-foreground">{t('passwordDisabledHeaderHint')}</p>
+            </div>
+          </CardContent>
         )}
         
         {!twoFactorPending && (

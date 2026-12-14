@@ -37,6 +37,21 @@ export interface AvailableAuthMethods {
   sso: boolean;
 }
 
+export type LoginViewMode = "tabs" | "email" | "sso" | "header-only";
+
+/**
+ * Decide which layout the login card renders from the available interactive
+ * methods: tabs when both email and SSO are available, a single form when only
+ * one is, or a header-auth notice when password login is off and no SSO
+ * provider is configured.
+ */
+export function resolveLoginViewMode(available: AvailableAuthMethods): LoginViewMode {
+  if (available.email && available.sso) return "tabs";
+  if (available.sso) return "sso";
+  if (available.email) return "email";
+  return "header-only";
+}
+
 export interface ResolveInitialAuthMethodInput {
   /** What this browser used last, or null when nothing is stored. */
   remembered?: AuthMethod | null;

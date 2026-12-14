@@ -4,6 +4,7 @@ import {
   isAuthMethod,
   parseDefaultAuthMethod,
   resolveInitialAuthMethod,
+  resolveLoginViewMode,
   getLastAuthMethod,
   setLastAuthMethod,
 } from "./auth-method";
@@ -103,6 +104,15 @@ describe("resolveInitialAuthMethod", () => {
 
   test("defaults to email when no server default is given", () => {
     expect(resolveInitialAuthMethod({ available: BOTH })).toBe("email");
+  });
+});
+
+describe("resolveLoginViewMode", () => {
+  test("picks tabs, single method, or header-only notice", () => {
+    expect(resolveLoginViewMode(BOTH)).toBe("tabs");
+    expect(resolveLoginViewMode(EMAIL_ONLY)).toBe("email");
+    expect(resolveLoginViewMode(SSO_ONLY)).toBe("sso");
+    expect(resolveLoginViewMode({ email: false, sso: false })).toBe("header-only");
   });
 });
 

@@ -80,6 +80,8 @@ export function SSOSettings() {
   const [showProviderDialog, setShowProviderDialog] = useState(false);
   const [addingProvider, setAddingProvider] = useState(false);
   const [isDiscovering, setIsDiscovering] = useState(false);
+  const [emailPasswordEnabled, setEmailPasswordEnabled] = useState(true);
+  const [passwordLoginLockoutFallback, setPasswordLoginLockoutFallback] = useState(false);
   const [headerAuthEnabled, setHeaderAuthEnabled] = useState(false);
   const [editingProvider, setEditingProvider] = useState<SSOProvider | null>(null);
 
@@ -121,12 +123,36 @@ export function SSOSettings() {
     loadData();
   }, []);
 
+  const applyAuthMethods = (methods: {
+    emailPassword?: boolean;
+    passwordLoginPolicy?: { keptEnabledForSafety?: boolean };
+  }) => {
+    setEmailPasswordEnabled(methods.emailPassword !== false);
+    setPasswordLoginLockoutFallback(methods.passwordLoginPolicy?.keptEnabledForSafety === true);
+  };
+
+  const refreshAuthMethods = async () => {
+    try {
+      const methods = await apiRequest<{
+        emailPassword?: boolean;
+        passwordLoginPolicy?: { keptEnabledForSafety?: boolean };
+      }>('/auth/methods');
+      applyAuthMethods(methods);
+    } catch {
+      // Keep the last known state if the refresh fails.
+    }
+  };
+
   const loadData = async () => {
     setIsLoading(true);
     try {
-      const [providersRes, headerAuthStatus] = await Promise.all([
+      const [providersRes, headerAuthStatus, authMethods] = await Promise.all([
         fetch(`${API_BASE}/sso/providers`, { headers: { 'Content-Type': 'application/json' } }),
-        apiRequest<{ enabled: boolean }>('/auth/header-status').catch(() => ({ enabled: false }))
+        apiRequest<{ enabled: boolean }>('/auth/header-status').catch(() => ({ enabled: false })),
+        apiRequest<{
+          emailPassword?: boolean;
+          passwordLoginPolicy?: { keptEnabledForSafety?: boolean };
+        }>('/auth/methods').catch(() => ({ emailPassword: true })),
       ]);
 
       if (providersRes.status === 403) {
@@ -140,6 +166,7 @@ export function SSOSettings() {
         setProviders(Array.isArray(body) ? body : body?.providers || []);
       }
       setHeaderAuthEnabled(headerAuthStatus.enabled);
+      applyAuthMethods(authMethods);
     } catch (error) {
       showErrorToast(error, toast);
     } finally {
@@ -227,6 +254,8 @@ export function SSOSettings() {
         toast.success(t('created'));
       }
 
+      void refreshAuthMethods();
+
       setShowProviderDialog(false);
       setEditingProvider(null);
       setProviderForm({
@@ -290,6 +319,7 @@ export function SSOSettings() {
       await apiRequest(`/sso/providers?id=${id}`, { method: 'DELETE' });
       setProviders(providers.filter(p => p.id !== id));
       toast.success(t('deleted'));
+      void refreshAuthMethods();
     } catch (error) {
       showErrorToast(error, toast);
     }
@@ -321,10 +351,27 @@ export function SSOSettings() {
           <SwitchRow
             className="py-4 first:pt-0 last:pb-0"
             label={t('emailPassword')}
-            badge={t('defaultBadge')}
-            description={t('emailPasswordDescription')}
-            info={t('emailPasswordInfo')}
-            checked
+            badge={emailPasswordEnabled ? t('defaultBadge') : undefined}
+            description={
+              emailPasswordEnabled
+                ? t('emailPasswordDescription')
+                : t('emailPasswordDisabledDescription')
+            }
+            info={
+              !emailPasswordEnabled
+                ? t('emailPasswordDisabledInfo')
+                : passwordLoginLockoutFallback
+                ? t('emailPasswordSafetyInfo')
+                : t('emailPasswordInfo')
+            }
+            subContent={
+              passwordLoginLockoutFallback ? (
+                <p className="text-xs text-amber-600 dark:text-amber-400">
+                  {t('emailPasswordSafetyNotice')}
+                </p>
+              ) : undefined
+            }
+            checked={emailPasswordEnabled}
             disabled
             onCheckedChange={() => {}}
           />

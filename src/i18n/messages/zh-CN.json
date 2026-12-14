@@ -185,7 +185,9 @@
     "redirecting": "正在跳转...",
     "missingSsoEmail": "请输入邮箱或选择一个认证提供方",
     "ssoFailed": "SSO 登录失败（HTTP {status}）",
-    "noAccount": "还没有账号？请联系管理员。"
+    "noAccount": "还没有账号？请联系管理员。",
+    "passwordDisabledTitle": "密码登录已禁用",
+    "passwordDisabledHeaderHint": "请通过为此实例配置的反向代理登录。"
   },
   "notFound": {
     "title": "页面未找到",
@@ -1141,8 +1143,12 @@
       "signInMethods": "登录方式",
       "emailPassword": "邮箱和密码",
       "defaultBadge": "默认",
-      "emailPasswordDescription": "内置账号，始终可用",
-      "emailPasswordInfo": "始终启用，确保您不会被锁在系统之外。",
+      "emailPasswordDescription": "使用本地邮箱和密码登录",
+      "emailPasswordDisabledDescription": "已由 AUTH_DISABLE_PASSWORD_LOGIN 禁用",
+      "emailPasswordInfo": "默认启用。在已有已验证的 SSO 提供方或已启用请求头认证后，设置 AUTH_DISABLE_PASSWORD_LOGIN=true 可将其关闭。",
+      "emailPasswordDisabledInfo": "由 AUTH_DISABLE_PASSWORD_LOGIN 控制。取消该变量并重启即可重新启用邮箱和密码登录。",
+      "emailPasswordSafetyInfo": "已设置 AUTH_DISABLE_PASSWORD_LOGIN，但在至少有一个已验证的 SSO 提供方或启用请求头认证之前，邮箱和密码登录仍会保持启用。",
+      "emailPasswordSafetyNotice": "已设置 AUTH_DISABLE_PASSWORD_LOGIN。一旦有已验证的 SSO 提供方或启用请求头认证，邮箱和密码登录将自动关闭。",
       "ssoOidc": "单点登录 (OIDC)",
       "ssoOidcDescription": "通过外部身份提供方登录",
       "ssoOidcOwnerOnly": "身份提供方由实例所有者管理，即在此实例上创建的第一个账号。",

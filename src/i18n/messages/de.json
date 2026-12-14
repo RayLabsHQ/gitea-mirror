@@ -185,7 +185,9 @@
     "redirecting": "Weiterleitung...",
     "missingSsoEmail": "Bitte E-Mail eingeben oder einen Anbieter wählen",
     "ssoFailed": "SSO-Anmeldung fehlgeschlagen (HTTP {status})",
-    "noAccount": "Noch kein Konto? Wende dich an deinen Administrator."
+    "noAccount": "Noch kein Konto? Wende dich an deinen Administrator.",
+    "passwordDisabledTitle": "Passwortanmeldung ist deaktiviert",
+    "passwordDisabledHeaderHint": "Melde dich über den für diese Instanz konfigurierten Reverse Proxy an."
   },
   "notFound": {
     "title": "Seite nicht gefunden",
@@ -1141,8 +1143,12 @@
       "signInMethods": "Anmeldemethoden",
       "emailPassword": "E-Mail und Passwort",
       "defaultBadge": "STANDARD",
-      "emailPasswordDescription": "Integrierte Konten, immer verfügbar",
-      "emailPasswordInfo": "Immer aktiviert, damit du dich nie aussperren kannst.",
+      "emailPasswordDescription": "Mit lokalem Konto aus E-Mail und Passwort anmelden",
+      "emailPasswordDisabledDescription": "Durch AUTH_DISABLE_PASSWORD_LOGIN deaktiviert",
+      "emailPasswordInfo": "Standardmäßig aktiviert. Setze AUTH_DISABLE_PASSWORD_LOGIN=true, sobald ein verifizierter SSO-Anbieter oder Header-Authentifizierung aktiv ist, um es abzuschalten.",
+      "emailPasswordDisabledInfo": "Wird über AUTH_DISABLE_PASSWORD_LOGIN gesteuert. Entferne die Variable und starte neu, um die Anmeldung per E-Mail und Passwort wieder einzuschalten.",
+      "emailPasswordSafetyInfo": "AUTH_DISABLE_PASSWORD_LOGIN ist gesetzt, aber die Anmeldung per E-Mail und Passwort bleibt aktiv, bis mindestens ein verifizierter SSO-Anbieter oder Header-Authentifizierung aktiv ist.",
+      "emailPasswordSafetyNotice": "AUTH_DISABLE_PASSWORD_LOGIN ist gesetzt. Die Anmeldung per E-Mail und Passwort wird automatisch deaktiviert, sobald ein verifizierter SSO-Anbieter oder Header-Authentifizierung aktiv ist.",
       "ssoOidc": "Single Sign-On (OIDC)",
       "ssoOidcDescription": "Anmeldung über einen externen Identitätsanbieter",
       "ssoOidcOwnerOnly": "Identitätsanbieter verwaltet der Besitzer der Instanz, also das erste Konto, das auf dieser Instanz erstellt wurde.",

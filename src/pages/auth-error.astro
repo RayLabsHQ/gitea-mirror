@@ -4,9 +4,11 @@ import { Button } from '@/components/ui/button';
 import { withBase } from '@/lib/base-path';
 import { createTranslator } from 'use-intl/core';
 import { pageI18n } from '@/i18n/page';
+import { getPasswordLoginPolicy } from '@/lib/auth-password-status';
 
 const error = Astro.url.searchParams.get('error');
 const errorDescription = Astro.url.searchParams.get('error_description');
+const passwordLoginEnabled = (await getPasswordLoginPolicy()).enabled;
 
 const { locale, messages, t: title } = pageI18n(Astro, ['authError']);
 const t = createTranslator({ locale, messages, namespace: 'authError' });
@@ -29,7 +31,7 @@ const t = createTranslator({ locale, messages, namespace: 'authError' });
           <ul class="list-disc list-inside text-sm text-red-600 space-y-1">
             <li>{t("tryCookies")}</li>
             <li>{t("tryBrowser")}</li>
-            <li>{t("tryPassword")}</li>
+            {passwordLoginEnabled && <li>{t("tryPassword")}</li>}
           </ul>
         </div>
 
