@@ -23,6 +23,7 @@
  * to, from passing for the file. Only issues and comments the
  * mirror's account wrote are touched, as with the sweep.
  */
+import { countAttachments } from "@/lib/attachment-totals";
 import { listDestinationPages } from "@/lib/destination-listing";
 import { httpDelete, httpPatch } from "@/lib/http-client";
 import { guardedFetch } from "@/lib/utils/outbound-url";
@@ -75,15 +76,7 @@ function sizeOf(asset: DestinationAttachment): number {
 
 /** Count and total size of the files attached to the listed issues and comments. */
 export function summarizeIssueAttachments(listing: Pick<IssueAttachmentListing, "issues" | "comments">): IssueAttachmentSummary {
-  let count = 0;
-  let bytes = 0;
-  for (const item of [...listing.issues, ...listing.comments]) {
-    for (const asset of item.assets ?? []) {
-      count += 1;
-      bytes += sizeOf(asset);
-    }
-  }
-  return { count, bytes };
+  return countAttachments([...listing.issues, ...listing.comments]);
 }
 
 const UUID_NAME = /^([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\.[a-z0-9]{1,8})?$/i;

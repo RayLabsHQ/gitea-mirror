@@ -74,6 +74,7 @@ import type { RepositoryMetadataState } from "@/lib/metadata-state";
 import { INCREMENTAL_SYNC_SAFETY_MARGIN_MS } from "@/lib/metadata-state";
 import { DEFAULT_UPLOAD_MAX_SIZE_MB, normalizeUploadMaxSizeMb } from "@/lib/utils/upload-settings";
 import { capRetryWaits, isRetryDue, noteRetryFailure, type RetryWaits } from "@/lib/retry-wait";
+import { addAttachmentCopy, countAttachments, setAttachmentTotals } from "@/lib/attachment-totals";
 
 
 const DOWNLOAD_LIMITS = { stallTimeoutMs: 60_000, totalTimeoutMs: 10 * 60_000 };
@@ -643,8 +644,11 @@ export interface UploadCopierOptions {
   octokit: Octokit | null;
   /** Where the uploads are kept; GitHub, through `octokit`, when absent. */
   uploadsFrom?: UploadSource;
-  /** The source repository: whether it is private decides if the token goes along. */
-  repository: { fullName: string; isPrivate?: boolean | null };
+  /**
+   * The source repository: whether it is private decides if the token goes
+   * along. Its id gets the copies counted on the Storage page.
+   */
+  repository: { id?: string | null; fullName: string; isPrivate?: boolean | null };
   giteaOwner: string;
   giteaRepoName: string;
   fetchImpl?: typeof fetch;
@@ -873,6 +877,7 @@ export async function createUploadCopier({
       const attachment = (await response.json()) as DestinationAttachment;
       counts.copied++;
       counts.bytes += download.size;
+      await addAttachmentCopy(source.id, typeof attachment.size === "number" ? attachment.size : download.size);
       console.debug(`[Uploads] Copied ${upload.url} (${formatSize(download.size)}) to ${describeTarget(target)}`);
       return attachment;
     } catch (error) {
@@ -1005,13 +1010,17 @@ export async function createUploadCopier({
       if (!byMirror(issue) || !MIRRORED_ISSUE_TITLE.test(issue.title ?? "") || uploadSource.find(issue.body).length === 0) {
         return;
       }
-      await relink({ kind: "issue", number: issue.number, assets: issue.assets }, String(issue.body), `${base}/issues/${issue.number}`);
+      const target: UploadTarget = { kind: "issue", number: issue.number, assets: issue.assets };
+      await relink(target, String(issue.body), `${base}/issues/${issue.number}`);
+      issue.assets = target.assets;
     };
     const relinkComment = async (comment: SweptComment) => {
       seen.comments.add(comment.id);
       const body = String(comment.body ?? "");
       if (!byMirror(comment) || !MIRRORED_COMMENT.test(body) || uploadSource.find(body).length === 0) return;
-      await relink({ kind: "comment", id: comment.id, assets: comment.assets }, body, `${base}/issues/comments/${comment.id}`);
+      const target: UploadTarget = { kind: "comment", id: comment.id, assets: comment.assets };
+      await relink(target, body, `${base}/issues/comments/${comment.id}`);
+      comment.assets = target.assets;
     };
     /** One item by itself: its data, null when it is gone, undefined when it could not be read. */
     const fetchOne = <T,>(url: string) =>
@@ -1060,6 +1069,9 @@ export async function createUploadCopier({
 
     const complete = issues.complete && comments.complete;
     if (complete) state.uploadsCheckedAt = startedAt.toISOString();
+    // A sweep that listed everything, the first one, counts the attachments
+    // over, the copies it just made included (#785).
+    if (complete && !since) await setAttachmentTotals(source.id, countAttachments([...issues.items, ...comments.items]));
     if (retry.issues.size > 0 || retry.comments.size > 0) {
       const issueIds = [...retry.issues].slice(0, MAX_UPLOAD_RETRIES);
       const commentIds = [...retry.comments].slice(0, MAX_UPLOAD_RETRIES);
