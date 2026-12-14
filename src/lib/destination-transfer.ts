@@ -10,7 +10,7 @@
 
 import type { Repository } from "@/lib/db/schema";
 import type { GiteaRepoInfo } from "@/lib/gitea-enhanced";
-import { cloneUrlsMatch } from "@/lib/utils/mirror-source-match";
+import { cloneUrlsMatch, normalizeCloneUrl } from "@/lib/utils/mirror-source-match";
 
 export type MoveOutcome =
   /** The destination moved the repository. */
@@ -83,6 +83,48 @@ export function isRecordedMirror(
   const original = typeof info.original_url === "string" ? info.original_url.trim() : "";
   if (!original) return true;
   return cloneUrlsMatch(original, sourceCloneUrl);
+}
+
+/** The id the source gives the repository at a URL on its host, or null when there is none. */
+export type SourceRepoIdLookup = (url: string) => Promise<string | null>;
+
+function hostOf(url: string | null | undefined): string {
+  try {
+    return new URL((url ?? "").trim()).host.toLowerCase();
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Whether a mirror at the recorded location that isRecordedMirror turned
+ * down still pulls from this row's source, under the address the source had
+ * before a rename or transfer that discovery followed. The row has the new
+ * clone URL by then, and Gitea keeps the old one, so the URLs never match.
+ * The source's id for a repository survives a rename and a transfer: the
+ * mirror is ours when the source says its old address is the row's
+ * repository. When another repository has taken the old name, the source
+ * answers with that one's id, and the mirror is not taken for ours.
+ */
+export async function isFollowedRecordedMirror(
+  info: GiteaRepoInfo | null,
+  row: { cloneUrl?: string | null; sourceRepoId?: string | null },
+  lookup: SourceRepoIdLookup
+): Promise<boolean> {
+  if (!info || !info.mirror) return false;
+  const id = (row.sourceRepoId ?? "").trim();
+  const original = typeof info.original_url === "string" ? info.original_url.trim() : "";
+  if (!id || !original) return false;
+  const host = hostOf(original);
+  if (!host || host !== hostOf(row.cloneUrl)) return false;
+  try {
+    return (await lookup(original)) === id;
+  } catch (error) {
+    console.warn(
+      `Could not ask the source which repository ${normalizeCloneUrl(original)} is: ${error instanceof Error ? error.message : String(error)}`
+    );
+    return false;
+  }
 }
 
 export interface MovePlanEntry {

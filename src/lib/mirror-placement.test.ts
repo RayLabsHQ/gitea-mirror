@@ -22,6 +22,8 @@ function destination() {
   const orgs = new Set<string>(["mirrors"]);
   const users = new Set<string>(["me"]);
   const noCreate = new Set<string>();
+  // What the source says each address is: its id for the repository there.
+  const sourceIds = new Map<string, string>();
   let isAdmin = true;
   const key = (o: string, n: string) => `${o}/${n}`.toLowerCase();
   const info = (r: Repo) => ({
@@ -52,6 +54,7 @@ function destination() {
       for (const r of repos.values()) if (r.mirror && r.original_url === row.cloneUrl) return info(r) as any;
       return null;
     },
+    sourceRepoIdAt: async (_row, address) => sourceIds.get(address) ?? null,
   };
   return {
     deps,
@@ -64,6 +67,7 @@ function destination() {
     user: (name: string) => users.add(name.toLowerCase()),
     noCreate: (name: string) => noCreate.add(name.toLowerCase()),
     setAdmin: (value: boolean) => (isAdmin = value),
+    sourceId: (address: string, id: string) => sourceIds.set(address, id),
   };
 }
 
@@ -147,6 +151,26 @@ describe.skipIf(!isChild)("previewPlacement", () => {
     expect(result.moves).toMatchObject([
       { from: "Mirrors/Jeffs-Bar", to: "JeffsOrg/bar", kind: "move", ownerState: "new-organization", renamed: true, order: "transfer-first" },
     ]);
+  });
+
+  test("moves a mirror whose source was renamed or transferred and followed, and only when the old address is the same repository", async () => {
+    const d = destination();
+    // The row follows the source to new-owner/tool; the mirror still pulls from old-owner/tool.
+    d.add({ owner: "Mirrors", name: "tool", mirror: true, original_url: url("old-owner/tool") });
+    const scan = () => scanPlacement([scanRow("new-owner/tool", "Mirrors/tool", "new-owner", { sourceRepoId: "42" })]);
+
+    let result = await preview(scan(), d.deps);
+    expect(result.moves).toEqual([]);
+    expect(result.blocked.map((b) => b.reason)).toEqual(["The mirror is not on the destination at Mirrors/tool."]);
+
+    d.sourceId(url("old-owner/tool"), "7");
+    result = await preview(scan(), d.deps);
+    expect(result.moves).toEqual([]);
+
+    d.sourceId(url("old-owner/tool"), "42");
+    result = await preview(scan(), d.deps);
+    expect(result.blocked).toEqual([]);
+    expect(result.moves).toMatchObject([{ from: "Mirrors/tool", to: "new-owner/tool", kind: "move" }]);
   });
 
   test("keeps the current name with renaming off", async () => {

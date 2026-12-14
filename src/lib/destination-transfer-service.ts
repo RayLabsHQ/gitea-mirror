@@ -20,6 +20,8 @@ import {
   type GiteaTransferResult,
 } from "@/lib/gitea-enhanced";
 import { isMirrorOfSource } from "@/lib/utils/mirror-source-match";
+import { findSourceForRepository, listSources, type SourceRecord } from "@/lib/sources";
+import { createSourceProviderFromSource, type SourceProvider } from "@/lib/source-providers";
 import {
   assertRepositoryMatchesConfiguredDestination,
   usesPushEngine,
@@ -29,6 +31,7 @@ import { processInParallel } from "@/lib/utils/concurrency";
 import { normalizeStarredReposMode } from "@/lib/utils/starred-destination";
 import {
   MoveMirrorError,
+  isFollowedRecordedMirror,
   isRecordedMirror,
   ownerLogin,
   planOrganizationMove,
@@ -45,6 +48,53 @@ export interface MoveDeps {
   searchBySource: typeof findGiteaMirrorBySource;
   ensureOwner: (args: { config: Partial<Config>; owner: string }) => Promise<void>;
   transfer: typeof transferGiteaRepo;
+  sourceRepoIdAt: typeof findSourceRepoId;
+}
+
+type SourceRepoIdArgs = {
+  repository: Partial<Pick<Repository, "sourceId" | "sourceProvider" | "sourceUrl">>;
+  url: string;
+};
+
+/**
+ * Looks up the id the row's source gives the repository at `url`, an address
+ * on that source's host. The source follows a renamed or transferred
+ * repository's old address, so this tells whether an old address is still
+ * the row's repository. Null when no connected source owns the row or
+ * nothing is there. The user's sources are read once and each source gets
+ * one provider, so a caller checking many mirrors makes one query.
+ */
+export function sourceRepoIdFinder(userId: string): (args: SourceRepoIdArgs) => Promise<string | null> {
+  let list: Promise<SourceRecord[]> | null = null;
+  const providers = new Map<string, SourceProvider>();
+  return async ({ repository, url }) => {
+    list ??= listSources(userId).catch((error) => {
+      list = null;
+      throw error;
+    });
+    const source = findSourceForRepository(repository, await list);
+    if (!source) return null;
+    let provider = providers.get(source.id);
+    if (!provider) {
+      provider = createSourceProviderFromSource(source, { userId });
+      providers.set(source.id, provider);
+    }
+    const segments = new URL(url).pathname
+      .replace(/\/+$/, "")
+      .replace(/\.git$/i, "")
+      .split("/")
+      .filter(Boolean)
+      .map((segment) => decodeURIComponent(segment));
+    const path = provider.resolveRepositoryPath(segments);
+    if (!path) return null;
+    const repo = await provider.getRepository(path.owner, path.repo);
+    return repo?.sourceRepoId ?? null;
+  };
+}
+
+/** sourceRepoIdFinder for a single lookup. */
+export function findSourceRepoId({ userId, ...args }: SourceRepoIdArgs & { userId: string }): Promise<string | null> {
+  return sourceRepoIdFinder(userId)(args);
 }
 
 /**
@@ -86,6 +136,7 @@ const defaultDeps: MoveDeps = {
   searchBySource: findGiteaMirrorBySource,
   ensureOwner: ensureDestinationOwner,
   transfer: transferGiteaRepo,
+  sourceRepoIdAt: findSourceRepoId,
 };
 
 function describeError(error: unknown): string {
@@ -218,7 +269,14 @@ export async function moveMirror({
   let current = recorded;
   try {
     const atRecorded = await io.getRepoInfo({ config, owner: recorded.owner, repoName: recorded.name });
-    if (!isRecordedMirror(atRecorded, repository.cloneUrl)) {
+    const ours =
+      isRecordedMirror(atRecorded, repository.cloneUrl) ||
+      // A rename or transfer on the source that discovery followed: the
+      // mirror still pulls from the old address.
+      (await isFollowedRecordedMirror(atRecorded, repository, (url) =>
+        io.sourceRepoIdAt({ userId, repository, url })
+      ));
+    if (!ours) {
       const hit = await io.searchBySource({ config, repository });
       const hitOwner = ownerLogin(hit);
       if (hit && hitOwner && hit.name && isMirrorOfSource(hit, repository.cloneUrl)) {

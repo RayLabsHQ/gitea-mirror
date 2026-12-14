@@ -16,7 +16,14 @@ import { resolveDestinationOwner } from "@/lib/gitea";
 import { usesStarredDestination } from "@/lib/utils/starred-destination";
 import { isMirrorOfSource } from "@/lib/utils/mirror-source-match";
 import { assertRepositoryMatchesConfiguredDestination, usesPushEngine } from "@/lib/destination-connection";
-import { OWNER_NAME_PATTERN, isRecordedMirror, ownerLogin, splitLocation } from "@/lib/destination-transfer";
+import {
+  OWNER_NAME_PATTERN,
+  isFollowedRecordedMirror,
+  isRecordedMirror,
+  ownerLogin,
+  splitLocation,
+} from "@/lib/destination-transfer";
+import { sourceRepoIdFinder } from "@/lib/destination-transfer-service";
 import {
   isReservedOwnerName,
   scanPlacement,
@@ -58,6 +65,8 @@ export interface PlacementDeps {
   probe(owner: string, name: string): Promise<NameState>;
   /** A mirror of the row's source anywhere on the destination. */
   searchBySource(row: PlacementCandidate): Promise<GiteaRepoInfo | null>;
+  /** The id the row's source gives the repository at a URL on its host, or null. */
+  sourceRepoIdAt(row: PlacementCandidate, url: string): Promise<string | null>;
 }
 
 const lower = (owner: string, name: string) => `${owner}/${name}`.toLowerCase();
@@ -77,7 +86,7 @@ async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promis
 }
 
 /** The real destination calls. */
-export function giteaPlacementDeps(config: Partial<Config>): PlacementDeps {
+export function giteaPlacementDeps(config: Partial<Config>, userId: string): PlacementDeps {
   const base = `${config.giteaConfig?.url ?? ""}/api/v1`;
   const token = decryptConfigTokens(config as Config).giteaConfig?.token ?? "";
   const auth = { Authorization: `token ${token}` };
@@ -91,6 +100,7 @@ export function giteaPlacementDeps(config: Partial<Config>): PlacementDeps {
     }
   };
   let me: Promise<{ login: string; isAdmin: boolean }> | null = null;
+  const sourceRepoId = sourceRepoIdFinder(userId);
 
   return {
     me: () =>
@@ -127,6 +137,7 @@ export function giteaPlacementDeps(config: Partial<Config>): PlacementDeps {
     },
     searchBySource: (row) =>
       findGiteaMirrorBySource({ config, repository: { name: row.sourceName, cloneUrl: row.cloneUrl, url: null } as any }),
+    sourceRepoIdAt: (row, url) => sourceRepoId({ repository: row.source ?? {}, url }),
   };
 }
 
@@ -253,7 +264,14 @@ export async function previewPlacement({
     });
     try {
       let info = await deps.lookup(row.from.owner, row.from.name);
-      if (!isRecordedMirror(info, row.cloneUrl)) {
+      const ours =
+        isRecordedMirror(info, row.cloneUrl) ||
+        // A rename or transfer on the source that discovery followed: the
+        // mirror still pulls from the old address.
+        (await isFollowedRecordedMirror(info, { cloneUrl: row.cloneUrl, sourceRepoId: row.source?.sourceRepoId }, (url) =>
+          deps.sourceRepoIdAt(row, url)
+        ));
+      if (!ours) {
         const hit = await deps.searchBySource(row);
         info = hit && isMirrorOfSource(hit, row.cloneUrl) ? hit : null;
       }

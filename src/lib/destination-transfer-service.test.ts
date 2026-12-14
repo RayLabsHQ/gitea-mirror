@@ -150,6 +150,7 @@ function deps(present: Record<string, any>, overrides: Partial<MoveDeps> = {}) {
       return key ? present[key] : null;
     }),
     searchBySource: mock(async () => null),
+    sourceRepoIdAt: mock(async () => null),
     ensureOwner: mock(async () => {}),
     transfer: mock(async ({ repoName, newOwner }: { repoName: string; newOwner: string }) => ({
       pending: false,
@@ -250,6 +251,81 @@ describe("moveMirror", () => {
 
     expect(d.searchBySource).toHaveBeenCalledTimes(1);
     expect(d.transfer).not.toHaveBeenCalled();
+  });
+
+  describe("a source renamed or transferred and followed by discovery", () => {
+    // The row has the new name and clone URL; the mirror still pulls from the old address.
+    const followed = () =>
+      repo({
+        fullName: "new-owner/hello",
+        owner: "new-owner",
+        url: "https://github.com/new-owner/hello",
+        cloneUrl: "https://github.com/new-owner/hello.git",
+        sourceRepoId: "42",
+      });
+    const oldAddress = "https://github.com/old-owner/hello.git";
+
+    test("moves the mirror when the source says the old address is the same repository", async () => {
+      const d = deps(
+        { "mirrors/hello": info("mirrors", "hello", oldAddress) },
+        { sourceRepoIdAt: mock(async () => "42") }
+      );
+      const result = await moveMirror({ userId: "user-1", config, repository: followed(), newOwner: "archive", deps: d });
+
+      expect(result).toMatchObject({ outcome: "moved", from: "mirrors/hello", to: "archive/hello" });
+      expect(d.sourceRepoIdAt).toHaveBeenCalledWith({ userId: "user-1", repository: expect.anything(), url: oldAddress });
+      expect(d.searchBySource).not.toHaveBeenCalled();
+      expect(d.transfer).toHaveBeenCalledWith({ config, owner: "mirrors", repoName: "hello", newOwner: "archive" });
+    });
+
+    test("refuses when another repository has taken the old address", async () => {
+      const d = deps(
+        { "mirrors/hello": info("mirrors", "hello", oldAddress) },
+        { sourceRepoIdAt: mock(async () => "7") }
+      );
+      await expectMoveError(
+        moveMirror({ userId: "user-1", config, repository: followed(), newOwner: "archive", deps: d }),
+        "not-on-destination",
+        409
+      );
+      expect(d.transfer).not.toHaveBeenCalled();
+    });
+
+    test("refuses when the old address leads nowhere or the source cannot be asked", async () => {
+      for (const sourceRepoIdAt of [
+        mock(async () => null),
+        mock(async () => {
+          throw new Error("rate limited");
+        }),
+      ]) {
+        const d = deps({ "mirrors/hello": info("mirrors", "hello", oldAddress) }, { sourceRepoIdAt });
+        await expectMoveError(
+          moveMirror({ userId: "user-1", config, repository: followed(), newOwner: "archive", deps: d }),
+          "not-on-destination",
+          409
+        );
+        expect(d.transfer).not.toHaveBeenCalled();
+      }
+    });
+
+    test("does not ask the source for a row without a source id or a mirror of another host", async () => {
+      for (const [repository, original] of [
+        [repo({ ...followed(), sourceRepoId: null }), oldAddress],
+        [followed(), "https://gitlab.com/old-owner/hello.git"],
+      ] as const) {
+        const d = deps(
+          { "mirrors/hello": info("mirrors", "hello", original) },
+          { sourceRepoIdAt: mock(async () => "42") }
+        );
+        await expectMoveError(
+          moveMirror({ userId: "user-1", config, repository, newOwner: "archive", deps: d }),
+          "not-on-destination",
+          409
+        );
+        expect(d.sourceRepoIdAt).not.toHaveBeenCalled();
+        expect(d.transfer).not.toHaveBeenCalled();
+      }
+    });
   });
 
   test("refuses when the mirror is nowhere on the destination", async () => {
