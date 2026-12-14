@@ -12,7 +12,8 @@ interface LiveRefreshContextType {
 const LiveRefreshContext = createContext<LiveRefreshContextType | undefined>(undefined);
 
 const LIVE_REFRESH_INTERVAL = 3000; // 3 seconds
-const SESSION_STORAGE_KEY = 'gitea-mirror-live-refresh';
+// Kept in localStorage, so the browser remembers LIVE until it is turned off (#792).
+const STORAGE_KEY = 'gitea-mirror-live-refresh';
 
 export function LiveRefreshProvider({ children }: { children: React.ReactNode }) {
   const [isLiveEnabled, setIsLiveEnabled] = useState<boolean>(false);
@@ -21,18 +22,9 @@ export function LiveRefreshProvider({ children }: { children: React.ReactNode })
   const refreshCallbacksRef = useRef<Set<() => void>>(new Set());
   const intervalRef = useRef<NodeJS.Timeout | null>(null);
 
-  // Load initial state from session storage
   useEffect(() => {
-    const savedState = sessionStorage.getItem(SESSION_STORAGE_KEY);
-    if (savedState === 'true') {
-      setIsLiveEnabled(true);
-    }
+    if (localStorage.getItem(STORAGE_KEY) === 'true') setIsLiveEnabled(true);
   }, []);
-
-  // Save state to session storage whenever it changes
-  useEffect(() => {
-    sessionStorage.setItem(SESSION_STORAGE_KEY, isLiveEnabled.toString());
-  }, [isLiveEnabled]);
 
   // Execute all registered refresh callbacks
   const executeRefreshCallbacks = useCallback(() => {
@@ -68,7 +60,10 @@ export function LiveRefreshProvider({ children }: { children: React.ReactNode })
   }, [isLiveEnabled, isPageVisible, isFullyConfigured, executeRefreshCallbacks]);
 
   const toggleLive = useCallback(() => {
-    setIsLiveEnabled(prev => !prev);
+    setIsLiveEnabled(prev => {
+      localStorage.setItem(STORAGE_KEY, String(!prev));
+      return !prev;
+    });
   }, []);
 
   const registerRefreshCallback = useCallback((callback: () => void) => {
