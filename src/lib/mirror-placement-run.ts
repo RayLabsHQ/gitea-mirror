@@ -208,7 +208,7 @@ export function giteaRunDeps(userId: string, config: Partial<Config>): Placement
         scan: await scanUserPlacement(userId, config),
         config,
         rename,
-        deps: giteaPlacementDeps(config),
+        deps: giteaPlacementDeps(config, userId),
       }),
   };
 }

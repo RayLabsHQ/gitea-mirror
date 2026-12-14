@@ -44,7 +44,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       scan,
       config: loaded.config,
       rename: parsed.data.rename,
-      deps: giteaPlacementDeps(loaded.config),
+      deps: giteaPlacementDeps(loaded.config, authResult.userId),
     });
     return jsonResponse({ data: { success: true, ...preview } });
   } catch (error) {

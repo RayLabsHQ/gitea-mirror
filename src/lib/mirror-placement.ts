@@ -29,6 +29,12 @@ export interface PlacementCandidate {
   /** The source repository's name, which a new mirror would get. */
   sourceName: string;
   cloneUrl: string | null;
+  /**
+   * Which source the row came from and the source's id for the repository,
+   * to recognise a mirror that still pulls from the address the repository
+   * had before a rename or transfer that discovery followed.
+   */
+  source?: Pick<Repository, "sourceRepoId" | "sourceId" | "sourceProvider" | "sourceUrl">;
   from: { owner: string; name: string };
   target: PlacementTarget;
   /**
@@ -59,7 +65,8 @@ export interface PlacementScan {
 const BUSY_STATUSES = new Set(["mirroring", "syncing", "deleting"]);
 
 export interface PlacementScanRow {
-  row: Pick<Repository, "id" | "fullName" | "name" | "cloneUrl" | "mirroredLocation" | "status"> & {
+  row: Pick<Repository, "id" | "fullName" | "name" | "cloneUrl" | "mirroredLocation" | "status"> &
+    Partial<Pick<Repository, "sourceRepoId" | "sourceId" | "sourceProvider" | "sourceUrl">> & {
     /** Set once cleanup finds the source gone (#549). */
     sourceMissingSince?: Date | number | null;
   };
@@ -119,6 +126,12 @@ export function scanPlacement(rows: PlacementScanRow[]): PlacementScan {
       fullName: row.fullName,
       sourceName: row.name,
       cloneUrl: row.cloneUrl ?? null,
+      source: {
+        sourceRepoId: row.sourceRepoId ?? null,
+        sourceId: row.sourceId ?? null,
+        sourceProvider: row.sourceProvider,
+        sourceUrl: row.sourceUrl,
+      },
       from,
       target: { owner, via: target.via },
       archived,
