@@ -43,6 +43,8 @@ The wait counts from the first check that saw the source gone, and checks run ev
 - On Gitea and Forgejo, the mirror is renamed with an `archived-` prefix, because the Gitea API cannot archive a mirror. It gets a description that says why and has its automatic syncs turned off (a manual sync still works). It remains fully cloneable.
 - On GitHub and GitLab, the repository is archived through the host's API.
 
+A repository archived on its source is not orphaned and keeps syncing. The `archived` status only marks mirrors that cleanup archived.
+
 `delete` removes the row from the database and, with **Delete from the destination too** on, removes the repository from the destination. Deleting on GitHub needs a token with the `delete_repo` scope; without it the run fails with a message naming the scope and the repository stays. On gitlab.com and instances with delayed deletion, a deleted project is renamed and kept for the configured number of days. For push targets the bare clone on disk is removed as well.
 
 If archiving fails for any reason, the repository is left alone and stays accessible.

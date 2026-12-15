@@ -1156,7 +1156,56 @@ const latestUpgradeFixtures: Record<string, UpgradeFixture> = {
     seed: seedPre0038Database,
     verify: verify0038Migration,
   },
+  "0039_archived_status_cleanup_only": {
+    seed: seedPre0039Database,
+    verify: verify0039Migration,
+  },
 };
+
+function seedPre0039Database(db: any) {
+  // Rows a sync flipped to archived because the source was archived (#801)
+  // go back to synced; rows that cleanup archived and other statuses stay.
+  db.run("INSERT INTO users (id, email, username, name) VALUES ('u-arc39', 'arc39@example.com', 'arc39', 'Archived Thirty-Nine')");
+  db.run(
+    "INSERT INTO configs (id, user_id, name, is_active, github_config, gitea_config, schedule_config, cleanup_config) " +
+      "VALUES ('cfg-arc39', 'u-arc39', 'Default', 1, '{}', '{}', '{}', '{}')",
+  );
+  const rows: Array<[string, string, string | null]> = [
+    ["a", "archived", null],
+    ["b", "archived", "Repository archived - no longer in GitHub"],
+    ["c", "archived", "Mirror sync failed"],
+    ["d", "failed", null],
+  ];
+  for (const [key, status, errorMessage] of rows) {
+    db.run(
+      "INSERT INTO repositories (id, user_id, config_id, name, full_name, normalized_full_name, url, clone_url, owner, default_branch, status, is_archived, error_message) " +
+        "VALUES (?, 'u-arc39', 'cfg-arc39', ?, ?, ?, ?, ?, 'acme', 'main', ?, 1, ?)",
+      [
+        `repo-arc39-${key}`,
+        `demo-${key}`,
+        `acme/demo-${key}`,
+        `acme/demo-${key}`,
+        `https://example.com/acme/demo-${key}`,
+        `https://example.com/acme/demo-${key}.git`,
+        status,
+        errorMessage,
+      ],
+    );
+  }
+}
+
+function verify0039Migration(db: any) {
+  const expected: Record<string, string> = {
+    "repo-arc39-a": "synced",
+    "repo-arc39-b": "archived",
+    "repo-arc39-c": "synced",
+    "repo-arc39-d": "failed",
+  };
+  for (const [id, status] of Object.entries(expected)) {
+    const row = db.query("SELECT status FROM repositories WHERE id = ?").get(id) as { status: string } | null;
+    assert(row?.status === status, `Expected ${id} to have status ${status}, got ${JSON.stringify(row)}`);
+  }
+}
 
 function seedPre0038Database(db: any) {
   // A measured mirror from before attachments were measured: its numbers
