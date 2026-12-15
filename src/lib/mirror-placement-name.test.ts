@@ -102,4 +102,31 @@ describe.skipIf(!isolated)("the name a placement rename targets (#800)", () => {
     scan = await scanUserPlacement("user-1", config(false));
     expect(scan.candidates[0].desiredName).toBe("widget");
   });
+
+  test("a row that matches no source gets the same name as mirror creation", async () => {
+    sqlite.run(`DELETE FROM repositories`);
+    // No source has this id, provider and URL, so mirror creation passes no
+    // source account and adds the owner, even for the configured owner's own.
+    await db.insert(schema.repositories).values({
+      id: "repo-own-widget",
+      userId: "user-1",
+      configId: "config-1",
+      sourceId: null,
+      sourceProvider: "github",
+      sourceUrl: "https://github.example.com",
+      name: "widget",
+      fullName: "me/widget",
+      normalizedFullName: "me/widget",
+      url: "https://github.example.com/me/widget",
+      cloneUrl: "https://github.example.com/me/widget.git",
+      owner: "me",
+      isStarred: true,
+      defaultBranch: "main",
+      status: "mirrored",
+      mirroredLocation: "old/widget",
+    } as any);
+
+    const scan = await scanUserPlacement("user-1", config(true));
+    expect(scan.candidates.map((c) => `${c.target.owner}/${c.desiredName}`)).toEqual(["mirror/me-widget"]);
+  });
 });

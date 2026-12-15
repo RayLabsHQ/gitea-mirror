@@ -163,6 +163,16 @@ describe.skipIf(!isChild)("previewPlacement", () => {
     expect(result.moves).toMatchObject([{ from: "old/widget", to: "mirror/OctoOrg-widget", kind: "move", renamed: true }]);
   });
 
+  test("an archived mirror says it kept its name when the desired name differs", async () => {
+    const d = destination();
+    d.add({ owner: "old", name: "widget", mirror: true, original_url: url("OctoOrg/widget") });
+    const scan = scanPlacement([
+      { ...scanRow("OctoOrg/widget", "old/widget", "mirror", { status: "archived" }), desiredName: "OctoOrg-widget" },
+    ]);
+    const result = await preview(scan, d.deps);
+    expect(result.moves).toMatchObject([{ to: "mirror/widget", renamed: false, keptNameBecause: "it is archived.", archived: true }]);
+  });
+
   test("moves into a new organization under the source's name", async () => {
     const d = destination();
     d.add({ owner: "Mirrors", name: "Jeffs-Bar", mirror: true, original_url: url("jeff/bar") });

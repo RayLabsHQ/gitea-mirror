@@ -6,7 +6,8 @@
  */
 
 import { eq } from "drizzle-orm";
-import { db, organizations, repositories, sources } from "@/lib/db";
+import { db, organizations, repositories } from "@/lib/db";
+import { findSourceForRepository, listSources } from "@/lib/sources";
 import type { Repository } from "@/lib/db/schema";
 import type { Config } from "@/types/config";
 import { HttpError, httpGet, httpRequest } from "@/lib/http-client";
@@ -152,11 +153,8 @@ async function loadScanRows(userId: string, config: Partial<Config>): Promise<Pl
   const orgDestinations = new Map(
     orgRows.filter((row) => row.destinationOrg).map((row) => [row.name, row.destinationOrg as string])
   );
-  const sourceRows = await db
-    .select({ id: sources.id, username: sources.username })
-    .from(sources)
-    .where(eq(sources.userId, userId));
-  const sourceUsernames = new Map(sourceRows.map((row) => [row.id, row.username]));
+  const sourceList = await listSources(userId);
+  const sourceUsernames = new Map(sourceList.map((row) => [row.id, row.username]));
 
   return rows.map((row) => {
     let onConfiguredDestination = true;
@@ -191,12 +189,8 @@ async function loadScanRows(userId: string, config: Partial<Config>): Promise<Pl
     if (!target) return { row, target, onConfiguredDestination };
 
     // The name a new mirror would get there (#800), with the same rule and
-    // source account fallback as a mirror run.
-    const sourceAccount =
-      sourceUsernames.get(row.sourceId ?? "") ??
-      config.githubConfig?.owner ??
-      (config.githubConfig as { username?: string } | undefined)?.username ??
-      null;
+    // the same source account as a mirror run.
+    const sourceAccount = findSourceForRepository(row, sourceList)?.username ?? null;
     const ownerPart = mirrorOwnerPart(row.fullName);
     const addOwner = shouldAddOwner({
       enabled: config.githubConfig?.addOwnerToMirrorName === true,
@@ -486,7 +480,7 @@ export async function previewPlacement({
       }
     }
 
-    if (row.archived && rename && row.sourceName.toLowerCase() !== finalName.toLowerCase()) {
+    if (row.archived && rename && row.desiredName.toLowerCase() !== finalName.toLowerCase()) {
       keptNameBecause = "it is archived.";
     }
     claimed.set(lower(target, finalName), row.fullName);
