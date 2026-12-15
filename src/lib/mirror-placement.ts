@@ -26,8 +26,14 @@ export interface PlacementTarget {
 export interface PlacementCandidate {
   id: string;
   fullName: string;
-  /** The source repository's name, which a new mirror would get. */
+  /** The source repository's name, which a search by source looks for. */
   sourceName: string;
+  /**
+   * The name a new mirror would get at the target, which a move with
+   * "Use the source name" gives it: the source's name, with its owner added
+   * when ADD_OWNER_TO_MIRROR_NAME asks for it (#800).
+   */
+  desiredName: string;
   cloneUrl: string | null;
   /**
    * Which source the row came from and the source's id for the repository,
@@ -74,6 +80,8 @@ export interface PlacementScanRow {
   target: PlacementTarget | null;
   /** False when the row was mirrored to another destination than the configured one. */
   onConfiguredDestination: boolean;
+  /** The name a new mirror would get at the target; the row's name when not given. */
+  desiredName?: string;
 }
 
 const sameName = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
@@ -97,7 +105,7 @@ export function scanPlacement(rows: PlacementScanRow[]): PlacementScan {
   const skipped: PlacementSkip[] = [];
   let inPlace = 0;
 
-  for (const { row, target, onConfiguredDestination } of rows) {
+  for (const { row, target, onConfiguredDestination, desiredName } of rows) {
     const from = splitLocation(row.mirroredLocation);
     if (!from || row.status === "ignored") continue;
     const skip = (reason: string) =>
@@ -125,6 +133,7 @@ export function scanPlacement(rows: PlacementScanRow[]): PlacementScan {
       id: row.id ?? "",
       fullName: row.fullName,
       sourceName: row.name,
+      desiredName: desiredName ?? row.name,
       cloneUrl: row.cloneUrl ?? null,
       source: {
         sourceRepoId: row.sourceRepoId ?? null,
