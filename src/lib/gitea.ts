@@ -15,7 +15,7 @@ import { createMirrorJob } from "./helpers";
 import { recordRateLimitPause } from "./rate-limit-pause";
 import { applyIssueMediaOption, stripIssueMedia } from "./utils/issue-media";
 import { db, organizations, repositories } from "./db";
-import { eq, and, ne } from "drizzle-orm";
+import { eq, and, ne, sql } from "drizzle-orm";
 import { decryptConfigTokens } from "./utils/config-encryption";
 import { normalizeStarredReposMode, usesStarredDestination } from "./utils/starred-destination";
 import { formatDateShort } from "./utils";
@@ -2019,9 +2019,10 @@ export async function getOrCreateGiteaOrg({
  * Check if a candidate mirroredLocation is already claimed by another repository
  * in the local database. This prevents race conditions during concurrent batch
  * mirroring where two repos could both claim the same name before either
- * finishes creating in Gitea.
+ * finishes creating in Gitea. Gitea owner and repository names are
+ * case-insensitive, so the comparison is too.
  */
-async function isMirroredLocationClaimedInDb({
+export async function isMirroredLocationClaimedInDb({
   userId,
   candidateLocation,
   excludeFullName,
@@ -2037,7 +2038,7 @@ async function isMirroredLocationClaimedInDb({
       .where(
         and(
           eq(repositories.userId, userId),
-          eq(repositories.mirroredLocation, candidateLocation),
+          sql`lower(${repositories.mirroredLocation}) = lower(${candidateLocation})`,
           ne(repositories.fullName, excludeFullName)
         )
       )

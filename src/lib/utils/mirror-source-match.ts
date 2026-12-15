@@ -105,6 +105,11 @@ export function classifyCandidateName({
   return "available";
 }
 
+/** The owner login of a Gitea repository, which the API gives as an object or a string. */
+function ownerOf(repoInfo: GiteaRepoInfo): string | undefined {
+  return typeof repoInfo.owner === "string" ? repoInfo.owner : repoInfo.owner?.login;
+}
+
 export interface ExistingMirrorMatch {
   owner: string;
   repoName: string;
@@ -120,9 +125,12 @@ export interface ExistingMirrorMatch {
  *      differs from the current naming strategy (handles strategy changes — #309).
  *   2. The provided candidate owner/name — if that resolves to a live mirror of
  *      THIS source, reuse it (handles the self-collision that drove suffixing — #315).
- *   3. When the row was mirrored before and both came up empty, a keyword
- *      search of the destination for a mirror of THIS source (handles a
- *      transfer to another owner in Gitea — #400).
+ *   3. When both came up empty, a keyword search of the destination for a
+ *      mirror of THIS source. For a row mirrored before it takes any hit, to
+ *      handle a transfer to another owner in Gitea (#400). For a row never
+ *      mirrored it takes only a hit under the candidate owner whose location
+ *      no other row of the user records, to adopt a mirror made under another
+ *      name instead of creating a second one (#800).
  *
  * Returns null when no live same-source mirror is found (caller should create
  * a fresh mirror, generating a unique name if the candidate name is taken by a
@@ -135,6 +143,7 @@ export async function findExistingMirror({
   candidateName,
   getRepoInfo,
   searchBySource,
+  isClaimedByOther,
 }: {
   repository: Repository;
   config: Partial<Config>;
@@ -150,7 +159,11 @@ export async function findExistingMirror({
   searchBySource?: (args: {
     config: Partial<Config>;
     repository: Repository;
+    accept?: (hit: GiteaRepoInfo) => boolean | Promise<boolean>;
   }) => Promise<GiteaRepoInfo | null>;
+  // Injectable for testing; defaults to the DB check for another row of the
+  // user that records this owner/name.
+  isClaimedByOther?: (location: string) => Promise<boolean>;
 }): Promise<ExistingMirrorMatch | null> {
   const lookup =
     getRepoInfo ??
@@ -218,32 +231,59 @@ export async function findExistingMirror({
     }
   }
 
-  // 3. Nothing at either place, yet the row says it was mirrored before: the
-  //    mirror may have been transferred to another owner in Gitea (#400). Ask
-  //    the server for a mirror of this source before creating a fresh one,
-  //    which would leave two copies. Never-mirrored rows skip this so a bulk
-  //    import does not pay a search per repository.
-  if (!(repository.mirroredLocation ?? "").trim()) return null;
-
+  // 3. Nothing at either place: ask the server for a mirror of this source
+  //    before creating a fresh one, which would leave two copies. A row
+  //    mirrored before takes any hit, as its mirror may have been transferred
+  //    to another owner in Gitea (#400). A row never mirrored takes only a
+  //    hit under its candidate owner that no other row of the user records,
+  //    such as a mirror made under another name (#800); a same-source mirror
+  //    elsewhere belongs to someone else.
   const search =
     searchBySource ??
-    (async (args: { config: Partial<Config>; repository: Repository }) => {
+    (async (args: {
+      config: Partial<Config>;
+      repository: Repository;
+      accept?: (hit: GiteaRepoInfo) => boolean | Promise<boolean>;
+    }) => {
       const { findGiteaMirrorBySource } = await import("@/lib/gitea-enhanced");
       return findGiteaMirrorBySource(args);
     });
 
+  const claimedByOther =
+    isClaimedByOther ??
+    (async (location: string) => {
+      if (!config.userId) return false;
+      const { isMirroredLocationClaimedInDb } = await import("@/lib/gitea");
+      return isMirroredLocationClaimedInDb({
+        userId: config.userId,
+        candidateLocation: location,
+        excludeFullName: repository.fullName,
+      });
+    });
+
+  const accept = (repository.mirroredLocation ?? "").trim()
+    ? undefined
+    : async (hit: GiteaRepoInfo) => {
+        const owner = ownerOf(hit);
+        return (
+          !!owner &&
+          owner.toLowerCase() === candidateOwner.trim().toLowerCase() &&
+          !(await claimedByOther(`${owner}/${hit.name}`))
+        );
+      };
+
   try {
-    const hit = await search({ config, repository });
-    const owner = typeof hit?.owner === "string" ? hit.owner : hit?.owner?.login;
+    const hit = await search({ config, repository, accept });
+    const owner = hit ? ownerOf(hit) : undefined;
     if (hit && owner && hit.name && isMirrorOfSource(hit, sourceCloneUrl)) {
       console.log(
-        `[Mirror] ${repository.fullName} is no longer at its recorded location; reusing its mirror at ${owner}/${hit.name}`
+        `[Mirror] ${repository.fullName}: no mirror at the expected location; reusing its mirror at ${owner}/${hit.name}`
       );
       return { owner, repoName: hit.name, repoInfo: hit };
     }
   } catch (error) {
     console.warn(
-      `[Mirror] Could not search the destination for a moved mirror of ${repository.fullName}: ${
+      `[Mirror] Could not search the destination for a mirror of ${repository.fullName}: ${
         error instanceof Error ? error.message : String(error)
       }`
     );

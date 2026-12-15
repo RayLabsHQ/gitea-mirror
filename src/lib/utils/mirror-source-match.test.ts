@@ -233,6 +233,7 @@ describe("findExistingMirror", () => {
       candidateOwner: "starred",
       candidateName: "Update",
       getRepoInfo,
+      searchBySource: async () => null,
     });
 
     expect(match).toBeNull();
@@ -253,6 +254,7 @@ describe("findExistingMirror", () => {
       candidateOwner: "starred",
       candidateName: "Update",
       getRepoInfo,
+      searchBySource: async () => null,
     });
 
     expect(match).toBeNull();
@@ -269,6 +271,7 @@ describe("findExistingMirror", () => {
       candidateOwner: "starred",
       candidateName: "Update",
       getRepoInfo,
+      searchBySource: async () => null,
     });
 
     expect(match).toBeNull();
@@ -353,24 +356,91 @@ describe("findExistingMirror", () => {
     expect(match!.repoName).toBe("Update");
   });
 
-  test("does not search for a repository that was never mirrored", async () => {
-    const repo = makeRepo({ mirroredLocation: "" });
-    let searched = 0;
-    const searchBySource = async () => {
-      searched += 1;
-      return null;
-    };
+  // A never-mirrored row searches by source too (#800), but takes a hit only
+  // under its candidate owner and only where no other row of the user records
+  // that location.
+  const widgetRepo = () =>
+    makeRepo({
+      name: "widget",
+      fullName: "OctoOrg/widget",
+      owner: "OctoOrg",
+      url: "https://github.com/OctoOrg/widget",
+      cloneUrl: "https://github.com/OctoOrg/widget.git",
+      mirroredLocation: "",
+    });
+  const sameSourceHit = (owner: string, name: string) =>
+    ({
+      mirror: true,
+      name,
+      owner: { login: owner },
+      original_url: "https://github.com/OctoOrg/widget.git",
+    }) as any;
+  // Stands in for the search: the first hit that passes accept, if any.
+  const searchOver = (hits: any[], onCall?: () => void) => async ({ accept }: any) => {
+    onCall?.();
+    for (const hit of hits) {
+      if (!accept || (await accept(hit))) return hit;
+    }
+    return null;
+  };
+
+  test("searches by source for a repository that was never mirrored", async () => {
+    const claimChecks: string[] = [];
 
     const match = await findExistingMirror({
-      repository: repo,
+      repository: widgetRepo(),
       config,
-      candidateOwner: "starred",
-      candidateName: "Update",
+      candidateOwner: "mirror",
+      candidateName: "widget",
       getRepoInfo: async () => null,
-      searchBySource,
+      searchBySource: searchOver([sameSourceHit("mirror", "OctoOrg-widget")]),
+      isClaimedByOther: async (location) => {
+        claimChecks.push(location);
+        return false;
+      },
     });
 
-    expect(searched).toBe(0);
+    expect(match).not.toBeNull();
+    expect(match!.owner).toBe("mirror");
+    expect(match!.repoName).toBe("OctoOrg-widget");
+    expect(claimChecks).toEqual(["mirror/OctoOrg-widget"]);
+  });
+
+  test("checks the owner of a source hit for a never-mirrored row", async () => {
+    let called = false;
+
+    const match = await findExistingMirror({
+      repository: widgetRepo(),
+      config,
+      candidateOwner: "mirror",
+      candidateName: "widget",
+      getRepoInfo: async () => null,
+      searchBySource: searchOver([sameSourceHit("other", "widget")], () => {
+        called = true;
+      }),
+      isClaimedByOther: async () => false,
+    });
+
+    expect(called).toBe(true);
+    expect(match).toBeNull();
+  });
+
+  test("checks the claim of a source hit for a never-mirrored row", async () => {
+    let called = false;
+
+    const match = await findExistingMirror({
+      repository: widgetRepo(),
+      config,
+      candidateOwner: "mirror",
+      candidateName: "widget",
+      getRepoInfo: async () => null,
+      searchBySource: searchOver([sameSourceHit("mirror", "OctoOrg-widget")], () => {
+        called = true;
+      }),
+      isClaimedByOther: async () => true,
+    });
+
+    expect(called).toBe(true);
     expect(match).toBeNull();
   });
 
