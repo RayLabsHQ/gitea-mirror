@@ -109,6 +109,8 @@ export interface GitHubConfig {
   /** Skip starred repositories above this many MB on import and auto-mirror; null means no limit (#637). */
   starredMaxSizeMb?: number | null;
   starredDuplicateStrategy?: DuplicateNameStrategy;
+  /** Add the source owner to mirror names in a shared owner (ADD_OWNER_TO_MIRROR_NAME). */
+  addOwnerToMirrorName?: boolean;
   starredReposMode?: StarredReposMode;
 }
 

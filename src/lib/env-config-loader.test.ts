@@ -82,6 +82,7 @@ const TOUCHED = [
   "PRUNE_OLD_CONTAINER_IMAGE_TAGS",
   "INCLUDE_ARCHIVED",
   "OWN_REPOS_IN_ORG",
+  "ADD_OWNER_TO_MIRROR_NAME",
 ];
 
 if (isolated) {
@@ -307,6 +308,22 @@ if (isolated) {
       process.env.OWN_REPOS_IN_ORG = "false";
       await initializeConfigFromEnv!();
       expect((await stored()).githubConfig.ownReposInOrg).toBe(false);
+    });
+
+    test("ADD_OWNER_TO_MIRROR_NAME is seeded, and unset keeps the stored value", async () => {
+      expect(SEEDED_VARIABLES).toContain("ADD_OWNER_TO_MIRROR_NAME");
+
+      process.env.ADD_OWNER_TO_MIRROR_NAME = "true";
+      await initializeConfigFromEnv!();
+      expect((await stored()).githubConfig.addOwnerToMirrorName).toBe(true);
+
+      delete process.env.ADD_OWNER_TO_MIRROR_NAME;
+      await initializeConfigFromEnv!();
+      expect((await stored()).githubConfig.addOwnerToMirrorName).toBe(true);
+
+      process.env.ADD_OWNER_TO_MIRROR_NAME = "false";
+      await initializeConfigFromEnv!();
+      expect((await stored()).githubConfig.addOwnerToMirrorName).toBe(false);
     });
 
     test("RELEASE_PRERELEASE_LIMIT stores 0 as a value, and unset keeps what is stored (#560)", async () => {

@@ -241,6 +241,33 @@ test("DB row missing starredDuplicateStrategy defaults to suffix on read", () =>
   expect(ui.githubConfig.starredDuplicateStrategy).toBe("suffix");
 });
 
+test("addOwnerToMirrorName round-trips UI -> DB -> UI", () => {
+  const ui = buildMinimalUiConfigs();
+  ui.githubConfig.addOwnerToMirrorName = true;
+  const db = mapUiToDbConfig(ui.githubConfig, ui.giteaConfig, ui.mirrorOptions, ui.advancedOptions);
+  expect(db.githubConfig.addOwnerToMirrorName).toBe(true);
+
+  const roundTripped = mapDbToUiConfig({ githubConfig: db.githubConfig, giteaConfig: db.giteaConfig });
+  expect(roundTripped.githubConfig.addOwnerToMirrorName).toBe(true);
+});
+
+test("a save without addOwnerToMirrorName keeps the stored value", () => {
+  const ui = buildMinimalUiConfigs();
+  const db = mapUiToDbConfig(
+    ui.githubConfig,
+    ui.giteaConfig,
+    ui.mirrorOptions,
+    ui.advancedOptions,
+    { githubConfig: { addOwnerToMirrorName: true } }
+  );
+  expect(db.githubConfig.addOwnerToMirrorName).toBe(true);
+});
+
+test("DB row missing addOwnerToMirrorName reads false", () => {
+  const ui = mapDbToUiConfig({ githubConfig: { owner: "octo", token: "" } });
+  expect(ui.githubConfig.addOwnerToMirrorName).toBe(false);
+});
+
 // Regression for #338: saving any setting from the Configuration page reset
 // giteaConfig.mirrorInterval (set via GITEA_MIRROR_INTERVAL) back to "8h"
 // because the mapper hardcoded the default instead of preserving the stored value.

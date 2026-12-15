@@ -130,6 +130,8 @@ export function mapUiToDbConfig(
     starredLists: normalizeStarredLists(githubConfig.starredLists),
     starredMaxSizeMb: normalizeStarredMaxSizeMb(githubConfig.starredMaxSizeMb),
     starredDuplicateStrategy: githubConfig.starredDuplicateStrategy ?? "suffix",
+    addOwnerToMirrorName:
+      githubConfig.addOwnerToMirrorName ?? existing?.githubConfig?.addOwnerToMirrorName ?? false,
     
     // Mirror strategy
     mirrorStrategy: giteaConfig.mirrorStrategy || "preserve",
@@ -267,6 +269,7 @@ export function mapDbToUiConfig(dbConfig: any): {
     starredLists: normalizeStarredLists(dbConfig.githubConfig?.starredLists),
     starredMaxSizeMb: normalizeStarredMaxSizeMb(dbConfig.githubConfig?.starredMaxSizeMb),
     starredDuplicateStrategy: dbConfig.githubConfig?.starredDuplicateStrategy ?? "suffix",
+    addOwnerToMirrorName: dbConfig.githubConfig?.addOwnerToMirrorName ?? false,
   };
 
   // Map from database Gitea config to UI fields
