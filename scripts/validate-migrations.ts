@@ -1170,23 +1170,27 @@ function seedPre0039Database(db: any) {
     "INSERT INTO configs (id, user_id, name, is_active, github_config, gitea_config, schedule_config, cleanup_config) " +
       "VALUES ('cfg-arc39', 'u-arc39', 'Default', 1, '{}', '{}', '{}', '{}')",
   );
-  const rows: Array<[string, string, string | null]> = [
-    ["a", "archived", null],
-    ["b", "archived", "Repository archived - no longer in GitHub"],
-    ["c", "archived", "Mirror sync failed"],
-    ["d", "failed", null],
+  // Row e is a sync error for a repository whose name starts with
+  // "archived": only cleanup's own notes keep a row archived.
+  const rows: Array<[string, string, string, string | null]> = [
+    ["a", "demo-a", "archived", null],
+    ["b", "demo-b", "archived", "Repository archived - no longer in GitHub"],
+    ["c", "demo-c", "archived", "Mirror sync failed"],
+    ["d", "demo-d", "failed", null],
+    ["e", "archived-configs", "archived", "Repository archived-configs exists but is not configured as a mirror"],
+    ["f", "demo-f", "archived", "Repository archived in gitea-mirror - no longer in GitHub (Gitea copy untouched)"],
   ];
-  for (const [key, status, errorMessage] of rows) {
+  for (const [key, name, status, errorMessage] of rows) {
     db.run(
       "INSERT INTO repositories (id, user_id, config_id, name, full_name, normalized_full_name, url, clone_url, owner, default_branch, status, is_archived, error_message) " +
         "VALUES (?, 'u-arc39', 'cfg-arc39', ?, ?, ?, ?, ?, 'acme', 'main', ?, 1, ?)",
       [
         `repo-arc39-${key}`,
-        `demo-${key}`,
-        `acme/demo-${key}`,
-        `acme/demo-${key}`,
-        `https://example.com/acme/demo-${key}`,
-        `https://example.com/acme/demo-${key}.git`,
+        name,
+        `acme/${name}`,
+        `acme/${name}`,
+        `https://example.com/acme/${name}`,
+        `https://example.com/acme/${name}.git`,
         status,
         errorMessage,
       ],
@@ -1200,6 +1204,8 @@ function verify0039Migration(db: any) {
     "repo-arc39-b": "archived",
     "repo-arc39-c": "synced",
     "repo-arc39-d": "failed",
+    "repo-arc39-e": "synced",
+    "repo-arc39-f": "archived",
   };
   for (const [id, status] of Object.entries(expected)) {
     const row = db.query("SELECT status FROM repositories WHERE id = ?").get(id) as { status: string } | null;
