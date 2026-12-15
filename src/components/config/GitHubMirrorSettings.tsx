@@ -1056,6 +1056,7 @@ export function GitHubMirrorSettings({
             icon={FileCode2}
             label={t("selection.addOwnerLabel")}
             description={t("selection.addOwnerDescription")}
+            disabled={isPushTarget}
             checked={githubConfig.addOwnerToMirrorName ?? false}
             onCheckedChange={(checked) => handleGitHubChange('addOwnerToMirrorName', checked)}
           />

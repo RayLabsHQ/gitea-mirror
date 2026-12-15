@@ -441,7 +441,7 @@
         "addOwnerLabel": "Adicionar o proprietário ao nome dos espelhos",
         "addOwnerDescription": "Só Gitea e Forgejo. Para repositórios que ficam em um proprietário diferente do proprietário na origem, como a organização dos repositórios com estrela. Seus próprios repositórios mantêm o nome, e os espelhos existentes não são renomeados.",
         "collisionLabel": "Estratégia para nomes repetidos",
-        "collisionDescription": "Como o proprietário é adicionado: quando há nome repetido, ou sempre com a chave acima",
+        "collisionDescription": "Como o proprietário é adicionado: quando há nome repetido, ou sempre com a opção acima",
         "selectStrategy": "Selecione a estratégia",
         "filteringHeading": "Filtragem",
         "skipForksLabel": "Ignorar forks",
