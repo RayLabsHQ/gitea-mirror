@@ -189,8 +189,13 @@ async function loadScanRows(userId: string, config: Partial<Config>): Promise<Pl
     if (!target) return { row, target, onConfiguredDestination };
 
     // The name a new mirror would get there (#800), with the same rule and
-    // the same source account as a mirror run.
-    const sourceAccount = findSourceForRepository(row, sourceList)?.username ?? null;
+    // the same source account as a mirror run. A mirror run refuses a row
+    // that matches no source, so the scan falls back to the configured owner.
+    const sourceAccount =
+      findSourceForRepository(row, sourceList)?.username ??
+      config.githubConfig?.owner ??
+      (config.githubConfig as { username?: string } | undefined)?.username ??
+      null;
     const ownerPart = mirrorOwnerPart(row.fullName);
     const addOwner = shouldAddOwner({
       enabled: config.githubConfig?.addOwnerToMirrorName === true,

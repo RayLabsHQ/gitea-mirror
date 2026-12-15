@@ -103,10 +103,11 @@ describe.skipIf(!isolated)("the name a placement rename targets (#800)", () => {
     expect(scan.candidates[0].desiredName).toBe("widget");
   });
 
-  test("a row that matches no source gets the same name as mirror creation", async () => {
+  test("a row that matches no source falls back to the configured owner", async () => {
     sqlite.run(`DELETE FROM repositories`);
-    // No source has this id, provider and URL, so mirror creation passes no
-    // source account and adds the owner, even for the configured owner's own.
+    // No source has this id, provider and URL, so mirror creation refuses the
+    // row; the scan takes the configured owner as the source account, so the
+    // configured owner's own repository keeps its name.
     await db.insert(schema.repositories).values({
       id: "repo-own-widget",
       userId: "user-1",
@@ -127,6 +128,6 @@ describe.skipIf(!isolated)("the name a placement rename targets (#800)", () => {
     } as any);
 
     const scan = await scanUserPlacement("user-1", config(true));
-    expect(scan.candidates.map((c) => `${c.target.owner}/${c.desiredName}`)).toEqual(["mirror/me-widget"]);
+    expect(scan.candidates.map((c) => `${c.target.owner}/${c.desiredName}`)).toEqual(["mirror/widget"]);
   });
 });
