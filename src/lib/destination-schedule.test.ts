@@ -157,10 +157,11 @@ describe.skipIf(!isolated)("updating existing mirrors (#731)", () => {
 
   const patched = () => patches.map((p) => `${p.url.replace("https://gitea.example.com/api/v1/repos/", "")} ${JSON.stringify(p.body)}`).sort();
 
-  test("turns off the schedule of every mirror the scheduler syncs or holds, but not GitHub App or archived ones", async () => {
+  test("turns off the schedule of every mirror the scheduler syncs or holds, but not GitHub App or cleanup-archived ones", async () => {
     await saveConfig({ disableMirrorInterval: true }, true);
-    expect(await applyDestinationMirrorInterval("user-1")).toEqual({ updated: 3, failed: 0 });
+    expect(await applyDestinationMirrorInterval("user-1")).toEqual({ updated: 4, failed: 0 });
     expect(patched()).toEqual([
+      'mirror/archived {"mirror_interval":"0h"}',
       'mirror/broken {"mirror_interval":"0h"}',
       'mirror/held {"mirror_interval":"0h"}',
       'mirror/tool {"mirror_interval":"0h"}',
@@ -175,13 +176,13 @@ describe.skipIf(!isolated)("updating existing mirrors (#731)", () => {
     const log = console.log;
     console.log = (line: string) => logged.push(line);
     try {
-      expect(await applyDestinationMirrorInterval("user-1")).toEqual({ updated: 2, failed: 1 });
+      expect(await applyDestinationMirrorInterval("user-1")).toEqual({ updated: 3, failed: 1 });
     } finally {
       console.log = log;
     }
     expect(patched()).toContain('mirror/tool {"mirror_interval":"4h"}');
     expect(logged).toEqual([
-      "[Mirror interval] 2 mirrors set their own schedule to 4h; 1 could not be changed and get it at their next sync",
+      "[Mirror interval] 3 mirrors set their own schedule to 4h; 1 could not be changed and get it at their next sync",
     ]);
   });
 
@@ -204,11 +205,12 @@ describe.skipIf(!isolated)("updating existing mirrors (#731)", () => {
     console.log = () => {};
     try {
       applyDestinationMirrorIntervalAfterChange("user-1", before, after);
-      for (let i = 0; i < 50 && patches.length < 3; i++) await Bun.sleep(1);
+      for (let i = 0; i < 50 && patches.length < 4; i++) await Bun.sleep(1);
     } finally {
       console.log = log;
     }
     expect(patched()).toEqual([
+      'mirror/archived {"mirror_interval":"4h"}',
       'mirror/broken {"mirror_interval":"4h"}',
       'mirror/held {"mirror_interval":"4h"}',
       'mirror/tool {"mirror_interval":"4h"}',
