@@ -7,6 +7,7 @@ describe("owner in mirror names (#800)", () => {
     expect(mirrorOwnerPart("OctoOrg/widget")).toBe("OctoOrg");
     expect(mirrorOwnerPart("acme/tools/widget")).toBe("acme");
     expect(mirrorOwnerPart("~user/repo")).toBe(toValidOwnerName("~user"));
+    expect(mirrorOwnerPart("~user/repo")).toBe("user");
   });
 
   test("adds the owner only for other owners' repositories in another owner", () => {
