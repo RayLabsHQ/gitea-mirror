@@ -15,6 +15,7 @@ import { eq } from "drizzle-orm";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as schema from "@/lib/db/schema";
+import type { GitRepo } from "@/types/Repository";
 import { runsIsolated } from "@/tests/isolated";
 
 const isolated = runsIsolated(import.meta.path);
@@ -458,6 +459,38 @@ describe.skipIf(!isolated)("stored visibility follows the source", () => {
       expect(locked.map((entry) => entry.location)).toEqual(["starred/starred"]);
       // It is not a listing of the whole source.
       expect(listedInFull()).toBe(false);
+    });
+
+    test("a repository archived on its source is stored as archived (#801)", async () => {
+      const app = seedRepo("me/app", { isArchived: false });
+      const now = new Date();
+      const repo: GitRepo = {
+        name: "app",
+        fullName: "me/app",
+        url: "https://github.com/me/app",
+        cloneUrl: "https://github.com/me/app.git",
+        owner: "me",
+        sourceProvider: "github",
+        sourceUrl: "https://github.com",
+        isPrivate: false,
+        isForked: false,
+        hasIssues: true,
+        isStarred: false,
+        isArchived: true,
+        size: 1,
+        hasLFS: false,
+        hasSubmodules: false,
+        defaultBranch: "main",
+        visibility: "public",
+        status: "imported",
+        importedAt: now,
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      expect(await visibility.reportListedRepositories("user-1", config, [repo])).toBe(true);
+
+      expect(storedArchived(app)).toBe(true);
     });
   });
 
