@@ -43,6 +43,7 @@ type Listed = {
   sourceUrl?: string;
   sourceRepoId?: string | null;
   pushedAt?: number | null;
+  isArchived?: boolean;
 };
 const listed = (fullName: string, visibility: "public" | "private" | "internal", extra: Partial<Listed> = {}): Listed => ({
   fullName,
@@ -262,6 +263,45 @@ describe.skipIf(!isolated)("stored visibility follows the source", () => {
     expect(stored(app)).toEqual({ isPrivate: true, visibility: "private" });
     expect(stored(site)).toEqual({ isPrivate: false, visibility: "public" });
     expect(stored(old)).toEqual({ isPrivate: false, visibility: "public" });
+  });
+
+  const storedArchived = (id: string) =>
+    db
+      .select({ isArchived: schema.repositories.isArchived })
+      .from(schema.repositories)
+      .where(eq(schema.repositories.id, id))
+      .all()[0]?.isArchived;
+
+  test("a listing updates isArchived both ways", async () => {
+    const archived = seedRepo("me/archived", { isArchived: false });
+    const restored = seedRepo("me/restored", { isArchived: true });
+
+    const changes = await visibility.refreshTrackedVisibility("user-1", [
+      listed("me/archived", "public", { isArchived: true }),
+      listed("me/restored", "public", { isArchived: false }),
+    ]);
+
+    // Only visibility changes are reported.
+    expect(changes).toEqual([]);
+    expect(storedArchived(archived)).toBe(true);
+    expect(storedArchived(restored)).toBe(false);
+
+    // Written with the visibility when both change.
+    const both = await visibility.refreshTrackedVisibility("user-1", [
+      listed("me/archived", "private", { isArchived: false }),
+    ]);
+    expect(both.map((change) => change.fullName)).toEqual(["me/archived"]);
+    expect(stored(archived)).toEqual({ isPrivate: true, visibility: "private" });
+    expect(storedArchived(archived)).toBe(false);
+  });
+
+  test("a listing without isArchived leaves it alone", async () => {
+    const app = seedRepo("me/app", { isArchived: true });
+
+    await visibility.refreshTrackedVisibility("user-1", [listed("me/app", "private")]);
+
+    expect(stored(app)).toEqual({ isPrivate: true, visibility: "private" });
+    expect(storedArchived(app)).toBe(true);
   });
 
   test("a listing notes each tracked repository's last push for change detection (#740)", async () => {

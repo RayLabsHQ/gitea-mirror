@@ -44,6 +44,8 @@ export interface ListedVisibility {
   sourceRepoId?: string | null;
   /** The source's last push, in ms, when the listing says (#740). */
   pushedAt?: number | null;
+  /** Archived on the source, when the listing says. */
+  isArchived?: boolean;
 }
 
 /** The stored side of the comparison. */
@@ -97,6 +99,7 @@ export interface TrackedMatch<Row> {
   visibility: VisibilityChange["visibility"];
   sourceRepoId: string | null;
   pushedAt: number | null;
+  isArchived?: boolean;
 }
 
 /** Each tracked row a listing names, with what the listing says about it. */
@@ -127,6 +130,7 @@ export function matchTrackedToListing<Row extends TrackedVisibility>(
       visibility,
       sourceRepoId: now.sourceRepoId ?? null,
       pushedAt: now.pushedAt ?? null,
+      isArchived: now.isArchived,
     });
   }
   return matches;
@@ -143,9 +147,10 @@ export function findVisibilityChanges(
 }
 
 /**
- * Bring the stored visibility of the user's tracked repositories in line
- * with a listing. Each row the listing names counts as confirmed for the
- * next hour; repositories it does not name are left alone.
+ * Bring the stored visibility of the user's tracked repositories, and
+ * whether they are archived, in line with a listing. Each row the listing
+ * names counts as confirmed for the next hour; repositories it does not name
+ * are left alone.
  *
  * `onTurnedPrivate` is called for each repository that was public and is
  * private now, and that has a mirror: the caller makes that mirror private.
@@ -173,6 +178,7 @@ export async function refreshTrackedVisibility(
       destinationProvider: repositories.destinationProvider,
       destinationUrl: repositories.destinationUrl,
       sourceRepoId: repositories.sourceRepoId,
+      isArchived: repositories.isArchived,
     })
     .from(repositories)
     .where(eq(repositories.userId, userId));
@@ -189,8 +195,18 @@ export async function refreshTrackedVisibility(
   const seenAt = Date.now();
   for (const { row, pushedAt } of matches) noteSourceActivity(row.id, pushedAt, seenAt);
   const changes: VisibilityChange[] = [];
-  for (const { row, isPrivate, visibility } of matches) {
+  for (const { row, isPrivate, visibility, isArchived } of matches) {
+    // Archived on the source is kept current too; it is not a visibility
+    // change, so it is not reported.
+    const archivedChanged = isArchived !== undefined && row.isArchived !== isArchived;
+    const archived = archivedChanged ? { isArchived } : {};
     if (row.isPrivate === isPrivate && row.visibility === visibility) {
+      if (archivedChanged) {
+        await db
+          .update(repositories)
+          .set({ isArchived, updatedAt: new Date() })
+          .where(eq(repositories.id, row.id));
+      }
       noteVisibilityConfirmed(row.id);
       continue;
     }
@@ -199,7 +215,7 @@ export async function refreshTrackedVisibility(
     changes.push(change);
     await db
       .update(repositories)
-      .set({ isPrivate: change.isPrivate, visibility: change.visibility, updatedAt: new Date() })
+      .set({ isPrivate: change.isPrivate, visibility: change.visibility, ...archived, updatedAt: new Date() })
       .where(eq(repositories.id, change.id));
     noteVisibilityConfirmed(row.id);
 
@@ -303,6 +319,7 @@ export function toListedVisibility(repo: GitRepo): ListedVisibility {
     visibility: repo.visibility,
     sourceRepoId: repo.sourceRepoId ?? null,
     pushedAt: repo.sourcePushedAt ? new Date(repo.sourcePushedAt).getTime() : null,
+    isArchived: repo.isArchived,
   };
 }
 
