@@ -714,6 +714,19 @@ for (const path of namingPaths) {
       expect(migratePayloads[0].repo_name).toBe("OctoOrg-widget-1");
     });
 
+    test("adds the owner to a repository that is not starred", async () => {
+      await path.run(
+        namingConfig(
+          { addOwnerToMirrorName: true, mirrorStrategy: "single-org", starredDuplicateStrategy: "prefix" },
+          { organization: "mirror" }
+        ),
+        { ...widget, isStarred: false }
+      );
+
+      expect(migratePayloads).toHaveLength(1);
+      expect(migratePayloads[0].repo_name).toBe("OctoOrg-widget");
+    });
+
     for (const enabled of [true, false]) {
       test(`reuses an existing mirror under another name, switch ${enabled ? "on" : "off"}`, async () => {
         const other = { mirror: true, original_url: "https://github.com/octoorg/widget.git" };
