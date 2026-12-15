@@ -2770,6 +2770,182 @@ describe("Enhanced Gitea Operations", () => {
       expect(successUpdate.mirroredLocation).toBe("starred/archived-broken-repo");
     });
 
+    // Status "archived" means archived by cleanup, and nothing else (#801).
+    // A repository archived only on its source keeps syncing, and a cleanup-
+    // archived row stays archived, with its message, on every write of a
+    // failed run: each inner failure write rethrows into the outer one.
+    describe("archived status means archived by cleanup (#801)", () => {
+      const config: Partial<Config> = {
+        userId: "user123",
+        githubConfig: {
+          username: "testuser",
+          token: "github-token",
+          privateRepositories: false,
+          mirrorStarred: true,
+        },
+        giteaConfig: {
+          url: "https://gitea.example.com",
+          token: "encrypted-token",
+          defaultOwner: "testuser",
+          mirrorReleases: false,
+          // The mirror holds "8h", so a sync that may send it does.
+          mirrorInterval: "24h",
+        },
+      };
+
+      const row = (overrides: Partial<Repository> = {}): Repository => ({
+        id: "repo-801",
+        name: "test-repo",
+        fullName: "user/test-repo",
+        owner: "user",
+        url: "https://github.com/user/test-repo",
+        cloneUrl: "https://github.com/user/test-repo.git",
+        isPrivate: false,
+        isStarred: true,
+        status: repoStatusEnum.parse("synced"),
+        visibility: "public",
+        userId: "user123",
+        createdAt: new Date(),
+        updatedAt: new Date(),
+        ...overrides,
+      });
+
+      const cleanupArchived = (overrides: Partial<Repository> = {}): Repository =>
+        row({
+          status: repoStatusEnum.parse("archived"),
+          isArchived: true,
+          errorMessage: "Repository archived - no longer in GitHub",
+          ...overrides,
+        });
+
+      const deps = () => ({
+        getGiteaRepoOwnerAsync: mockGetGiteaRepoOwnerAsync,
+        mirrorGitHubReleasesToGitea: mockMirrorGitHubReleasesToGitea,
+        mirrorGitRepoIssuesToGitea: mockMirrorGitRepoIssuesToGitea,
+        mirrorGitRepoPullRequestsToGitea: mockMirrorGitRepoPullRequestsToGitea,
+        mirrorGitRepoLabelsToGitea: mockMirrorGitRepoLabelsToGitea,
+        mirrorGitRepoMilestonesToGitea: mockMirrorGitRepoMilestonesToGitea,
+        syncRepositoryMetadataToGitea: mockSyncRepositoryMetadataToGitea,
+      });
+
+      /** mirror-sync answers with `error`; every other POST as usual. */
+      const withMirrorSyncError = async (error: Error, run: () => Promise<void>) => {
+        const defaultPost = mockHttpPost.getMockImplementation()!;
+        mockHttpPost.mockImplementation(async (url: string, body?: any, headers?: any) => {
+          if (url.includes("/mirror-sync")) throw error;
+          return defaultPost(url, body, headers);
+        });
+        try {
+          await run();
+        } finally {
+          mockHttpPost.mockImplementation(defaultPost);
+        }
+      };
+
+      const expectStaysArchived = () => {
+        expect(dbUpdateSetCalls.length).toBeGreaterThan(0);
+        expect(dbUpdateSetCalls.filter((set) => set.status === "failed")).toEqual([]);
+        expect(dbUpdateSetCalls.filter((set) => "errorMessage" in set)).toEqual([]);
+        expect(dbUpdateSetCalls.at(-1).status).toBe("archived");
+      };
+
+      test("keeps syncing a repository archived on its source", async () => {
+        const result = await syncGiteaRepoEnhanced(
+          { config, repository: row({ isArchived: true }) },
+          deps()
+        );
+
+        expect(result).toEqual({ success: true });
+        expect(
+          mockHttpPatch.mock.calls
+            .filter(([, body]) => (body as any)?.mirror_interval !== undefined)
+            .map(([url, body]) => [url, (body as any).mirror_interval])
+        ).toEqual([["https://gitea.example.com/api/v1/repos/starred/test-repo", "24h"]]);
+        const statuses = dbUpdateSetCalls.map((set) => set.status).filter(Boolean);
+        expect(statuses.at(-1)).toBe("synced");
+        const successUpdate = dbUpdateSetCalls.find((set) => "lastMirrored" in set);
+        expect(successUpdate.errorMessage).toBeNull();
+      });
+
+      test("a failed sync of an archived row stays archived", async () => {
+        await withMirrorSyncError(
+          new HttpError("Internal Server Error", 500, "Internal Server Error"),
+          async () => {
+            await expect(
+              syncGiteaRepoEnhanced({ config, repository: cleanupArchived() }, deps())
+            ).rejects.toThrow("Internal Server Error");
+          }
+        );
+
+        expectStaysArchived();
+      });
+
+      test("a 405 on an archived row keeps it archived", async () => {
+        await withMirrorSyncError(
+          new HttpError("Method Not Allowed", 405, "Method Not Allowed", ""),
+          async () => {
+            await expect(
+              syncGiteaRepoEnhanced({ config, repository: cleanupArchived() }, deps())
+            ).rejects.toThrow("Method Not Allowed");
+          }
+        );
+
+        expectStaysArchived();
+      });
+
+      test("a 'not a mirror' answer keeps an archived row archived", async () => {
+        await withMirrorSyncError(
+          new HttpError(
+            "Bad Request",
+            400,
+            "Bad Request",
+            JSON.stringify({ message: "Repository is not a mirror" })
+          ),
+          async () => {
+            await expect(
+              syncGiteaRepoEnhanced({ config, repository: cleanupArchived() }, deps())
+            ).rejects.toThrow("Bad Request");
+          }
+        );
+
+        expectStaysArchived();
+      });
+
+      test("a non-mirror target keeps an archived row archived", async () => {
+        await expect(
+          syncGiteaRepoEnhanced(
+            {
+              config,
+              repository: cleanupArchived({
+                name: "non-mirror-repo",
+                fullName: "user/non-mirror-repo",
+                url: "https://github.com/user/non-mirror-repo",
+                cloneUrl: "https://github.com/user/non-mirror-repo.git",
+              }),
+            },
+            deps()
+          )
+        ).rejects.toThrow("Repository non-mirror-repo is not a mirror. Cannot sync.");
+
+        expectStaysArchived();
+      });
+
+      test("a failed sync of a synced row becomes failed", async () => {
+        await withMirrorSyncError(
+          new HttpError("Internal Server Error", 500, "Internal Server Error"),
+          async () => {
+            await expect(syncGiteaRepoEnhanced({ config, repository: row() }, deps())).rejects.toThrow(
+              "Internal Server Error"
+            );
+          }
+        );
+
+        const last = dbUpdateSetCalls.at(-1);
+        expect(last.status).toBe("failed");
+        expect(last.errorMessage).toBe("Internal Server Error");
+      });
+    });
+
     test("rejects an archived-{name} fallback candidate whose original_url points at a different source", async () => {
       // Two sources sharing a base name: the user mirrors user/collide-repo,
       // but starred/archived-collide-repo in Gitea is the archived mirror of
