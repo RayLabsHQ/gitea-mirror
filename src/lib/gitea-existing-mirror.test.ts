@@ -65,12 +65,26 @@ let onlyAt: string | null = null;
 // Organizations created on the destination, and what creating one throws.
 let orgCreations: string[] = [];
 let orgCreationError: Error | null = null;
+// When set, the destination holds exactly these repositories before the
+// migrate call, keyed by lowercase owner/name, instead of a mirror of
+// CLONE_URL wherever one is asked for (#800).
+let destinationRepos: Record<string, { mirror: boolean; original_url: string }> | null = null;
+// What a search of the destination by source finds, in the server's order.
+let searchHits: any[] = [];
+
+/** What the destination map says about a location, when one is set. */
+const mappedRepo = (location?: string) =>
+  destinationRepos && location !== undefined ? destinationRepos[location.toLowerCase()] : undefined;
 
 /** Whether the repository is on the destination at this point of the run. */
-const repoThere = (location?: string) =>
-  !repoGone &&
-  (onlyAt === null || location === undefined || location.toLowerCase() === onlyAt.toLowerCase()) &&
-  (migrateCalls === 0 ? existsBeforeMigrate : existsAfterMigrate);
+const repoThere = (location?: string) => {
+  if (repoGone) return false;
+  if (destinationRepos && location !== undefined && migrateCalls === 0) return !!mappedRepo(location);
+  return (
+    (onlyAt === null || location === undefined || location.toLowerCase() === onlyAt.toLowerCase()) &&
+    (migrateCalls === 0 ? existsBeforeMigrate : existsAfterMigrate)
+  );
+};
 
 if (isChild) {
   const repositoriesTable = { __table: "repositories" } as any;
@@ -176,7 +190,8 @@ if (isChild) {
     getGiteaRepoInfo: mock(async ({ owner, repoName }: any) => {
       if (!repoThere(`${owner}/${repoName}`)) return null;
       if (migrateCalls > 0) readsAfterMigrate++;
-      if (!existingIsMirror) {
+      const mapped = mappedRepo(`${owner}/${repoName}`);
+      if (!(mapped?.mirror ?? existingIsMirror)) {
         return { id: 1, name: repoName, owner: { login: owner }, mirror: false, private: false, empty: false };
       }
       return {
@@ -185,7 +200,7 @@ if (isChild) {
         owner: { login: owner },
         mirror: true,
         private: false,
-        original_url: CLONE_URL,
+        original_url: mapped?.original_url ?? CLONE_URL,
         permissions: { admin: false, push: pushAllowed, pull: true },
         empty: !importFinished,
         mirror_interval: importFinished ? "8h0m0s" : "",
@@ -196,8 +211,14 @@ if (isChild) {
       if (orgCreationError) throw orgCreationError;
       return 42;
     }),
-    // A source search finds nothing, so only the recorded and expected places count.
-    findGiteaMirrorBySource: mock(async () => null),
+    // A source search finds nothing unless a case gives it hits, so by default
+    // only the recorded and expected places count.
+    findGiteaMirrorBySource: mock(async ({ accept }: any) => {
+      for (const hit of searchHits) {
+        if (!accept || (await accept(hit))) return hit;
+      }
+      return null;
+    }),
     syncGiteaRepoEnhanced: mock(async (args: any) => {
       syncCalls.push({ args, importFinishedAtCall: importFinished });
       if (syncError) throw syncError;
@@ -312,6 +333,8 @@ beforeEach(() => {
   onlyAt = null;
   orgCreations = [];
   orgCreationError = null;
+  destinationRepos = null;
+  searchHits = [];
   if (isChild) forgetVisibilityChecks();
 });
 
@@ -619,6 +642,136 @@ for (const path of paths) {
       expect(readsAfterMigrate).toBe(0);
       expect(importPolls).toBe(0);
       expect(rowWrites.at(-1)).toMatchObject({ status: "failed" });
+    });
+  });
+}
+
+// ADD_OWNER_TO_MIRROR_NAME (#800): a mirror that lands in an owner other than
+// its source owner gets the source owner in its name.
+const WIDGET_URL = "https://github.com/OctoOrg/widget.git";
+const widget = {
+  ...repository,
+  name: "widget",
+  fullName: "OctoOrg/widget",
+  owner: "OctoOrg",
+  url: "https://github.com/OctoOrg/widget",
+  cloneUrl: WIDGET_URL,
+  isStarred: true,
+} as any;
+
+/** The harness config with starred repositories in "mirror" and the given settings on top. */
+const namingConfig = (githubConfig: Record<string, unknown>, giteaConfig: Record<string, unknown> = {}) =>
+  ({
+    ...config,
+    githubConfig: {
+      ...config.githubConfig,
+      starredReposMode: "dedicated-org",
+      starredReposOrg: "mirror",
+      ...githubConfig,
+    },
+    giteaConfig: { ...config.giteaConfig, ...giteaConfig },
+  }) as any;
+
+const namingPaths = [
+  {
+    name: "user path",
+    run: (cfg: any, repo: any) => mirrorGithubRepoToGitea({ config: cfg, octokit: {} as any, repository: repo }),
+  },
+  {
+    name: "organization path",
+    run: (cfg: any, repo: any) =>
+      mirrorGitHubRepoToGiteaOrg({ config: cfg, octokit: {} as any, repository: repo, giteaOrgId: 5, orgName: "mirror" }),
+  },
+];
+
+for (const path of namingPaths) {
+  describe.skipIf(!isChild)(`owner in the mirror name (#800), ${path.name}`, () => {
+    beforeEach(() => {
+      destinationRepos = {};
+      sourceAnswer = { isPrivate: false, visibility: "public" };
+    });
+
+    test("adds the owner with prefix", async () => {
+      await path.run(namingConfig({ addOwnerToMirrorName: true, starredDuplicateStrategy: "prefix" }), widget);
+
+      expect(migratePayloads).toHaveLength(1);
+      expect(migratePayloads[0].repo_name).toBe("OctoOrg-widget");
+    });
+
+    test("adds the owner with suffix", async () => {
+      await path.run(namingConfig({ addOwnerToMirrorName: true, starredDuplicateStrategy: "suffix" }), widget);
+
+      expect(migratePayloads[0].repo_name).toBe("widget-OctoOrg");
+    });
+
+    test("numbers a clash", async () => {
+      destinationRepos = {
+        "mirror/octoorg-widget": { mirror: true, original_url: "https://github.com/other/widget" },
+      };
+
+      await path.run(namingConfig({ addOwnerToMirrorName: true, starredDuplicateStrategy: "prefix" }), widget);
+
+      expect(migratePayloads[0].repo_name).toBe("OctoOrg-widget-1");
+    });
+
+    for (const enabled of [true, false]) {
+      test(`reuses an existing mirror under another name, switch ${enabled ? "on" : "off"}`, async () => {
+        const other = { mirror: true, original_url: "https://github.com/octoorg/widget.git" };
+        destinationRepos = { "mirror/octoorg-widget": other };
+        searchHits = [{ id: 7, name: "octoorg-widget", owner: { login: "mirror" }, ...other }];
+
+        await path.run(namingConfig({ addOwnerToMirrorName: enabled, starredDuplicateStrategy: "prefix" }), widget);
+
+        expect(migrateCalls).toBe(0);
+        expect(rowWrites[0].mirroredLocation).toBe("mirror/octoorg-widget");
+        expect(syncCalls[0].args.repository.mirroredLocation).toBe("mirror/octoorg-widget");
+      });
+    }
+
+    test("reuses the bare mirror with the switch on", async () => {
+      destinationRepos = { "mirror/widget": { mirror: true, original_url: WIDGET_URL } };
+
+      await path.run(namingConfig({ addOwnerToMirrorName: true, starredDuplicateStrategy: "prefix" }), widget);
+
+      expect(migrateCalls).toBe(0);
+      expect(rowWrites[0].mirroredLocation).toBe("mirror/widget");
+    });
+
+    test("own repo keeps its name", async () => {
+      const tool = {
+        ...widget,
+        name: "tool",
+        fullName: "me/tool",
+        owner: "me",
+        url: "https://github.com/me/tool",
+        cloneUrl: "https://github.com/me/tool.git",
+        isStarred: false,
+      };
+
+      await path.run(
+        namingConfig({ addOwnerToMirrorName: true, mirrorStrategy: "single-org" }, { organization: "mirror" }),
+        tool
+      );
+
+      expect(migratePayloads[0].repo_name).toBe("tool");
+    });
+
+    if (path.name === "user path") {
+      test("preserve keeps the name", async () => {
+        await path.run(
+          namingConfig({ addOwnerToMirrorName: true, mirrorStrategy: "preserve" }),
+          { ...widget, isStarred: false }
+        );
+
+        expect(migratePayloads[0].repo_owner).toBe("OctoOrg");
+        expect(migratePayloads[0].repo_name).toBe("widget");
+      });
+    }
+
+    test("switch off keeps today's name", async () => {
+      await path.run(namingConfig({ starredDuplicateStrategy: "prefix" }), widget);
+
+      expect(migratePayloads[0].repo_name).toBe("widget");
     });
   });
 }
