@@ -1265,7 +1265,16 @@
       "waitInfo": "从首次检查发现源仓库消失时开始计算。如果源仓库在等待期间恢复，则不执行任何操作，并重新计数。开启清理通知后，等待开始时您会收到通知。修改 CLEANUP_ORPHANED_REPO_GRACE_DAYS 后重启，会以新值为准。",
       "graceDaysUnit": "{count, plural, other {天}}",
       "dryRun": "试运行",
-      "dryRunDescription": "只记录计划执行的操作，不做任何更改"
+      "dryRunDescription": "只记录计划执行的操作，不做任何更改",
+      "pushSync": {
+        "label": "推送时同步",
+        "titleOn": "推送时同步已开启",
+        "off": "镜像可以在每次推送到 GitHub 后几秒内更新，无需等待下次同步。设置 <code>GITHUB_WEBHOOK_SECRET</code>，并在 GitHub 中添加 webhook。",
+        "on": "GitHub 会把每次推送发送到此地址，对应的仓库会立即同步。Issue 和 Release 仍按计划同步。",
+        "otherAddress": "如果 GitHub 通过其他地址访问此应用，请使用那个地址。",
+        "copyAddress": "复制地址",
+        "setupGuide": "设置指南"
+      }
     },
     "notifications": {
       "secretSaved": "已保存，留空将保持不变",

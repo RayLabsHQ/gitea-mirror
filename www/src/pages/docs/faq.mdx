@@ -84,6 +84,10 @@ Installing is one compose file and one command, see the [Quickstart](/docs/quick
 
 On the schedule you set under **Configuration > Automation**: every hour up to once a day, from a start time you pick. An interval such as `30m`, or a cron expression, can be set with `SCHEDULE_INTERVAL`. Gitea and Forgejo also refresh each pull mirror on their own interval, 8 hours by default.
 
+### Can a mirror update as soon as I push?
+
+Yes, for GitHub sources. Set `GITHUB_WEBHOOK_SECRET` and add a webhook in GitHub, and each push syncs that repository within seconds instead of at the next scheduled sync. See [Sync on push](/docs/configuration/#sync-on-push).
+
 ### Can it read large mirrors in fewer requests?
 
 Gitea and Forgejo give at most 50 items per page unless `MAX_RESPONSE_ITEMS` is raised in the `[api]` section of their `app.ini`. Gitea Mirror asks each server for that limit and pages by it, up to 1000 items, on the destination and on Gitea and Forgejo sources. A repository with tens of thousands of issues and comments is then read in fewer, larger pages, which is also less work for the server, since a page far into a long list costs it more than an early one. A changed limit is picked up within ten minutes, without a restart. A page that fails because the server took too long or answered with an error is tried once more after 10 seconds; if that fails too, the step stops for that repository rather than work from part of a list, and the next sync tries again. Gitea Mirror waits up to 5 minutes for the destination and a minute for a page from a Gitea or Forgejo source, so a proxy in front of Gitea with a shorter timeout, such as nginx's default of 60 seconds, may cut a slow page off first.

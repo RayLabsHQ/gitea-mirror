@@ -44,6 +44,7 @@ import {
   loadSourceApiItems,
   type SourceApiItem,
 } from "@/lib/sources-api";
+import { pushSyncSecret } from "@/lib/push-sync-secret";
 
 export const POST: APIRoute = async ({ request, locals }) => {
   try {
@@ -486,6 +487,8 @@ function configResponse(
         : row.notificationConfig ?? null,
       locks,
       sources,
+      // Sync on push is set by GITHUB_WEBHOOK_SECRET, for the whole instance.
+      pushSync: { enabled: pushSyncSecret() !== null },
     }),
     { status: 200, headers: { "Content-Type": "application/json" } }
   );

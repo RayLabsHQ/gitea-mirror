@@ -1265,7 +1265,16 @@
       "waitInfo": "Gezählt ab der ersten Prüfung, die die Quelle als verschwunden erkennt. Taucht die Quelle während der Wartezeit wieder auf, passiert nichts und die Zählung beginnt von vorn. Mit eingeschalteten Bereinigungsbenachrichtigungen erfährst du es, wenn die Wartezeit beginnt. Eine Änderung von CLEANUP_ORPHANED_REPO_GRACE_DAYS ersetzt diese Einstellung beim nächsten Neustart.",
       "graceDaysUnit": "{count, plural, one {Tag} other {Tage}}",
       "dryRun": "Probelauf",
-      "dryRunDescription": "Geplante Aktionen protokollieren, ohne etwas zu ändern"
+      "dryRunDescription": "Geplante Aktionen protokollieren, ohne etwas zu ändern",
+      "pushSync": {
+        "label": "Bei Push synchronisieren",
+        "titleOn": "Bei Push synchronisieren ist an",
+        "off": "Mirrors können Sekunden nach jedem Push auf GitHub aktualisiert werden, statt auf die nächste Synchronisierung zu warten. Setze <code>GITHUB_WEBHOOK_SECRET</code> und füge in GitHub einen Webhook hinzu.",
+        "on": "GitHub sendet jeden Push an diese Adresse, und das Repository wird sofort synchronisiert. Issues und Releases kommen weiterhin mit dem Zeitplan.",
+        "otherAddress": "Wenn GitHub diese App unter einer anderen Adresse erreicht, verwende diese.",
+        "copyAddress": "Adresse kopieren",
+        "setupGuide": "Einrichtungsanleitung"
+      }
     },
     "notifications": {
       "secretSaved": "Gespeichert. Leer lassen, um es zu behalten",

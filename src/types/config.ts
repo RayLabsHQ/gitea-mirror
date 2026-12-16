@@ -290,5 +290,7 @@ export interface ConfigApiResponse {
   updatedAt: Date;
   locks?: ConfigLockState;
   sources?: SourceApiRecord[];
+  /** Whether GITHUB_WEBHOOK_SECRET is set, which turns on sync on push. */
+  pushSync?: { enabled: boolean };
   error?: string;
 }

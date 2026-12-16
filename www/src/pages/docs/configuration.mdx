@@ -92,6 +92,23 @@ Scheduled syncs run at most once an hour, and daily at 22:00 unless you pick ano
 
 Labels, milestones, security advisories, the description and topics have nothing on the source that says when they change, and a change made by hand on the destination shows nowhere on the source. So every repository still gets a full sync about every seven scheduled syncs, but not more than once a day and at least once every 30 days: weekly with a daily schedule, daily with an hourly one, and every 30 days with a weekly one. Each repository has its own time for it, so full syncs spread out over that period instead of all landing in one run. A part that failed runs again at the next sync, a failed repository syncs everything, and so does a repository after a change to what is mirrored or where. **Sync** on the Repositories page always syncs everything. There is no setting for any of this; `SCHEDULE_SYNC_ONLY_CHANGED=false` turns it off.
 
+#### Sync on push
+
+Scheduled syncs run at most once an hour. To have mirrors follow GitHub within seconds, point a GitHub webhook at Gitea Mirror, and each push syncs that repository right away. It syncs the code, with the force-push check and its snapshot; issues, releases and the rest still come with the schedule. A repository that is already syncing gets one more sync when that run ends, however many pushes come in meanwhile. Keep the schedule on: it brings issues and releases, and it catches a delivery that never arrived.
+
+It is off until `GITHUB_WEBHOOK_SECRET` is set. There is no switch for it in the app: the **Sync on push** pill in the header of the **Automatic Syncing** card shows whether it is on, with the address to give GitHub when it is, and how to set it up when it is not. To set it up:
+
+1. Generate a secret, for example with `openssl rand -hex 32`, set it as `GITHUB_WEBHOOK_SECRET` and restart.
+2. Make `/api/webhooks/github` reachable from the internet over HTTPS. Gitea Mirror usually runs on a private network, so expose only that path in your reverse proxy or tunnel and keep the rest of the app private. If you use header authentication, make sure the proxy does not pass identity headers sent by the client on that path.
+3. On GitHub, open **Settings**, then **Webhooks**, then **Add webhook**, on the organization or on the repository. An organization webhook covers all of its repositories; repositories of a personal account need one each. Set:
+   - **Payload URL**: your public address followed by `/api/webhooks/github`.
+   - **Content type**: `application/json`. GitHub's default, `application/x-www-form-urlencoded`, is refused with a 415.
+   - **Secret**: the value of `GITHUB_WEBHOOK_SECRET`.
+   - **Which events would you like to trigger this webhook?**: **Just the push event.**
+4. GitHub sends a ping when the webhook is saved. The webhook's **Recent Deliveries** shows each answer: 200 for the ping, 202 when a push started a sync, 200 with `"queued": 0` for a repository that is not mirrored here, 401 when the secret does not match, and 404 when `GITHUB_WEBHOOK_SECRET` is not set.
+
+The secret is one for the whole instance, and a push syncs every mirror of that repository, for every account, each with its own settings. Repositories are matched by their GitHub id and host, so a renamed repository is still found and GitHub Enterprise pushes only reach mirrors from that server. Only GitHub sources are covered.
+
 The same tab holds repository cleanup, which handles repositories that have disappeared from the source. The action for an orphaned repository is one of `skip`, `archive`, or `delete`, and `archive` is the default because it preserves the mirrored data. There is a dry-run mode that logs what would happen without touching anything, and a **Run now** button that checks right away instead of at the next check. The card's **Reconcile with destination** button compares a Gitea or Forgejo server with the database and offers to adopt mirrors the app does not know about or reset rows whose mirror is gone. Both are described on the [Cleanup and reconcile](/docs/cleanup-and-reconcile/) page.
 
 ### Notifications

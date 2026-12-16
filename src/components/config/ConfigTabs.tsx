@@ -139,6 +139,8 @@ export function ConfigTabs() {
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
   // Source and destination locks from the API; null until the config is loaded.
   const [locks, setLocks] = useState<ConfigLockState | null>(null);
+  // Set by GITHUB_WEBHOOK_SECRET on the server, not a setting here.
+  const [pushSyncEnabled, setPushSyncEnabled] = useState(false);
   // Connected sources; the source of truth for the source side of the page.
   const [sources, setSources] = useState<SourceApiRecord[]>([]);
 
@@ -619,6 +621,7 @@ export function ConfigTabs() {
       );
       if (response && !response.error) {
         setLocks(response.locks ?? null);
+        setPushSyncEnabled(response.pushSync?.enabled ?? false);
         setSources(response.sources ?? []);
         setConfig(prev => ({
           githubConfig: {
@@ -942,6 +945,7 @@ export function ConfigTabs() {
               }));
             }}
             protectionCard={<GitHubConfigForm {...githubFormProps} part="protection" />}
+            pushSyncEnabled={pushSyncEnabled}
           />
         </TabsContent>
 

@@ -72,6 +72,12 @@ export async function withoutBlockedOrganizations<T extends OrganizationRow>(
   return kept;
 }
 
+/** Why the organization of one repository is blocked, or null when it is not. */
+export async function blockedOrganizationReason(row: OrganizationRow, userId: string): Promise<string | null> {
+  const { reasons } = await splitBlocked([row], userId, '[Webhook]');
+  return reasons[0] ?? null;
+}
+
 /**
  * The same hold-back for the repositories a person picked (Mirror, Sync,
  * Retry, Approve sync, Sync all). Returns the rows to work on, or a 409

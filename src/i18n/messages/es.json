@@ -1265,7 +1265,16 @@
       "waitInfo": "Se cuenta desde la primera comprobación que detecta que el origen ya no existe. Si el origen vuelve durante la espera, no pasa nada y la cuenta empieza de nuevo. Con las notificaciones de limpieza activadas, te enteras cuando empieza la espera. Cambiar CLEANUP_ORPHANED_REPO_GRACE_DAYS y reiniciar sustituye este ajuste.",
       "graceDaysUnit": "{count, plural, one {día} other {días}}",
       "dryRun": "Simulación",
-      "dryRunDescription": "Registrar las acciones previstas sin cambiar nada"
+      "dryRunDescription": "Registrar las acciones previstas sin cambiar nada",
+      "pushSync": {
+        "label": "Sincronizar en cada push",
+        "titleOn": "Sincronizar en cada push está activado",
+        "off": "Las réplicas pueden actualizarse segundos después de cada push en GitHub, sin esperar a la próxima sincronización. Define <code>GITHUB_WEBHOOK_SECRET</code> y añade un webhook en GitHub.",
+        "on": "GitHub envía cada push a esta dirección y ese repositorio se sincroniza al momento. Las incidencias y los lanzamientos siguen llegando con la programación.",
+        "otherAddress": "Si GitHub llega a esta aplicación por otra dirección, usa esa.",
+        "copyAddress": "Copiar dirección",
+        "setupGuide": "Guía de configuración"
+      }
     },
     "notifications": {
       "secretSaved": "Guardado. Déjalo vacío para conservarlo",
