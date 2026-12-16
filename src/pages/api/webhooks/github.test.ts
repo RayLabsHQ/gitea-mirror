@@ -214,13 +214,18 @@ describe.skipIf(!isChild)("POST /api/webhooks/github", () => {
 
   test("pushes during a sync add one more sync after it", async () => {
     let release!: () => void;
+    let started!: () => void;
     const held = new Promise<void>((resolve) => (release = resolve));
+    const running = new Promise<void>((resolve) => (started = resolve));
     syncImpl = async () => {
-      if (syncs.length === 1) await held;
+      if (syncs.length === 1) {
+        started();
+        await held;
+      }
       return { synced: true };
     };
     await post(request(pushBody()));
-    await Promise.resolve();
+    await running;
     await post(request(pushBody()));
     await post(request(pushBody()));
     expect(syncs.length).toBe(1);
