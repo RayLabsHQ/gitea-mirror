@@ -53,6 +53,8 @@ export const githubConfigSchema = z.object({
   skipStarredIssues: z.boolean().optional(), // Deprecated: kept for backward compatibility, use starredCodeOnly instead
   starredDuplicateStrategy: z.enum(["suffix", "prefix", "owner-org"]).default("suffix").optional(),
   skipPersonalRepos: z.boolean().default(false),
+  webhookEnabled: z.boolean().default(false),
+  webhookSecret: z.string().optional(),
 });
 
 export const backupStrategyEnum = z.enum([

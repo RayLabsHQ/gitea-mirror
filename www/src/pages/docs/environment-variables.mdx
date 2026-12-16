@@ -239,6 +239,8 @@ Seeded variables: written into the configuration on the first start, then only w
 | `SCHEDULE_UPDATE_INTERVAL` | none | Retired with `SCHEDULE_ONLY_MIRROR_UPDATED`. |
 | `SCHEDULE_SKIP_RECENTLY_MIRRORED` | `true` | Skip repositories mirrored very recently. |
 | `SCHEDULE_RECENT_THRESHOLD` | `3600000` | What counts as recent, in milliseconds. |
+| `GITHUB_WEBHOOK_ENABLED` | `false` | Enable the inbound GitHub push webhook at `POST /api/webhooks/github` to trigger an immediate sync when a tracked repository receives a push. Off by default unless `GITHUB_WEBHOOK_SECRET` is set without `GITHUB_WEBHOOK_ENABLED=false`. Same as **Enable GitHub push webhook** on the Automation tab. |
+| `GITHUB_WEBHOOK_SECRET` | none | Signing secret used to verify `X-Hub-Signature-256` on deliveries to `POST /api/webhooks/github`. Requests are rejected with `404` until the webhook is enabled with a signing secret. |
 
 ### Notifications
 

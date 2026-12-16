@@ -25,7 +25,7 @@ const NOTE =
   "Tokens, passwords, secrets and webhook URLs are not exported. Enter them again on a new instance.";
 
 /** Keys that hold a credential, dropped wherever they appear in the settings. */
-const SECRET_KEYS = new Set(["token", "secret", "password", "clientsecret", "privatekey", "apikey"]);
+const SECRET_KEYS = new Set(["token", "secret", "webhooksecret", "password", "clientsecret", "privatekey", "apikey"]);
 
 /** True for a settings key that holds a credential, at any depth. */
 export function isCredentialKey(key: string): boolean {

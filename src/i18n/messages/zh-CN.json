@@ -1432,6 +1432,23 @@
       "confirmTitle": "立即运行仓库清理？",
       "confirmIntro": "这会立即检查您的源平台，而不是等到下一次计划检查。",
       "runCleanup": "运行清理"
+    },
+    "githubWebhook": {
+      "title": "GitHub 推送 Webhook",
+      "description": "当 GitHub 发送 push 事件时，立即触发对应镜像仓库的同步。",
+      "enableLabel": "启用 GitHub 推送 Webhook",
+      "enableDescription": "默认关闭。在启用并配置签名密钥之前，所有请求都会被拒绝。",
+      "payloadUrl": "Payload URL",
+      "copyUrlAria": "复制 Webhook URL",
+      "urlCopied": "已复制 Webhook URL",
+      "urlCopyFailed": "无法复制 URL",
+      "payloadUrlHelp": "在 GitHub 中将内容类型设为 application/json，并订阅 push 事件。",
+      "signingSecret": "签名密钥",
+      "removeSecret": "移除密钥",
+      "secretSavedPlaceholder": "已保存密钥。输入新值以替换",
+      "secretPlaceholder": "输入在 GitHub 中配置的 Webhook 密钥",
+      "saveSecret": "保存",
+      "secretRequiredHint": "在 Webhook 端点接收推送之前，必须先配置签名密钥。"
     }
   },
   "dashboard": {

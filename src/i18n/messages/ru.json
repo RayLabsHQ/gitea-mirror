@@ -1432,6 +1432,23 @@
       "confirmTitle": "Запустить очистку репозиториев сейчас?",
       "confirmIntro": "Источники будут проверены сейчас, а не при следующей плановой проверке.",
       "runCleanup": "Запустить очистку"
+    },
+    "githubWebhook": {
+      "title": "Push-вебхук GitHub",
+      "description": "Запускает немедленную синхронизацию зеркалируемого репозитория при получении события push от GitHub.",
+      "enableLabel": "Включить push-вебхук GitHub",
+      "enableDescription": "Выключено по умолчанию. Запросы отклоняются, пока не включено и не задан секрет подписи.",
+      "payloadUrl": "URL обработчика",
+      "copyUrlAria": "Скопировать URL вебхука",
+      "urlCopied": "URL вебхука скопирован",
+      "urlCopyFailed": "Не удалось скопировать URL",
+      "payloadUrlHelp": "Настройте в GitHub с типом содержимого application/json и подпиской на события push.",
+      "signingSecret": "Секрет подписи",
+      "removeSecret": "Удалить секрет",
+      "secretSavedPlaceholder": "Секрет сохранён. Введите новое значение для замены",
+      "secretPlaceholder": "Введите секрет вебхука, заданный в GitHub",
+      "saveSecret": "Сохранить",
+      "secretRequiredHint": "Для приёма запросов вебхука необходимо задать секрет подписи."
     }
   },
   "dashboard": {

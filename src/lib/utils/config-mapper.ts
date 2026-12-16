@@ -111,6 +111,8 @@ export function mapUiToDbConfig(
     url: sourceUrl,
     type: existing?.githubConfig?.type || "personal", // Not in UI; preserve stored value
     token: githubConfig.token || "",
+    webhookEnabled: githubConfig.webhookEnabled ?? existing?.githubConfig?.webhookEnabled ?? false,
+    webhookSecret: githubConfig.webhookSecret || "",
 
     // Map checkbox fields with proper names
     includeStarred: githubConfig.mirrorStarred,
@@ -267,6 +269,8 @@ export function mapDbToUiConfig(dbConfig: any): {
     starredLists: normalizeStarredLists(dbConfig.githubConfig?.starredLists),
     starredMaxSizeMb: normalizeStarredMaxSizeMb(dbConfig.githubConfig?.starredMaxSizeMb),
     starredDuplicateStrategy: dbConfig.githubConfig?.starredDuplicateStrategy ?? "suffix",
+    webhookEnabled: dbConfig.githubConfig?.webhookEnabled ?? false,
+    webhookSecret: "",
   };
 
   // Map from database Gitea config to UI fields

@@ -282,6 +282,47 @@ describe.skipIf(!isChild)("write-only tokens", () => {
     expect(after.notificationConfig.ntfy.hasToken).toBe(false);
   });
 
+  test("github webhook secret is write-only: saved encrypted, kept on empty, removed on null", async () => {
+    const webhookKey = "gh_wh_test_key_value";
+    const initial = await getConfig();
+    const saved = await postConfig(
+      saveBody(initial.body, {
+        githubConfig: {
+          ...initial.body.githubConfig,
+          webhookEnabled: true,
+          webhookSecret: webhookKey,
+        },
+      })
+    );
+    expect(saved.status).toBe(200);
+    expect(decrypt(storedRow().githubConfig.webhookSecret)).toBe(webhookKey);
+
+    const afterSave = await getConfig();
+    expect(afterSave.text).not.toContain(webhookKey);
+    expect(afterSave.body.githubConfig).toMatchObject({
+      webhookEnabled: true,
+      webhookSecret: "",
+      hasWebhookSecret: true,
+    });
+
+    const kept = await postConfig(saveBody(afterSave.body));
+    expect(kept.status).toBe(200);
+    expect(decrypt(storedRow().githubConfig.webhookSecret)).toBe(webhookKey);
+
+    const removed = await postConfig(
+      saveBody(afterSave.body, {
+        githubConfig: {
+          ...afterSave.body.githubConfig,
+          webhookSecret: null,
+        },
+      })
+    );
+    expect(removed.status).toBe(200);
+    expect(storedRow().githubConfig.webhookSecret).toBe("");
+    const afterRemove = await getConfig();
+    expect(afterRemove.body.githubConfig.hasWebhookSecret).toBe(false);
+  });
+
   test("the notification test uses the saved token, for the saved host only", async () => {
     const { body } = await getConfig();
     const send = (notificationConfig: any) =>

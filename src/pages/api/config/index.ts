@@ -245,6 +245,15 @@ export const POST: APIRoute = async ({ request, locals }) => {
         ),
         nextUrl: normalizeSourceUrl(mappedGithubConfig.url, sourceProvider),
       });
+      mappedGithubConfig.webhookSecret =
+        githubConfig.webhookSecret === null
+          ? ""
+          : nextStoredSecret({
+              label: "GitHub webhook secret",
+              incoming: githubConfig.webhookSecret,
+              stored: existingGithub?.webhookSecret,
+              bound: false,
+            });
       mappedGiteaConfig.token = nextStoredSecret({
         label: `${DESTINATION_PROVIDER_LABELS[destinationProvider]} token`,
         incoming: mappedGiteaConfig.token,
@@ -465,6 +474,9 @@ function configResponse(
         ...uiConfig.githubConfig,
         token: "",
         hasToken: hasValue(githubConfig.token),
+        webhookEnabled: Boolean(githubConfig.webhookEnabled),
+        webhookSecret: "",
+        hasWebhookSecret: hasValue(githubConfig.webhookSecret),
       },
       giteaConfig: {
         ...uiConfig.giteaConfig,

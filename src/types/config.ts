@@ -110,6 +110,12 @@ export interface GitHubConfig {
   starredMaxSizeMb?: number | null;
   starredDuplicateStrategy?: DuplicateNameStrategy;
   starredReposMode?: StarredReposMode;
+  /** Enable the inbound GitHub push webhook (/api/webhooks/github). Off by default. */
+  webhookEnabled?: boolean;
+  /** Write-only: empty keeps the saved secret, null removes it. */
+  webhookSecret?: string | null;
+  /** The API's answer to whether a webhook secret is saved. */
+  hasWebhookSecret?: boolean;
 }
 
 export interface MirrorOptions {

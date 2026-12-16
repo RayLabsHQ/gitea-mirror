@@ -1432,6 +1432,23 @@
       "confirmTitle": "Executar a limpeza de repositórios agora?",
       "confirmIntro": "Isso verifica suas origens agora, em vez de esperar a próxima verificação agendada.",
       "runCleanup": "Executar limpeza"
+    },
+    "githubWebhook": {
+      "title": "Webhook push do GitHub",
+      "description": "Aciona uma sincronização imediata para um repositório espelhado quando o GitHub envia um evento push.",
+      "enableLabel": "Ativar webhook push do GitHub",
+      "enableDescription": "Desativado por padrão. As solicitações são rejeitadas até ativar com um segredo de assinatura.",
+      "payloadUrl": "URL de payload",
+      "copyUrlAria": "Copiar URL do webhook",
+      "urlCopied": "URL do webhook copiada",
+      "urlCopyFailed": "Não foi possível copiar a URL",
+      "payloadUrlHelp": "Configure no GitHub com o tipo de conteúdo application/json e assine eventos push.",
+      "signingSecret": "Segredo de assinatura",
+      "removeSecret": "Remover segredo",
+      "secretSavedPlaceholder": "Segredo salvo. Digite um novo valor para substituí-lo",
+      "secretPlaceholder": "Digite o segredo de webhook configurado no GitHub",
+      "saveSecret": "Salvar",
+      "secretRequiredHint": "Um segredo de assinatura é obrigatório antes de o endpoint aceitar entregas."
     }
   },
   "dashboard": {

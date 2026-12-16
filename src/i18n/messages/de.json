@@ -1432,6 +1432,23 @@
       "confirmTitle": "Repository-Bereinigung jetzt ausführen?",
       "confirmIntro": "Damit werden deine Quellen jetzt geprüft statt bei der nächsten geplanten Prüfung.",
       "runCleanup": "Bereinigung ausführen"
+    },
+    "githubWebhook": {
+      "title": "GitHub-Push-Webhook",
+      "description": "Startet sofort eine Synchronisierung für ein gespiegeltes Repository, sobald GitHub ein Push-Ereignis sendet.",
+      "enableLabel": "GitHub-Push-Webhook aktivieren",
+      "enableDescription": "Standardmäßig deaktiviert. Anfragen werden abgelehnt, bis ein Signaturschlüssel eingerichtet ist.",
+      "payloadUrl": "Payload-URL",
+      "copyUrlAria": "Webhook-URL kopieren",
+      "urlCopied": "Webhook-URL kopiert",
+      "urlCopyFailed": "URL konnte nicht kopiert werden",
+      "payloadUrlHelp": "In GitHub mit dem Inhaltstyp application/json konfigurieren und Push-Ereignisse abonnieren.",
+      "signingSecret": "Signaturschlüssel",
+      "removeSecret": "Schlüssel entfernen",
+      "secretSavedPlaceholder": "Schlüssel gespeichert. Neuen Wert zum Ersetzen eingeben",
+      "secretPlaceholder": "In GitHub konfiguriertes Webhook-Secret eingeben",
+      "saveSecret": "Speichern",
+      "secretRequiredHint": "Ein Signaturschlüssel ist erforderlich, bevor der Webhook-Endpunkt Zustellungen akzeptiert."
     }
   },
   "dashboard": {

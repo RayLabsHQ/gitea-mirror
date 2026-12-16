@@ -1432,6 +1432,23 @@
       "confirmTitle": "Run repository cleanup now?",
       "confirmIntro": "This checks your sources now instead of at the next scheduled check.",
       "runCleanup": "Run cleanup"
+    },
+    "githubWebhook": {
+      "title": "GitHub Push Webhook",
+      "description": "Trigger an immediate sync for a mirrored repository when GitHub sends a push event.",
+      "enableLabel": "Enable GitHub push webhook",
+      "enableDescription": "Off by default. Requests are rejected until enabled with a signing secret.",
+      "payloadUrl": "Payload URL",
+      "copyUrlAria": "Copy webhook URL",
+      "urlCopied": "Webhook URL copied",
+      "urlCopyFailed": "Could not copy URL",
+      "payloadUrlHelp": "Configure in GitHub with content type application/json and subscribe to push events.",
+      "signingSecret": "Signing secret",
+      "removeSecret": "Remove secret",
+      "secretSavedPlaceholder": "Secret saved. Enter a new value to replace it",
+      "secretPlaceholder": "Enter the webhook secret configured in GitHub",
+      "saveSecret": "Save",
+      "secretRequiredHint": "A signing secret is required before the webhook endpoint will accept deliveries."
     }
   },
   "dashboard": {

@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { GitHubConfigForm } from './GitHubConfigForm';
+import { GitHubWebhookCard } from './GitHubWebhookCard';
 import { GiteaConfigForm } from './GiteaConfigForm';
 import { MirrorPlacementBar, MirrorPlacementProvider } from './MirrorPlacement';
 import { SourcesCard } from './SourcesCard';
@@ -357,6 +358,49 @@ export function ConfigTabs() {
     }, 500); // 500ms debounce
   }, [user?.id, config.githubConfig, config.giteaConfig, config.scheduleConfig]);
 
+  const saveGitHubConfigNow = useCallback(async (
+    githubConfig: GitHubConfig,
+    options: { confirmSourceChange?: boolean } = {},
+  ): Promise<boolean> => {
+    if (!user?.id) return false;
+    setIsAutoSavingGitHub(true);
+
+    const reqPayload: SaveConfigApiRequest = {
+      userId: user.id!,
+      githubConfig: githubConfig,
+      giteaConfig: config.giteaConfig,
+      scheduleConfig: config.scheduleConfig,
+      cleanupConfig: config.cleanupConfig,
+      mirrorOptions: config.mirrorOptions,
+      advancedOptions: config.advancedOptions,
+      ...(options.confirmSourceChange ? { confirmSourceChange: true } : {}),
+    };
+
+    try {
+      const response = await fetch(CONFIG_API_PATH, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(reqPayload),
+      });
+      const result: SaveConfigApiResponse = await response.json();
+
+      if (result.success) {
+        invalidateConfigCache();
+        return true;
+      }
+      showErrorToast(
+        t('autoSaveFailed', { message: result.message || t('unknownError') }),
+        toast
+      );
+      return false;
+    } catch (error) {
+      showErrorToast(error, toast);
+      return false;
+    } finally {
+      setIsAutoSavingGitHub(false);
+    }
+  }, [user?.id, config.giteaConfig, config.scheduleConfig, config.cleanupConfig, config.mirrorOptions, config.advancedOptions]);
+
   // Auto-save function specifically for GitHub config changes
   const autoSaveGitHubConfig = useCallback(async (
     githubConfig: GitHubConfig,
@@ -370,45 +414,10 @@ export function ConfigTabs() {
     }
 
     // Debounce the auto-save to prevent excessive API calls
-    autoSaveGitHubTimeoutRef.current = setTimeout(async () => {
-      setIsAutoSavingGitHub(true);
-
-      const reqPayload: SaveConfigApiRequest = {
-        userId: user.id!,
-        githubConfig: githubConfig,
-        giteaConfig: config.giteaConfig,
-        scheduleConfig: config.scheduleConfig,
-        cleanupConfig: config.cleanupConfig,
-        mirrorOptions: config.mirrorOptions,
-        advancedOptions: config.advancedOptions,
-        ...(options.confirmSourceChange ? { confirmSourceChange: true } : {}),
-      };
-
-      try {
-        const response = await fetch(CONFIG_API_PATH, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(reqPayload),
-        });
-        const result: SaveConfigApiResponse = await response.json();
-
-        if (result.success) {
-          // Silent success - no toast for auto-save
-          // Invalidate config cache so other components get fresh data
-          invalidateConfigCache();
-        } else {
-          showErrorToast(
-            t('autoSaveFailed', { message: result.message || t('unknownError') }),
-            toast
-          );
-        }
-      } catch (error) {
-        showErrorToast(error, toast);
-      } finally {
-        setIsAutoSavingGitHub(false);
-      }
+    autoSaveGitHubTimeoutRef.current = setTimeout(() => {
+      void saveGitHubConfigNow(githubConfig, options);
     }, 500); // 500ms debounce
-  }, [user?.id, config.giteaConfig, config.scheduleConfig, config.cleanupConfig]);
+  }, [user?.id, saveGitHubConfigNow]);
 
   // Auto-save function specifically for Gitea config changes
   const autoSaveGiteaConfig = useCallback(async (
@@ -942,6 +951,12 @@ export function ConfigTabs() {
               }));
             }}
             protectionCard={<GitHubConfigForm {...githubFormProps} part="protection" />}
+          />
+          <GitHubWebhookCard
+            config={config.githubConfig}
+            setConfig={githubFormProps.setConfig}
+            onSave={saveGitHubConfigNow}
+            isSaving={isAutoSavingGitHub}
           />
         </TabsContent>
 
