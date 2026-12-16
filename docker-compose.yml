@@ -60,6 +60,11 @@ services:
       - BETTER_AUTH_TRUSTED_ORIGINS=${BETTER_AUTH_TRUSTED_ORIGINS:-}
       # Optional: ENCRYPTION_SECRET will be auto-generated if not provided
       # - ENCRYPTION_SECRET=${ENCRYPTION_SECRET:-}
+      # Optional: sync a repository as soon as it gets a push on GitHub. Needs a
+      # GitHub webhook with the same secret and /api/webhooks/github reachable
+      # from GitHub. See
+      # https://gitea-mirror.raylabs.io/docs/configuration/#sync-on-push
+      - GITHUB_WEBHOOK_SECRET=${GITHUB_WEBHOOK_SECRET:-}
       # GitHub/Gitea Mirror Config
       # These are copied into the settings on the first start. After that a
       # variable is applied again only when you change its value and restart,

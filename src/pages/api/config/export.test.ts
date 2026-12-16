@@ -110,7 +110,6 @@ async function seed() {
     githubConfig: {
       owner: "octo",
       token: "ghp_personal_token_value",
-      webhookSecret: "gh_webhook_export_secret",
       includeStarred: true,
       mirrorStrategy: "single-org",
     } as any,
@@ -211,7 +210,6 @@ describe.skipIf(!isChild)("GET /api/config/export (#587)", () => {
       expect(text).not.toContain(field);
     }
     const file = JSON.parse(text);
-    expect(text).not.toContain("gh_webhook_export_secret");
     expect(file.settings.giteaConfig.url).toBe("https://gitea.example.com");
     // The first source's connection lives in the sources list, not twice.
     expect(file.settings.githubConfig).toEqual({ includeStarred: true, mirrorStrategy: "single-org" });

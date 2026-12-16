@@ -1,6 +1,5 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import { GitHubConfigForm } from './GitHubConfigForm';
-import { GitHubWebhookCard } from './GitHubWebhookCard';
 import { GiteaConfigForm } from './GiteaConfigForm';
 import { MirrorPlacementBar, MirrorPlacementProvider } from './MirrorPlacement';
 import { SourcesCard } from './SourcesCard';
@@ -140,6 +139,8 @@ export function ConfigTabs() {
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
   // Source and destination locks from the API; null until the config is loaded.
   const [locks, setLocks] = useState<ConfigLockState | null>(null);
+  // Set by GITHUB_WEBHOOK_SECRET on the server, not a setting here.
+  const [pushSyncEnabled, setPushSyncEnabled] = useState(false);
   // Connected sources; the source of truth for the source side of the page.
   const [sources, setSources] = useState<SourceApiRecord[]>([]);
 
@@ -358,49 +359,6 @@ export function ConfigTabs() {
     }, 500); // 500ms debounce
   }, [user?.id, config.githubConfig, config.giteaConfig, config.scheduleConfig]);
 
-  const saveGitHubConfigNow = useCallback(async (
-    githubConfig: GitHubConfig,
-    options: { confirmSourceChange?: boolean } = {},
-  ): Promise<boolean> => {
-    if (!user?.id) return false;
-    setIsAutoSavingGitHub(true);
-
-    const reqPayload: SaveConfigApiRequest = {
-      userId: user.id!,
-      githubConfig: githubConfig,
-      giteaConfig: config.giteaConfig,
-      scheduleConfig: config.scheduleConfig,
-      cleanupConfig: config.cleanupConfig,
-      mirrorOptions: config.mirrorOptions,
-      advancedOptions: config.advancedOptions,
-      ...(options.confirmSourceChange ? { confirmSourceChange: true } : {}),
-    };
-
-    try {
-      const response = await fetch(CONFIG_API_PATH, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(reqPayload),
-      });
-      const result: SaveConfigApiResponse = await response.json();
-
-      if (result.success) {
-        invalidateConfigCache();
-        return true;
-      }
-      showErrorToast(
-        t('autoSaveFailed', { message: result.message || t('unknownError') }),
-        toast
-      );
-      return false;
-    } catch (error) {
-      showErrorToast(error, toast);
-      return false;
-    } finally {
-      setIsAutoSavingGitHub(false);
-    }
-  }, [user?.id, config.giteaConfig, config.scheduleConfig, config.cleanupConfig, config.mirrorOptions, config.advancedOptions]);
-
   // Auto-save function specifically for GitHub config changes
   const autoSaveGitHubConfig = useCallback(async (
     githubConfig: GitHubConfig,
@@ -414,10 +372,45 @@ export function ConfigTabs() {
     }
 
     // Debounce the auto-save to prevent excessive API calls
-    autoSaveGitHubTimeoutRef.current = setTimeout(() => {
-      void saveGitHubConfigNow(githubConfig, options);
+    autoSaveGitHubTimeoutRef.current = setTimeout(async () => {
+      setIsAutoSavingGitHub(true);
+
+      const reqPayload: SaveConfigApiRequest = {
+        userId: user.id!,
+        githubConfig: githubConfig,
+        giteaConfig: config.giteaConfig,
+        scheduleConfig: config.scheduleConfig,
+        cleanupConfig: config.cleanupConfig,
+        mirrorOptions: config.mirrorOptions,
+        advancedOptions: config.advancedOptions,
+        ...(options.confirmSourceChange ? { confirmSourceChange: true } : {}),
+      };
+
+      try {
+        const response = await fetch(CONFIG_API_PATH, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(reqPayload),
+        });
+        const result: SaveConfigApiResponse = await response.json();
+
+        if (result.success) {
+          // Silent success - no toast for auto-save
+          // Invalidate config cache so other components get fresh data
+          invalidateConfigCache();
+        } else {
+          showErrorToast(
+            t('autoSaveFailed', { message: result.message || t('unknownError') }),
+            toast
+          );
+        }
+      } catch (error) {
+        showErrorToast(error, toast);
+      } finally {
+        setIsAutoSavingGitHub(false);
+      }
     }, 500); // 500ms debounce
-  }, [user?.id, saveGitHubConfigNow]);
+  }, [user?.id, config.giteaConfig, config.scheduleConfig, config.cleanupConfig]);
 
   // Auto-save function specifically for Gitea config changes
   const autoSaveGiteaConfig = useCallback(async (
@@ -628,6 +621,7 @@ export function ConfigTabs() {
       );
       if (response && !response.error) {
         setLocks(response.locks ?? null);
+        setPushSyncEnabled(response.pushSync?.enabled ?? false);
         setSources(response.sources ?? []);
         setConfig(prev => ({
           githubConfig: {
@@ -951,12 +945,7 @@ export function ConfigTabs() {
               }));
             }}
             protectionCard={<GitHubConfigForm {...githubFormProps} part="protection" />}
-          />
-          <GitHubWebhookCard
-            config={config.githubConfig}
-            setConfig={githubFormProps.setConfig}
-            onSave={saveGitHubConfigNow}
-            isSaving={isAutoSavingGitHub}
+            pushSyncEnabled={pushSyncEnabled}
           />
         </TabsContent>
 

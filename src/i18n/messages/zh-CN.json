@@ -1265,7 +1265,16 @@
       "waitInfo": "从首次检查发现源仓库消失时开始计算。如果源仓库在等待期间恢复，则不执行任何操作，并重新计数。开启清理通知后，等待开始时您会收到通知。修改 CLEANUP_ORPHANED_REPO_GRACE_DAYS 后重启，会以新值为准。",
       "graceDaysUnit": "{count, plural, other {天}}",
       "dryRun": "试运行",
-      "dryRunDescription": "只记录计划执行的操作，不做任何更改"
+      "dryRunDescription": "只记录计划执行的操作，不做任何更改",
+      "pushSync": {
+        "label": "推送时同步",
+        "titleOn": "推送时同步已开启",
+        "off": "镜像可以在每次推送到 GitHub 后几秒内更新，无需等待下次同步。设置 <code>GITHUB_WEBHOOK_SECRET</code>，并在 GitHub 中添加 webhook。",
+        "on": "GitHub 会把每次推送发送到此地址，对应的仓库会立即同步。Issue 和 Release 仍按计划同步。",
+        "otherAddress": "如果 GitHub 通过其他地址访问此应用，请使用那个地址。",
+        "copyAddress": "复制地址",
+        "setupGuide": "设置指南"
+      }
     },
     "notifications": {
       "secretSaved": "已保存，留空将保持不变",
@@ -1432,23 +1441,6 @@
       "confirmTitle": "立即运行仓库清理？",
       "confirmIntro": "这会立即检查您的源平台，而不是等到下一次计划检查。",
       "runCleanup": "运行清理"
-    },
-    "githubWebhook": {
-      "title": "GitHub 推送 Webhook",
-      "description": "当 GitHub 发送 push 事件时，立即触发对应镜像仓库的同步。",
-      "enableLabel": "启用 GitHub 推送 Webhook",
-      "enableDescription": "默认关闭。在启用并配置签名密钥之前，所有请求都会被拒绝。",
-      "payloadUrl": "Payload URL",
-      "copyUrlAria": "复制 Webhook URL",
-      "urlCopied": "已复制 Webhook URL",
-      "urlCopyFailed": "无法复制 URL",
-      "payloadUrlHelp": "在 GitHub 中将内容类型设为 application/json，并订阅 push 事件。",
-      "signingSecret": "签名密钥",
-      "removeSecret": "移除密钥",
-      "secretSavedPlaceholder": "已保存密钥。输入新值以替换",
-      "secretPlaceholder": "输入在 GitHub 中配置的 Webhook 密钥",
-      "saveSecret": "保存",
-      "secretRequiredHint": "在 Webhook 端点接收推送之前，必须先配置签名密钥。"
     }
   },
   "dashboard": {

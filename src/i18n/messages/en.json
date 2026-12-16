@@ -1265,7 +1265,16 @@
       "waitInfo": "Counted from the first check that finds the source gone. If the source comes back during the wait, nothing happens and the count starts over. With cleanup notifications on, you hear about it when the wait starts. Changing CLEANUP_ORPHANED_REPO_GRACE_DAYS and restarting replaces this.",
       "graceDaysUnit": "{count, plural, one {day} other {days}}",
       "dryRun": "Dry run",
-      "dryRunDescription": "Log planned actions without changing anything"
+      "dryRunDescription": "Log planned actions without changing anything",
+      "pushSync": {
+        "label": "Sync on push",
+        "titleOn": "Sync on push is on",
+        "off": "Mirrors can update seconds after each push to GitHub instead of waiting for the next sync. Set <code>GITHUB_WEBHOOK_SECRET</code> and add a webhook in GitHub.",
+        "on": "GitHub sends each push to this address, and that repository syncs right away. Issues and releases still come with the schedule.",
+        "otherAddress": "If GitHub reaches this app at another address, use that one.",
+        "copyAddress": "Copy address",
+        "setupGuide": "Setup guide"
+      }
     },
     "notifications": {
       "secretSaved": "Saved. Leave empty to keep it",
@@ -1432,23 +1441,6 @@
       "confirmTitle": "Run repository cleanup now?",
       "confirmIntro": "This checks your sources now instead of at the next scheduled check.",
       "runCleanup": "Run cleanup"
-    },
-    "githubWebhook": {
-      "title": "GitHub Push Webhook",
-      "description": "Trigger an immediate sync for a mirrored repository when GitHub sends a push event.",
-      "enableLabel": "Enable GitHub push webhook",
-      "enableDescription": "Off by default. Requests are rejected until enabled with a signing secret.",
-      "payloadUrl": "Payload URL",
-      "copyUrlAria": "Copy webhook URL",
-      "urlCopied": "Webhook URL copied",
-      "urlCopyFailed": "Could not copy URL",
-      "payloadUrlHelp": "Configure in GitHub with content type application/json and subscribe to push events.",
-      "signingSecret": "Signing secret",
-      "removeSecret": "Remove secret",
-      "secretSavedPlaceholder": "Secret saved. Enter a new value to replace it",
-      "secretPlaceholder": "Enter the webhook secret configured in GitHub",
-      "saveSecret": "Save",
-      "secretRequiredHint": "A signing secret is required before the webhook endpoint will accept deliveries."
     }
   },
   "dashboard": {

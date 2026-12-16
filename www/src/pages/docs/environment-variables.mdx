@@ -67,6 +67,7 @@ Process variables: read by the server on every start, so a change takes effect a
 | `AUTH_DEFAULT_METHOD` | `email` | Tab the login page opens on when both email and SSO are available: `email` or `sso`. Any other value means `email`. The method last used in that browser wins over this default. |
 | `AUTH_ALLOW_SIGNUP` | `false` | Allow new accounts after the first one exists. On, the email and password sign-up endpoint (`POST /api/auth/sign-up/email`) stays open and SSO creates an account for any email. Off, the endpoint answers 403 once a user exists and SSO only creates accounts for emails in the provider's Domain. The `/signup` page redirects to the login page either way. |
 | `AUTH_DISABLE_PASSWORD_LOGIN` | `false` | Set to `true` (any case) to turn off email and password sign-in (SSO-only or header-auth-only mode). Hides the email and password form on `/login` and rejects `/api/auth/sign-in/email`, `/api/auth/sign-up/email` and password reset endpoints with 403. To prevent lockout, this only takes effect once at least one account exists and either a verified SSO provider or `HEADER_AUTH_ENABLED=true` is active. Unset it and restart to restore password login. |
+| `GITHUB_WEBHOOK_SECRET` | none | Turns on sync on push: the secret of a GitHub webhook pointed at `/api/webhooks/github`, and each push then syncs that repository right away. Unset, that path answers 404. See [Sync on push](/docs/configuration/#sync-on-push). |
 
 In Docker, `BETTER_AUTH_SECRET` and `ENCRYPTION_SECRET` are generated on first boot if unset and saved to `/app/data/.better_auth_secret` and `/app/data/.encryption_secret` so they persist across restarts. The Nix package does the same in its data directory. Elsewhere there is no fallback: without `BETTER_AUTH_SECRET` the app refuses to start when `NODE_ENV` is `production`, and uses a known insecure value otherwise.
 
@@ -239,8 +240,6 @@ Seeded variables: written into the configuration on the first start, then only w
 | `SCHEDULE_UPDATE_INTERVAL` | none | Retired with `SCHEDULE_ONLY_MIRROR_UPDATED`. |
 | `SCHEDULE_SKIP_RECENTLY_MIRRORED` | `true` | Skip repositories mirrored very recently. |
 | `SCHEDULE_RECENT_THRESHOLD` | `3600000` | What counts as recent, in milliseconds. |
-| `GITHUB_WEBHOOK_ENABLED` | `false` | Enable the inbound GitHub push webhook at `POST /api/webhooks/github` to trigger an immediate sync when a tracked repository receives a push. Off by default unless `GITHUB_WEBHOOK_SECRET` is set without `GITHUB_WEBHOOK_ENABLED=false`. Same as **Enable GitHub push webhook** on the Automation tab. |
-| `GITHUB_WEBHOOK_SECRET` | none | Signing secret used to verify `X-Hub-Signature-256` on deliveries to `POST /api/webhooks/github`. Requests are rejected with `404` until the webhook is enabled with a signing secret. |
 
 ### Notifications
 

@@ -1,251 +1,145 @@
 import type { APIRoute } from "astro";
 import { createHmac, timingSafeEqual } from "node:crypto";
-import { and, eq, inArray, or, sql } from "drizzle-orm";
-import { db, configs, repositories } from "@/lib/db";
-import { repositoryVisibilityEnum, repoStatusEnum } from "@/types/Repository";
-import { syncRepositoryOnDestination } from "@/lib/mirror-dispatch";
-import { wasSkippedAsInFlight } from "@/lib/utils/in-flight-skip";
-import { processWithResilience } from "@/lib/utils/concurrency";
-import { runInBackground } from "@/lib/utils/background-task";
-import { createSecureErrorResponse } from "@/lib/utils";
-import { decrypt, isEncrypted } from "@/lib/utils/encryption";
-import { hasValue } from "@/lib/utils/stored-secrets";
-import { holdBackBlockedRepositories } from "@/lib/organization-block";
+import { and, eq, inArray, isNull, or } from "drizzle-orm";
+import { z } from "zod";
+import { db, repositories } from "@/lib/db";
+import { BUSY_STATUSES, PUSH_SYNC_STATUSES, requestPushSync } from "@/lib/push-sync";
+import { pushSyncSecret } from "@/lib/push-sync-secret";
 
-/** GitHub push payloads are typically a few KB; cap well below OOM risk. */
-const MAX_BODY_BYTES = 5 * 1024 * 1024;
+/**
+ * GitHub push webhook: a push to a tracked repository syncs it right away
+ * instead of at the next scheduled sync (src/lib/push-sync.ts).
+ *
+ * Off unless GITHUB_WEBHOOK_SECRET is set. One secret for the instance: a
+ * push syncs every account's copy of that repository, each with its own
+ * settings. GitHub has to reach this path, so it is the one route meant to be
+ * public; everything before the signature check is cheap.
+ */
 
-/** Matches scheduler-service.ts: skip imported, archived, ignored, and pending-approval repos. */
-const SYNCABLE_STATUSES = ["mirrored", "synced", "failed", "pending"] as const;
+/** GitHub caps webhook payloads at 25 MB. */
+const MAX_BODY_BYTES = 25 * 1024 * 1024;
 
-interface GitHubPushPayload {
-  repository?: {
-    id?: number | string;
-    full_name?: string;
-  };
-}
+const pushPayloadSchema = z.object({
+  repository: z.object({
+    id: z.number().int(),
+    full_name: z.string().min(1),
+    html_url: z.string().url(),
+  }),
+});
 
-type ConfigRow = typeof configs.$inferSelect;
-
-function jsonResponse(body: Record<string, unknown>, status: number): Response {
+function json(body: Record<string, unknown>, status: number): Response {
   return new Response(JSON.stringify(body), {
     status,
     headers: { "Content-Type": "application/json" },
   });
 }
 
-export function verifyGitHubSignature(
-  rawBody: string,
-  signatureHeader: string | null,
-  webhookSecret: string
-): boolean {
-  if (!signatureHeader || !signatureHeader.startsWith("sha256=")) {
-    return false;
-  }
-
-  const expected =
-    "sha256=" + createHmac("sha256", webhookSecret).update(rawBody, "utf8").digest("hex");
-
-  const actualBuf = Buffer.from(signatureHeader, "utf8");
-  const expectedBuf = Buffer.from(expected, "utf8");
-  if (actualBuf.length !== expectedBuf.length) {
-    return false;
-  }
-
-  return timingSafeEqual(actualBuf, expectedBuf);
+function verifyGitHubSignature(body: Uint8Array, signatureHeader: string | null, secret: string): boolean {
+  if (!signatureHeader?.startsWith("sha256=")) return false;
+  const expected = Buffer.from(`sha256=${createHmac("sha256", secret).update(body).digest("hex")}`);
+  const actual = Buffer.from(signatureHeader);
+  return actual.length === expected.length && timingSafeEqual(actual, expected);
 }
 
-function readStoredWebhookSecret(stored: unknown): string | null {
-  if (!hasValue(stored)) return null;
+/** The body, or null when it is larger than the limit. Stops reading once it is. */
+async function readBody(request: Request, limit: number): Promise<Uint8Array | null> {
+  const declared = Number(request.headers.get("content-length"));
+  if (Number.isFinite(declared) && declared > limit) return null;
+  if (!request.body) return new Uint8Array();
+
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > limit) {
+      await reader.cancel().catch(() => {});
+      return null;
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks);
+}
+
+/** github.com answers its API on api.github.com; Enterprise on the same host. */
+function githubHost(url: string): string | null {
   try {
-    const plain = isEncrypted(stored) ? decrypt(stored) : stored;
-    return plain.trim() || null;
-  } catch (error) {
-    console.error("[Webhook] Failed to decrypt stored GitHub webhook secret:", error);
+    const host = new URL(url).host.toLowerCase();
+    return host === "api.github.com" || host === "www.github.com" ? "github.com" : host;
+  } catch {
     return null;
   }
 }
 
-interface EnabledWebhookTarget {
-  config: ConfigRow;
-  secret: string;
-}
+export const POST: APIRoute = async ({ request }) => {
+  const secret = pushSyncSecret();
+  if (!secret) return json({ error: "Not found" }, 404);
 
-/**
- * Load each user's active config (preferring most recently updated, matching
- * sync-repo.ts / issue #271) and keep only those with the webhook enabled and
- * a valid signing secret stored.
- */
-async function loadEnabledWebhookTargets(): Promise<EnabledWebhookTarget[]> {
-  const activeConfigs = await db
-    .select()
-    .from(configs)
-    .where(eq(configs.isActive, true))
-    .orderBy(sql`${configs.updatedAt} DESC`);
-
-  const seenUsers = new Set<string>();
-  const targets: EnabledWebhookTarget[] = [];
-
-  for (const config of activeConfigs) {
-    if (seenUsers.has(config.userId)) continue;
-    seenUsers.add(config.userId);
-
-    if (!config.githubConfig?.webhookEnabled) continue;
-    const secret = readStoredWebhookSecret(config.githubConfig.webhookSecret);
-    if (!secret) continue;
-    targets.push({ config, secret });
+  // Form-encoded deliveries would fail on every push; saying so on the ping
+  // too shows the mistake in GitHub's delivery log right away.
+  const contentType = request.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
+  if (contentType !== "application/json") {
+    return json({ error: "Set the webhook's content type to application/json." }, 415);
   }
 
-  return targets;
-}
+  const signature = request.headers.get("x-hub-signature-256");
+  if (!signature?.startsWith("sha256=")) return json({ error: "Missing signature." }, 401);
 
-export const POST: APIRoute = async ({ request }) => {
+  const body = await readBody(request, MAX_BODY_BYTES);
+  if (!body) return json({ error: "Payload too large." }, 413);
+  if (!verifyGitHubSignature(body, signature, secret)) return json({ error: "Invalid signature." }, 401);
+
+  const event = request.headers.get("x-github-event") ?? "";
+  if (event === "ping") return json({ ok: true }, 200);
+  if (event !== "push") return json({ ok: true, ignored: true }, 200);
+
+  let parsed: z.infer<typeof pushPayloadSchema>;
   try {
-    const targets = await loadEnabledWebhookTargets();
-    if (targets.length === 0) {
-      return jsonResponse({ error: "Not found" }, 404);
-    }
+    parsed = pushPayloadSchema.parse(JSON.parse(new TextDecoder().decode(body)));
+  } catch {
+    return json({ error: "Not a push payload." }, 400);
+  }
+  const { id, full_name: fullName, html_url: htmlUrl } = parsed.repository;
+  const host = githubHost(htmlUrl);
 
-    const declaredLength = Number(request.headers.get("content-length") ?? 0);
-    if (declaredLength > MAX_BODY_BYTES) {
-      return jsonResponse({ error: "Payload too large." }, 413);
-    }
-
-    const rawBody = await request.text();
-    if (Buffer.byteLength(rawBody, "utf8") > MAX_BODY_BYTES) {
-      return jsonResponse({ error: "Payload too large." }, 413);
-    }
-
-    const signature = request.headers.get("x-hub-signature-256");
-    const verifiedConfigs = targets
-      .filter((t) => verifyGitHubSignature(rawBody, signature, t.secret))
-      .map((t) => t.config);
-
-    if (verifiedConfigs.length === 0) {
-      return jsonResponse({ error: "Invalid webhook signature." }, 401);
-    }
-
-    const event = request.headers.get("x-github-event") ?? "";
-    if (event === "ping") {
-      return jsonResponse({ ok: true, event: "ping" }, 200);
-    }
-
-    if (event !== "push") {
-      return jsonResponse({ ok: true, ignored: true, event }, 200);
-    }
-
-    let payload: GitHubPushPayload;
-    try {
-      payload = JSON.parse(rawBody) as GitHubPushPayload;
-    } catch {
-      return jsonResponse({ error: "Invalid JSON payload." }, 400);
-    }
-
-    const repoId =
-      payload.repository?.id !== undefined && payload.repository?.id !== null
-        ? String(payload.repository.id)
-        : null;
-    const normalizedFullName = payload.repository?.full_name?.trim().toLowerCase() || null;
-
-    if (!repoId && !normalizedFullName) {
-      return jsonResponse({ error: "Missing repository identifier in payload." }, 400);
-    }
-
-    const matchCondition =
-      repoId && normalizedFullName
-        ? or(
-            eq(repositories.sourceRepoId, repoId),
-            eq(repositories.normalizedFullName, normalizedFullName)
-          )
-        : repoId
-          ? eq(repositories.sourceRepoId, repoId)
-          : eq(repositories.normalizedFullName, normalizedFullName!);
-
-    const matchedRepos = await db
-      .select()
+  try {
+    // The id survives renames and is never reused; the name only stands in
+    // for rows imported before ids were kept.
+    const rows = await db
+      .select({
+        id: repositories.id,
+        sourceUrl: repositories.sourceUrl,
+        status: repositories.status,
+      })
       .from(repositories)
       .where(
         and(
           eq(repositories.sourceProvider, "github"),
-          inArray(
-            repositories.userId,
-            verifiedConfigs.map((c) => c.userId)
-          ),
-          inArray(repositories.status, [...SYNCABLE_STATUSES]),
-          matchCondition
+          inArray(repositories.status, [...PUSH_SYNC_STATUSES, ...BUSY_STATUSES]),
+          or(
+            eq(repositories.sourceRepoId, String(id)),
+            and(isNull(repositories.sourceRepoId), eq(repositories.normalizedFullName, fullName.toLowerCase()))
+          )
         )
       );
+    // Repository ids are per host: a GitHub Enterprise row never takes a
+    // github.com push, nor the other way round.
+    const matched = rows.filter((row) => githubHost(row.sourceUrl) === host);
 
-    if (matchedRepos.length === 0) {
-      return jsonResponse(
-        { ok: true, ignored: true, reason: "repository not tracked" },
-        200
-      );
+    if (matched.length === 0) {
+      console.debug(`[Webhook] Push to ${fullName}: not a repository that is mirrored here.`);
+      return json({ ok: true, queued: 0 }, 200);
     }
 
-    const configByUserId = new Map(verifiedConfigs.map((c) => [c.userId, c]));
-    const queued: string[] = [];
-
-    for (const repo of matchedRepos) {
-      const config = configByUserId.get(repo.userId);
-      if (!config || !config.giteaConfig?.token) {
-        console.warn(`[Webhook] Skipping ${repo.fullName}: missing destination config/token`);
-        continue;
-      }
-
-      const allowed = await holdBackBlockedRepositories([repo], repo.userId, "Webhook");
-      if (allowed instanceof Response || allowed.length === 0) {
-        console.warn(`[Webhook] Skipping ${repo.fullName}: organization is blocked`);
-        continue;
-      }
-
-      queued.push(repo.fullName);
-
-      runInBackground("WebhookSync", async () => {
-        await processWithResilience(
-          allowed,
-          async (item) => {
-            const repoData = {
-              ...item,
-              status: repoStatusEnum.parse(item.status),
-              organization: item.organization ?? undefined,
-              lastMirrored: item.lastMirrored ?? undefined,
-              errorMessage: item.errorMessage ?? undefined,
-              forkedFrom: item.forkedFrom ?? undefined,
-              visibility: repositoryVisibilityEnum.parse(item.visibility),
-              mirroredLocation: item.mirroredLocation || "",
-            };
-
-            console.debug(`[Webhook] Starting sync for repository: ${item.fullName}`);
-            const outcome = await syncRepositoryOnDestination({
-              config,
-              repository: repoData,
-            });
-            return wasSkippedAsInFlight(outcome) ? null : item;
-          },
-          {
-            userId: config.userId || "",
-            jobType: "sync",
-            getItemId: (item) => item.id,
-            getItemName: (item) => item.name,
-            concurrencyLimit: 1,
-            maxRetries: 2,
-            retryDelay: 2000,
-            checkpointInterval: 1,
-          }
-        );
-      });
-    }
-
-    if (queued.length === 0) {
-      return jsonResponse(
-        { ok: true, ignored: true, reason: "no eligible destination config" },
-        200
-      );
-    }
-
-    return jsonResponse({ ok: true, queued }, 202);
+    console.log(
+      `[Webhook] Push to ${fullName}: syncing ${matched.length} ${matched.length === 1 ? "repository" : "repositories"}.`
+    );
+    for (const row of matched) requestPushSync(row.id);
+    return json({ ok: true, queued: matched.length }, 202);
   } catch (error) {
-    return createSecureErrorResponse(error, "GitHub webhook", 500);
+    console.error("[Webhook] Could not look up the pushed repository:", error);
+    return json({ error: "Internal error." }, 500);
   }
 };

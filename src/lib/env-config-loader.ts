@@ -58,8 +58,6 @@ interface EnvConfig {
     starredMaxSizeMb?: number | null;
     mirrorStrategy?: 'preserve' | 'single-org' | 'flat-user' | 'mixed';
     ownReposInOrg?: boolean;
-    webhookEnabled?: boolean;
-    webhookSecret?: string;
   };
   gitea: {
     provider?: DestinationProviderKind;
@@ -277,8 +275,6 @@ function parseEnvConfig(env: NodeJS.ProcessEnv = process.env): EnvConfig {
       starredMaxSizeMb: parseStarredMaxSizeEnv(env.STARRED_MAX_SIZE_MB),
       mirrorStrategy: env.MIRROR_STRATEGY as 'preserve' | 'single-org' | 'flat-user' | 'mixed',
       ownReposInOrg: envFlag('OWN_REPOS_IN_ORG', env),
-      webhookEnabled: envFlag('GITHUB_WEBHOOK_ENABLED', env),
-      webhookSecret: env.GITHUB_WEBHOOK_SECRET,
     },
     gitea: {
       // DESTINATION_PROVIDER picks Gitea or Forgejo (pull mirrors, same API),
@@ -420,8 +416,7 @@ export const SEEDED_VARIABLES: readonly string[] = [
   'GITEA_FORK_STRATEGY', 'GITEA_LFS', 'GITEA_MIRROR_INTERVAL', 'GITEA_ORGANIZATION',
   'GITEA_ORG_VISIBILITY', 'GITEA_PRESERVE_VISIBILITY', 'GITEA_TEMPLATE_OWNER',
   'GITEA_TEMPLATE_REPO', 'GITEA_TOKEN', 'GITEA_TOPIC_PREFIX', 'GITEA_URL', 'GITEA_USERNAME',
-  'GITHUB_TOKEN', 'GITHUB_TYPE', 'GITHUB_USERNAME', 'GITHUB_WEBHOOK_ENABLED',
-  'GITHUB_WEBHOOK_SECRET', 'INCLUDE_ARCHIVED',
+  'GITHUB_TOKEN', 'GITHUB_TYPE', 'GITHUB_USERNAME', 'INCLUDE_ARCHIVED',
   'INCLUDE_COLLABORATOR_REPOS', 'INCLUDE_ORGANIZATIONS', 'INCLUDE_PRIVATE', 'INCLUDE_PUBLIC',
   'MIRROR_CONTAINER_IMAGES', 'MIRROR_DISCUSSIONS', 'MIRROR_ISSUES', 'MIRROR_ISSUE_CONCURRENCY',
   'MIRROR_LABELS', 'MIRROR_METADATA', 'MIRROR_MILESTONES', 'MIRROR_ORGANIZATIONS',
@@ -455,7 +450,6 @@ const SEEDED_GROUPS: readonly (readonly string[])[] = [
   ['MIRROR_STRATEGY', 'PRESERVE_ORG_STRUCTURE', 'GITEA_ORGANIZATION'],
   ['CLEANUP_ENABLED', 'CLEANUP_DELETE_IF_NOT_IN_GITHUB'],
   ['PRE_SYNC_BACKUP_STRATEGY', 'PRE_SYNC_BACKUP_ENABLED'],
-  ['GITHUB_WEBHOOK_ENABLED', 'GITHUB_WEBHOOK_SECRET'],
 ];
 
 export interface SeededEnvironment {
@@ -659,14 +653,6 @@ export async function initializeConfigFromEnv(): Promise<void> {
         : normalizeStarredMaxSizeMb(existingConfig?.[0]?.githubConfig?.starredMaxSizeMb),
       // ONLY_MIRROR_ORGS=true maps to skipPersonalRepos: true
       skipPersonalRepos: envConfig.github.onlyMirrorOrgs ?? existingConfig?.[0]?.githubConfig?.skipPersonalRepos ?? false,
-      // Setting GITHUB_WEBHOOK_SECRET without GITHUB_WEBHOOK_ENABLED=false enables the receiver.
-      webhookEnabled:
-        envConfig.github.webhookEnabled ??
-        existingConfig?.[0]?.githubConfig?.webhookEnabled ??
-        Boolean(envConfig.github.webhookSecret),
-      webhookSecret: envConfig.github.webhookSecret
-        ? encrypt(envConfig.github.webhookSecret)
-        : existingConfig?.[0]?.githubConfig?.webhookSecret || '',
     };
 
     // Build Gitea config

@@ -1265,7 +1265,16 @@
       "waitInfo": "Contado a partir da primeira verificação que detecta o sumiço da origem. Se a origem voltar durante a espera, nada acontece e a contagem recomeça. Com as notificações de limpeza ativadas, você fica sabendo quando a espera começa. Alterar CLEANUP_ORPHANED_REPO_GRACE_DAYS e reiniciar substitui esta opção.",
       "graceDaysUnit": "{count, plural, =0 {dias} one {dia} other {dias}}",
       "dryRun": "Simulação",
-      "dryRunDescription": "Registrar as ações planejadas sem alterar nada"
+      "dryRunDescription": "Registrar as ações planejadas sem alterar nada",
+      "pushSync": {
+        "label": "Sincronizar a cada push",
+        "titleOn": "Sincronizar a cada push está ativado",
+        "off": "Os espelhos podem ser atualizados segundos após cada push no GitHub, sem esperar a próxima sincronização. Defina <code>GITHUB_WEBHOOK_SECRET</code> e adicione um webhook no GitHub.",
+        "on": "O GitHub envia cada push para este endereço, e o repositório é sincronizado na hora. Issues e releases continuam chegando com o agendamento.",
+        "otherAddress": "Se o GitHub acessa este app por outro endereço, use esse.",
+        "copyAddress": "Copiar endereço",
+        "setupGuide": "Guia de configuração"
+      }
     },
     "notifications": {
       "secretSaved": "Salvo. Deixe vazio para manter",
@@ -1432,23 +1441,6 @@
       "confirmTitle": "Executar a limpeza de repositórios agora?",
       "confirmIntro": "Isso verifica suas origens agora, em vez de esperar a próxima verificação agendada.",
       "runCleanup": "Executar limpeza"
-    },
-    "githubWebhook": {
-      "title": "Webhook push do GitHub",
-      "description": "Aciona uma sincronização imediata para um repositório espelhado quando o GitHub envia um evento push.",
-      "enableLabel": "Ativar webhook push do GitHub",
-      "enableDescription": "Desativado por padrão. As solicitações são rejeitadas até ativar com um segredo de assinatura.",
-      "payloadUrl": "URL de payload",
-      "copyUrlAria": "Copiar URL do webhook",
-      "urlCopied": "URL do webhook copiada",
-      "urlCopyFailed": "Não foi possível copiar a URL",
-      "payloadUrlHelp": "Configure no GitHub com o tipo de conteúdo application/json e assine eventos push.",
-      "signingSecret": "Segredo de assinatura",
-      "removeSecret": "Remover segredo",
-      "secretSavedPlaceholder": "Segredo salvo. Digite um novo valor para substituí-lo",
-      "secretPlaceholder": "Digite o segredo de webhook configurado no GitHub",
-      "saveSecret": "Salvar",
-      "secretRequiredHint": "Um segredo de assinatura é obrigatório antes de o endpoint aceitar entregas."
     }
   },
   "dashboard": {

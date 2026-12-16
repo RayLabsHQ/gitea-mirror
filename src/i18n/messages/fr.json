@@ -1265,7 +1265,16 @@
       "waitInfo": "Compté à partir de la première vérification qui constate la disparition de la source. Si la source revient pendant l’attente, rien ne se passe et le décompte repart de zéro. Avec les notifications de nettoyage activées, vous êtes prévenu au début de l’attente. Modifier CLEANUP_ORPHANED_REPO_GRACE_DAYS puis redémarrer remplace ce réglage.",
       "graceDaysUnit": "{count, plural, one {jour} other {jours}}",
       "dryRun": "Simulation",
-      "dryRunDescription": "Journaliser les actions prévues sans rien modifier"
+      "dryRunDescription": "Journaliser les actions prévues sans rien modifier",
+      "pushSync": {
+        "label": "Synchroniser à chaque push",
+        "titleOn": "La synchronisation à chaque push est activée",
+        "off": "Les miroirs peuvent se mettre à jour quelques secondes après chaque push sur GitHub, sans attendre la prochaine synchronisation. Définissez <code>GITHUB_WEBHOOK_SECRET</code> et ajoutez un webhook dans GitHub.",
+        "on": "GitHub envoie chaque push à cette adresse, et le dépôt est synchronisé aussitôt. Les tickets et les publications arrivent toujours avec la planification.",
+        "otherAddress": "Si GitHub joint cette application à une autre adresse, utilisez celle-ci.",
+        "copyAddress": "Copier l’adresse",
+        "setupGuide": "Guide de configuration"
+      }
     },
     "notifications": {
       "secretSaved": "Enregistré. Laissez vide pour le conserver",
@@ -1432,23 +1441,6 @@
       "confirmTitle": "Lancer le nettoyage des dépôts maintenant ?",
       "confirmIntro": "Cela vérifie vos sources maintenant au lieu d’attendre la prochaine vérification planifiée.",
       "runCleanup": "Lancer le nettoyage"
-    },
-    "githubWebhook": {
-      "title": "Webhook push GitHub",
-      "description": "Déclenche une synchronisation immédiate pour un dépôt miroir lorsque GitHub envoie un événement push.",
-      "enableLabel": "Activer le webhook push GitHub",
-      "enableDescription": "Désactivé par défaut. Les requêtes sont rejetées tant qu'un secret de signature n'est pas configuré.",
-      "payloadUrl": "URL de payload",
-      "copyUrlAria": "Copier l'URL du webhook",
-      "urlCopied": "URL du webhook copiée",
-      "urlCopyFailed": "Impossible de copier l'URL",
-      "payloadUrlHelp": "Configurez dans GitHub avec le type de contenu application/json et abonnez-vous aux événements push.",
-      "signingSecret": "Secret de signature",
-      "removeSecret": "Supprimer le secret",
-      "secretSavedPlaceholder": "Secret enregistré. Saisissez une nouvelle valeur pour le remplacer",
-      "secretPlaceholder": "Saisissez le secret webhook configuré dans GitHub",
-      "saveSecret": "Enregistrer",
-      "secretRequiredHint": "Un secret de signature est requis avant que le webhook accepte les livraisons."
     }
   },
   "dashboard": {

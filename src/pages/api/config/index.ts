@@ -44,6 +44,7 @@ import {
   loadSourceApiItems,
   type SourceApiItem,
 } from "@/lib/sources-api";
+import { pushSyncSecret } from "@/lib/push-sync-secret";
 
 export const POST: APIRoute = async ({ request, locals }) => {
   try {
@@ -245,15 +246,6 @@ export const POST: APIRoute = async ({ request, locals }) => {
         ),
         nextUrl: normalizeSourceUrl(mappedGithubConfig.url, sourceProvider),
       });
-      mappedGithubConfig.webhookSecret =
-        githubConfig.webhookSecret === null
-          ? ""
-          : nextStoredSecret({
-              label: "GitHub webhook secret",
-              incoming: githubConfig.webhookSecret,
-              stored: existingGithub?.webhookSecret,
-              bound: false,
-            });
       mappedGiteaConfig.token = nextStoredSecret({
         label: `${DESTINATION_PROVIDER_LABELS[destinationProvider]} token`,
         incoming: mappedGiteaConfig.token,
@@ -474,9 +466,6 @@ function configResponse(
         ...uiConfig.githubConfig,
         token: "",
         hasToken: hasValue(githubConfig.token),
-        webhookEnabled: Boolean(githubConfig.webhookEnabled),
-        webhookSecret: "",
-        hasWebhookSecret: hasValue(githubConfig.webhookSecret),
       },
       giteaConfig: {
         ...uiConfig.giteaConfig,
@@ -498,6 +487,8 @@ function configResponse(
         : row.notificationConfig ?? null,
       locks,
       sources,
+      // Sync on push is set by GITHUB_WEBHOOK_SECRET, for the whole instance.
+      pushSync: { enabled: pushSyncSecret() !== null },
     }),
     { status: 200, headers: { "Content-Type": "application/json" } }
   );

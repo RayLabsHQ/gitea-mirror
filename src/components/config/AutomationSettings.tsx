@@ -42,6 +42,7 @@ import {
   CardSection,
 } from "./settings-ui";
 import { ReconcileDestinationButton } from "./ReconcileDialog";
+import { PushSyncPill } from "./PushSyncPill";
 import {
   DatabaseMaintenanceRunRow,
   RepositoryCleanupFooterStatus,
@@ -62,6 +63,8 @@ interface AutomationSettingsProps {
   onCleanupRunRecorded?: (times: { lastRun: Date; nextRun: Date }) => void;
   /** Shown full width under the two schedule cards: what a sync does when the source rewrote history. */
   protectionCard?: ReactNode;
+  /** Whether GITHUB_WEBHOOK_SECRET turned on sync on push. */
+  pushSyncEnabled?: boolean;
 }
 
 // The last and next run lines in the footers of the two schedule cards. They
@@ -138,6 +141,7 @@ export function AutomationSettings({
   isAutoSavingCleanup,
   onCleanupRunRecorded,
   protectionCard,
+  pushSyncEnabled = false,
 }: AutomationSettingsProps) {
   const t = useTranslations("config.automation");
   const tCommon = useTranslations("common");
@@ -275,7 +279,12 @@ export function AutomationSettings({
               scheduleMode: "clock",
             })
           }
-          headerAction={savingSpinner(isAutoSavingSchedule)}
+          headerAction={
+            <>
+              {savingSpinner(isAutoSavingSchedule)}
+              <PushSyncPill enabled={pushSyncEnabled} />
+            </>
+          }
           footer={
             <RunTimesFooter>
               <StatusFooterItem

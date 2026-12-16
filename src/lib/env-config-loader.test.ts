@@ -58,8 +58,6 @@ const TOUCHED = [
   "SCHEDULE_ENABLED",
   "SCHEDULE_SKIP_RECENTLY_MIRRORED",
   "GITEA_MIRROR_INTERVAL",
-  "GITHUB_WEBHOOK_ENABLED",
-  "GITHUB_WEBHOOK_SECRET",
   "SCHEDULE_INTERVAL",
   "SCHEDULE_SYNC_ONLY_CHANGED",
   "DELAY",
@@ -659,19 +657,6 @@ if (isolated) {
       const sources = await db.select().from(schema.sources).where(eq(schema.sources.userId, "user-1"));
       expect(sources).toHaveLength(1);
       expect(sources[0]).toMatchObject({ provider: "github", username: "octocat" });
-    });
-
-    test("seeds GITHUB_WEBHOOK_SECRET encrypted and honors GITHUB_WEBHOOK_ENABLED", async () => {
-      process.env.GITHUB_WEBHOOK_SECRET = "seed-webhook-secret";
-      await initializeConfigFromEnv!();
-      const first = await stored();
-      expect(first.githubConfig.webhookEnabled).toBe(true);
-      expect(first.githubConfig.webhookSecret).toBeTruthy();
-      expect(first.githubConfig.webhookSecret).not.toBe("seed-webhook-secret");
-
-      process.env.GITHUB_WEBHOOK_ENABLED = "false";
-      await initializeConfigFromEnv!();
-      expect((await stored()).githubConfig.webhookEnabled).toBe(false);
     });
 
     test("SEEDED_VARIABLES lists every variable the parser reads", () => {
