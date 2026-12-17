@@ -281,6 +281,13 @@
       "when": 1797325002486,
       "tag": "0039_archived_status_cleanup_only",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "6",
+      "when": 1797532643952,
+      "tag": "0040_activity_log_page_index",
+      "breakpoints": true
     }
   ]
 }

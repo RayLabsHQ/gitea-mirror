@@ -19,7 +19,8 @@ import { cn } from "@/lib/utils";
 import { compareNames } from "@/lib/utils/compare-names";
 
 type ActivityNameComboboxProps = {
-  activities: any[];
+  /** Every repository and organization name in the log. */
+  names: string[];
   value: string;
   onChange: (value: string) => void;
   className?: string;
@@ -29,21 +30,13 @@ type ActivityNameComboboxProps = {
  *  activity log and needs the search box. The trigger borrows the Select
  *  styling so it reads as the same control as the status and type dropdowns. */
 export function ActivityNameCombobox({
-  activities,
+  names: allNames,
   value,
   onChange,
   className,
 }: ActivityNameComboboxProps) {
   const t = useTranslations("activity");
-  // Collect unique names from repositoryName and organizationName
-  const names = React.useMemo(() => {
-    const set = new Set<string>();
-    activities.forEach((a) => {
-      if (a.repositoryName) set.add(a.repositoryName);
-      if (a.organizationName) set.add(a.organizationName);
-    });
-    return Array.from(set).sort(compareNames);
-  }, [activities]);
+  const names = React.useMemo(() => [...new Set(allNames)].sort(compareNames), [allNames]);
 
   const [open, setOpen] = React.useState(false);
 

@@ -926,6 +926,8 @@ export const mirrorJobs = sqliteTable("mirror_jobs", {
   index("idx_mirror_jobs_in_progress").on(table.inProgress),
   index("idx_mirror_jobs_job_type").on(table.jobType),
   index("idx_mirror_jobs_timestamp").on(table.timestamp),
+  // The Activity Log pages newest first per user (timestamp, then rowid).
+  index("idx_mirror_jobs_user_timestamp").on(table.userId, table.timestamp),
 ]);
 
 export const organizations = sqliteTable("organizations", {

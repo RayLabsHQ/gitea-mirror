@@ -1160,7 +1160,37 @@ const latestUpgradeFixtures: Record<string, UpgradeFixture> = {
     seed: seedPre0039Database,
     verify: verify0039Migration,
   },
+  "0040_activity_log_page_index": {
+    seed: seedPre0040Database,
+    verify: verify0040Migration,
+  },
 };
+
+function seedPre0040Database(db: any) {
+  // The Activity Log's index only adds a way to read mirror_jobs; the rows
+  // stay as they are.
+  db.run("INSERT INTO users (id, email, username, name) VALUES ('u-act40', 'act40@example.com', 'act40', 'Activity Forty')");
+  for (const [id, timestamp] of [["job-act40-a", 1000], ["job-act40-b", 2000]] as const) {
+    db.run(
+      "INSERT INTO mirror_jobs (id, user_id, repository_name, status, message, timestamp) VALUES (?, 'u-act40', 'acme/demo', 'synced', 'Synced', ?)",
+      [id, timestamp],
+    );
+  }
+}
+
+function verify0040Migration(db: any) {
+  const index = db
+    .query("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'mirror_jobs' AND name = 'idx_mirror_jobs_user_timestamp'")
+    .get() as { name: string } | null;
+  assert(index?.name === "idx_mirror_jobs_user_timestamp", "Expected the mirror_jobs (user_id, timestamp) index to exist after migration");
+  const rows = db
+    .query("SELECT id FROM mirror_jobs WHERE user_id = 'u-act40' ORDER BY timestamp DESC, rowid DESC")
+    .all() as Array<{ id: string }>;
+  assert(
+    rows.map((row) => row.id).join(",") === "job-act40-b,job-act40-a",
+    `Expected both activity rows newest first after migration, got ${JSON.stringify(rows)}`,
+  );
+}
 
 function seedPre0039Database(db: any) {
   // Rows a sync flipped to archived because the source was archived (#801)
