@@ -4,13 +4,18 @@ import { SourceIcon, repositorySourceInfo } from "@/components/source/SourceIcon
 import { getRepositorySource } from "@/lib/source-providers/kinds";
 import { DestinationIcon, destinationInfo } from "@/components/destination/DestinationIcon";
 import {
-  getCoreRowModel,
-  getFilteredRowModel,
-  getSortedRowModel,
-  useReactTable,
+  columnFilteringFeature,
+  createFilteredRowModel,
+  createSortedRowModel,
+  filterFn_equalsString,
+  filterFn_includesString,
+  globalFilteringFeature,
+  rowSortingFeature,
+  tableFeatures,
+  useTable,
   type ColumnDef,
   type ColumnFiltersState,
-  type SortingFn,
+  type SortFn,
   type SortingState,
 } from "@tanstack/react-table";
 import { useVirtualizer } from "@tanstack/react-virtual";
@@ -126,9 +131,19 @@ function parseSort(sort: string | undefined): { field: SortField; desc: boolean 
   return { field: "imported", desc: true };
 }
 
+// The table only filters and sorts the list; the rows are drawn by hand.
+const features = tableFeatures({
+  columnFilteringFeature,
+  globalFilteringFeature,
+  rowSortingFeature,
+  filteredRowModel: createFilteredRowModel(),
+  sortedRowModel: createSortedRowModel(),
+  filterFns: { equalsString: filterFn_equalsString, includesString: filterFn_includesString },
+});
+
 /** Text sorts ignore case and read numbers as numbers, so repo2 comes before repo10. */
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
-const sortText: SortingFn<Repository> = (a, b, columnId) =>
+const sortText: SortFn<typeof features, Repository> = (a, b, columnId) =>
   collator.compare(a.getValue<string>(columnId), b.getValue<string>(columnId));
 
 /** Host of the source a repository came from, so each host's repositories sort together. */
@@ -475,17 +490,17 @@ export default function RepositoryTable({
 
   const sorting = useMemo(() => getTableSorting(filter.sort), [filter.sort]);
 
-  const columns = useMemo<ColumnDef<Repository>[]>(
+  const columns = useMemo<ColumnDef<typeof features, Repository>[]>(
     () => [
       {
         id: "fullName",
         accessorFn: (row) => row.fullName,
-        sortingFn: sortText,
+        sortFn: sortText,
       },
       {
         id: "name",
         accessorFn: (row) => row.name,
-        sortingFn: sortText,
+        sortFn: sortText,
         enableGlobalFilter: false,
         enableColumnFilter: false,
       },
@@ -493,7 +508,7 @@ export default function RepositoryTable({
         id: "owner",
         accessorFn: (row) => row.owner,
         filterFn: "equalsString",
-        sortingFn: sortText,
+        sortFn: sortText,
       },
       {
         id: "organization",
@@ -505,7 +520,7 @@ export default function RepositoryTable({
         accessorFn: (row) =>
           row.id ? destinationOwners?.[row.id] ?? "" : "",
         filterFn: "equalsString",
-        sortingFn: sortText,
+        sortFn: sortText,
         enableGlobalFilter: false,
       },
       {
@@ -514,7 +529,7 @@ export default function RepositoryTable({
         accessorFn: (row) => displayStatus(row.status, Boolean(row.id && queuedIds.has(row.id))),
         // Any of the picked statuses (#580).
         filterFn: (row, columnId, value: string[]) => matchesStatusFilter(row.getValue<string>(columnId), value),
-        sortingFn: (a, b, columnId) =>
+        sortFn: (a, b, columnId) =>
           statusRank(a.getValue<string>(columnId)) - statusRank(b.getValue<string>(columnId)),
       },
       {
@@ -548,7 +563,7 @@ export default function RepositoryTable({
         // together (#773).
         id: "source",
         accessorFn: (row) => sourceHost(row),
-        sortingFn: sortText,
+        sortFn: sortText,
         enableGlobalFilter: false,
         enableColumnFilter: false,
       },
@@ -556,7 +571,8 @@ export default function RepositoryTable({
     [destinationOwners, queuedIds]
   );
 
-  const table = useReactTable({
+  const table = useTable({
+    features,
     data: repositories,
     columns,
     state: {
@@ -564,9 +580,6 @@ export default function RepositoryTable({
       columnFilters,
       sorting,
     },
-    getCoreRowModel: getCoreRowModel(),
-    getFilteredRowModel: getFilteredRowModel(),
-    getSortedRowModel: getSortedRowModel(),
   });
 
   // The row model only changes with the data, filters or sort, so the list

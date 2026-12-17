@@ -68,7 +68,7 @@
   },
   "dependencies": {
     "@astrojs/node": "^11.2.1",
-    "@astrojs/react": "^6.0.6",
+    "@astrojs/react": "^7.1.10",
     "@better-auth/api-key": "1.7.30",
     "@better-auth/oauth-provider": "1.7.30",
     "@better-auth/sso": "1.7.30",
@@ -93,7 +93,7 @@
     "@radix-ui/react-tabs": "^1.2.5",
     "@radix-ui/react-tooltip": "^1.5.0",
     "@tailwindcss/vite": "^4.3.5",
-    "@tanstack/react-table": "^8.21.3",
+    "@tanstack/react-table": "^9.3.1",
     "@tanstack/react-virtual": "^3.15.3",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
@@ -124,7 +124,7 @@
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
-    "@babel/parser": "^7.29.20",
+    "@babel/parser": "^8.1.8",
     "@formatjs/icu-messageformat-parser": "^3.5.23",
     "@playwright/test": "^1.66.0",
     "@types/bun": "^1.4.5",
