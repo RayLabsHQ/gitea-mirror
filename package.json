@@ -1,7 +1,7 @@
 {
   "name": "gitea-mirror",
   "type": "module",
-  "version": "3.85.0",
+  "version": "3.86.0",
   "engines": {
     "bun": ">=1.2.9"
   },
