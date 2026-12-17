@@ -7,8 +7,6 @@ import { withRepositoryLog } from "@/lib/log-context";
 import { createSecureErrorResponse } from "@/lib/utils";
 import { requireAuthenticatedUserId } from "@/lib/auth-guards";
 import { createPreSyncBundleBackup, snapshotTarget } from "@/lib/repo-backup";
-import { decryptConfigTokens } from "@/lib/utils/config-encryption";
-import type { Config } from "@/types/config";
 import { createMirrorJob } from "@/lib/helpers";
 import { isRateLimitError } from "@/lib/rate-limit-gate";
 import { runInBackground } from "@/lib/utils/background-task";
@@ -115,8 +113,6 @@ export const POST: APIRoute = async ({ request, locals }) => {
     }
 
     // action === "approve": create backup first (safety), then trigger sync
-    const decryptedConfig = decryptConfigTokens(config as unknown as Config);
-
     // A blocked organization's name belongs to another account now, so its
     // repositories' clone URLs would pull that account's repositories (#714).
     const approvable = await holdBackBlockedRepositories(repos, userId, "Approve sync");

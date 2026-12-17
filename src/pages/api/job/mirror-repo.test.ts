@@ -4,7 +4,6 @@ import { runsIsolated } from "@/tests/isolated";
 // The module mocks below would leak into the test files that run after
 // this one, so the mocks and tests only run in a child process.
 const isChild = runsIsolated(import.meta.path);
-import type { MirrorRepoRequest } from "@/types/mirror";
 import { POST } from "./mirror-repo";
 
 // Mock the database module

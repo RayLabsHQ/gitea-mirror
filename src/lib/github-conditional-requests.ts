@@ -176,7 +176,7 @@ export function applyConditionalRequests(
           status: 200,
           url: expandedUrl,
           headers: {
-            ...(error.response?.headers ?? {}),
+            ...error.response?.headers,
             etag: cached.etag,
             ...(cached.link ? { link: cached.link } : {}),
           },

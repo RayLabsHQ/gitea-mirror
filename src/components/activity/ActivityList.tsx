@@ -390,9 +390,8 @@ export default function ActivityList({
                 onToggle={() =>
                   setExpandedItems((prev) => {
                     const next = new Set(prev);
-                    next.has(activity._rowKey)
-                      ? next.delete(activity._rowKey)
-                      : next.add(activity._rowKey);
+                    if (next.has(activity._rowKey)) next.delete(activity._rowKey);
+                    else next.add(activity._rowKey);
                     return next;
                   })
                 }

@@ -1,0 +1,45 @@
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "ignorePatterns": [
+    "dist/**",
+    "www/**",
+    "drizzle/**",
+    "coverage/**"
+  ],
+  "rules": {
+    "no-control-regex": "off",
+    "unicorn/no-new-array": "off",
+    "no-unused-vars": [
+      "warn",
+      {
+        "argsIgnorePattern": "^_",
+        "varsIgnorePattern": "^_",
+        "caughtErrorsIgnorePattern": "^_",
+        "ignoreRestSiblings": true
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": [
+        "**/*.test.ts",
+        "**/*.test.tsx",
+        "src/tests/**",
+        "tests/**"
+      ],
+      "rules": {
+        "unicorn/no-thenable": "off",
+        "no-unsafe-optional-chaining": "off",
+        "no-unused-vars": [
+          "warn",
+          {
+            "args": "none",
+            "caughtErrors": "none",
+            "varsIgnorePattern": "^_",
+            "ignoreRestSiblings": true
+          }
+        ]
+      }
+    }
+  ]
+}

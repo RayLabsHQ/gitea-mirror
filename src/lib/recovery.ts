@@ -5,7 +5,7 @@
 
 import { findInterruptedJobs, resumeInterruptedJob } from './helpers';
 import { resetStuckMirrorStatuses } from './stuck-status-recovery';
-import { db, repositories, organizations, mirrorJobs, configs } from './db';
+import { db, repositories, mirrorJobs, configs } from './db';
 import { eq, and, lt, inArray, sql } from 'drizzle-orm';
 import { buildAbandonedJobsCondition } from './interrupted-job-detection';
 import { mirrorRepositoryToDestination, syncRepositoryOnDestination } from './mirror-dispatch';
@@ -23,7 +23,6 @@ import { processWithResilience } from './utils/concurrency';
 import { queueRepositories } from './repository-queue';
 import { isRateLimitError } from './rate-limit-gate';
 import { repositoryVisibilityEnum, repoStatusEnum } from '@/types/Repository';
-import type { Repository } from './db/schema';
 
 // Recovery state tracking
 let recoveryInProgress = false;

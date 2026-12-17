@@ -19,7 +19,6 @@ const { isDiffNotAvailable } = isChild ? await import("@/lib/gitea") : ({} as ty
 const { SourceApiError } = isChild ? await import("./http") : ({} as typeof import("./http"));
 
 const SOURCE = "https://forge.example.com";
-const API = `${SOURCE}/api/v1/repos/acme/demo`;
 
 const realFetch = globalThis.fetch;
 afterEach(() => {

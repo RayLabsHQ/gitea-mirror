@@ -391,7 +391,7 @@ describe("buildAbandonedJobsCondition (#610)", () => {
   }
   sqlite.run("PRAGMA foreign_keys = OFF");
 
-  const row = (id: string, fields: Record<string, unknown>) => ({
+  const row = (id: string, fields: Record<string, unknown>): typeof mirrorJobs.$inferInsert => ({
     id,
     userId: "user-1",
     message: "x",

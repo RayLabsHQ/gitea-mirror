@@ -42,7 +42,7 @@ export async function POST(context: APIContext) {
         const trimmedIssuer = issuer.trim();
         new URL(trimmedIssuer);
         validatedIssuer = trimmedIssuer;
-      } catch (e) {
+      } catch {
         return new Response(
           JSON.stringify({ error: `Invalid issuer URL format: ${issuer}` }),
           {
@@ -232,7 +232,7 @@ export async function POST(context: APIContext) {
 // GET /api/auth/sso/register - Get all registered SSO providers
 export async function GET(context: APIContext) {
   try {
-    const { user, response: authResponse } = await requireAuth(context);
+    const { response: authResponse } = await requireAuth(context);
     if (authResponse) return authResponse;
 
     // For now, we'll need to query the database directly since Better Auth

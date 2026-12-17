@@ -1,7 +1,6 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 import { httpRequest, HttpError } from "@/lib/http-client";
-import type { RepoStatus } from "@/types/Repository";
 import { withBase } from "@/lib/base-path";
 import { formatDateTime } from "@/lib/utils/time-format";
 import { formatLocale, neverLabel } from "@/i18n/format-locale";
@@ -229,7 +228,7 @@ export async function apiRequest<T>(
     const finalOptions: RequestInit = {
       headers: {
         "Content-Type": "application/json",
-        ...(requestOptions.headers || {}),
+        ...requestOptions.headers,
       },
       ...requestOptions,
     };

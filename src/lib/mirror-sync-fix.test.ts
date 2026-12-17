@@ -1,6 +1,11 @@
 import { describe, test, expect, mock, beforeEach, afterEach } from "bun:test";
 import type { Config, Repository } from "./db/schema";
-import { repoStatusEnum } from "@/types/Repository";
+
+// The handlers below read a partial giteaConfig and autoFixNonMirrors, a
+// setting these tests sketch that Config does not have.
+type FixTestConfig = {
+  giteaConfig?: Partial<Config["giteaConfig"]> & { autoFixNonMirrors?: boolean };
+};
 
 describe("Mirror Sync Fix Implementation", () => {
   let originalFetch: typeof global.fetch;
@@ -20,7 +25,7 @@ describe("Mirror Sync Fix Implementation", () => {
         repository,
         owner,
       }: {
-        config: Partial<Config>;
+        config: FixTestConfig;
         repository: Repository;
         owner: string;
       }) => {
@@ -99,9 +104,9 @@ describe("Mirror Sync Fix Implementation", () => {
           } as Response;
         }
         return originalFetch(url);
-      });
+      }) as unknown as typeof fetch;
 
-      const config: Partial<Config> = {
+      const config: FixTestConfig = {
         giteaConfig: {
           url: "https://gitea.ui.com",
           token: "gitea-token",
@@ -154,9 +159,9 @@ describe("Mirror Sync Fix Implementation", () => {
           } as Response;
         }
         return originalFetch(url, options);
-      });
+      }) as unknown as typeof fetch;
 
-      const config: Partial<Config> = {
+      const config: FixTestConfig = {
         giteaConfig: {
           url: "https://gitea.ui.com",
           token: "gitea-token",
@@ -200,7 +205,7 @@ describe("Mirror Sync Fix Implementation", () => {
         repository,
         owner,
       }: {
-        config: Partial<Config>;
+        config: FixTestConfig;
         repository: Repository;
         owner: string;
       }) => {
@@ -301,9 +306,9 @@ describe("Mirror Sync Fix Implementation", () => {
         }
 
         return originalFetch(url, options);
-      });
+      }) as unknown as typeof fetch;
 
-      const config: Partial<Config> = {
+      const config: FixTestConfig = {
         giteaConfig: {
           url: "https://gitea.ui.com",
           token: "gitea-token",

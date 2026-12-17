@@ -250,14 +250,14 @@ function makeConfig(overrides: any = {}): any {
     githubConfig: {
       token: "gh-token",
       owner: "me",
-      ...(overrides.githubConfig || {}),
+      ...overrides.githubConfig,
     },
     giteaConfig: {
       url: "https://gitea.test",
       token: "gitea-token",
       defaultOwner: "meuser",
       addTopics: false,
-      ...(overrides.giteaConfig || {}),
+      ...overrides.giteaConfig,
     },
   };
 }

@@ -10,8 +10,7 @@
  */
 
 import { db, mirrorJobs } from './db';
-import { eq, and } from 'drizzle-orm';
-import type { MirrorJob } from './db/schema';
+import { eq } from 'drizzle-orm';
 import { SHUTDOWN_INTERRUPTED_MESSAGE } from './interrupted-job-detection';
 
 // Shutdown state tracking

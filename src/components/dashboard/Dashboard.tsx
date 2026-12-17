@@ -95,7 +95,8 @@ export function Dashboard() {
       setOrganizations((prevOrgs) =>
         prevOrgs.map((org) =>
           org.id === data.organizationId
-            ? { ...org, status, details: data.details }
+            ? // Events about an organization carry one of its statuses.
+              { ...org, status: status as Organization["status"], details: data.details }
             : org
         )
       );

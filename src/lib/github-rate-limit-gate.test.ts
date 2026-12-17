@@ -151,7 +151,7 @@ describe("GraphQL has its own limit (#632)", () => {
     globalThis.fetch = (async (input: any) => {
       const url = typeof input === "string" ? input : input.url;
       sent.push(url);
-      const graphql = /\/graphql$/.test(url);
+      const graphql = url.endsWith('/graphql');
       return new Response(JSON.stringify(graphql ? { data: { viewer: { login: "x" } } } : { id: 1 }), {
         status: 200,
         headers: {

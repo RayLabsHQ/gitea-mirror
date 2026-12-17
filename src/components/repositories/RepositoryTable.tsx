@@ -15,7 +15,6 @@ import {
 } from "@tanstack/react-table";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowDown, ArrowUp, ChevronsUpDown, Container, FlipHorizontal, GitFork, MoreVertical, RefreshCw, RotateCcw, Star, Lock, Ban, Check, ChevronDown, SlidersHorizontal, Trash2, X } from "lucide-react";
-import { SiGithub } from "react-icons/si";
 import type { MirrorOverrides, Repository } from "@/lib/db/schema";
 import { Button } from "@/components/ui/button";
 import { cn, formatLastSyncTime } from "@/lib/utils";
@@ -658,7 +657,6 @@ export default function RepositoryTable({
   const isAllSelected =
     visibleRepositories.length > 0 &&
     visibleRepositories.every((repo) => repo.id && selectedRepoIds.has(repo.id));
-  const isPartiallySelected = selectedRepoIds.size > 0 && !isAllSelected;
 
   // What every desktop row shares. Rows re-render when the table does, but a
   // scroll only renders the rows coming into view.

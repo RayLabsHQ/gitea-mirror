@@ -1,6 +1,6 @@
 import { describe, expect, mock, test } from "bun:test";
 
-const getSessionMock = mock(async () => null);
+const getSessionMock = mock(async (): Promise<{ user: { id: string }; session: { id: string } } | null> => null);
 
 mock.module("@/lib/auth", () => ({
   auth: {

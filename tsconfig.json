@@ -6,12 +6,12 @@
   ],
   "exclude": [
     "dist",
-    "mcp"
+    "mcp",
+    "www"
   ],
   "compilerOptions": {
     "jsx": "react-jsx",
     "jsxImportSource": "react",
-    "baseUrl": ".",
     "paths": {
       "@/*": [
         "./src/*"

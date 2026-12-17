@@ -32,7 +32,6 @@ import { destinationOwnerName } from "./destination-owner-name";
 import { mirrorOwnerPart, ownerAddedName, shouldAddOwner } from "./mirror-name";
 import type { SourceConnection, SourceRelease } from "./source-providers/types";
 import {
-  decryptSourceToken,
   findSourceForOrganization,
   findSourceForRepository,
   isGitHubAppSource,
@@ -3028,7 +3027,7 @@ export async function mirrorGitHubOrgToGitea({
       .update(organizations)
       .set({
         isIncluded: true,
-        status: repoStatusEnum.parse("mirroring"),
+        status: "mirroring",
         updatedAt: new Date(),
       })
       .where(eq(organizations.id, organization.id!));
@@ -3247,7 +3246,7 @@ export async function mirrorGitHubOrgToGitea({
     await db
       .update(organizations)
       .set({
-        status: repoStatusEnum.parse("mirrored"),
+        status: "mirrored",
         updatedAt: new Date(),
         lastMirrored: new Date(),
         errorMessage: null,
@@ -3277,7 +3276,7 @@ export async function mirrorGitHubOrgToGitea({
     await db
       .update(organizations)
       .set({
-        status: repoStatusEnum.parse("failed"),
+        status: "failed",
         updatedAt: new Date(),
         errorMessage: error instanceof Error ? error.message : "Unknown error",
       })
@@ -3788,7 +3787,7 @@ export const mirrorGitRepoIssuesToGitea = async ({
   // Issues that failed wait longer between tries each time (#701). Kept with
   // the unfinished pass: a pass that completes has nothing left to retry.
   const runStartedAt = new Date();
-  const retryWaits: RetryWaits = { ...(resume?.retryWaits ?? {}) };
+  const retryWaits: RetryWaits = { ...resume?.retryWaits };
   const triedNumbers = new Set<number>();
   const waitingNumbers = new Set<number>();
   const waitsFor = (issue: { number: number; updated_at?: string | null }) =>
@@ -4204,7 +4203,7 @@ export const mirrorGitRepoIssuesToGitea = async ({
             recheckHit = candidates.find(
               (c: any) => extractGitHubIssueNumber(c.title) === issue.number
             ) ?? null;
-          } catch (_recheckErr) {
+          } catch {
             // Best-effort; fall through to create.
           }
         }
@@ -6122,7 +6121,7 @@ export async function mirrorGitRepoPullRequestsToGitea({
   // Pull requests that failed, or whose issue GitHub did not give everything
   // for, wait longer between tries each time (#701).
   const runStartedAt = new Date();
-  const retryWaits: RetryWaits = { ...(resume?.retryWaits ?? syncCursor?.retryWaits ?? {}) };
+  const retryWaits: RetryWaits = { ...resume?.retryWaits ?? syncCursor?.retryWaits };
   const triedNumbers = new Set<number>();
   const troubledNumbers = new Set<number>();
   const waitingNumbers = new Set<number>();
@@ -6682,7 +6681,7 @@ export async function mirrorGitRepoPullRequestsToGitea({
                 `[Pull Requests] Recovered orphan from prior failed attempt for PR #${pr.number}; switching to PATCH`
               );
             }
-          } catch (_recheckErr) {
+          } catch {
             // Best-effort; fall through to create.
           }
         }
@@ -6827,7 +6826,7 @@ export async function mirrorGitRepoPullRequestsToGitea({
                   `[Pull Requests] Recovered orphan from prior failed attempt for PR #${pr.number} (basic fallback); switching to PATCH`
                 );
               }
-            } catch (_recheckErr) {
+            } catch {
               // Best-effort; fall through to create.
             }
           }
@@ -7468,7 +7467,7 @@ export async function archiveGiteaRepo(
             'Content-Type': 'application/json',
           }
         );
-      } catch (e: any) {
+      } catch {
         // If rename fails (e.g., 422 AlphaDashDot or name conflict), attempt a timestamped fallback
         const ts = new Date().toISOString().replace(/[-:T.]/g, "").slice(0, 14);
         archivedName = `archived-${ts}-${sanitizeRepoNameAlphaDashDot(currentName)}`;

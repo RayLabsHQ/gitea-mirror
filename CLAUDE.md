@@ -27,6 +27,8 @@ bun run build               # production build
 bun run start               # production server (scripts/runtime-server.ts)
 
 bun test                    # unit tests
+bun run typecheck           # tsc, also in CI
+bun run lint                # oxlint, also in CI
 bun run test:coverage       # what CI runs
 bun run test:migrations     # validate drizzle/ migrations, also in CI
 bun run test:e2e            # Playwright suite in tests/e2e, needs Docker or Podman
@@ -40,7 +42,7 @@ bun scripts/check-docs-links.ts   # links in the site and all markdown
 bun scripts/check-env-docs.ts     # env var reference matches the code
 ```
 
-Type checking: TypeScript 7 rejects the `baseUrl` in `tsconfig.json`, so `bunx tsc --noEmit` fails right away. Use a copy without it: `sed '/"baseUrl"/d' tsconfig.json > tsconfig.typecheck.json && bunx tsc --noEmit -p tsconfig.typecheck.json`, and compare against `main`, which has existing errors. CI does not type check.
+Type checking and lint: `bun run typecheck` (`tsc --noEmit`) and `bun run lint` (oxlint, rules in `.oxlintrc.json`). CI runs both and they must stay at zero. There is no formatter.
 
 The website in `www/` uses pnpm, not Bun. See `www/CLAUDE.md`.
 

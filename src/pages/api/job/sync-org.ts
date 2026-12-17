@@ -8,7 +8,6 @@ import {
   selectOrganizationRepositoryRows,
 } from "@/lib/organization-sync";
 import { resolveOrganizationSkipForks } from "@/lib/utils/mirror-overrides";
-import { repoStatusEnum } from "@/types/Repository";
 import { type MembershipRole } from "@/types/organizations";
 import type { OrganizationKind } from "@/lib/db/schema";
 import type { SyncOrgRequest, SyncOrgResponse } from "@/types/sync";
@@ -93,7 +92,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     // matches no row means another request took it in the meantime.
     const claimed = await db
       .update(organizations)
-      .set({ status: repoStatusEnum.parse("mirroring"), updatedAt: new Date() })
+      .set({ status: "mirroring", updatedAt: new Date() })
       .where(
         and(
           eq(organizations.id, orgId),

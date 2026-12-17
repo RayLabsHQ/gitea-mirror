@@ -5,7 +5,7 @@
  */
 
 import { db, configs, organizations, repositories } from '@/lib/db';
-import { eq, and, or, sql, not, inArray } from 'drizzle-orm';
+import { eq, and, inArray } from 'drizzle-orm';
 import {
   describeSource,
   getRepositorySource,

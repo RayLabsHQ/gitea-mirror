@@ -32,7 +32,6 @@ const { createGiteaMetadataClient } = isChild
   : ({} as typeof import("@/lib/source-providers/gitea-metadata"));
 
 const SOURCE = "https://forge.example.com";
-const SOURCE_API = `${SOURCE}/api/v1/repos/acme/demo`;
 const GITEA_URL = "https://gitea.example.com";
 const DEST_API = `${GITEA_URL}/api/v1/repos/mirror-owner/demo`;
 

@@ -10,14 +10,15 @@ mock.module("@/lib/helpers", () => ({
   createMirrorJob: mockCreateMirrorJob
 }));
 
-const mockMirrorGitHubReleasesToGitea = mock(() => Promise.resolve());
-const mockMirrorGiteaSourceReleasesToGitea = mock(() => Promise.resolve());
+type GiteaModule = typeof import("./gitea");
+const mockMirrorGitHubReleasesToGitea = mock((_params: Parameters<GiteaModule["mirrorGitHubReleasesToGitea"]>[0]) => Promise.resolve());
+const mockMirrorGiteaSourceReleasesToGitea = mock((_params: Parameters<GiteaModule["mirrorGiteaSourceReleasesToGitea"]>[0]) => Promise.resolve());
 const mockMirrorGitRepoIssuesToGitea = mock(() => Promise.resolve(undefined));
 const mockMirrorGitRepoPullRequestsToGitea = mock(() => Promise.resolve(undefined));
 const mockMirrorGitRepoLabelsToGitea = mock(() => Promise.resolve());
 const mockMilestoneIds = new Map<string, number>([["v1.0", 7]]);
 const mockMirrorGitRepoMilestonesToGitea = mock(() => Promise.resolve(mockMilestoneIds));
-const mockSyncRepositoryMetadataToGitea = mock(() => Promise.resolve({ sourceNotFound: false }));
+const mockSyncRepositoryMetadataToGitea = mock((_params: Parameters<GiteaModule["syncRepositoryMetadataToGitea"]>[0]) => Promise.resolve({ sourceNotFound: false }));
 const mockGetGiteaRepoOwnerAsync = mock(() => Promise.resolve("starred"));
 const mockCreatePreSyncBundleBackup = mock(() =>
   Promise.resolve({ bundlePath: "/tmp/mock.bundle" })
@@ -87,7 +88,7 @@ const sourceRows = [
     provider: "github",
     url: "https://github.com",
     username: "testuser",
-    token: "github-token",
+    token: "github-token" as string | null,
     enabled: true,
     createdAt: new Date(0),
     updatedAt: new Date(0),
@@ -594,14 +595,14 @@ describe("Enhanced Gitea Operations", () => {
         })
       );
 
-      const config: Partial<Config> = {
+      const config = {
         giteaConfig: {
           url: "https://gitea.example.com",
           token: "encrypted-token",
           defaultOwner: "testuser",
           mirrorReleases: true,
         },
-      };
+      } as unknown as Partial<Config>;
 
       const repoInfo = await getGiteaRepoInfo({
         config,
@@ -625,14 +626,14 @@ describe("Enhanced Gitea Operations", () => {
         })
       );
 
-      const config: Partial<Config> = {
+      const config = {
         giteaConfig: {
           url: "https://gitea.example.com",
           token: "encrypted-token",
           defaultOwner: "testuser",
           mirrorReleases: true,
         },
-      };
+      } as unknown as Partial<Config>;
 
       const repoInfo = await getGiteaRepoInfo({
         config,
@@ -652,14 +653,14 @@ describe("Enhanced Gitea Operations", () => {
         )
       );
 
-      const config: Partial<Config> = {
+      const config = {
         giteaConfig: {
           url: "https://gitea.example.com",
           token: "encrypted-token",
           defaultOwner: "testuser",
           mirrorReleases: true,
         },
-      };
+      } as unknown as Partial<Config>;
 
       const repoInfo = await getGiteaRepoInfo({
         config,
@@ -676,7 +677,7 @@ describe("Enhanced Gitea Operations", () => {
       orgTestContext = "duplicate-retry";
       orgCheckCount = 0; // Reset the count
       
-      const config: Partial<Config> = {
+      const config = {
         userId: "user123",
         giteaConfig: {
           url: "https://gitea.example.com",
@@ -684,7 +685,7 @@ describe("Enhanced Gitea Operations", () => {
           defaultOwner: "testuser",
           visibility: "public",
         },
-      };
+      } as unknown as Partial<Config>;
 
       const orgId = await getOrCreateGiteaOrgEnhanced({
         orgName: "starred",
@@ -702,7 +703,7 @@ describe("Enhanced Gitea Operations", () => {
       getOrgCalled = false;
       createOrgCalled = false;
 
-      const config: Partial<Config> = {
+      const config = {
         userId: "user123",
         githubConfig: {
           username: "testuser",
@@ -716,7 +717,7 @@ describe("Enhanced Gitea Operations", () => {
           defaultOwner: "testuser",
           mirrorReleases: true,
         },
-      };
+      } as unknown as Partial<Config>;
 
       const orgId = await getOrCreateGiteaOrgEnhanced({
         orgName: "neworg",
@@ -733,7 +734,7 @@ describe("Enhanced Gitea Operations", () => {
   describe("syncGiteaRepoEnhanced", () => {
 
     test("should fail gracefully when repository is not a mirror", async () => {
-      const config: Partial<Config> = {
+      const config = {
         userId: "user123",
         githubConfig: {
           username: "testuser",
@@ -747,9 +748,9 @@ describe("Enhanced Gitea Operations", () => {
           defaultOwner: "testuser",
           mirrorReleases: true,
         },
-      };
+      } as unknown as Partial<Config>;
 
-      const repository: Repository = {
+      const repository = {
         id: "repo123",
         name: "non-mirror-repo",
         fullName: "user/non-mirror-repo",
@@ -762,7 +763,7 @@ describe("Enhanced Gitea Operations", () => {
         userId: "user123",
         createdAt: new Date(),
         updatedAt: new Date(),
-      };
+      } as Repository;
 
       await expect(
         syncGiteaRepoEnhanced(
@@ -783,7 +784,7 @@ describe("Enhanced Gitea Operations", () => {
     });
 
     describe("destination moved to a new address", () => {
-      const config: Partial<Config> = {
+      const config = {
         userId: "user123",
         githubConfig: {
           username: "testuser",
@@ -797,7 +798,7 @@ describe("Enhanced Gitea Operations", () => {
           defaultOwner: "testuser",
           mirrorReleases: false,
         },
-      };
+      } as unknown as Partial<Config>;
 
       const movedRow = (name: string): Repository => ({
         id: "repo-moved",
@@ -815,7 +816,7 @@ describe("Enhanced Gitea Operations", () => {
         destinationUrl: "https://gitea-old.example.com",
         createdAt: new Date(),
         updatedAt: new Date(),
-      });
+      } as Repository);
 
       const deps = () => ({
         getGiteaRepoOwnerAsync: mockGetGiteaRepoOwnerAsync,
@@ -986,7 +987,7 @@ describe("Enhanced Gitea Operations", () => {
     });
 
     test("should successfully sync a mirror repository", async () => {
-      const config: Partial<Config> = {
+      const config = {
         userId: "user123",
         githubConfig: {
           username: "testuser",
@@ -1000,9 +1001,9 @@ describe("Enhanced Gitea Operations", () => {
           defaultOwner: "testuser",
           mirrorReleases: true,
         },
-      };
+      } as unknown as Partial<Config>;
 
-      const repository: Repository = {
+      const repository = {
         id: "repo456",
         name: "mirror-repo",
         fullName: "user/mirror-repo",
@@ -1015,7 +1016,7 @@ describe("Enhanced Gitea Operations", () => {
         userId: "user123",
         createdAt: new Date(),
         updatedAt: new Date(),
-      };
+      } as Repository;
 
       const result = await syncGiteaRepoEnhanced(
         { config, repository },
@@ -1121,7 +1122,7 @@ describe("Enhanced Gitea Operations", () => {
     });
 
     test("passes the per-repository release limit and release type through to the release mirror", async () => {
-      const config: Partial<Config> = {
+      const config = {
         userId: "user123",
         githubConfig: {
           username: "testuser",
@@ -1138,9 +1139,9 @@ describe("Enhanced Gitea Operations", () => {
           releaseType: "all",
           releaseIncludeTags: ["v*"],
         },
-      };
+      } as unknown as Partial<Config>;
 
-      const repository: Repository = {
+      const repository = {
         id: "repo456",
         name: "mirror-repo",
         fullName: "user/mirror-repo",
@@ -1158,7 +1159,7 @@ describe("Enhanced Gitea Operations", () => {
         },
         createdAt: new Date(),
         updatedAt: new Date(),
-      };
+      } as Repository;
 
       await syncGiteaRepoEnhanced(
         { config, repository },
@@ -1187,7 +1188,7 @@ describe("Enhanced Gitea Operations", () => {
     test("prefers recorded mirroredLocation when owner resolution changes", async () => {
       mockGetGiteaRepoOwnerAsync.mockImplementation(() => Promise.resolve("ceph"));
 
-      const config: Partial<Config> = {
+      const config = {
         userId: "user123",
         githubConfig: {
           username: "testuser",
@@ -1201,9 +1202,9 @@ describe("Enhanced Gitea Operations", () => {
           defaultOwner: "testuser",
           mirrorReleases: true,
         },
-      };
+      } as unknown as Partial<Config>;
 
-      const repository: Repository = {
+      const repository = {
         id: "repo789",
         name: "test-repo",
         fullName: "ceph/test-repo",
@@ -1217,7 +1218,7 @@ describe("Enhanced Gitea Operations", () => {
         mirroredLocation: "starred/test-repo",
         createdAt: new Date(),
         updatedAt: new Date(),
-      };
+      } as Repository;
 
       const result = await syncGiteaRepoEnhanced(
         { config, repository },
@@ -2295,7 +2296,7 @@ describe("Enhanced Gitea Operations", () => {
         mirrorGitRepoMilestonesToGitea: mockMirrorGitRepoMilestonesToGitea,
         syncRepositoryMetadataToGitea: mockSyncRepositoryMetadataToGitea,
       };
-      let originalToken: string;
+      let originalToken: string | null;
 
       beforeEach(() => {
         originalToken = sourceRows[0].token;
@@ -2542,7 +2543,7 @@ describe("Enhanced Gitea Operations", () => {
       // are unreachable by name/expected-owner alone once archiveGiteaRepo has
       // renamed them in Gitea to `archived-{sanitized name}`. syncGiteaRepoEnhanced
       // must still find them via "Manual Sync" without manual intervention.
-      const config: Partial<Config> = {
+      const config = {
         userId: "user123",
         githubConfig: {
           username: "testuser",
@@ -2556,9 +2557,9 @@ describe("Enhanced Gitea Operations", () => {
           defaultOwner: "testuser",
           mirrorReleases: false,
         },
-      };
+      } as unknown as Partial<Config>;
 
-      const repository: Repository = {
+      const repository = {
         id: "repoArchived1",
         name: "broken-repo",
         fullName: "user/broken-repo",
@@ -2573,7 +2574,7 @@ describe("Enhanced Gitea Operations", () => {
         // added alongside archiveGiteaRepo's new return value.
         createdAt: new Date(),
         updatedAt: new Date(),
-      };
+      } as Repository;
 
       const result = await syncGiteaRepoEnhanced(
         { config, repository },
@@ -2618,7 +2619,7 @@ describe("Enhanced Gitea Operations", () => {
       // A row cleanup archived before status "archived" was kept may say only
       // isArchived. Its mirror lives at archived-{name}, which mirrors this
       // row's source, and no location is recorded.
-      const config: Partial<Config> = {
+      const config = {
         userId: "user123",
         githubConfig: {
           username: "testuser",
@@ -2632,9 +2633,9 @@ describe("Enhanced Gitea Operations", () => {
           defaultOwner: "testuser",
           mirrorReleases: false,
         },
-      };
+      } as unknown as Partial<Config>;
 
-      const repository: Repository = {
+      const repository = {
         id: "repoLegacyArchived1",
         name: "broken-repo",
         fullName: "user/broken-repo",
@@ -2648,7 +2649,7 @@ describe("Enhanced Gitea Operations", () => {
         userId: "user123",
         createdAt: new Date(),
         updatedAt: new Date(),
-      };
+      } as Repository;
 
       const result = await syncGiteaRepoEnhanced(
         { config, repository },
@@ -2685,7 +2686,7 @@ describe("Enhanced Gitea Operations", () => {
       // downgraded to GET per the WHATWG redirect spec, and the POST-only
       // endpoint would return 405. This must work for non-archived repos
       // too — a user renaming a repo in Forgejo manually is the general case.
-      const config: Partial<Config> = {
+      const config = {
         userId: "user123",
         githubConfig: {
           username: "testuser",
@@ -2699,9 +2700,9 @@ describe("Enhanced Gitea Operations", () => {
           defaultOwner: "testuser",
           mirrorReleases: false,
         },
-      };
+      } as unknown as Partial<Config>;
 
-      const repository: Repository = {
+      const repository = {
         id: "repoRenamed1",
         name: "renamed-repo",
         fullName: "user/renamed-repo",
@@ -2716,7 +2717,7 @@ describe("Enhanced Gitea Operations", () => {
         mirroredLocation: "starred/renamed-repo",
         createdAt: new Date(),
         updatedAt: new Date(),
-      };
+      } as Repository;
 
       const result = await syncGiteaRepoEnhanced(
         { config, repository },
@@ -2754,7 +2755,7 @@ describe("Enhanced Gitea Operations", () => {
       // pool), (b) clearing the archived errorMessage annotation, or
       // (c) PATCHing the mirror interval (which would re-enable Forgejo's own
       // periodic pulling that archiveGiteaRepo disabled).
-      const config: Partial<Config> = {
+      const config = {
         userId: "user123",
         githubConfig: {
           username: "testuser",
@@ -2770,9 +2771,9 @@ describe("Enhanced Gitea Operations", () => {
           // Would normally trigger the mirror-interval PATCH on every sync.
           mirrorInterval: "8h",
         },
-      };
+      } as unknown as Partial<Config>;
 
-      const repository: Repository = {
+      const repository = {
         id: "repoArchived2",
         name: "broken-repo",
         fullName: "user/broken-repo",
@@ -2788,7 +2789,7 @@ describe("Enhanced Gitea Operations", () => {
         errorMessage: "Repository archived - no longer in GitHub",
         createdAt: new Date(),
         updatedAt: new Date(),
-      };
+      } as Repository;
 
       const result = await syncGiteaRepoEnhanced(
         { config, repository },
@@ -2834,7 +2835,7 @@ describe("Enhanced Gitea Operations", () => {
     // archived row stays archived, with its message, on every write of a
     // failed run: each inner failure write rethrows into the outer one.
     describe("archived status means archived by cleanup (#801)", () => {
-      const config: Partial<Config> = {
+      const config = {
         userId: "user123",
         githubConfig: {
           username: "testuser",
@@ -2850,7 +2851,7 @@ describe("Enhanced Gitea Operations", () => {
           // The mirror holds "8h", so a sync that may send it does.
           mirrorInterval: "24h",
         },
-      };
+      } as unknown as Partial<Config>;
 
       const row = (overrides: Partial<Repository> = {}): Repository => ({
         id: "repo-801",
@@ -2867,7 +2868,7 @@ describe("Enhanced Gitea Operations", () => {
         createdAt: new Date(),
         updatedAt: new Date(),
         ...overrides,
-      });
+      } as Repository);
 
       const cleanupArchived = (overrides: Partial<Repository> = {}): Repository =>
         row({
@@ -3012,7 +3013,7 @@ describe("Enhanced Gitea Operations", () => {
       // rejected via its original_url instead of syncing (and rewriting the
       // DB row of) the wrong repository. With every candidate exhausted, the
       // sync fails with the not-found error.
-      const config: Partial<Config> = {
+      const config = {
         userId: "user123",
         githubConfig: {
           username: "testuser",
@@ -3026,9 +3027,9 @@ describe("Enhanced Gitea Operations", () => {
           defaultOwner: "testuser",
           mirrorReleases: false,
         },
-      };
+      } as unknown as Partial<Config>;
 
-      const repository: Repository = {
+      const repository = {
         id: "repoCollide1",
         name: "collide-repo",
         fullName: "user/collide-repo",
@@ -3044,7 +3045,7 @@ describe("Enhanced Gitea Operations", () => {
         // No mirroredLocation — forces reliance on the guessed fallback.
         createdAt: new Date(),
         updatedAt: new Date(),
-      };
+      } as Repository;
 
       await expect(
         syncGiteaRepoEnhanced(
@@ -3081,7 +3082,7 @@ describe("Enhanced Gitea Operations", () => {
         Promise.reject(new Error("simulated backup failure"))
       );
 
-      const config: Partial<Config> = {
+      const config = {
         userId: "user123",
         githubConfig: {
           username: "testuser",
@@ -3097,9 +3098,9 @@ describe("Enhanced Gitea Operations", () => {
           backupStrategy: "always",
           blockSyncOnBackupFailure: true,
         },
-      };
+      } as unknown as Partial<Config>;
 
-      const repository: Repository = {
+      const repository = {
         id: "repo456",
         name: "mirror-repo",
         fullName: "user/mirror-repo",
@@ -3112,7 +3113,7 @@ describe("Enhanced Gitea Operations", () => {
         userId: "user123",
         createdAt: new Date(),
         updatedAt: new Date(),
-      };
+      } as Repository;
 
       await expect(
         syncGiteaRepoEnhanced(
@@ -3142,7 +3143,7 @@ describe("Enhanced Gitea Operations", () => {
         Promise.reject(new Error("simulated backup failure"))
       );
 
-      const config: Partial<Config> = {
+      const config = {
         userId: "user123",
         githubConfig: {
           username: "testuser",
@@ -3158,9 +3159,9 @@ describe("Enhanced Gitea Operations", () => {
           backupBeforeSync: true,
           blockSyncOnBackupFailure: false,
         },
-      };
+      } as unknown as Partial<Config>;
 
-      const repository: Repository = {
+      const repository = {
         id: "repo457",
         name: "mirror-repo",
         fullName: "user/mirror-repo",
@@ -3173,7 +3174,7 @@ describe("Enhanced Gitea Operations", () => {
         userId: "user123",
         createdAt: new Date(),
         updatedAt: new Date(),
-      };
+      } as Repository;
 
       const result = await syncGiteaRepoEnhanced(
         { config, repository },
@@ -3196,7 +3197,7 @@ describe("Enhanced Gitea Operations", () => {
     });
 
     test("mirrors metadata components when enabled and not previously synced", async () => {
-      const config: Partial<Config> = {
+      const config = {
         userId: "user123",
         githubConfig: {
           username: "testuser",
@@ -3215,9 +3216,9 @@ describe("Enhanced Gitea Operations", () => {
           mirrorLabels: true,
           mirrorMilestones: true,
         },
-      };
+      } as unknown as Partial<Config>;
 
-      const repository: Repository = {
+      const repository = {
         id: "repo789",
         name: "metadata-repo",
         fullName: "user/metadata-repo",
@@ -3231,7 +3232,7 @@ describe("Enhanced Gitea Operations", () => {
         createdAt: new Date(),
         updatedAt: new Date(),
         metadata: null,
-      };
+      } as Repository;
 
       await syncGiteaRepoEnhanced(
         { config, repository },
@@ -3261,7 +3262,7 @@ describe("Enhanced Gitea Operations", () => {
     });
 
     test("skips every metadata kind when GitHub answers 404 for the repository (#608)", async () => {
-      const config: Partial<Config> = {
+      const config = {
         userId: "user123",
         githubConfig: {
           username: "testuser",
@@ -3281,9 +3282,9 @@ describe("Enhanced Gitea Operations", () => {
           mirrorMilestones: true,
           mirrorSecurityAdvisories: true,
         },
-      };
+      } as unknown as Partial<Config>;
 
-      const repository: Repository = {
+      const repository = {
         id: "repo-gone",
         name: "metadata-repo",
         fullName: "user/metadata-repo",
@@ -3297,7 +3298,7 @@ describe("Enhanced Gitea Operations", () => {
         createdAt: new Date(),
         updatedAt: new Date(),
         metadata: null,
-      };
+      } as Repository;
 
       const mirrorAdvisories = mock(() => Promise.resolve());
       mockSyncRepositoryMetadataToGitea.mockImplementationOnce(() =>
@@ -3340,7 +3341,7 @@ describe("Enhanced Gitea Operations", () => {
     });
 
     test("skips issues and PRs when metadata shows they were already synced", async () => {
-      const config: Partial<Config> = {
+      const config = {
         userId: "user123",
         githubConfig: {
           username: "testuser",
@@ -3359,9 +3360,9 @@ describe("Enhanced Gitea Operations", () => {
           mirrorLabels: true,
           mirrorMilestones: true,
         },
-      };
+      } as unknown as Partial<Config>;
 
-      const repository: Repository = {
+      const repository = {
         id: "repo790",
         name: "already-synced-repo",
         fullName: "user/already-synced-repo",
@@ -3384,7 +3385,7 @@ describe("Enhanced Gitea Operations", () => {
           },
           lastSyncedAt: new Date().toISOString(),
         }),
-      };
+      } as Repository;
 
       await syncGiteaRepoEnhanced(
         { config, repository },
@@ -3417,7 +3418,7 @@ describe("Enhanced Gitea Operations", () => {
       const originalToken = sourceRows[0].token;
       sourceRows[0].token = null;
       try {
-        const config: Partial<Config> = {
+        const config = {
           userId: "user123",
           githubConfig: {
             username: "testuser",
@@ -3431,9 +3432,9 @@ describe("Enhanced Gitea Operations", () => {
             defaultOwner: "testuser",
             mirrorReleases: true,
           },
-        };
+        } as unknown as Partial<Config>;
 
-        const repository: Repository = {
+        const repository = {
           id: "repo456",
           name: "mirror-repo",
           fullName: "user/mirror-repo",
@@ -3446,7 +3447,7 @@ describe("Enhanced Gitea Operations", () => {
           userId: "user123",
           createdAt: new Date(),
           updatedAt: new Date(),
-        };
+        } as Repository;
 
         const result = await syncGiteaRepoEnhanced(
           { config, repository },
@@ -3496,7 +3497,7 @@ describe("Enhanced Gitea Operations", () => {
         }
       );
       try {
-        const config: Partial<Config> = {
+        const config = {
           userId: "user123",
           githubConfig: {
             username: "testuser",
@@ -3510,9 +3511,9 @@ describe("Enhanced Gitea Operations", () => {
             defaultOwner: "testuser",
             mirrorReleases: true,
           },
-        };
+        } as unknown as Partial<Config>;
 
-        const repository: Repository = {
+        const repository = {
           id: "repo794",
           name: "mirror-repo",
           fullName: "group/mirror-repo",
@@ -3528,7 +3529,7 @@ describe("Enhanced Gitea Operations", () => {
           sourceUrl: "https://gitlab.com",
           createdAt: new Date(),
           updatedAt: new Date(),
-        };
+        } as Repository;
 
         const result = await syncGiteaRepoEnhanced(
           { config, repository },

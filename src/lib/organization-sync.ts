@@ -254,7 +254,7 @@ export async function runOrganizationSync({
 
   await db
     .update(organizations)
-    .set({ status: repoStatusEnum.parse("mirroring"), updatedAt: startedAt })
+    .set({ status: "mirroring", updatedAt: startedAt })
     .where(eq(organizations.id, organization.id));
 
   await createMirrorJob({
@@ -437,7 +437,7 @@ export async function runOrganizationSync({
       await db
         .update(organizations)
         .set({
-          status: repoStatusEnum.parse("failed"),
+          status: "failed",
           updatedAt: new Date(),
           errorMessage: `${result.failed} ${result.failed === 1 ? "repository" : "repositories"} failed to sync.`,
         })
@@ -459,7 +459,7 @@ export async function runOrganizationSync({
     await db
       .update(organizations)
       .set({
-        status: repoStatusEnum.parse("mirrored"),
+        status: "mirrored",
         updatedAt: new Date(),
         lastMirrored: new Date(),
         errorMessage: null,
@@ -486,7 +486,7 @@ export async function runOrganizationSync({
     await db
       .update(organizations)
       .set({
-        status: repoStatusEnum.parse("failed"),
+        status: "failed",
         updatedAt: new Date(),
         errorMessage: message,
       })

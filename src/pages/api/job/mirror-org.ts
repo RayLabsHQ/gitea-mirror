@@ -3,7 +3,6 @@ import type { Octokit } from "@octokit/rest";
 import { createGitHubAppClient } from "@/lib/github-app-client";
 import { isGitHubAppCredential } from "@/lib/github-app-credentials";
 import type { Repository } from "@/lib/db/schema";
-import type { SourceRecord } from "@/lib/sources";
 import {
   decryptSourceToken,
   findSourceForRepository,
@@ -15,12 +14,10 @@ import { db, configs, organizations } from "@/lib/db";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { createGitHubClient, createPublicGitHubClient } from "@/lib/github";
 import { mirrorGitHubOrgToGitea } from "@/lib/gitea";
-import { repoStatusEnum } from "@/types/Repository";
 import { type MembershipRole } from "@/types/organizations";
 import { createSecureErrorResponse } from "@/lib/utils";
 import { processWithResilience } from "@/lib/utils/concurrency";
 import { runInBackground } from "@/lib/utils/background-task";
-import { v4 as uuidv4 } from "uuid";
 import { requireAuthenticatedUserId } from "@/lib/auth-guards";
 import { isBlockReason } from "@/lib/organization-block";
 
@@ -139,9 +136,6 @@ export const POST: APIRoute = async ({ request, locals }) => {
       // Using a lower concurrency for organizations since each org might contain many repos
       const CONCURRENCY_LIMIT = 2;
 
-      // Generate a batch ID to group related organizations
-      const batchId = uuidv4();
-
       // Process organizations in parallel with resilience to container restarts
       await processWithResilience(
         mirrorableOrgs,
@@ -149,7 +143,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
           // Prepare organization data
           const orgData = {
             ...org,
-            status: repoStatusEnum.parse("imported"),
+            status: "imported" as const,
             membershipRole: org.membershipRole as MembershipRole,
             lastMirrored: org.lastMirrored ?? undefined,
             errorMessage: org.errorMessage ?? undefined,
@@ -171,7 +165,6 @@ export const POST: APIRoute = async ({ request, locals }) => {
         {
           userId: config.userId || "",
           jobType: "mirror",
-          batchId,
           getItemId: (org) => org.id,
           getItemName: (org) => org.name,
           concurrencyLimit: CONCURRENCY_LIMIT,
@@ -200,7 +193,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       message: "Mirror job started.",
       organizations: mirrorableOrgs.map((org) => ({
         ...org,
-        status: repoStatusEnum.parse(org.status),
+        status: org.status,
         membershipRole: org.membershipRole as MembershipRole,
         lastMirrored: org.lastMirrored ?? undefined,
         errorMessage: org.errorMessage ?? undefined,

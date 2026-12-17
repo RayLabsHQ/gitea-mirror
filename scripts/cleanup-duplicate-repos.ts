@@ -8,7 +8,7 @@
  */
 
 import { db, repositories, mirrorJobs } from "@/lib/db";
-import { eq, and, desc } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 
 const isDryRun = process.argv.includes("--dry-run");
 const specificRepo = process.argv.find(arg => arg.startsWith("--repo-name="))?.split("=")[1];
@@ -48,7 +48,7 @@ async function findDuplicateRepositories() {
 
     // Find groups with duplicates
     const duplicateGroups = Array.from(repoGroups.entries())
-      .filter(([_, repos]) => repos.length > 1);
+      .filter(([, repos]) => repos.length > 1);
 
     if (duplicateGroups.length === 0) {
       console.log("✅ No duplicate repositories found");

@@ -6,8 +6,6 @@ import {
   membershipRoleEnum,
   type OrganizationsApiResponse,
 } from "@/types/organizations";
-import type { Organization } from "@/lib/db/schema";
-import { repoStatusEnum } from "@/types/Repository";
 import { jsonResponse, createSecureErrorResponse } from "@/lib/utils";
 import { requireAuthenticatedUserId } from "@/lib/auth-guards";
 
@@ -32,12 +30,6 @@ export const GET: APIRoute = async ({ request, locals }) => {
         status: 404,
       });
     }
-
-    const githubConfig = config.githubConfig as {
-      mirrorStarred: boolean;
-      skipForks: boolean;
-      privateRepositories: boolean;
-    };
 
     const rawOrgs = await db
       .select()
@@ -66,9 +58,9 @@ export const GET: APIRoute = async ({ request, locals }) => {
           baseConditions.push(eq(repositories.sourceId, org.sourceId));
         }
 
-        if (!githubConfig.mirrorStarred) {
-          baseConditions.push(eq(repositories.isStarred, false));
-        }
+        // Starred repositories are placed with the other starred ones, not
+        // under their owner, so they never count toward an organization.
+        baseConditions.push(eq(repositories.isStarred, false));
 
         // Get actual total count (without user config filters)
         const [totalCount] = await db
@@ -106,7 +98,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
 
         return {
           ...org,
-          status: repoStatusEnum.parse(org.status),
+          status: org.status,
           membershipRole: membershipRoleEnum.parse(org.membershipRole),
           lastMirrored: org.lastMirrored ?? undefined,
           errorMessage: org.errorMessage ?? undefined,

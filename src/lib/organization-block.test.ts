@@ -40,7 +40,7 @@ if (isolated) {
   mock.module("@/lib/db", () => ({ ...schema, db }));
 }
 
-async function insertOrganization(name: string, status: string, errorMessage: string | null) {
+async function insertOrganization(name: string, status: typeof schema.organizations.$inferInsert["status"], errorMessage: string | null) {
   await db.insert(schema.organizations).values({
     id: `org-${name}`,
     userId: "u1",

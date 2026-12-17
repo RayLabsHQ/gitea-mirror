@@ -186,7 +186,7 @@ export async function processWithRetry<T, R>(
           if (isShuttingDown()) {
             throw new Error('Processing interrupted by application shutdown');
           }
-        } catch (importError) {
+        } catch {
           // Ignore import errors during testing
         }
 
@@ -284,7 +284,7 @@ export async function processWithResilience<T, R>(
     onProgress?: (completed: number, total: number, result?: R) => void;
     onRetry?: (item: T, error: Error, attempt: number) => void;
     userId: string; // Required for creating mirror jobs
-    jobType: "mirror" | "sync" | "retry";
+    jobType: "mirror" | "sync";
     getItemId: (item: T) => string; // Required function to get a unique ID for each item
     getItemName: (item: T) => string; // Required function to get a display name for each item
     checkpointInterval?: number;
@@ -320,7 +320,7 @@ export async function processWithResilience<T, R>(
     registerActiveJob = shutdownManager.registerActiveJob;
     unregisterActiveJob = shutdownManager.unregisterActiveJob;
     isShuttingDown = shutdownManager.isShuttingDown;
-  } catch (importError) {
+  } catch {
     // Use fallback functions during testing
     console.log('Using fallback shutdown manager functions (testing mode)');
   }

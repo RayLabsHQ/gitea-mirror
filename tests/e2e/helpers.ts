@@ -580,7 +580,7 @@ export async function saveConfig(
       privateRepositories: false,
       mirrorStarred: true,
     },
-    giteaConfig: { ...giteaConfigDefaults, ...(overrides.giteaConfig || {}) },
+    giteaConfig: { ...giteaConfigDefaults, ...overrides.giteaConfig },
     scheduleConfig: {
       enabled: false,
       interval: 3600,
@@ -596,14 +596,14 @@ export async function saveConfig(
       mirrorReleases: false,
       mirrorLFS: false,
       mirrorMetadata: false,
-      ...(overrides.mirrorOptions || {}),
+      ...overrides.mirrorOptions,
       metadataComponents: {
         issues: false,
         pullRequests: false,
         labels: false,
         milestones: false,
         wiki: false,
-        ...(overrides.mirrorOptions?.metadataComponents || {}),
+        ...overrides.mirrorOptions?.metadataComponents,
       },
     },
     advancedOptions: {

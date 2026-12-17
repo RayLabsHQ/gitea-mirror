@@ -17,6 +17,7 @@
 import { and, eq, inArray, ne, notInArray, or } from "drizzle-orm";
 import { db, repositories } from "@/lib/db";
 import type { Config } from "@/types/config";
+import type { RepoStatus } from "@/types/Repository";
 import { createMirrorJob } from "@/lib/helpers";
 import { httpPatch } from "@/lib/http-client";
 import { getGiteaRepoInfo } from "@/lib/gitea-enhanced";
@@ -148,7 +149,7 @@ export async function lockMirrorOfPrivateSource({
 }
 
 /** Statuses whose mirror a sync checks: the scheduled sync picks these up, or a job is running. */
-const SYNCED_STATUSES = ["mirrored", "synced", "failed", "pending", "mirroring", "syncing"];
+const SYNCED_STATUSES: RepoStatus[] = ["mirrored", "synced", "failed", "mirroring", "syncing"];
 
 /**
  * A sync makes a public mirror of a private repository private before it

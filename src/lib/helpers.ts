@@ -36,7 +36,7 @@ export async function createMirrorJob({
   details?: string;
   message: string;
   status: ActivityStatus;
-  jobType?: "mirror" | "sync" | "retry";
+  jobType?: "mirror" | "sync";
   batchId?: string;
   totalItems?: number;
   itemIds?: string[];
@@ -47,7 +47,7 @@ export async function createMirrorJob({
   const jobId = uuidv4();
   const currentTimestamp = new Date();
 
-  const job = {
+  const job: typeof mirrorJobs.$inferInsert = {
     id: jobId,
     userId,
     repositoryId,

@@ -233,7 +233,7 @@ function mergeSetting(
 ): unknown {
   if (isPlainObject(incoming) && (current == null || isPlainObject(current))) {
     const shape = objectShape(schema);
-    const out: Record<string, unknown> = { ...((current as Record<string, unknown>) ?? {}) };
+    const out: Record<string, unknown> = { ...(current as Record<string, unknown>) };
     for (const [key, value] of Object.entries(incoming)) {
       const childPath = `${path}.${key}`;
       if (UNSAFE_KEYS.has(key)) {

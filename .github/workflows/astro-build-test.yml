@@ -46,6 +46,12 @@ jobs:
           fi
           bun install
 
+      - name: Lint
+        run: bun run lint
+
+      - name: Type check
+        run: bun run typecheck
+
       - name: Run tests
         run: bun test --coverage
       

@@ -14,9 +14,9 @@ describe("normalizeOidcProviderConfig", () => {
       userInfoEndpoint: "https://auth.example.com/userinfo",
       scopes: ["openid", "email"],
       pkce: false,
-    }, async () => {
+    }, (async () => {
       throw new Error("fetch should not be called when endpoints are provided");
-    });
+    }) as unknown as typeof fetch);
 
     expect(result.oidcConfig.authorizationEndpoint).toBe("https://auth.example.com/auth");
     expect(result.oidcConfig.tokenEndpoint).toBe("https://auth.example.com/token");
@@ -40,7 +40,7 @@ describe("normalizeOidcProviderConfig", () => {
     const result = await normalizeOidcProviderConfig(issuer, {
       clientId: "client",
       clientSecret: "secret",
-    }, fetchMock);
+    }, fetchMock as unknown as typeof fetch);
 
     expect(result.oidcConfig.authorizationEndpoint).toBe("https://auth.example.com/auth");
     expect(result.oidcConfig.tokenEndpoint).toBe("https://auth.example.com/token");
@@ -53,13 +53,13 @@ describe("normalizeOidcProviderConfig", () => {
   it("preserves trailing slash issuers when building discovery endpoints", async () => {
     const trailingIssuer = "https://auth.example.com/application/o/example/";
     const requestedUrls: string[] = [];
-    const fetchMock: typeof fetch = async (url) => {
-      requestedUrls.push(typeof url === "string" ? url : url.url);
+    const fetchMock = (async (url: RequestInfo | URL) => {
+      requestedUrls.push(typeof url === "string" ? url : (url as Request).url);
       return new Response(JSON.stringify({
         authorization_endpoint: "https://auth.example.com/application/o/example/auth",
         token_endpoint: "https://auth.example.com/application/o/example/token",
       }));
-    };
+    }) as unknown as typeof fetch;
 
     const result = await normalizeOidcProviderConfig(trailingIssuer, {}, fetchMock);
 

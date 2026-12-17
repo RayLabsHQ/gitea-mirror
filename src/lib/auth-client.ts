@@ -28,7 +28,7 @@ export const authClient = createAuthClient({
       try {
         // Validate URL format and preserve optional base path
         return normalizeAuthBaseUrl(url);
-      } catch (e) {
+      } catch {
         console.warn(`Invalid PUBLIC_BETTER_AUTH_URL: ${url}, falling back to default`);
       }
     }

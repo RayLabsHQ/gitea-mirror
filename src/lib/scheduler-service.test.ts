@@ -1,4 +1,4 @@
-import { describe, test, expect, mock, beforeEach } from "bun:test";
+import { describe, test, expect, mock, beforeEach, afterEach } from "bun:test";
 import { repoStatusEnum } from "@/types/Repository";
 import {
   clearAllRateLimits,
@@ -266,7 +266,7 @@ const mockCreateSourceProviderFromSource = mock(() => ({
 }));
 // The "New repository discovered" notification is fire-and-forget; the child
 // suite only asserts that discovery hands the imported repositories over.
-const mockTriggerNewRepositoriesNotification = mock(async () => {});
+const mockTriggerNewRepositoriesNotification = mock(async (_params: Record<string, unknown>) => {});
 
 // A where() result that can also be awaited after .limit(n), as the boot
 // auto-start's "already mirrored?" check does.
@@ -511,6 +511,12 @@ describe.skipIf(!isChild)("Scheduler public-only sources (WP4)", () => {
     mockListOrganizationRepositories.mockClear();
     mockCreateSourceProviderFromSource.mockClear();
     mockTriggerNewRepositoriesNotification.mockClear();
+  });
+
+  afterEach(() => {
+    console.log = originalConsoleLog;
+    console.debug = originalConsoleDebug;
+    console.error = originalConsoleError;
   });
 
   test("a destination-only config runs the scheduled sync instead of skipping it", async () => {

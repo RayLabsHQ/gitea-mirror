@@ -103,16 +103,14 @@ const rows = await db.select().from(repositories).where(eq(repositories.userId, 
 - A test that needs a real database opens an in-memory SQLite and applies `drizzle/*.sql` itself.
 - Run the whole suite before pushing. CI runs the files in a different order than your machine.
 
-## Type checking
-
-TypeScript 7 rejects the `baseUrl` in `tsconfig.json`, so `bunx tsc --noEmit` stops with TS5102. Check with a copy that drops it:
+## Type checking and lint
 
 ```bash
-sed '/"baseUrl"/d' tsconfig.json > tsconfig.typecheck.json
-bunx tsc --noEmit -p tsconfig.typecheck.json
+bun run typecheck
+bun run lint
 ```
 
-`main` has existing errors, so compare your branch against it rather than expecting zero. CI does not type check.
+CI runs both. The code has no type errors or lint warnings, so anything they report is new. Lint rules live in `.oxlintrc.json`.
 
 ## Common problems
 

@@ -322,24 +322,6 @@ export class RateLimitManager {
   }
 
   /**
-   * Get human-readable status message
-   */
-  private static getStatusMessage(info: RateLimitInfo): string {
-    const percentage = Math.round((info.remaining / info.limit) * 100);
-    
-    switch (info.status) {
-      case "exceeded":
-        return `API rate limit exceeded. Resets at ${formatLogTime(info.reset)}.`;
-      case "limited":
-        return `API rate limit critical: Only ${info.remaining} requests remaining (${percentage}%). Pausing operations...`;
-      case "warning":
-        return `API rate limit warning: ${info.remaining} requests remaining (${percentage}%).`;
-      default:
-        return `API rate limit healthy: ${info.remaining}/${info.limit} requests remaining.`;
-    }
-  }
-
-  /**
    * Smart retry with exponential backoff for rate-limited requests
    */
   static async retryWithBackoff<T>(

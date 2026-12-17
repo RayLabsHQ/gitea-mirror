@@ -22,10 +22,9 @@ interface SidebarProps {
   isOpen: boolean;
   isCollapsed?: boolean;
   onClose: () => void;
-  onToggleCollapse?: () => void;
 }
 
-export function Sidebar({ className, onNavigate, isOpen, isCollapsed = false, onClose, onToggleCollapse }: SidebarProps) {
+export function Sidebar({ className, onNavigate, isOpen, isCollapsed = false, onClose }: SidebarProps) {
   const t = useTranslations("nav");
   const tTheme = useTranslations("theme");
   const [currentPath, setCurrentPath] = useState<string>("");

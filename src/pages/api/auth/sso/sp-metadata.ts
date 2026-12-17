@@ -7,7 +7,6 @@ export async function GET(context: APIContext) {
   try {
     const url = new URL(context.request.url);
     const providerId = url.searchParams.get("providerId");
-    const format = url.searchParams.get("format") || "xml";
 
     if (!providerId) {
       return new Response(
@@ -23,7 +22,6 @@ export async function GET(context: APIContext) {
     const response = await auth.api.spMetadata({
       query: {
         providerId,
-        format,
       },
     });
 
@@ -38,26 +36,15 @@ export async function GET(context: APIContext) {
       );
     }
 
-    // Return the metadata in the requested format
-    if (format === "xml") {
-      const metadataXML = await response.text();
-      return new Response(metadataXML, {
-        status: 200,
-        headers: { 
-          "Content-Type": "application/samlmetadata+xml",
-          "Cache-Control": "public, max-age=86400", // Cache for 24 hours
-        },
-      });
-    } else {
-      const metadataJSON = await response.json();
-      return new Response(JSON.stringify(metadataJSON), {
-        status: 200,
-        headers: { 
-          "Content-Type": "application/json",
-          "Cache-Control": "public, max-age=86400",
-        },
-      });
-    }
+    // Better Auth only returns the metadata as XML.
+    const metadataXML = await response.text();
+    return new Response(metadataXML, {
+      status: 200,
+      headers: {
+        "Content-Type": "application/samlmetadata+xml",
+        "Cache-Control": "public, max-age=86400", // Cache for 24 hours
+      },
+    });
   } catch (error) {
     return createSecureErrorResponse(error, "SP metadata");
   }

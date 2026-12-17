@@ -1,7 +1,6 @@
 import { describe, test, expect, mock, beforeEach, afterEach } from "bun:test";
 import { getOrCreateGiteaOrg } from "./gitea";
 import type { Config } from "./db/schema";
-import { createMirrorJob } from "./helpers";
 import { createMockResponse, mockFetch } from "@/tests/mock-fetch";
 
 // Mock the helpers module
@@ -13,11 +12,9 @@ mock.module("@/lib/helpers", () => {
 
 describe.skip("Gitea Organization Creation Error Handling", () => {
   let originalFetch: typeof global.fetch;
-  let mockCreateMirrorJob: any;
 
   beforeEach(() => {
     originalFetch = global.fetch;
-    mockCreateMirrorJob = mock(() => Promise.resolve("job-id"));
   });
 
   afterEach(() => {
@@ -51,7 +48,7 @@ describe.skip("Gitea Organization Creation Error Handling", () => {
         return createMockResponse(null, { ok: false, status: 404 });
       });
 
-      const config: Partial<Config> = {
+      const config = {
         userId: "user-123",
         giteaConfig: {
           url: "https://gitea.url.com",
@@ -64,7 +61,7 @@ describe.skip("Gitea Organization Creation Error Handling", () => {
           privateRepositories: false,
           mirrorStarred: true
         }
-      };
+      } as unknown as Partial<Config>;
 
       try {
         await getOrCreateGiteaOrg({
@@ -114,7 +111,7 @@ describe.skip("Gitea Organization Creation Error Handling", () => {
         return createMockResponse(null, { ok: false, status: 404 });
       });
 
-      const config: Partial<Config> = {
+      const config = {
         userId: "user-123",
         giteaConfig: {
           url: "https://gitea.url.com",
@@ -128,7 +125,7 @@ describe.skip("Gitea Organization Creation Error Handling", () => {
           privateRepositories: false,
           mirrorStarred: true
         }
-      };
+      } as unknown as Partial<Config>;
 
       // The enhanced version retries and eventually succeeds
       const orgId = await getOrCreateGiteaOrg({
@@ -180,7 +177,7 @@ describe.skip("Gitea Organization Creation Error Handling", () => {
         return createMockResponse(null, { ok: false, status: 404 });
       });
 
-      const config: Partial<Config> = {
+      const config = {
         userId: "user-123",
         giteaConfig: {
           url: "https://gitea.url.com",
@@ -193,7 +190,7 @@ describe.skip("Gitea Organization Creation Error Handling", () => {
           privateRepositories: false,
           mirrorStarred: true
         }
-      };
+      } as unknown as Partial<Config>;
 
       // Now we expect this to succeed because it will retry and find the org
       const result = await getOrCreateGiteaOrg({
@@ -235,7 +232,7 @@ describe.skip("Gitea Organization Creation Error Handling", () => {
         return createMockResponse(null, { ok: false, status: 404 });
       });
 
-      const config: Partial<Config> = {
+      const config = {
         userId: "user-123",
         giteaConfig: {
           url: "https://gitea.url.com",
@@ -249,7 +246,7 @@ describe.skip("Gitea Organization Creation Error Handling", () => {
           privateRepositories: false,
           mirrorStarred: true
         }
-      };
+      } as unknown as Partial<Config>;
 
       try {
         await getOrCreateGiteaOrg({

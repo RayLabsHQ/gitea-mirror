@@ -14,6 +14,7 @@ import { drizzle } from "drizzle-orm/bun-sqlite";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { runsIsolated } from "@/tests/isolated";
+import type { NotificationConfig } from "@/lib/db/schema";
 
 const isChild = runsIsolated(import.meta.path);
 
@@ -142,7 +143,7 @@ function seed(): void {
         notifyOnNewStarredRepo: true,
         ntfy: { url: "https://ntfy.example.com", topic: "mirror", token: stored.ntfy, priority: "default" },
         webhook: { url: "https://hooks.example.com", secret: stored.webhook },
-      },
+      } as NotificationConfig,
       createdAt: new Date(),
       updatedAt: new Date(),
     })

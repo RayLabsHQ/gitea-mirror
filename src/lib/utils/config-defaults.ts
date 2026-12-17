@@ -155,8 +155,9 @@ export async function createDefaultConfig({ userId, envOverrides = {} }: Default
     updatedAt: new Date(),
   };
 
-  // Insert the default config
-  await db.insert(configs).values(defaultConfig);
+  // Insert the default config. The JSON columns are typed with every
+  // setting, but a new config stores only the ones above.
+  await db.insert(configs).values(defaultConfig as unknown as typeof configs.$inferInsert);
 
   return defaultConfig;
 }

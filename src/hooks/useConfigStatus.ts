@@ -245,7 +245,8 @@ export function useConfigStatus(): ConfigStatus {
 export function invalidateConfigCache() {
   configCache = { data: null, timestamp: 0, userId: null };
   inFlightRequest = null;
-  for (const refresh of [...cacheSubscribers]) {
+  // A copy, since a refresh can subscribe or unsubscribe while this loops.
+  for (const refresh of Array.from(cacheSubscribers)) {
     refresh();
   }
 }

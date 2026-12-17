@@ -1,9 +1,16 @@
-import { describe, test, expect, mock } from "bun:test";
+import { describe, test, expect } from "bun:test";
 import type { Config } from "./db/schema";
+
+// The payload helpers below read a partial giteaConfig and a mirrorOptions
+// block, which Config no longer has.
+type LfsTestConfig = {
+  giteaConfig?: Partial<Config["giteaConfig"]>;
+  mirrorOptions?: { mirrorLFS?: boolean };
+};
 
 describe("Git LFS Support", () => {
   test("should include LFS flag when configured", () => {
-    const config: Partial<Config> = {
+    const config: LfsTestConfig = {
       giteaConfig: {
         url: "https://gitea.example.com",
         token: "test-token",
@@ -16,7 +23,7 @@ describe("Git LFS Support", () => {
     };
 
     // Mock the payload that would be sent to Gitea API
-    const createMirrorPayload = (config: Partial<Config>, repoUrl: string) => {
+    const createMirrorPayload = (config: LfsTestConfig, repoUrl: string) => {
       const payload: any = {
         clone_addr: repoUrl,
         mirror: true,
@@ -38,7 +45,7 @@ describe("Git LFS Support", () => {
   });
 
   test("should not include LFS flag when not configured", () => {
-    const config: Partial<Config> = {
+    const config: LfsTestConfig = {
       giteaConfig: {
         url: "https://gitea.example.com",
         token: "test-token",
@@ -50,7 +57,7 @@ describe("Git LFS Support", () => {
       },
     };
 
-    const createMirrorPayload = (config: Partial<Config>, repoUrl: string) => {
+    const createMirrorPayload = (config: LfsTestConfig, repoUrl: string) => {
       const payload: any = {
         clone_addr: repoUrl,
         mirror: true,
@@ -71,7 +78,7 @@ describe("Git LFS Support", () => {
 
   test("should handle LFS with either giteaConfig or mirrorOptions", () => {
     // Test with only giteaConfig.lfs
-    const config1: Partial<Config> = {
+    const config1: LfsTestConfig = {
       giteaConfig: {
         url: "https://gitea.example.com",
         token: "test-token",
@@ -81,13 +88,13 @@ describe("Git LFS Support", () => {
     };
 
     // Test with only mirrorOptions.mirrorLFS
-    const config2: Partial<Config> = {
+    const config2: LfsTestConfig = {
       mirrorOptions: {
         mirrorLFS: true,
       },
     };
 
-    const createMirrorPayload = (config: Partial<Config>, repoUrl: string) => {
+    const createMirrorPayload = (config: LfsTestConfig, repoUrl: string) => {
       const payload: any = {
         clone_addr: repoUrl,
         mirror: true,

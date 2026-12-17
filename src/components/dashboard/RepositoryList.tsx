@@ -3,7 +3,6 @@ import { SourceIcon, repositorySourceInfo } from "@/components/source/SourceIcon
 import { DestinationIcon, destinationInfo } from "@/components/destination/DestinationIcon";
 import { Button } from "@/components/ui/button";
 import { GitFork } from "lucide-react";
-import { SiGithub } from "react-icons/si";
 import type { Repository } from "@/lib/db/schema";
 import { repositoryDestinationLink } from "@/lib/gitea-url";
 import { useGiteaConfig } from "@/hooks/useGiteaConfig";

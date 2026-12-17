@@ -2,7 +2,7 @@ import React from "react";
 import { useTranslations } from "use-intl";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Star, Globe, Lock, Shield, Info, MonitorCog } from "lucide-react";
+import { Star, Globe, Lock, Shield, Info } from "lucide-react";
 import {
   Tooltip,
   TooltipContent,
@@ -39,7 +39,6 @@ interface OrganizationConfigurationProps {
   destinationOrg?: string;
   starredReposOrg?: string;
   starredReposMode?: StarredReposMode;
-  personalReposOrg?: string;
   ownReposInOrg?: boolean;
   /** The source account and the destination account, for the examples. */
   sourceUsername?: string;
@@ -49,7 +48,6 @@ interface OrganizationConfigurationProps {
   onOwnReposInOrgChange: (value: boolean) => void;
   onStarredReposOrgChange: (org: string) => void;
   onStarredReposModeChange: (mode: StarredReposMode) => void;
-  onPersonalReposOrgChange: (org: string) => void;
   onVisibilityChange: (visibility: GiteaOrgVisibility) => void;
 }
 
@@ -64,7 +62,6 @@ export const OrganizationConfiguration: React.FC<OrganizationConfigurationProps>
   destinationOrg,
   starredReposOrg,
   starredReposMode,
-  personalReposOrg,
   ownReposInOrg,
   sourceUsername,
   destinationUsername,
@@ -73,7 +70,6 @@ export const OrganizationConfiguration: React.FC<OrganizationConfigurationProps>
   onOwnReposInOrgChange,
   onStarredReposOrgChange,
   onStarredReposModeChange,
-  onPersonalReposOrgChange,
   onVisibilityChange,
 }) => {
   const t = useTranslations("config.orgConfig");

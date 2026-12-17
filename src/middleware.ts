@@ -100,7 +100,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
       context.locals.user = null;
       context.locals.session = null;
     }
-  } catch (error) {
+  } catch {
     // If there's an error getting the session, set to null
     context.locals.user = null;
     context.locals.session = null;
@@ -330,10 +330,8 @@ export const onRequest = defineMiddleware(async (context, next) => {
   // every return path (basePath rewrite, non-HTML responses, etc.)
   // carries the cookie. The body-rewrite branch further down clones
   // `response.headers`, so anything appended here survives the clone.
-  if (pendingSetCookies.length > 0) {
-    for (const cookie of pendingSetCookies) {
-      response.headers.append("set-cookie", cookie);
-    }
+  for (const cookie of pendingSetCookies) {
+    response.headers.append("set-cookie", cookie);
   }
 
   if (basePath === "/") {

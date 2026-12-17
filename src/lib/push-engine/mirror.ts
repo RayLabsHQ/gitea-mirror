@@ -18,7 +18,6 @@ import {
 } from "@/lib/source-providers";
 import type { SourceRecord } from "@/lib/sources";
 import {
-  decryptSourceToken,
   findSourceForRepository,
   listSources,
   sourceAccessToken,

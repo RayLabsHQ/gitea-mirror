@@ -940,7 +940,7 @@ const routes: Route[] = [
     GIT_CLONE_BASE_URL = body.url.replace(/\/$/, "");
 
     // Update clone_url on all existing repos
-    for (const [key, rd] of store.repos.entries()) {
+    for (const rd of store.repos.values()) {
       const owner = rd.repo.owner.login;
       const name = rd.repo.name;
       rd.repo.clone_url = `${GIT_CLONE_BASE_URL}/${owner}/${name}.git`;
@@ -1229,7 +1229,7 @@ const server = http.createServer(async (req, res) => {
     if (result.raw) {
       res.writeHead(result.status, {
         "Content-Length": String(result.raw.length),
-        ...(result.headers || {}),
+        ...result.headers,
       });
       res.end(result.raw);
       return;
@@ -1237,7 +1237,7 @@ const server = http.createServer(async (req, res) => {
 
     const headers: Record<string, string> = {
       "Content-Type": "application/json",
-      ...(result.headers || {}),
+      ...result.headers,
     };
 
     // Add link header for pagination (simplified)

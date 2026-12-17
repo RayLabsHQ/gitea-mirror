@@ -25,7 +25,7 @@ async function request(method: "GET" | "POST"): Promise<WhatsNew | null> {
   const response = await fetch(withBase("/api/whats-new"), {
     method,
     headers: { "Content-Type": "application/json" },
-    body: method === "POST" ? "{}" : undefined,
+    ...(method === "POST" ? { body: "{}" } : {}),
   });
   if (!response.ok) return null;
   return method === "GET" ? ((await response.json()) as WhatsNew) : null;

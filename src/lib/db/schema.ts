@@ -428,7 +428,7 @@ export const repositorySchema = z.object({
   destinationProvider: z.string().optional(),
   destinationUrl: z.string().optional(),
   organization: z.string().optional().nullable(),
-  mirroredLocation: z.string().default(""),
+  mirroredLocation: z.string().nullable().default(""),
   isPrivate: z.boolean().default(false),
   isForked: z.boolean().default(false),
   forkedFrom: z.string().optional().nullable(),
@@ -504,12 +504,12 @@ export const mirrorJobSchema = z.object({
     .default("imported"),
   message: z.string(),
   timestamp: z.coerce.date(),
-  jobType: z.enum(["mirror", "cleanup", "import"]).default("mirror"),
+  jobType: z.enum(["mirror", "sync", "cleanup", "import"]).default("mirror"),
   batchId: z.string().optional().nullable(),
   totalItems: z.number().optional().nullable(),
-  completedItems: z.number().default(0),
+  completedItems: z.number().nullable().default(0),
   itemIds: z.array(z.string()).optional().nullable(),
-  completedItemIds: z.array(z.string()).default([]),
+  completedItemIds: z.array(z.string()).nullable().default([]),
   inProgress: z.boolean().default(false),
   startedAt: z.coerce.date().optional().nullable(),
   completedAt: z.coerce.date().optional().nullable(),
@@ -556,9 +556,9 @@ export const organizationSchema = z.object({
   lastMirrored: z.coerce.date().optional().nullable(),
   errorMessage: z.string().optional().nullable(),
   repositoryCount: z.number().default(0),
-  publicRepositoryCount: z.number().optional(),
-  privateRepositoryCount: z.number().optional(),
-  forkRepositoryCount: z.number().optional(),
+  publicRepositoryCount: z.number().optional().nullable(),
+  privateRepositoryCount: z.number().optional().nullable(),
+  forkRepositoryCount: z.number().optional().nullable(),
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
 });
@@ -724,6 +724,12 @@ export const sources = sqliteTable("sources", {
   uniqueIndex("uniq_sources_user_provider_url_username").on(table.userId, table.provider, table.url, table.username),
 ]);
 
+// The text columns below hold the values these schemas allow; typing them
+// here keeps rows read from the database assignable to the schema types.
+type RepositoryValues = z.infer<typeof repositorySchema>;
+type MirrorJobValues = z.infer<typeof mirrorJobSchema>;
+type OrganizationValues = z.infer<typeof organizationSchema>;
+
 export const repositories = sqliteTable("repositories", {
   id: text("id").primaryKey(),
   userId: text("user_id")
@@ -814,9 +820,9 @@ export const repositories = sqliteTable("repositories", {
   language: text("language"),
   description: text("description"),
   defaultBranch: text("default_branch").notNull(),
-  visibility: text("visibility").notNull().default("public"),
+  visibility: text("visibility").$type<RepositoryValues["visibility"]>().notNull().default("public"),
 
-  status: text("status").notNull().default("imported"),
+  status: text("status").$type<RepositoryValues["status"]>().notNull().default("imported"),
   lastMirrored: integer("last_mirrored", { mode: "timestamp" }),
   // When repository cleanup first found the source gone; cleared when it is
   // seen again. The cleanup wait counts from here (#549).
@@ -889,14 +895,14 @@ export const mirrorJobs = sqliteTable("mirror_jobs", {
   organizationId: text("organization_id"),
   organizationName: text("organization_name"),
   details: text("details"),
-  status: text("status").notNull().default("imported"),
+  status: text("status").$type<MirrorJobValues["status"]>().notNull().default("imported"),
   message: text("message").notNull(),
   timestamp: integer("timestamp", { mode: "timestamp" })
     .notNull()
     .default(sql`(unixepoch())`),
 
   // Job resilience fields
-  jobType: text("job_type").notNull().default("mirror"),
+  jobType: text("job_type").$type<MirrorJobValues["jobType"]>().notNull().default("mirror"),
   batchId: text("batch_id"),
   totalItems: integer("total_items"),
   completedItems: integer("completed_items").default(0),
@@ -947,12 +953,12 @@ export const organizations = sqliteTable("organizations", {
   // same as source_id, which names the connected source.
   sourceOrgId: text("source_org_id"),
 
-  membershipRole: text("membership_role").notNull().default("member"),
+  membershipRole: text("membership_role").$type<OrganizationValues["membershipRole"]>().notNull().default("member"),
 
   // "user" for a user account added to mirror the repositories it owns
   // (#644). It lists and mirrors like an organization; only the listing call
   // and the label differ.
-  kind: text("kind").notNull().default("organization"),
+  kind: text("kind").$type<OrganizationValues["kind"]>().notNull().default("organization"),
 
   isIncluded: integer("is_included", { mode: "boolean" })
     .notNull()
@@ -964,7 +970,7 @@ export const organizations = sqliteTable("organizations", {
   // global config; repository-level overrides win over these.
   mirrorOverrides: text("mirror_overrides", { mode: "json" }).$type<MirrorOverrides>(),
 
-  status: text("status").notNull().default("imported"),
+  status: text("status").$type<OrganizationValues["status"]>().notNull().default("imported"),
   lastMirrored: integer("last_mirrored", { mode: "timestamp" }),
   errorMessage: text("error_message"),
 

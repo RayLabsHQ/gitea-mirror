@@ -122,11 +122,14 @@ export function Organization() {
 
   // Create a stable callback using useCallback
   const handleNewMessage = useCallback((data: MirrorJob) => {
-    if (data.organizationId) {
+    // A "warning" entry is an activity alert, never an organization status.
+    if (data.organizationId && data.status !== "warning") {
+      // Events about an organization carry one of its statuses.
+      const status = data.status as Organization["status"];
       setOrganizations((prevOrgs) =>
         prevOrgs.map((org) =>
           org.id === data.organizationId
-            ? { ...org, status: data.status, details: data.details }
+            ? { ...org, status, details: data.details }
             : org
         )
       );
@@ -498,7 +501,7 @@ export function Organization() {
       setIsDialogOpen(false);
       setDuplicateOrgCandidate(null);
       setIsDuplicateOrgDialogOpen(false);
-    } catch (error) {
+    } catch {
       // Error already surfaced via toast
     } finally {
       setIsProcessingDuplicateOrg(false);
