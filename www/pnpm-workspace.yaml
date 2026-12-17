@@ -1,0 +1,4 @@
+overrides:
+  # svgo's css-select still asks for css-what 7, which has three advisories
+  # fixed in 8.1.0.
+  css-what: ^8.1.0
