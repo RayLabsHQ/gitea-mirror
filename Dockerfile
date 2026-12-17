@@ -26,18 +26,19 @@ COPY package.json ./
 COPY bun.lock* ./
 RUN bun install --production --omit=peer --frozen-lockfile
 # astro brings its build toolchain along as dependencies: vite with rolldown,
-# esbuild and lightningcss, the React plugin's babel, tailwind, svgo and the
-# .astro compiler. The server never imports them, so they go, together with
-# type definitions and the musl builds of native packages (the runtime below
-# is glibc). This runs here, before the runner copies node_modules: deleting
-# them in a later layer would leave them in the image.
+# esbuild and lightningcss, the React plugin's babel, tailwind, svgo with the
+# CSS selector packages only it uses, and the .astro compiler. The server never
+# imports them, so they go, together with type definitions and the musl builds
+# of native packages (the runtime below is glibc). This runs here, before the
+# runner copies node_modules: deleting them in a later layer would leave them
+# in the image.
 RUN rm -rf node_modules/vite node_modules/rollup node_modules/@rollup \
   node_modules/rolldown node_modules/@rolldown \
   node_modules/esbuild node_modules/@esbuild \
   node_modules/lightningcss node_modules/lightningcss-* \
   node_modules/@babel node_modules/caniuse-lite \
   node_modules/tailwindcss node_modules/@tailwindcss \
-  node_modules/svgo \
+  node_modules/svgo node_modules/css-select node_modules/css-what \
   node_modules/@astrojs/compiler-binding node_modules/@astrojs/compiler-binding-* \
   node_modules/@astrojs/compiler-rs \
   node_modules/@types \
