@@ -1,4 +1,4 @@
-import { describe, test, expect, mock, beforeEach } from "bun:test";
+import { describe, test, expect, mock, beforeEach, afterEach } from "bun:test";
 import { repoStatusEnum } from "@/types/Repository";
 import {
   clearAllRateLimits,
@@ -511,6 +511,12 @@ describe.skipIf(!isChild)("Scheduler public-only sources (WP4)", () => {
     mockListOrganizationRepositories.mockClear();
     mockCreateSourceProviderFromSource.mockClear();
     mockTriggerNewRepositoriesNotification.mockClear();
+  });
+
+  afterEach(() => {
+    console.log = originalConsoleLog;
+    console.debug = originalConsoleDebug;
+    console.error = originalConsoleError;
   });
 
   test("a destination-only config runs the scheduled sync instead of skipping it", async () => {

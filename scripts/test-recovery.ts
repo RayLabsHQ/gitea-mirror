@@ -161,7 +161,7 @@ async function checkTestJobStates() {
 async function cleanupTestJobs() {
   console.log('Cleaning up test jobs...');
   
-  const result = await db
+  await db
     .delete(mirrorJobs)
     .where(eq(mirrorJobs.userId, TEST_USER_ID));
 

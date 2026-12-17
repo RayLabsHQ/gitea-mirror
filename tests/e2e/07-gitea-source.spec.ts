@@ -282,7 +282,7 @@ test.describe("E2E: Gitea or Forgejo source", () => {
   });
 
   test("Step 4b: the pull request from the deleted fork arrives with its changed files", async () => {
-    const pull = (await issues()).find((i: any) => /^\[PR #4\]/.test(i.title));
+    const pull = (await issues()).find((i: any) => i.title.startsWith('[PR #4]'));
     expect(pull, "the issue for pull request 4").toBeTruthy();
     expect(pull.body).toContain("### 📝 Commits (1)");
     expect(pull.body).toContain("Add notes from a fork");

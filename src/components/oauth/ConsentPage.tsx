@@ -25,13 +25,6 @@ interface OAuthApplication {
   type: string;
 }
 
-interface ConsentRequest {
-  clientId: string;
-  scope: string;
-  state?: string;
-  redirectUri?: string;
-}
-
 export default function ConsentPage({ locale, messages }: { locale: Locale; messages: Messages }) {
   return (
     <I18nProvider locale={locale} messages={messages}>

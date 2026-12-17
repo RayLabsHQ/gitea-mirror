@@ -16,7 +16,6 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from '../ui/dialog';
 import { apiRequest, cn, formatDate, showErrorToast } from '@/lib/utils';
 import { readPageCache, writePageCache } from '@/lib/page-cache';
@@ -94,7 +93,7 @@ export function ActivityLog() {
   const t = useTranslations('activity');
   const tCommon = useTranslations('common');
   const { user } = useAuth();
-  const { registerRefreshCallback, isLiveEnabled } = useLiveRefresh();
+  const { registerRefreshCallback } = useLiveRefresh();
   const { isFullyConfigured } = useConfigStatus();
   const { navigationKey } = useNavigation();
 
@@ -308,7 +307,7 @@ export function ActivityLog() {
     ];
 
     const escape = (v: string | null | undefined) =>
-      v && /[,\"\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v ?? '';
+      v && /[,"\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v ?? '';
 
     const csv = [
       headers.join(','),

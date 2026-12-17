@@ -103,13 +103,14 @@ const rows = await db.select().from(repositories).where(eq(repositories.userId, 
 - A test that needs a real database opens an in-memory SQLite and applies `drizzle/*.sql` itself.
 - Run the whole suite before pushing. CI runs the files in a different order than your machine.
 
-## Type checking
+## Type checking and lint
 
 ```bash
 bun run typecheck
+bun run lint
 ```
 
-CI runs it, and the code has no type errors, so any error it reports is new.
+CI runs both. The code has no type errors or lint warnings, so anything they report is new. Lint rules live in `.oxlintrc.json`.
 
 ## Common problems
 

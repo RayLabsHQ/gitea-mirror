@@ -3,7 +3,6 @@ import type { Octokit } from "@octokit/rest";
 import { createGitHubAppClient } from "@/lib/github-app-client";
 import { isGitHubAppCredential } from "@/lib/github-app-credentials";
 import type { Repository } from "@/lib/db/schema";
-import type { SourceRecord } from "@/lib/sources";
 import {
   decryptSourceToken,
   findSourceForRepository,

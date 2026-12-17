@@ -501,7 +501,7 @@ export function Organization() {
       setIsDialogOpen(false);
       setDuplicateOrgCandidate(null);
       setIsDuplicateOrgDialogOpen(false);
-    } catch (error) {
+    } catch {
       // Error already surfaced via toast
     } finally {
       setIsProcessingDuplicateOrg(false);

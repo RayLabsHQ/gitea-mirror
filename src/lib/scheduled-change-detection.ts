@@ -321,14 +321,12 @@ async function readGitHubSourceSignals<Row extends RepositoryRow>(
     }
 
     const withImages = group.filter((c) => c.enabled.has("images"));
-    if (withImages.length > 0) {
-      for (const candidate of withImages) {
-        try {
-          const raw = await deps.containerImageSignal(octokit, candidate.repo as unknown as Repository, token);
-          if (raw !== undefined) candidate.signals.images = fingerprint(raw);
-        } catch {
-          // Not known: the images step runs.
-        }
+    for (const candidate of withImages) {
+      try {
+        const raw = await deps.containerImageSignal(octokit, candidate.repo as unknown as Repository, token);
+        if (raw !== undefined) candidate.signals.images = fingerprint(raw);
+      } catch {
+        // Not known: the images step runs.
       }
     }
   }

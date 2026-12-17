@@ -49,7 +49,6 @@ import { checkSourcePrivacy, recordMirrorMadePrivate } from "./source-visibility
 import { resolveMirrorOptionsForRepository } from "./utils/mirror-overrides";
 import {
   createPreSyncBundleBackup,
-  shouldCreatePreSyncBackup,
   shouldBlockSyncOnBackupFailure,
   resolveBackupStrategy,
   shouldBackupForStrategy,
@@ -2109,27 +2108,6 @@ export async function syncGiteaRepoEnhanced({
 
     throw error;
   }
-}
-
-/**
- * Convert a regular repository to a mirror (if supported by Gitea version)
- * Note: This might not be supported in all Gitea versions
- */
-export async function convertToMirror({
-  config,
-  owner,
-  repoName,
-  cloneUrl,
-}: {
-  config: Partial<Config>;
-  owner: string;
-  repoName: string;
-  cloneUrl: string;
-}): Promise<boolean> {
-  // This is a placeholder - actual implementation depends on Gitea API support
-  // Most Gitea versions don't support converting existing repos to mirrors
-  console.warn(`[Convert] Converting existing repositories to mirrors is not supported in most Gitea versions`);
-  return false;
 }
 
 /**

@@ -74,7 +74,7 @@ export const GET: APIRoute = async () => {
 async function checkDatabaseConnection() {
   try {
     // Run a simple query to check if the database is accessible
-    const result = await db.select({ test: sql`1` }).from(sql`sqlite_master`).limit(1);
+    await db.select({ test: sql`1` }).from(sql`sqlite_master`).limit(1);
 
     return {
       connected: true,

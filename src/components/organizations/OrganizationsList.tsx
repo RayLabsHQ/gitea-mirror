@@ -477,7 +477,6 @@ export function OrganizationList({
               {/* Destination override section */}
               <div>
                 <MirrorDestinationEditor
-                  organizationId={org.id!}
                   organizationName={org.name!}
                   currentDestination={org.destinationOrg ?? undefined}
                   defaultDestination={defaultDestinationFor(org.name!)}
@@ -572,7 +571,6 @@ export function OrganizationList({
               {/* Destination override section */}
               <div className="mb-4">
                 <MirrorDestinationEditor
-                  organizationId={org.id!}
                   organizationName={org.name!}
                   currentDestination={org.destinationOrg ?? undefined}
                   defaultDestination={defaultDestinationFor(org.name!)}

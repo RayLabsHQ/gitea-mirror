@@ -186,7 +186,7 @@ export async function processWithRetry<T, R>(
           if (isShuttingDown()) {
             throw new Error('Processing interrupted by application shutdown');
           }
-        } catch (importError) {
+        } catch {
           // Ignore import errors during testing
         }
 
@@ -320,7 +320,7 @@ export async function processWithResilience<T, R>(
     registerActiveJob = shutdownManager.registerActiveJob;
     unregisterActiveJob = shutdownManager.unregisterActiveJob;
     isShuttingDown = shutdownManager.isShuttingDown;
-  } catch (importError) {
+  } catch {
     // Use fallback functions during testing
     console.log('Using fallback shutdown manager functions (testing mode)');
   }

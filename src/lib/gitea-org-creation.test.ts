@@ -1,7 +1,6 @@
 import { describe, test, expect, mock, beforeEach, afterEach } from "bun:test";
 import { getOrCreateGiteaOrg } from "./gitea";
 import type { Config } from "./db/schema";
-import { createMirrorJob } from "./helpers";
 import { createMockResponse, mockFetch } from "@/tests/mock-fetch";
 
 // Mock the helpers module
@@ -13,11 +12,9 @@ mock.module("@/lib/helpers", () => {
 
 describe.skip("Gitea Organization Creation Error Handling", () => {
   let originalFetch: typeof global.fetch;
-  let mockCreateMirrorJob: any;
 
   beforeEach(() => {
     originalFetch = global.fetch;
-    mockCreateMirrorJob = mock(() => Promise.resolve("job-id"));
   });
 
   afterEach(() => {

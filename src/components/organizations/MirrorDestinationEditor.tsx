@@ -25,7 +25,6 @@ import { resolveDestinationSaveValue } from "@/lib/utils/destination-editor";
 import type { OrganizationMoveResult } from "@/lib/destination-transfer";
 
 interface MirrorDestinationEditorProps {
-  organizationId: string;
   organizationName: string;
   currentDestination?: string;
   /**
@@ -86,7 +85,6 @@ function summarizeSkipped(skipped: OrganizationMoveResult["plan"]["skipped"]): s
 }
 
 export function MirrorDestinationEditor({
-  organizationId,
   organizationName,
   currentDestination,
   defaultDestination,

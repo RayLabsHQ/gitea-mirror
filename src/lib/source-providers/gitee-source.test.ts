@@ -26,7 +26,7 @@ type Call = { url: string; headers: Record<string, string> };
 function json(body: unknown, init: { status?: number; headers?: Record<string, string> } = {}) {
   return new Response(body === undefined ? null : JSON.stringify(body), {
     status: init.status ?? 200,
-    headers: { "content-type": "application/json", ...(init.headers ?? {}) },
+    headers: { "content-type": "application/json", ...init.headers },
   });
 }
 

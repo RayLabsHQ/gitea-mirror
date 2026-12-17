@@ -118,7 +118,7 @@ for (const line of entrypoint.split("\n")) {
   if (assigned) assignedAnywhere.add(assigned);
   if (inFunction) {
     for (const name of reads(line)) readInFunctions.add(name);
-    if (/^\}/.test(line)) inFunction = false;
+    if (line.startsWith('}')) inFunction = false;
     continue;
   }
   for (const name of reads(line)) {

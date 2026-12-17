@@ -1,5 +1,5 @@
 import type { GitOrg, MembershipRole } from "@/types/organizations";
-import type { GitRepo, RepoStatus } from "@/types/Repository";
+import type { GitRepo } from "@/types/Repository";
 import { Octokit } from "@octokit/rest";
 import { throttling } from "@octokit/plugin-throttling";
 import type { Config } from "@/types/config";
@@ -1024,11 +1024,9 @@ export async function getGithubStarredListNames({
  */
 export async function getGithubOrganizations({
   octokit,
-  config,
   skipOrgNames,
 }: {
   octokit: Octokit;
-  config: Partial<Config>;
   skipOrgNames?: Set<string>;
 }): Promise<{ organizations: GitOrg[]; failedOrgs: { name: string; avatarUrl: string; reason: string }[] }> {
   try {

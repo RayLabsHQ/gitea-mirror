@@ -31,7 +31,7 @@ function main(): void {
     pending.add(relayed);
   });
   lines.on("close", async () => {
-    await Promise.allSettled([...pending]);
+    await Promise.allSettled(pending);
     // Writes to a pipe are asynchronous on macOS; exit once the last
     // answer has been flushed.
     process.stdout.write("", () => process.exit(0));

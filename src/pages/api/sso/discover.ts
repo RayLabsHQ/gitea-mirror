@@ -25,7 +25,7 @@ export async function POST(context: APIContext) {
     const trimmedIssuer = issuer.trim();
     try {
       new URL(trimmedIssuer);
-    } catch (e) {
+    } catch {
       return new Response(
         JSON.stringify({ 
           error: "Invalid issuer URL format",
@@ -79,7 +79,7 @@ export async function POST(context: APIContext) {
       let config: any;
       try {
         config = await response.json();
-      } catch (parseError) {
+      } catch {
         throw new Error(`Invalid response: The discovery document from ${trimmedIssuer} is not valid JSON.`);
       }
 

@@ -194,7 +194,6 @@ export function OrganizationsTable({
               {/* Destination */}
               <div className="h-full px-3 py-2 flex items-center flex-[1.6] min-w-0">
                 <MirrorDestinationEditor
-                  organizationId={orgId}
                   organizationName={org.name!}
                   currentDestination={org.destinationOrg ?? undefined}
                   defaultDestination={defaultDestinationFor(org.name!)}

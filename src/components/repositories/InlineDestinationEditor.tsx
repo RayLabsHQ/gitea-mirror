@@ -176,7 +176,7 @@ export function InlineDestinationEditor({
     try {
       await onUpdate(repository.id!, newDestination, { moveMirror: false });
       setIsEditing(false);
-    } catch (error) {
+    } catch {
       // Revert on error
       setEditValue(currentDestination);
     } finally {

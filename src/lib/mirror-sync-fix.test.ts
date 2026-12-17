@@ -1,6 +1,5 @@
 import { describe, test, expect, mock, beforeEach, afterEach } from "bun:test";
 import type { Config, Repository } from "./db/schema";
-import { repoStatusEnum } from "@/types/Repository";
 
 // The handlers below read a partial giteaConfig and autoFixNonMirrors, a
 // setting these tests sketch that Config does not have.

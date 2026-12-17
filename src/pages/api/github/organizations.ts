@@ -6,7 +6,6 @@ import {
   membershipRoleEnum,
   type OrganizationsApiResponse,
 } from "@/types/organizations";
-import type { Organization } from "@/lib/db/schema";
 import { jsonResponse, createSecureErrorResponse } from "@/lib/utils";
 import { requireAuthenticatedUserId } from "@/lib/auth-guards";
 

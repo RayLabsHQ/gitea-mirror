@@ -42,7 +42,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
       const heartbeatInterval = setInterval(() => {
         try {
           controller.enqueue(encoder.encode(": heartbeat\n\n"));
-        } catch (error) {
+        } catch {
           clearInterval(heartbeatInterval);
           clearInterval(pollInterval);
         }

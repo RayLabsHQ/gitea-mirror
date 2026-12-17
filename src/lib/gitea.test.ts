@@ -7,7 +7,7 @@ import {
   getGiteaRepoOwnerAsync,
   resolveDestinationOwner,
 } from "./gitea";
-import type { Config, Repository, Organization } from "./db/schema";
+import type { Config, Repository } from "./db/schema";
 import { createMockResponse, mockFetch } from "@/tests/mock-fetch";
 
 // Mock the isRepoPresentInGitea function

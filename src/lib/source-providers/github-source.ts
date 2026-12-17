@@ -213,7 +213,7 @@ export class GitHubSourceProvider implements SourceProvider {
         failedOrgs: [],
       }));
     }
-    return getGithubOrganizations({ octokit: this.octokit, config, skipOrgNames });
+    return getGithubOrganizations({ octokit: this.octokit, skipOrgNames });
   }
 
   async getOrganization(name: string): Promise<GitOrg | null> {

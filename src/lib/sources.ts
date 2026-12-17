@@ -327,7 +327,7 @@ function startTokenHandover(userId: string, sourceId: string): void {
 /** Wait for the token handovers that are running (scripts that exit right after). */
 export async function settleSourceTokenHandovers(): Promise<void> {
   while (tokenHandovers.size > 0) {
-    await Promise.all([...tokenHandovers]);
+    await Promise.all(tokenHandovers);
   }
 }
 

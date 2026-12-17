@@ -509,7 +509,6 @@ export function GiteaConfigForm({ config, setConfig, onAutoSave, isAutoSaving, g
             destinationOrg={config.organization}
             starredReposOrg={config.starredReposOrg}
             starredReposMode={config.starredReposMode}
-            personalReposOrg={config.personalReposOrg}
             ownReposInOrg={config.ownReposInOrg}
             sourceUsername={githubUsername}
             destinationUsername={config.username}
@@ -531,11 +530,6 @@ export function GiteaConfigForm({ config, setConfig, onAutoSave, isAutoSaving, g
             }}
             onStarredReposModeChange={(mode) => {
               const newConfig = { ...config, starredReposMode: mode };
-              setConfig(newConfig);
-              if (onAutoSave) onAutoSave(newConfig);
-            }}
-            onPersonalReposOrgChange={(org) => {
-              const newConfig = { ...config, personalReposOrg: org };
               setConfig(newConfig);
               if (onAutoSave) onAutoSave(newConfig);
             }}

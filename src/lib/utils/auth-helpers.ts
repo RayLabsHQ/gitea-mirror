@@ -1,4 +1,4 @@
-import type { APIRoute, APIContext } from "astro";
+import type { APIContext } from "astro";
 import { auth } from "@/lib/auth";
 
 /**

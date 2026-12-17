@@ -12,7 +12,6 @@ import { Storage } from "../storage/Storage";
 import { Toaster } from "@/components/ui/sonner";
 import { WhatsNewDialog } from "./WhatsNewDialog";
 import { useAuth } from "@/hooks/useAuth";
-import { useRepoSync } from "@/hooks/useSyncRepo";
 import { useConfigStatus } from "@/hooks/useConfigStatus";
 import { stripBasePath, withBase } from "@/lib/base-path";
 import { cn } from "@/lib/utils";
@@ -70,14 +69,6 @@ function AppWithProviders({ page: initialPage }: { page: AppProps["page"] }) {
       return window.innerWidth >= 768 && window.innerWidth < 1280;
     }
     return false;
-  });
-
-  useRepoSync({
-    userId: user?.id,
-    enabled: false, // TODO: Get from config
-    interval: 3600, // TODO: Get from config
-    lastSync: null,
-    nextSync: null,
   });
 
   // Handle navigation from sidebar
@@ -167,7 +158,6 @@ function AppWithProviders({ page: initialPage }: { page: AppProps["page"] }) {
             isOpen={sidebarOpen}
             isCollapsed={sidebarCollapsed}
             onClose={() => setSidebarOpen(false)}
-            onToggleCollapse={() => setSidebarCollapsed(!sidebarCollapsed)}
           />
           {/* The section scrolls at full width, so the scrollbar stays at the
               window's edge; the page inside stops growing on wide screens and

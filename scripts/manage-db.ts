@@ -64,7 +64,6 @@ async function checkDatabase() {
   }
 
   const sqlite = new Database(dbPath);
-  const db = drizzle({ client: sqlite });
 
   try {
     // Check tables

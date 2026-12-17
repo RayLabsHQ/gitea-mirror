@@ -6,8 +6,7 @@ import type {
   GitHubConfig, 
   GiteaConfig,
   MirrorOptions, 
-  AdvancedOptions,
-  SaveConfigApiRequest 
+  AdvancedOptions 
 } from "@/types/config";
 import {
   normalizeSourceProviderKind,
@@ -452,7 +451,7 @@ export function mapDbScheduleToUi(dbSchedule: DbScheduleConfig): any {
         : intervalExpression
     );
     intervalSeconds = Math.max(1, Math.floor(ms / 1000));
-  } catch (_e) {
+  } catch {
     // Fallback to default if unparsable
     intervalSeconds = 86400;
   }

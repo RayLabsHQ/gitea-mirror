@@ -885,7 +885,7 @@ export async function createUploadCopier({
     } catch (error) {
       if (error instanceof UploadSkipped) {
         skip(upload, error.reason, error.message);
-      } else if (error instanceof DownloadLimitError && /^Larger than/.test(error.message)) {
+      } else if (error instanceof DownloadLimitError && error.message.startsWith('Larger than')) {
         skip(upload, "tooLarge", `the file is ${error.message.replace(/^Larger/, "larger")}, the size limit for copies`);
       } else if (error instanceof OutboundUrlError) {
         skip(upload, "gone", `${from} sent the download to an address the app does not fetch from (${error.message})`);
@@ -945,7 +945,7 @@ export async function createUploadCopier({
       : undefined;
     const pending = state.uploadsRetry;
     // Each failure in a row waits longer before the next try (#701).
-    const waits: RetryWaits = { ...(pending?.waits ?? {}) };
+    const waits: RetryWaits = { ...pending?.waits };
     const waiting = new Set<string>();
     const seen = { issues: new Set<number>(), comments: new Set<number>() };
     let edited = 0;

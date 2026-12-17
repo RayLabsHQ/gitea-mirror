@@ -109,8 +109,8 @@ export default function Repository() {
   const [isInitialLoading, setIsInitialLoading] = useState(!cached);
   // True once there are rows to show, from the cache or a fetch.
   const hasLoadedRef = useRef(!!cached);
-  const { registerRefreshCallback, isLiveEnabled } = useLiveRefresh();
-  const { isGitHubConfigured, isFullyConfigured, hasAnySource, autoMirrorStarred, starredMaxSizeMb, githubOwner, sources } = useConfigStatus();
+  const { registerRefreshCallback } = useLiveRefresh();
+  const { isGitHubConfigured, hasAnySource, autoMirrorStarred, starredMaxSizeMb, githubOwner, sources } = useConfigStatus();
   const { navigationKey } = useNavigation();
   const { filter, setFilter } = useFilterParams({
     searchTerm: "",
@@ -1054,7 +1054,7 @@ export default function Repository() {
         force: true,
       });
       setIsDialogOpen(false);
-    } catch (error) {
+    } catch {
       // Error already shown
     } finally {
       setIsProcessingDuplicateRepo(false);

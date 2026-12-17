@@ -173,17 +173,6 @@ export function ConfigTabs() {
     return !!(githubConfig.username.trim() && (githubConfig.token.trim() || githubConfig.hasToken));
   };
 
-  const isConfigFormValid = (): boolean => {
-    const { giteaConfig } = config;
-    const isGiteaValid = !!(
-      giteaConfig.url.trim() &&
-      giteaConfig.username.trim() &&
-      // The API never returns the token, only whether one is saved.
-      (giteaConfig.token.trim() || giteaConfig.hasToken)
-    );
-    return isSourceConnected() && isGiteaValid;
-  };
-
   const isGitHubConfigValid = (): boolean => {
     return isSourceConnected();
   };
@@ -644,7 +633,7 @@ export function ConfigTabs() {
             response.advancedOptions || prev.advancedOptions,
           notificationConfig: {
             ...prev.notificationConfig,
-            ...((response as any).notificationConfig ?? {}), // Merge so a row saved before a switch existed keeps its default
+            ...(response as any).notificationConfig, // Merge so a row saved before a switch existed keeps its default
           },
         }));
 

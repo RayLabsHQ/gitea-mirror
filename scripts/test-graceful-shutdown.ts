@@ -17,7 +17,6 @@ import { eq } from "drizzle-orm";
 import { 
   initializeShutdownManager, 
   registerActiveJob, 
-  unregisterActiveJob, 
   gracefulShutdown,
   getShutdownStatus,
   registerShutdownCallback
@@ -27,7 +26,6 @@ import { createMirrorJob } from "../src/lib/helpers";
 
 // Test configuration
 const TEST_USER_ID = "test-user-shutdown";
-const TEST_JOB_PREFIX = "test-shutdown-job";
 
 // Parse command line arguments
 const args = process.argv.slice(2);
@@ -144,7 +142,7 @@ async function testGracefulShutdown(): Promise<void> {
     try {
       // This should save job state and execute callbacks
       await gracefulShutdown('TEST_SIGNAL');
-    } catch (error) {
+    } catch {
       // Expected since we're not actually exiting
       console.log(`⚠️  Graceful shutdown completed (exit intercepted)`);
     }
@@ -192,7 +190,7 @@ async function testGracefulShutdown(): Promise<void> {
 async function cleanupTestData(): Promise<void> {
   console.log('🧹 Cleaning up test data...');
   
-  const result = await db
+  await db
     .delete(mirrorJobs)
     .where(eq(mirrorJobs.userId, TEST_USER_ID));
   

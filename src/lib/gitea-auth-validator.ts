@@ -105,7 +105,7 @@ export async function canCreateOrganizations(config: Partial<Config>): Promise<b
 
     try {
       // Try to list user's organizations as a proxy for permission check
-      const orgsResponse = await httpGet(
+      await httpGet(
         `${config.giteaConfig.url}/api/v1/user/orgs`,
         {
           Authorization: `token ${decryptedConfig.giteaConfig.token}`,

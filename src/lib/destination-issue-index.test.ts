@@ -108,7 +108,7 @@ describe.skipIf(!isChild)("readDestinationIssues", () => {
     }));
     issues.push({ number: 5000, title: "a question", updated: LONG_AGO });
   };
-  const listings = () => requests.filter((path) => /\/issues\?/.test(path) && !/limit=1&page=1$/.test(path));
+  const listings = () => requests.filter((path) => /\/issues\?/.test(path) && !path.endsWith('limit=1&page=1'));
 
   beforeEach(() => {
     sqlite.run("DELETE FROM destination_issue_numbers");
