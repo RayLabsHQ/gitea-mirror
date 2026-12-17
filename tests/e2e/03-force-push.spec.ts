@@ -78,7 +78,8 @@ function pushToSource(label: string, { rewrite }: { rewrite: boolean }): string 
 
 /** Snapshot activity rows for my-project, newest first. */
 async function snapshots(request: APIRequestContext, cookies: string): Promise<any[]> {
-  const resp = await request.get(`${APP_URL}/api/activities`, { headers: { Cookie: cookies } });
+  const query = new URLSearchParams({ name: REPO, limit: "1000", summary: "0" });
+  const resp = await request.get(`${APP_URL}/api/activities?${query}`, { headers: { Cookie: cookies } });
   expect(resp.status()).toBe(200);
   const { activities } = await resp.json();
   return activities.filter(
