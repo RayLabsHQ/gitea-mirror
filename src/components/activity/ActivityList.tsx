@@ -1,7 +1,7 @@
-import { useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { useTranslations } from 'use-intl';
-import type { MirrorJob } from '@/lib/db/schema';
+import type { ActivityEntry } from '@/types/activities';
 import { Button } from '../ui/button';
 import {
   RefreshCw,
@@ -159,7 +159,7 @@ export function presentationFor(activity: {
   return base;
 }
 
-type MirrorJobWithKey = MirrorJob & { _rowKey: string };
+type MirrorJobWithKey = ActivityEntry & { _rowKey: string };
 /**
  * One activity row. Follows the dashboard's Recent Activity shape (status
  * circle, message, time) but uses the extra width here to also carry the
@@ -265,10 +265,21 @@ function RowBody({
 }
 
 
+/** Rows from the end of the list at which the next page is asked for. */
+const LOAD_MORE_THRESHOLD = 20;
+
 interface ActivityListProps {
-  /** Already filtered by ActivityLog. */
+  /** Already filtered by ActivityLog, newest first. */
   activities: MirrorJobWithKey[];
   isLoading: boolean;
+  /** The rows are for filters that have since changed and are reloading. */
+  isStale?: boolean;
+  /** More entries wait on the server. */
+  hasMore?: boolean;
+  isLoadingMore?: boolean;
+  loadMoreFailed?: boolean;
+  onLoadMore?: () => void;
+  onRetryLoadMore?: () => void;
   filter: FilterParams;
   setFilter: (filter: FilterParams) => void;
   className?: string;
@@ -277,11 +288,18 @@ interface ActivityListProps {
 export default function ActivityList({
   activities,
   isLoading,
+  isStale = false,
+  hasMore = false,
+  isLoadingMore = false,
+  loadMoreFailed = false,
+  onLoadMore,
+  onRetryLoadMore,
   filter,
   setFilter,
   className,
 }: ActivityListProps) {
   const t = useTranslations('activity');
+  const tCommon = useTranslations('common');
   // Re-render timestamps when the user changes the 12h/24h preference.
   useTimeFormat();
 
@@ -311,6 +329,13 @@ export default function ActivityList({
     });
   }, [expandedItems, virtualizer]);
 
+  // Ask for the next page as the end of the loaded rows comes into view.
+  const lastVisibleIndex = virtualizer.getVirtualItems().at(-1)?.index ?? -1;
+  useEffect(() => {
+    if (!hasMore || isLoadingMore || loadMoreFailed || isStale) return;
+    if (lastVisibleIndex >= activities.length - LOAD_MORE_THRESHOLD) onLoadMore?.();
+  }, [lastVisibleIndex, activities.length, hasMore, isLoadingMore, loadMoreFailed, isStale, onLoadMore]);
+
   /* ------------------------------ render ------------------------------ */
 
   if (isLoading) {
@@ -323,7 +348,7 @@ export default function ActivityList({
     );
   }
 
-  if (activities.length === 0) {
+  if (activities.length === 0 && !hasMore) {
     const hasFilter =
       filter.searchTerm || filter.status || filter.type || filter.name;
 
@@ -349,7 +374,14 @@ export default function ActivityList({
   }
 
   return (
-    <div className={cn("flex min-h-0 flex-col border rounded-md", className)}>
+    <div
+      className={cn(
+        'flex min-h-0 flex-col border rounded-md transition-opacity',
+        isStale && 'opacity-60',
+        className,
+      )}
+      aria-busy={isStale || isLoadingMore}
+    >
       <Card
         ref={parentRef}
         className='relative min-h-0 flex-1 overflow-y-auto rounded-none border-0'
@@ -400,6 +432,20 @@ export default function ActivityList({
           );
         })}
       </div>
+        {hasMore && (
+          <div className='flex items-center justify-center gap-2 border-t py-3 text-xs text-muted-foreground'>
+            {loadMoreFailed ? (
+              <Button variant='outline' size='sm' onClick={onRetryLoadMore}>
+                {tCommon('retry')}
+              </Button>
+            ) : (
+              <>
+                <Loader2 className='h-3.5 w-3.5 animate-spin' />
+                {tCommon('loading')}
+              </>
+            )}
+          </div>
+        )}
     </Card>
   </div>
   );

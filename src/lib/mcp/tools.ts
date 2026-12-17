@@ -242,7 +242,13 @@ export const MCP_TOOLS: McpTool[] = [
     annotations: READ,
     async run(client, { repository }) {
       const repo = await findRepository(client, repository);
-      const { activities = [] } = await client.get<{ activities?: ApiActivity[] }>("/api/activities");
+      // The newest few entries for this repository, without the log's counts.
+      const query = new URLSearchParams({
+        repositoryId: repo.id,
+        limit: String(RECENT_ACTIVITY_LIMIT),
+        summary: "0",
+      });
+      const { activities = [] } = await client.get<{ activities?: ApiActivity[] }>(`/api/activities?${query}`);
       return {
         repository: describeRepository(repo),
         recentActivity: activities

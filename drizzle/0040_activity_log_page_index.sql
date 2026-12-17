@@ -1,0 +1,1 @@
+CREATE INDEX `idx_mirror_jobs_user_timestamp` ON `mirror_jobs` (`user_id`,`timestamp`);

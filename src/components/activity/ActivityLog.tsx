@@ -1,6 +1,4 @@
-import { countLatestStatuses } from '@/lib/utils/activity-status';
 import { useCallback, useEffect, useState, useRef, useMemo, type ReactNode } from 'react';
-import Fuse from 'fuse.js';
 import { Button } from '@/components/ui/button';
 import { ChevronDown, Download, RefreshCw, Search, Trash2, Filter, StopCircle } from 'lucide-react';
 import {
@@ -21,7 +19,7 @@ import { apiRequest, cn, formatDate, showErrorToast } from '@/lib/utils';
 import { readPageCache, writePageCache } from '@/lib/page-cache';
 import { useAuth } from '@/hooks/useAuth';
 import type { MirrorJob } from '@/lib/db/schema';
-import type { ActivityApiResponse } from '@/types/activities';
+import type { ActivityApiResponse, ActivityEntry, ActivitySummary } from '@/types/activities';
 import {
   Select,
   SelectContent,
@@ -33,12 +31,18 @@ import type { ActivityStatus } from '@/types/Repository';
 import { StatusFilter, useStatusFilterSummary } from '@/components/repositories/StatusFilter';
 import {
   ACTIVITY_STATUSES,
-  countStatuses,
   isStatusFilterActive,
-  matchesStatusFilter,
   parseStatusFilter,
   toggleStatusFilter,
 } from '@/lib/repository-status-filter';
+import {
+  ACTIVITY_MAX_PAGE_SIZE,
+  ACTIVITY_PAGE_SIZE,
+  activityMatchesFilter,
+  activityQueryString,
+  parseActivityFilter,
+  type ActivityFilterParams,
+} from '@/lib/activity-filter';
 import ActivityList, { STATUS_PRESENTATION } from './ActivityList';
 import { ActivityNameCombobox } from './ActivityNameCombobox';
 import { useSSE } from '@/hooks/useSEE';
@@ -60,32 +64,30 @@ import {
   DrawerTrigger,
 } from '@/components/ui/drawer';
 
-type MirrorJobWithKey = MirrorJob & { _rowKey: string };
+type ActivityRow = ActivityEntry & { _rowKey: string };
 
-// Maximum number of activities to keep in memory to prevent performance issues
-const MAX_ACTIVITIES = 1000;
-
-// More robust key generation to prevent collisions
-function genKey(job: MirrorJob, index?: number): string {
-  const baseId = job.id || `temp-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-  const timestamp = job.timestamp instanceof Date ? job.timestamp.getTime() : new Date(job.timestamp).getTime();
-  const indexSuffix = index !== undefined ? `-${index}` : '';
-  return `${baseId}-${timestamp}${indexSuffix}`;
+/** What the page showed last time in this tab, for the filters it had. */
+interface ActivityPageCache {
+  key: string;
+  rows: ActivityRow[];
+  nextCursor: string | null;
+  summary: ActivitySummary | null;
 }
 
-// Create a deep clone without structuredClone for better browser compatibility
-function deepClone<T>(obj: T): T {
-  if (obj === null || typeof obj !== 'object') return obj;
-  if (obj instanceof Date) return new Date(obj.getTime()) as T;
-  if (Array.isArray(obj)) return obj.map(item => deepClone(item)) as T;
+/** Typing in the search box asks the server once the typing pauses. */
+const SEARCH_DELAY_MS = 300;
+/** After a live event, how long to wait before reading the counts again. */
+const LIVE_EVENT_REFRESH_MS = 3000;
 
-  const cloned = {} as T;
-  for (const key in obj) {
-    if (Object.prototype.hasOwnProperty.call(obj, key)) {
-      cloned[key] = deepClone(obj[key]);
-    }
-  }
-  return cloned;
+function rowKey(job: ActivityEntry): string {
+  const baseId = job.id || `temp-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  return `${baseId}-${new Date(job.timestamp).getTime()}`;
+}
+
+function toRow(job: ActivityEntry | MirrorJob): ActivityRow {
+  // Live events carry the whole job; its item id lists are never shown.
+  const { itemIds: _itemIds, completedItemIds: _completedItemIds, ...entry } = job as MirrorJob;
+  return { ...entry, _rowKey: rowKey(entry) };
 }
 
 export function ActivityLog() {
@@ -93,19 +95,70 @@ export function ActivityLog() {
   const t = useTranslations('activity');
   const tCommon = useTranslations('common');
   const { user } = useAuth();
-  const { registerRefreshCallback } = useLiveRefresh();
+  const { registerRefreshCallback, isLiveEnabled } = useLiveRefresh();
   const { isFullyConfigured } = useConfigStatus();
   const { navigationKey } = useNavigation();
 
-  // What this page showed last time in this tab, shown again while it refreshes.
-  const [cached] = useState(() => readPageCache<MirrorJobWithKey[]>(user?.id, 'activity-log'));
-  const [activities, setActivities] = useState<MirrorJobWithKey[]>(cached ?? []);
+  const { filter, setFilter } = useFilterParams({
+    searchTerm: '',
+    status: '',
+    type: '',
+    name: '',
+  });
+
+  // The search box filters on the server, so it waits for a pause in typing.
+  const [searchQuery, setSearchQuery] = useState(filter.searchTerm ?? '');
+  useEffect(() => {
+    const timer = setTimeout(() => setSearchQuery(filter.searchTerm ?? ''), SEARCH_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [filter.searchTerm]);
+
+  // The filters the list is asked for. The key names them, so a response for
+  // filters that have since changed is dropped.
+  const query = useMemo(() => {
+    const params: ActivityFilterParams = {
+      status: filter.status,
+      type: filter.type,
+      name: filter.name,
+      q: searchQuery.trim(),
+    };
+    return { key: JSON.stringify(params), params, filter: parseActivityFilter(params) };
+  }, [filter.status, filter.type, filter.name, searchQuery]);
+  const queryRef = useRef(query);
+  useEffect(() => {
+    queryRef.current = query;
+  }, [query]);
+
+  // What this page showed last time in this tab, shown again while it
+  // refreshes, as long as the filters are the same.
+  const [cached] = useState(() => {
+    const entry = readPageCache<ActivityPageCache>(user?.id, 'activity-log');
+    return entry?.key === query.key ? entry : undefined;
+  });
+  const [rows, setRows] = useState<ActivityRow[]>(cached?.rows ?? []);
+  const [nextCursor, setNextCursor] = useState<string | null>(cached?.nextCursor ?? null);
+  const [summary, setSummary] = useState<ActivitySummary | null>(cached?.summary ?? null);
+  // The filters the rows on screen were loaded for.
+  const [listKey, setListKey] = useState<string | null>(cached?.key ?? null);
   const [isInitialLoading, setIsInitialLoading] = useState(false);
+  const [isLoadingMore, setIsLoadingMore] = useState(false);
+  const [loadMoreFailed, setLoadMoreFailed] = useState(false);
   // True once there are rows to show, from the cache or a fetch.
   const hasLoadedRef = useRef(!!cached);
   const [showCleanupDialog, setShowCleanupDialog] = useState(false);
   const [showCancelPendingDialog, setShowCancelPendingDialog] = useState(false);
   const [isCancelPendingLoading, setIsCancelPendingLoading] = useState(false);
+
+  // Read by the loaders, which must not wait for a render to see them.
+  const rowsRef = useRef(rows);
+  const listKeyRef = useRef(listKey);
+  const nextCursorRef = useRef(nextCursor);
+  useEffect(() => {
+    rowsRef.current = rows;
+  }, [rows]);
+  const firstPageSeq = useRef(0);
+  const loadingFirstPage = useRef(false);
+  const loadingMore = useRef(false);
 
   // Ref to track if component is mounted to prevent state updates after unmount
   const isMountedRef = useRef(true);
@@ -116,52 +169,203 @@ export function ActivityLog() {
     };
   }, []);
 
-  const { filter, setFilter } = useFilterParams({
-    searchTerm: '',
-    status: '',
-    type: '',
-    name: '',
-  });
+  const requestPage = useCallback(
+    (params: ActivityFilterParams, extra: Record<string, string | null | undefined>) =>
+      apiRequest<ActivityApiResponse>(`/activities?${activityQueryString(params, extra)}`, {
+        method: 'GET',
+      }),
+    [],
+  );
 
-  /* ----------------------------- SSE hook ----------------------------- */
+  /* ---------------------------- first page ---------------------------- */
 
-  const handleNewMessage = useCallback((data: MirrorJob) => {
-    if (!isMountedRef.current) return;
+  // Replaces the list with the newest page for the current filters.
+  const loadFirstPage = useCallback(
+    async ({ skeleton = false, quiet = false }: { skeleton?: boolean; quiet?: boolean } = {}) => {
+      if (!user?.id) return false;
+      const seq = ++firstPageSeq.current;
+      const { key, params } = queryRef.current;
+      loadingFirstPage.current = true;
+      if (skeleton) setIsInitialLoading(true);
 
-    setActivities((prev) => {
-      // Create a deep clone of the new activity
-      const clonedData = deepClone(data);
+      try {
+        const res = await requestPage(params, { limit: String(ACTIVITY_PAGE_SIZE) });
+        if (seq !== firstPageSeq.current || !isMountedRef.current) return false;
+        if (!res.success) {
+          if (!quiet) showErrorToast(res.message ?? t('fetchFailed'), toast);
+          return false;
+        }
+        hasLoadedRef.current = true;
+        listKeyRef.current = key;
+        nextCursorRef.current = res.nextCursor;
+        setListKey(key);
+        setRows(res.activities.map(toRow));
+        setNextCursor(res.nextCursor);
+        setSummary(res.summary ?? null);
+        setLoadMoreFailed(false);
+        return true;
+      } catch (err) {
+        if (seq === firstPageSeq.current && isMountedRef.current && !quiet) {
+          showErrorToast(err, toast);
+        }
+        return false;
+      } finally {
+        if (seq === firstPageSeq.current) {
+          loadingFirstPage.current = false;
+          if (isMountedRef.current) setIsInitialLoading(false);
+        }
+      }
+    },
+    [user?.id, t, requestPage],
+  );
 
-      // Check if this activity already exists to prevent duplicates
-      const existingIndex = prev.findIndex(activity =>
-        activity.id === clonedData.id ||
-        (activity.repositoryId === clonedData.repositoryId &&
-         activity.organizationId === clonedData.organizationId &&
-         activity.message === clonedData.message &&
-         Math.abs(new Date(activity.timestamp).getTime() - new Date(clonedData.timestamp).getTime()) < 1000)
-      );
+  // Reads the newest page again and folds it into the list, keeping the
+  // pages already loaded below it. Used by live refresh and after live events.
+  const refreshHead = useCallback(async () => {
+    if (!user?.id || loadingFirstPage.current) return;
+    const { key, params } = queryRef.current;
+    if (listKeyRef.current !== key) return;
 
-      if (existingIndex !== -1) {
-        // Update existing activity instead of adding duplicate
-        const updated = [...prev];
-        updated[existingIndex] = {
-          ...clonedData,
-          _rowKey: prev[existingIndex]._rowKey, // Keep the same key
-        };
-        return updated;
+    try {
+      const res = await requestPage(params, { limit: String(ACTIVITY_PAGE_SIZE) });
+      if (
+        !res.success ||
+        !isMountedRef.current ||
+        loadingFirstPage.current ||
+        listKeyRef.current !== key ||
+        queryRef.current.key !== key
+      ) {
+        return;
       }
 
-      // Add new activity with unique key
-      const withKey: MirrorJobWithKey = {
-        ...clonedData,
-        _rowKey: genKey(clonedData, prev.length),
-      };
+      const current = rowsRef.current;
+      const known = new Set(current.map((row) => row.id));
+      // A whole page of new entries means more arrived than one page holds:
+      // there would be a gap, so start over from the top.
+      if (current.length > 0 && res.nextCursor && !res.activities.some((a) => known.has(a.id))) {
+        await loadFirstPage({ quiet: true });
+        return;
+      }
 
-      // Limit the number of activities to prevent memory issues
-      const newActivities = [withKey, ...prev];
-      return newActivities.slice(0, MAX_ACTIVITIES);
-    });
-  }, []);
+      const fetched = new Map(res.activities.map((a) => [a.id, a]));
+      setRows((prev) => {
+        const present = new Set(prev.map((row) => row.id));
+        const fresh = res.activities.filter((a) => !present.has(a.id)).map(toRow);
+        const updated = prev.map((row) => {
+          const next = fetched.get(row.id);
+          return next ? { ...next, _rowKey: row._rowKey } : row;
+        });
+        return [...fresh, ...updated];
+      });
+      if (current.length === 0) {
+        nextCursorRef.current = res.nextCursor;
+        setNextCursor(res.nextCursor);
+      }
+      if (res.summary) setSummary(res.summary);
+    } catch {
+      // Live refresh stays quiet; the next one tries again.
+    }
+  }, [user?.id, requestPage, loadFirstPage]);
+
+  /* ----------------------------- next page ---------------------------- */
+
+  const loadMore = useCallback(async () => {
+    const cursor = nextCursorRef.current;
+    const { key, params } = queryRef.current;
+    if (!cursor || loadingMore.current || loadingFirstPage.current || listKeyRef.current !== key) {
+      return;
+    }
+    loadingMore.current = true;
+    setIsLoadingMore(true);
+
+    try {
+      const res = await requestPage(params, {
+        limit: String(ACTIVITY_PAGE_SIZE),
+        before: cursor,
+      });
+      if (
+        !isMountedRef.current ||
+        listKeyRef.current !== key ||
+        nextCursorRef.current !== cursor ||
+        loadingFirstPage.current
+      ) {
+        return;
+      }
+      if (!res.success) {
+        setLoadMoreFailed(true);
+        return;
+      }
+      setRows((prev) => {
+        const present = new Set(prev.map((row) => row.id));
+        return [...prev, ...res.activities.filter((a) => !present.has(a.id)).map(toRow)];
+      });
+      nextCursorRef.current = res.nextCursor;
+      setNextCursor(res.nextCursor);
+      setLoadMoreFailed(false);
+    } catch {
+      if (isMountedRef.current) setLoadMoreFailed(true);
+    } finally {
+      loadingMore.current = false;
+      if (isMountedRef.current) setIsLoadingMore(false);
+    }
+  }, [requestPage]);
+
+  const retryLoadMore = useCallback(() => {
+    setLoadMoreFailed(false);
+    loadMore();
+  }, [loadMore]);
+
+  /* ----------------------------- live events --------------------------- */
+
+  const liveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (liveTimer.current) clearTimeout(liveTimer.current);
+    },
+    [],
+  );
+
+  const handleNewMessage = useCallback(
+    (data: MirrorJob) => {
+      if (!isMountedRef.current) return;
+      const incoming = toRow(data);
+
+      setRows((prev) => {
+        // Check if this activity already exists to prevent duplicates
+        const existingIndex = prev.findIndex(
+          (activity) =>
+            activity.id === incoming.id ||
+            (activity.repositoryId === incoming.repositoryId &&
+              activity.organizationId === incoming.organizationId &&
+              activity.message === incoming.message &&
+              Math.abs(
+                new Date(activity.timestamp).getTime() - new Date(incoming.timestamp).getTime(),
+              ) < 1000),
+        );
+
+        if (existingIndex !== -1) {
+          // Update existing activity instead of adding duplicate
+          const updated = [...prev];
+          updated[existingIndex] = { ...incoming, _rowKey: prev[existingIndex]._rowKey };
+          return updated;
+        }
+
+        // A new entry joins the top only when it passes the filters on screen.
+        if (!activityMatchesFilter(incoming, queryRef.current.filter)) return prev;
+        return [incoming, ...prev];
+      });
+
+      // The counts come from the server. With live refresh on they are read
+      // again every few seconds anyway; otherwise read them once things settle.
+      if (!isLiveEnabled && !liveTimer.current) {
+        liveTimer.current = setTimeout(() => {
+          liveTimer.current = null;
+          refreshHead();
+        }, LIVE_EVENT_REFRESH_MS);
+      }
+    },
+    [isLiveEnabled, refreshHead],
+  );
 
   const { connected } = useSSE({
     userId: user?.id,
@@ -170,75 +374,23 @@ export function ActivityLog() {
 
   /* ------------------------- initial fetch --------------------------- */
 
-  const fetchActivities = useCallback(async (isLiveRefresh = false) => {
-    if (!user?.id) return false;
-
-    try {
-      // Set appropriate loading state based on refresh type
-      if (!isLiveRefresh) {
-        setIsInitialLoading(true);
-      }
-
-      const res = await apiRequest<ActivityApiResponse>(
-        `/activities?userId=${user.id}`,
-        { method: 'GET' },
-      );
-
-      if (!res.success) {
-        // Only show error toast for manual refreshes to avoid spam during live updates
-        if (!isLiveRefresh) {
-          showErrorToast(res.message ?? t('fetchFailed'), toast);
-        }
-        return false;
-      }
-
-      // Process activities with robust cloning and unique keys
-      const data: MirrorJobWithKey[] = res.activities.map((activity, index) => {
-        const clonedActivity = deepClone(activity);
-        return {
-          ...clonedActivity,
-          _rowKey: genKey(clonedActivity, index),
-        };
-      });
-
-      // Sort by timestamp (newest first) to ensure consistent ordering
-      data.sort((a, b) => {
-        const timeA = new Date(a.timestamp).getTime();
-        const timeB = new Date(b.timestamp).getTime();
-        return timeB - timeA;
-      });
-
-      if (isMountedRef.current) {
-        hasLoadedRef.current = true;
-        setActivities(data);
-      }
-      return true;
-    } catch (err) {
-      if (isMountedRef.current) {
-        // Only show error toast for manual refreshes to avoid spam during live updates
-        if (!isLiveRefresh) {
-          showErrorToast(err, toast);
-        }
-      }
-      return false;
-    } finally {
-      if (isMountedRef.current && !isLiveRefresh) {
-        setIsInitialLoading(false);
-      }
-    }
-  }, [user?.id, t]); // Only depend on user.id, not entire user object
-
   useEffect(() => {
-    // With rows from the last visit on screen, refresh them in the background
-    // instead of going back to the skeleton.
+    // With rows from the last visit, or for other filters, on screen, refresh
+    // them in the background instead of going back to the skeleton.
     const showingRows = hasLoadedRef.current;
-    if (!showingRows) setIsInitialLoading(true);
-    fetchActivities(showingRows);
-  }, [fetchActivities, navigationKey]); // Include navigationKey to trigger on navigation
+    loadFirstPage({ skeleton: !showingRows, quiet: showingRows && listKeyRef.current === query.key });
+  }, [loadFirstPage, query.key, navigationKey]); // Include navigationKey to trigger on navigation
 
   useEffect(() => {
-    if (hasLoadedRef.current) writePageCache(user?.id, 'activity-log', activities);
-  }, [user?.id, activities]);
+    if (hasLoadedRef.current && listKey) {
+      writePageCache<ActivityPageCache>(user?.id, 'activity-log', {
+        key: listKey,
+        rows,
+        nextCursor,
+        summary,
+      });
+    }
+  }, [user?.id, listKey, rows, nextCursor, summary]);
 
   // Register with global live refresh system
   useEffect(() => {
@@ -249,53 +401,54 @@ export function ActivityLog() {
     }
 
     const unregister = registerRefreshCallback(() => {
-      fetchActivities(true); // Live refresh
+      refreshHead();
     });
 
     return unregister;
-  }, [registerRefreshCallback, fetchActivities, isFullyConfigured]);
+  }, [registerRefreshCallback, refreshHead, isFullyConfigured]);
 
-  /* ---------------------- filtering + exporting ---------------------- */
+  /* ---------------------------- exporting ---------------------------- */
 
-  const applyLightFilter = (list: MirrorJobWithKey[]) => {
-    // Any number of statuses, comma separated (#611); one, as older links have it, still works.
-    const statuses = parseStatusFilter(filter.status, ACTIVITY_STATUSES);
-    return list.filter((a) => {
-      if (!matchesStatusFilter(a.status, statuses)) return false;
-
-      if (filter.type === 'repository' && !a.repositoryId) return false;
-      if (filter.type === 'organization' && !a.organizationId) return false;
-
-      if (
-        filter.name &&
-        a.repositoryName !== filter.name &&
-        a.organizationName !== filter.name
-      ) {
-        return false;
-      }
-
-      return true;
-    });
+  // Every page, so the file holds the whole log. It uses the filters but not
+  // the search text.
+  const fetchForExport = async (): Promise<ActivityEntry[]> => {
+    const params: ActivityFilterParams = {
+      status: filter.status,
+      type: filter.type,
+      name: filter.name,
+    };
+    const entries: ActivityEntry[] = [];
+    let before: string | null = null;
+    do {
+      const res: ActivityApiResponse = await requestPage(params, {
+        limit: String(ACTIVITY_MAX_PAGE_SIZE),
+        summary: '0',
+        before,
+      });
+      if (!res.success) throw new Error(res.message ?? t('fetchFailed'));
+      entries.push(...res.activities);
+      before = res.nextCursor;
+    } while (before);
+    return entries;
   };
 
-  // The search used to run again inside ActivityList over the list this had
-  // already filtered. Doing all of it here means one pass, and the count below
-  // matches exactly what the list renders.
-  const visibleActivities = useMemo(() => {
-    const rows = applyLightFilter(activities);
-    if (!filter.searchTerm) return rows;
+  const exportAs = async (format: 'csv' | 'json') => {
+    const toastId = toast.loading(tCommon('loading'));
+    let entries: ActivityEntry[];
+    try {
+      entries = await fetchForExport();
+    } catch (error) {
+      toast.dismiss(toastId);
+      showErrorToast(error, toast);
+      return;
+    }
+    toast.dismiss(toastId);
+    if (!entries.length) return toast.error(t('noneToExport'));
+    if (format === 'csv') exportAsCSV(entries);
+    else exportAsJSON(entries);
+  };
 
-    const fuse = new Fuse(rows, {
-      keys: ['message', 'details', 'organizationName', 'repositoryName'],
-      threshold: 0.3,
-    });
-    return fuse.search(filter.searchTerm).map((r) => r.item);
-  }, [activities, filter]);
-
-  const exportAsCSV = () => {
-    const rows = applyLightFilter(activities);
-    if (!rows.length) return toast.error(t('noneToExport'));
-
+  const exportAsCSV = (entries: ActivityEntry[]) => {
     // Machine data: the column names stay English in every language.
     const headers = [
       'Timestamp', // i18n-ignore
@@ -311,7 +464,7 @@ export function ActivityLog() {
 
     const csv = [
       headers.join(','),
-      ...rows.map((a) =>
+      ...entries.map((a) =>
         [
           // ISO 8601: no comma to split the column, sorts as text, and reads
           // the same in every locale.
@@ -329,12 +482,9 @@ export function ActivityLog() {
     toast.success(t('csvExported'));
   };
 
-  const exportAsJSON = () => {
-    const rows = applyLightFilter(activities);
-    if (!rows.length) return toast.error(t('noneToExport'));
-
+  const exportAsJSON = (entries: ActivityEntry[]) => {
     const json = JSON.stringify(
-      rows.map((a) => ({
+      entries.map((a) => ({
         ...a,
         formattedTime: formatDate(a.timestamp),
       })),
@@ -384,7 +534,7 @@ export function ActivityLog() {
 
       if (res.success) {
         // Jobs still running are kept (#756), so read the list again.
-        await fetchActivities(false);
+        await loadFirstPage();
         toast.success(
           t('cleanupSuccess', {
             jobs: res.result.mirrorJobsDeleted,
@@ -428,7 +578,7 @@ export function ActivityLog() {
       if (res.success) {
         toast.success(res.message);
         // Refresh to show the new activity log entry
-        await fetchActivities(false);
+        await loadFirstPage();
       } else {
         showErrorToast(res.error || t('cancelPendingFailed'), toast);
       }
@@ -440,11 +590,13 @@ export function ActivityLog() {
     }
   };
 
-  // Check if any filters are active
   // Counts the current state of each repository or organization, not every
-  // event: a repo that failed and then synced is only "synced". Taken from
-  // the unfiltered set so the chips stay put when one is clicked.
-  const statusCounts = useMemo(() => countLatestStatuses(activities), [activities]);
+  // event: a repo that failed and then synced is only "synced". Counted over
+  // the whole log so the chips stay put when one is clicked.
+  const statusCounts = useMemo(
+    () => new Map(Object.entries(summary?.latestStatusCounts ?? {})),
+    [summary],
+  );
 
   // Most actionable first, and only statuses that actually occurred.
   const statChips = ['failed', 'warning', 'syncing', 'mirroring', 'imported', 'synced', 'mirrored']
@@ -453,7 +605,9 @@ export function ActivityLog() {
 
   // Events per status, so the number beside a status in the filter is the
   // number of rows ticking it shows.
-  const eventCounts = useMemo(() => countStatuses(activities), [activities]);
+  const eventCounts = summary?.statusCounts ?? {};
+  const totalCount = summary?.total ?? rows.length;
+  const matchingCount = summary?.matching ?? rows.length;
   const statusFilterActive = isStatusFilterActive(filter.status, ACTIVITY_STATUSES);
   const selectedStatuses = parseStatusFilter(filter.status, ACTIVITY_STATUSES);
   const setStatusFilter = (status: string) =>
@@ -609,7 +763,7 @@ export function ActivityLog() {
                     )}
                   </label>
                   <ActivityNameCombobox
-                    activities={activities}
+                    names={summary?.names ?? []}
                     value={filter.name || ''}
                     onChange={(name) => setFilter((p) => ({ ...p, name }))}
                   />
@@ -635,7 +789,7 @@ export function ActivityLog() {
           <Button
             variant="outline"
             size="icon"
-            onClick={() => fetchActivities(false)}
+            onClick={() => loadFirstPage()}
             title={t('refresh')}
             className="h-10 w-10 shrink-0"
           >
@@ -696,10 +850,10 @@ export function ActivityLog() {
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={exportAsCSV}>
+              <DropdownMenuItem onClick={() => exportAs('csv')}>
                 {t('exportCsv')}
               </DropdownMenuItem>
-              <DropdownMenuItem onClick={exportAsJSON}>
+              <DropdownMenuItem onClick={() => exportAs('json')}>
                 {t('exportJson')}
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -709,7 +863,7 @@ export function ActivityLog() {
           <Button
             variant="outline"
             size="icon"
-            onClick={() => fetchActivities(false)}
+            onClick={() => loadFirstPage()}
             title={t('refresh')}
             className="h-10 w-10"
           >
@@ -748,11 +902,11 @@ export function ActivityLog() {
       <div className="hidden lg:flex lg:flex-wrap lg:items-center lg:justify-between lg:gap-3">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm text-muted-foreground">
-            {visibleActivities.length === activities.length
-              ? t('count', { count: activities.length })
+            {matchingCount === totalCount
+              ? t('count', { count: totalCount })
               : t('showing', {
-                  visible: visibleActivities.length,
-                  total: activities.length,
+                  visible: matchingCount,
+                  total: totalCount,
                 })}
           </span>
           {statChips.map((status) => {
@@ -833,7 +987,7 @@ export function ActivityLog() {
 
         {/* repo/org name combobox */}
         <ActivityNameCombobox
-          activities={activities}
+          names={summary?.names ?? []}
           value={filter.name || ''}
           onChange={(name) => setFilter((p) => ({ ...p, name }))}
         />
@@ -843,8 +997,14 @@ export function ActivityLog() {
       {/* activity list */}
       <ActivityList
         className="min-h-0 flex-1"
-        activities={visibleActivities}
+        activities={rows}
         isLoading={isInitialLoading || (!connected && !hasLoadedRef.current)}
+        isStale={listKey !== query.key}
+        hasMore={!!nextCursor}
+        isLoadingMore={isLoadingMore}
+        loadMoreFailed={loadMoreFailed}
+        onLoadMore={loadMore}
+        onRetryLoadMore={retryLoadMore}
         filter={filter}
         setFilter={setFilter}
       />
@@ -913,10 +1073,10 @@ export function ActivityLog() {
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" side="top" className="mb-2">
-          <DropdownMenuItem onClick={exportAsCSV}>
+          <DropdownMenuItem onClick={() => exportAs('csv')}>
             {t('exportCsv')}
           </DropdownMenuItem>
-          <DropdownMenuItem onClick={exportAsJSON}>
+          <DropdownMenuItem onClick={() => exportAs('json')}>
             {t('exportJson')}
           </DropdownMenuItem>
         </DropdownMenuContent>
