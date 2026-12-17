@@ -280,12 +280,11 @@ async function scanForOrphanedRepositories(config: any): Promise<OrphanScan> {
         repo =>
           repo.sourceId === source.id &&
           repo.isStarred &&
-          repo.status !== 'archived' &&
-          !repo.isArchived
+          repo.status !== 'archived'
       );
 
       try {
-        const heldRepos = sourceOwnedRepos.filter(repo => repo.status !== 'archived' && !repo.isArchived);
+        const heldRepos = sourceOwnedRepos.filter(repo => repo.status !== 'archived');
         if (publicOnly) {
           const accounts = accountsToListForSource(source.id, heldRepos, organizationRows);
           console.log(
@@ -355,7 +354,7 @@ async function scanForOrphanedRepositories(config: any): Promise<OrphanScan> {
       // This is the false-positive-prone signal — see resolveOrphanVerdict.
       const candidateOrphans = sourceOwnedRepos.filter(repo => {
         // Skip repositories we've already archived/preserved
-        if (repo.status === 'archived' || repo.isArchived) {
+        if (repo.status === 'archived') {
           console.debug(`[Repository Cleanup] Skipping ${repo.fullName} - already archived`);
           return false;
         }
@@ -610,7 +609,7 @@ async function handleOrphanedRepository(
     return 'none';
   }
 
-  if (repo.status === 'archived' || repo.isArchived) {
+  if (repo.status === 'archived') {
     console.log(`[Repository Cleanup] Repository ${repoFullName} already archived; skipping additional actions`);
     return 'none';
   }
@@ -626,7 +625,6 @@ async function handleOrphanedRepository(
     if (action === 'archive') {
       const dbUpdate: Record<string, any> = {
         status: 'archived',
-        isArchived: true,
         errorMessage: plan.gitea === 'archive'
           ? 'Repository archived - no longer in GitHub'
           : 'Repository archived in gitea-mirror - no longer in GitHub (Gitea copy untouched)',

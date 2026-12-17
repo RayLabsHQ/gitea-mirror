@@ -15,6 +15,7 @@ import { eq } from "drizzle-orm";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as schema from "@/lib/db/schema";
+import type { GitRepo } from "@/types/Repository";
 import { runsIsolated } from "@/tests/isolated";
 
 const isolated = runsIsolated(import.meta.path);
@@ -43,6 +44,7 @@ type Listed = {
   sourceUrl?: string;
   sourceRepoId?: string | null;
   pushedAt?: number | null;
+  isArchived?: boolean;
 };
 const listed = (fullName: string, visibility: "public" | "private" | "internal", extra: Partial<Listed> = {}): Listed => ({
   fullName,
@@ -264,6 +266,45 @@ describe.skipIf(!isolated)("stored visibility follows the source", () => {
     expect(stored(old)).toEqual({ isPrivate: false, visibility: "public" });
   });
 
+  const storedArchived = (id: string) =>
+    db
+      .select({ isArchived: schema.repositories.isArchived })
+      .from(schema.repositories)
+      .where(eq(schema.repositories.id, id))
+      .all()[0]?.isArchived;
+
+  test("a listing updates isArchived both ways", async () => {
+    const archived = seedRepo("me/archived", { isArchived: false });
+    const restored = seedRepo("me/restored", { isArchived: true });
+
+    const changes = await visibility.refreshTrackedVisibility("user-1", [
+      listed("me/archived", "public", { isArchived: true }),
+      listed("me/restored", "public", { isArchived: false }),
+    ]);
+
+    // Only visibility changes are reported.
+    expect(changes).toEqual([]);
+    expect(storedArchived(archived)).toBe(true);
+    expect(storedArchived(restored)).toBe(false);
+
+    // Written with the visibility when both change.
+    const both = await visibility.refreshTrackedVisibility("user-1", [
+      listed("me/archived", "private", { isArchived: false }),
+    ]);
+    expect(both.map((change) => change.fullName)).toEqual(["me/archived"]);
+    expect(stored(archived)).toEqual({ isPrivate: true, visibility: "private" });
+    expect(storedArchived(archived)).toBe(false);
+  });
+
+  test("a listing without isArchived leaves it alone", async () => {
+    const app = seedRepo("me/app", { isArchived: true });
+
+    await visibility.refreshTrackedVisibility("user-1", [listed("me/app", "private")]);
+
+    expect(stored(app)).toEqual({ isPrivate: true, visibility: "private" });
+    expect(storedArchived(app)).toBe(true);
+  });
+
   test("a listing notes each tracked repository's last push for change detection (#740)", async () => {
     const { forgetSourceActivity, sourceActivitySince } = await import("@/lib/change-detection");
     forgetSourceActivity();
@@ -418,6 +459,38 @@ describe.skipIf(!isolated)("stored visibility follows the source", () => {
       expect(locked.map((entry) => entry.location)).toEqual(["starred/starred"]);
       // It is not a listing of the whole source.
       expect(listedInFull()).toBe(false);
+    });
+
+    test("a repository archived on its source is stored as archived (#801)", async () => {
+      const app = seedRepo("me/app", { isArchived: false });
+      const now = new Date();
+      const repo: GitRepo = {
+        name: "app",
+        fullName: "me/app",
+        url: "https://github.com/me/app",
+        cloneUrl: "https://github.com/me/app.git",
+        owner: "me",
+        sourceProvider: "github",
+        sourceUrl: "https://github.com",
+        isPrivate: false,
+        isForked: false,
+        hasIssues: true,
+        isStarred: false,
+        isArchived: true,
+        size: 1,
+        hasLFS: false,
+        hasSubmodules: false,
+        defaultBranch: "main",
+        visibility: "public",
+        status: "imported",
+        importedAt: now,
+        createdAt: now,
+        updatedAt: now,
+      };
+
+      expect(await visibility.reportListedRepositories("user-1", config, [repo])).toBe(true);
+
+      expect(storedArchived(app)).toBe(true);
     });
   });
 

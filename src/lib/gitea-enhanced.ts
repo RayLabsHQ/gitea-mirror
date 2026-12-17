@@ -615,6 +615,21 @@ export function sameMirrorInterval(current: unknown, wanted: string): boolean {
 }
 
 /**
+ * The row update for a failed sync. A row archived by cleanup stays archived
+ * with its cleanup message, so a failed sync never puts it back into
+ * scheduled syncs (#336, #801).
+ */
+function syncFailureUpdate(
+  startedArchived: boolean,
+  errorMessage: string,
+): Partial<typeof repositories.$inferInsert> {
+  if (startedArchived) {
+    return { status: "archived", updatedAt: new Date() };
+  }
+  return { status: "failed", updatedAt: new Date(), errorMessage };
+}
+
+/**
  * Enhanced sync operation that handles non-mirror repositories
  */
 export async function syncGiteaRepoEnhanced({
@@ -647,6 +662,9 @@ export async function syncGiteaRepoEnhanced({
   const runsCode = runsStep(plan, "code");
   // Steps that ran and failed; the others that ran succeeded.
   const failedSteps = new Set<SyncStep>();
+  // Status "archived" means archived by cleanup, and nothing else (#801): a
+  // repository archived only on its source keeps syncing like any other.
+  const startedArchived = repository.status === "archived";
   try {
     if (!config.userId || !config.giteaConfig?.url || !config.giteaConfig?.token) {
       throw new Error("Gitea config is required.");
@@ -721,14 +739,11 @@ export async function syncGiteaRepoEnhanced({
     const dependencies = deps ?? (await import("./gitea"));
     const expectedOwner = await dependencies.getGiteaRepoOwnerAsync({ config, repository });
     const recordedTarget = parseMirroredLocation(repository.mirroredLocation);
-    // Archived state can live in either field: the cleanup service sets both,
-    // but a failed retry can clobber `status` while `isArchived` survives.
-    const isArchivedRepo =
-      repository.status === "archived" || !!repository.isArchived;
     const candidateTargets = dedupeSyncTargets([
       ...(recordedTarget ? [recordedTarget] : []),
       { owner: expectedOwner, repoName: repository.name },
-      ...(isArchivedRepo
+      // Legacy cleanup rows may keep only isArchived.
+      ...(startedArchived || !!repository.isArchived
         ? [
             {
               owner: expectedOwner,
@@ -842,11 +857,12 @@ export async function syncGiteaRepoEnhanced({
 
         await db
           .update(repositories)
-          .set({
-            status: repoStatusEnum.parse("failed"),
-            updatedAt: new Date(),
-            errorMessage: "Repository exists in Gitea but is not configured as a mirror. Manual intervention required.",
-          })
+          .set(
+            syncFailureUpdate(
+              startedArchived,
+              "Repository exists in Gitea but is not configured as a mirror. Manual intervention required."
+            )
+          )
           .where(eq(repositories.id, repository.id!));
 
         await createMirrorJob({
@@ -875,11 +891,12 @@ export async function syncGiteaRepoEnhanced({
       // Update database to reflect this status
       await db
         .update(repositories)
-        .set({
-          status: repoStatusEnum.parse("failed"),
-          updatedAt: new Date(),
-          errorMessage: "Repository exists in Gitea but is not configured as a mirror. Manual intervention required.",
-        })
+        .set(
+          syncFailureUpdate(
+            startedArchived,
+            "Repository exists in Gitea but is not configured as a mirror. Manual intervention required."
+          )
+        )
         .where(eq(repositories.id, repository.id!));
 
       await createMirrorJob({
@@ -1142,11 +1159,12 @@ export async function syncGiteaRepoEnhanced({
           if (shouldBlockSyncOnBackupFailure(config)) {
             await db
               .update(repositories)
-              .set({
-                status: repoStatusEnum.parse("failed"),
-                updatedAt: new Date(),
-                errorMessage: `Snapshot failed; sync blocked to protect history. ${errorMessage}`,
-              })
+              .set(
+                syncFailureUpdate(
+                  startedArchived,
+                  `Snapshot failed; sync blocked to protect history. ${errorMessage}`
+                )
+              )
               .where(eq(repositories.id, repository.id!));
 
             throw new Error(
@@ -1168,7 +1186,7 @@ export async function syncGiteaRepoEnhanced({
     // there; GitHub App repos, which need a new token every sync, are refused
     // on those destinations (gitea-mirror-credentials.ts).
     //
-    // Skipped for archived repos: archiveGiteaRepo deliberately disabled
+    // Skipped for repos archived by cleanup: archiveGiteaRepo deliberately disabled
     // Gitea's own periodic pulling, and the documented contract
     // (AutomationSettings.tsx: "Archive ... disables automatic syncs ... use
     // Sync on the Repositories page to refresh") says a manual Sync refreshes
@@ -1182,7 +1200,7 @@ export async function syncGiteaRepoEnhanced({
     if (
       runsCode &&
       config.giteaConfig?.url &&
-      !isArchivedRepo &&
+      !startedArchived &&
       !repoUsesGitHubApp &&
       !sameMirrorInterval(repoInfo.mirror_interval, mirrorInterval)
     ) {
@@ -1963,7 +1981,7 @@ export async function syncGiteaRepoEnhanced({
         signals: plan?.signals,
       });
 
-      // Mark repo as "synced" in DB — unless it's archived. The documented
+      // Mark repo as "synced" in DB, unless cleanup archived it. The documented
       // contract (AutomationSettings.tsx: "Archive ... disables automatic
       // syncs ... use Sync on the Repositories page to refresh") means a manual Sync
       // of an archived repo must NOT re-enroll it into the scheduler's
@@ -1973,12 +1991,12 @@ export async function syncGiteaRepoEnhanced({
       await db
         .update(repositories)
         .set({
-          status: isArchivedRepo
+          status: startedArchived
             ? repoStatusEnum.parse("archived")
             : repoStatusEnum.parse("synced"),
           updatedAt: new Date(),
           lastMirrored: new Date(),
-          ...(isArchivedRepo ? {} : { errorMessage: null }),
+          ...(startedArchived ? {} : { errorMessage: null }),
           mirroredLocation: `${repoOwner}/${repoName}`,
           metadata: serializeRepositoryMetadataState(metadataState),
           // From the GET that resolved the target, so before this sync's
@@ -2018,11 +2036,7 @@ export async function syncGiteaRepoEnhanced({
           // Update status to indicate this specific error
           await db
             .update(repositories)
-            .set({
-              status: repoStatusEnum.parse("failed"),
-              updatedAt: new Date(),
-              errorMessage: MIRROR_RECORD_MISSING,
-            })
+            .set(syncFailureUpdate(startedArchived, MIRROR_RECORD_MISSING))
             .where(eq(repositories.id, repository.id!));
 
           await createMirrorJob({
@@ -2045,11 +2059,7 @@ export async function syncGiteaRepoEnhanced({
 
         await db
           .update(repositories)
-          .set({
-            status: repoStatusEnum.parse("failed"),
-            updatedAt: new Date(),
-            errorMessage: actionableMessage,
-          })
+          .set(syncFailureUpdate(startedArchived, actionableMessage))
           .where(eq(repositories.id, repository.id!));
 
         await createMirrorJob({
@@ -2075,11 +2085,12 @@ export async function syncGiteaRepoEnhanced({
     // Update repo with error status
     await db
       .update(repositories)
-      .set({
-        status: repoStatusEnum.parse("failed"),
-        updatedAt: new Date(),
-        errorMessage: error instanceof Error ? error.message : "Unknown error",
-      })
+      .set(
+        syncFailureUpdate(
+          startedArchived,
+          error instanceof Error ? error.message : "Unknown error"
+        )
+      )
       .where(eq(repositories.id, repository.id!));
 
     if (config.userId && repository.id && repository.name) {

@@ -78,7 +78,6 @@ export async function applyDestinationMirrorInterval(userId: string): Promise<{ 
       and(
         eq(repositories.userId, userId),
         inArray(repositories.status, [...MIRROR_STATUSES]),
-        eq(repositories.isArchived, false),
         ne(repositories.mirroredLocation, "")
       )
     );

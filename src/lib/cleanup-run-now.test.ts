@@ -234,6 +234,24 @@ if (isolated) {
       expect(new Date(stored.nextRun)).toEqual(NEXT_RUN);
     });
 
+    test("archives a repository archived on its source whose source is gone", async () => {
+      await db.update(schema.repositories).set({ isArchived: true }).where(eq(schema.repositories.id, "repo-1"));
+
+      const result = await triggerRepositoryCleanup!("user-1");
+
+      expect(result).toMatchObject({ orphanedCount: 1 });
+      const [repo] = await db.select().from(schema.repositories).where(eq(schema.repositories.id, "repo-1"));
+      expect(repo.status).toBe("archived");
+    });
+
+    test("archiving does not set isArchived", async () => {
+      await triggerRepositoryCleanup!("user-1");
+
+      const [repo] = await db.select().from(schema.repositories).where(eq(schema.repositories.id, "repo-1"));
+      expect(repo.status).toBe("archived");
+      expect(repo.isArchived).toBe(false);
+    });
+
     test("a second click while a run is going is refused", async () => {
       let release!: () => void;
       let listed!: () => void;

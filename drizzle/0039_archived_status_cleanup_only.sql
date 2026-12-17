@@ -1,0 +1,2 @@
+-- Status archived means archived by cleanup. Rows a sync flipped because the source was archived (#801) go back to synced.
+UPDATE `repositories` SET `status` = 'synced' WHERE `status` = 'archived' AND `is_archived` = 1 AND (`error_message` IS NULL OR (`error_message` NOT LIKE 'Repository archived - %' AND `error_message` NOT LIKE 'Repository archived in gitea-mirror - %'));
