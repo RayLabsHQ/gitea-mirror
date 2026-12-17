@@ -46,7 +46,12 @@ const port = Number.parseInt(process.env.PORT || "4321", 10);
 await import("../src/lib/log-level-install").catch(() => {});
 
 process.env.ASTRO_NODE_AUTOSTART = "disabled";
-const { handler } = await import("../dist/server/entry.mjs");
+// Written by the build. Through a variable, so type checking does not need a
+// build first.
+const serverEntry = "../dist/server/entry.mjs";
+const { handler } = (await import(serverEntry)) as {
+  handler: (request: IncomingMessage, response: ServerResponse) => unknown;
+};
 
 const server = createServer((req: IncomingMessage, res: ServerResponse) => {
   if (!req.url) {
@@ -65,7 +70,7 @@ const server = createServer((req: IncomingMessage, res: ServerResponse) => {
   req.url = rewrittenUrl;
   req.headers["x-gitea-mirror-base-rewritten"] = "1";
 
-  Promise.resolve((handler as unknown as (request: IncomingMessage, response: ServerResponse) => unknown)(req, res)).catch((error) => {
+  Promise.resolve(handler(req, res)).catch((error) => {
     console.error("Unhandled runtime server error:", error);
     if (!res.headersSent) {
       res.statusCode = 500;

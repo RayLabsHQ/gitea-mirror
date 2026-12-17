@@ -6,7 +6,8 @@
   ],
   "exclude": [
     "dist",
-    "mcp"
+    "mcp",
+    "www"
   ],
   "compilerOptions": {
     "jsx": "react-jsx",
