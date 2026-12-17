@@ -7,7 +7,6 @@ import { requireAuth } from "@/lib/utils/auth-helpers";
 import { mirrorOverridesSchema } from "@/lib/db/schema";
 import { normalizeMirrorOverrides } from "@/lib/utils/mirror-overrides";
 import { membershipRoleEnum } from "@/types/organizations";
-import { repoStatusEnum } from "@/types/Repository";
 
 /**
  * Partial update. Each field is optional and only written when present in the
@@ -56,7 +55,7 @@ export const GET: APIRoute = async (context) => {
         success: true,
         organization: {
           ...org,
-          status: repoStatusEnum.parse(org.status),
+          status: org.status,
           membershipRole: membershipRoleEnum.parse(org.membershipRole),
           lastMirrored: org.lastMirrored ?? undefined,
           errorMessage: org.errorMessage ?? undefined,

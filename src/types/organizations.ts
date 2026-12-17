@@ -1,6 +1,5 @@
 import type { Organization } from "@/lib/db/schema";
 import { z } from "zod";
-import type { RepoStatus } from "./Repository";
 import type { SourceProviderKind } from "@/lib/source-providers/kinds";
 
 export const membershipRoleEnum = z.enum([
@@ -33,7 +32,7 @@ export interface GitOrg {
   avatarUrl: string;
   membershipRole: MembershipRole;
   isIncluded: boolean;
-  status: RepoStatus;
+  status: Organization["status"];
   repositoryCount: number;
   publicRepositoryCount?: number;
   privateRepositoryCount?: number;

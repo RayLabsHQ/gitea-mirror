@@ -45,7 +45,7 @@ export function destinationMirrorInterval(config: ScheduleSettings, usesGitHubAp
 }
 
 /** Statuses of repositories that have a mirror on the destination which the scheduler syncs, or holds. */
-const MIRROR_STATUSES = ["mirrored", "synced", "failed", "pending", "pending-approval"] as const;
+const MIRROR_STATUSES = ["mirrored", "synced", "failed", "pending-approval"] as const;
 const PATCH_CONCURRENCY = 5;
 
 /**

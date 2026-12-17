@@ -38,8 +38,8 @@ export function createMockResponse(data: any, options: {
   return response;
 }
 
-export function mockFetch(handler: (url: string, options?: RequestInit) => any) {
-  return async (url: string, options?: RequestInit) => {
+export function mockFetch(handler: (url: string, options?: RequestInit) => any): typeof fetch {
+  return (async (url: string, options?: RequestInit) => {
     const result = await handler(url, options);
     if (result && typeof result === 'object' && !result.clone) {
       // If handler returns raw response properties, convert to mock response
@@ -52,5 +52,5 @@ export function mockFetch(handler: (url: string, options?: RequestInit) => any) 
       return createMockResponse(result);
     }
     return result;
-  };
+  }) as unknown as typeof fetch;
 }

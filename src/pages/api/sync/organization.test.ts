@@ -89,7 +89,7 @@ let lastProviderSource: SourceRow | undefined;
 // Behavior knobs for the source provider double.
 let orgMetadataResult: GitOrg | null;
 /** When set, getOrganization throws it (e.g. an anonymous rate limit). */
-let orgMetadataError: { status?: number } & Error;
+let orgMetadataError: ({ status?: number } & Error) | undefined;
 let orgReposResult: GitRepo[];
 /** When set, the provider can add users (#644) and finds this one, or none on null. */
 let userResult: GitOrg | null | undefined;
@@ -335,7 +335,7 @@ function postOrg(body: Record<string, unknown>): Promise<Response> {
   return POST({
     request,
     locals: { session: { userId: "user-1" } },
-  } as unknown as APIContext);
+  } as unknown as APIContext) as Promise<Response>;
 }
 
 beforeEach(() => {

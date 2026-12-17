@@ -4,7 +4,7 @@
  * A push only changes the code, so these sync the code: the force-push check,
  * the snapshot and asking the destination to pull. Issues, releases and the
  * rest come with the schedule, whose change detection (#740) sees what moved.
- * Failed and pending repositories sync in full, as they do on the schedule.
+ * Failed repositories sync in full, as they do on the schedule.
  *
  * One run per repository at a time. A push that arrives while the repository
  * syncs, from an earlier push, the schedule or a manual sync, adds one more
@@ -23,7 +23,7 @@ import type { Repository } from "@/lib/db/schema";
 import { repoStatusEnum, repositoryVisibilityEnum } from "@/types/Repository";
 
 /** The statuses a push syncs: the ones the schedule syncs. */
-export const PUSH_SYNC_STATUSES = ["mirrored", "synced", "failed", "pending"] as const;
+export const PUSH_SYNC_STATUSES = ["mirrored", "synced", "failed"] as const;
 /** Another run is working on the repository. */
 export const BUSY_STATUSES = ["syncing", "mirroring"] as const;
 
@@ -123,7 +123,7 @@ async function syncOnce(repositoryId: string): Promise<SyncOutcome> {
     forkedFrom: row.forkedFrom ?? undefined,
     visibility: repositoryVisibilityEnum.parse(row.visibility),
   };
-  const full = row.status === "failed" || row.status === "pending";
+  const full = row.status === "failed";
 
   try {
     const outcome = await syncRepositoryOnDestination(

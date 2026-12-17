@@ -176,7 +176,7 @@ describe("Gitea Repository Mirroring", () => {
         token: "gitea-token",
         username: "giteauser"
       }
-    };
+    } as unknown as Partial<Config>;
 
     // Call the function
     await mirrorGithubRepoToGitea({
@@ -225,7 +225,7 @@ describe("Gitea Repository Mirroring", () => {
         privateRepositories: false,
         mirrorStarred: true
       }
-    };
+    } as unknown as Partial<Config>;
 
     // The JSON parsing error test is complex and the actual behavior depends on
     // how the mock fetch and httpRequest interact. Since we've already tested 
@@ -281,7 +281,7 @@ describe("Gitea Repository Mirroring", () => {
         privateRepositories: false,
         mirrorStarred: true
       }
-    };
+    } as unknown as Partial<Config>;
 
     try {
       await getOrCreateGiteaOrg({
@@ -304,7 +304,7 @@ describe("Gitea Repository Mirroring", () => {
 
   test("mirrorGitHubOrgToGitea handles empty organizations correctly", async () => {
     // Mock the createMirrorJob function
-    const mockCreateMirrorJob = mock(() => Promise.resolve("job-id"));
+    const mockCreateMirrorJob = mock((_job: Record<string, unknown>) => Promise.resolve("job-id"));
 
     // Mock the getOrCreateGiteaOrg function
     const mockGetOrCreateGiteaOrg = mock(() => Promise.resolve("gitea-org-id"));
@@ -390,7 +390,7 @@ describe("Gitea Repository Mirroring", () => {
 });
 
 describe("getGiteaRepoOwner - Organization Override Tests", () => {
-  const baseConfig: Partial<Config> = {
+  const baseConfig = {
     githubConfig: {
       owner: "testuser",
       username: "testuser",
@@ -419,9 +419,9 @@ describe("getGiteaRepoOwner - Organization Override Tests", () => {
       visibility: "public",
       preserveVisibility: false
     }
-  };
+  } as unknown as Partial<Config>;
 
-  const baseRepo: Repository = {
+  const baseRepo = {
     id: "repo-id",
     userId: "user-id",
     configId: "config-id",
@@ -444,7 +444,7 @@ describe("getGiteaRepoOwner - Organization Override Tests", () => {
     mirroredLocation: "",
     createdAt: new Date(),
     updatedAt: new Date()
-  };
+  } as Repository;
 
   test("starred repos go to starredReposOrg", () => {
     const repo = { ...baseRepo, isStarred: true };
@@ -457,7 +457,7 @@ describe("getGiteaRepoOwner - Organization Override Tests", () => {
     const configWithoutStarredOrg = {
       ...baseConfig,
       githubConfig: {
-        ...baseConfig.githubConfig,
+        ...baseConfig.githubConfig!,
         starredReposOrg: undefined
       }
     };

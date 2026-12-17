@@ -53,14 +53,14 @@ describe("Mirror Sync Error Handling", () => {
           return errorResponse as Response;
         }
         return originalFetch(url);
-      });
+      }) as unknown as typeof fetch;
 
-      const config: Partial<Config> = {
+      const config = {
         giteaConfig: {
           url: "https://gitea.ui.com",
           token: "gitea-token"
         }
-      };
+      } as unknown as Partial<Config>;
 
       // Simulate attempting to sync a non-mirror repository
       const response = await fetch(
@@ -82,7 +82,7 @@ describe("Mirror Sync Error Handling", () => {
     });
 
     test("should update repository status to 'failed' when sync fails", async () => {
-      const repository: Repository = {
+      const repository = {
         id: "repo-123",
         userId: "user-123",
         configId: "config-123",
@@ -105,7 +105,7 @@ describe("Mirror Sync Error Handling", () => {
         mirroredLocation: "starred/test-repo",
         createdAt: new Date(),
         updatedAt: new Date()
-      };
+      } as Repository;
 
       // Simulate error handling in mirror process
       const errorMessage = "Repository is not a mirror";
@@ -152,14 +152,14 @@ describe("Mirror Sync Error Handling", () => {
           } as Response;
         }
         return originalFetch(url);
-      });
+      }) as unknown as typeof fetch;
 
-      const config: Partial<Config> = {
+      const config = {
         giteaConfig: {
           url: "https://gitea.ui.com",
           token: "gitea-token"
         }
-      };
+      } as unknown as Partial<Config>;
 
       // Check repository details
       const response = await fetch(
@@ -220,14 +220,14 @@ describe("Mirror Sync Error Handling", () => {
           } as Response;
         }
         return originalFetch(url, options);
-      });
+      }) as unknown as typeof fetch;
 
-      const config: Partial<Config> = {
+      const config = {
         giteaConfig: {
           url: "https://gitea.ui.com",
           token: "gitea-token"
         }
-      };
+      } as unknown as Partial<Config>;
 
       const response = await fetch(
         `${config.giteaConfig!.url}/api/v1/orgs`,
@@ -307,14 +307,14 @@ describe("Mirror Sync Error Handling", () => {
           ok: true,
           status: 200
         } as Response;
-      });
+      }) as unknown as typeof fetch;
 
       const response = await mockSyncWithRetry(
         "https://gitea.ui.com/api/v1/repos/starred/test-repo/mirror-sync",
         { token: "test-token" }
       );
 
-      expect(response.ok).toBe(true);
+      expect(response!.ok).toBe(true);
       expect(attemptCount).toBe(3);
     });
   });
@@ -346,7 +346,7 @@ describe("Mirror Sync Error Handling", () => {
           ok: true,
           status: 200
         } as Response;
-      });
+      }) as unknown as typeof fetch;
 
       // Process repositories
       for (const repo of repositories) {

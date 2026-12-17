@@ -12,7 +12,7 @@
 import { describe, test, expect, mock, beforeEach, afterEach } from "bun:test";
 
 const mockHttpGet = mock(async (_url: string, _headers?: any) => ({
-  data: {},
+  data: {} as unknown,
   status: 200,
   statusText: "OK",
   headers: new Headers(),

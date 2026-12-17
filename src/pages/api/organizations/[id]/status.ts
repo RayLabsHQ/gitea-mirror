@@ -4,6 +4,7 @@ import { eq, and, notInArray, sql } from "drizzle-orm";
 import { createSecureErrorResponse } from "@/lib/utils";
 import { requireAuthenticatedUserId } from "@/lib/auth-guards";
 import { IN_FLIGHT_REPO_STATUSES } from "@/lib/stuck-status-recovery";
+import type { RepoStatus } from "@/types/Repository";
 
 const validStatuses = ["imported", "mirroring", "mirrored", "failed", "ignored"] as const;
 type OrganizationStatus = (typeof validStatuses)[number];
@@ -14,7 +15,7 @@ type OrganizationStatus = (typeof validStatuses)[number];
  * their own when the job finishes, a deletion is already on its way out, and
  * rows already ignored stay that way.
  */
-const IGNORE_CASCADE_EXCLUDED_STATUSES = [...IN_FLIGHT_REPO_STATUSES, "deleting", "ignored"];
+const IGNORE_CASCADE_EXCLUDED_STATUSES: RepoStatus[] = [...IN_FLIGHT_REPO_STATUSES, "deleting", "ignored"];
 
 /**
  * Ignoring an organization also ignores its repositories, so the scheduler
@@ -148,6 +149,6 @@ export async function PATCH({ params, request, locals }: APIContext) {
       }
     );
   } catch (error) {
-    return createSecureErrorResponse(error);
+    return createSecureErrorResponse(error, "Update organization status");
   }
 }

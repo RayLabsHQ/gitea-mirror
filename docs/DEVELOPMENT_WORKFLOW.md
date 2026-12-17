@@ -105,14 +105,11 @@ const rows = await db.select().from(repositories).where(eq(repositories.userId, 
 
 ## Type checking
 
-TypeScript 7 rejects the `baseUrl` in `tsconfig.json`, so `bunx tsc --noEmit` stops with TS5102. Check with a copy that drops it:
-
 ```bash
-sed '/"baseUrl"/d' tsconfig.json > tsconfig.typecheck.json
-bunx tsc --noEmit -p tsconfig.typecheck.json
+bun run typecheck
 ```
 
-`main` has existing errors, so compare your branch against it rather than expecting zero. CI does not type check.
+CI runs it, and the code has no type errors, so any error it reports is new.
 
 ## Common problems
 

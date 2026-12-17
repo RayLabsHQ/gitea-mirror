@@ -192,11 +192,9 @@ export async function planChangedRepositories<Row extends RepositoryRow>({
     const forced =
       repo.status === "failed"
         ? "it failed last time"
-        : repo.status === "pending"
-          ? "it is pending"
-          : !pushTarget && source && mirrorHoldsReplacedToken(repo, source)
-            ? "its mirror may still pull with a replaced token"
-            : undefined;
+        : !pushTarget && source && mirrorHoldsReplacedToken(repo, source)
+          ? "its mirror may still pull with a replaced token"
+          : undefined;
     return {
       repo,
       kind,

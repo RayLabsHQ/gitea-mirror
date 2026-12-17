@@ -266,7 +266,7 @@ const mockCreateSourceProviderFromSource = mock(() => ({
 }));
 // The "New repository discovered" notification is fire-and-forget; the child
 // suite only asserts that discovery hands the imported repositories over.
-const mockTriggerNewRepositoriesNotification = mock(async () => {});
+const mockTriggerNewRepositoriesNotification = mock(async (_params: Record<string, unknown>) => {});
 
 // A where() result that can also be awaited after .limit(n), as the boot
 // auto-start's "already mirrored?" check does.

@@ -46,6 +46,9 @@ jobs:
           fi
           bun install
 
+      - name: Type check
+        run: bun run typecheck
+
       - name: Run tests
         run: bun test --coverage
       

@@ -65,7 +65,7 @@ describe("applyConditionalRequests", () => {
     // A 304 is transparently presented as a 200 carrying the cached body.
     expect(second.status).toBe(200);
     expect(second.data).toEqual(first.data);
-    expect(second.data).toEqual(pulls);
+    expect(second.data as unknown).toEqual(pulls);
   });
 
   test("does not attach conditional headers to non-GET requests", async () => {

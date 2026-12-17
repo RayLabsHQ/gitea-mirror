@@ -65,7 +65,9 @@ export const headerAuthPlugin = () =>
             });
           }
 
-          await setSessionCookie(ctx, { session, user });
+          // Better Auth types the name as required; a user created through
+          // header authentication can have none.
+          await setSessionCookie(ctx, { session, user: user as typeof user & { name: string } });
 
           return ctx.json({
             token: session.token,

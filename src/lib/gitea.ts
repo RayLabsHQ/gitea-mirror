@@ -3028,7 +3028,7 @@ export async function mirrorGitHubOrgToGitea({
       .update(organizations)
       .set({
         isIncluded: true,
-        status: repoStatusEnum.parse("mirroring"),
+        status: "mirroring",
         updatedAt: new Date(),
       })
       .where(eq(organizations.id, organization.id!));
@@ -3247,7 +3247,7 @@ export async function mirrorGitHubOrgToGitea({
     await db
       .update(organizations)
       .set({
-        status: repoStatusEnum.parse("mirrored"),
+        status: "mirrored",
         updatedAt: new Date(),
         lastMirrored: new Date(),
         errorMessage: null,
@@ -3277,7 +3277,7 @@ export async function mirrorGitHubOrgToGitea({
     await db
       .update(organizations)
       .set({
-        status: repoStatusEnum.parse("failed"),
+        status: "failed",
         updatedAt: new Date(),
         errorMessage: error instanceof Error ? error.message : "Unknown error",
       })

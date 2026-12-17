@@ -724,22 +724,24 @@ interface GitHubRepositoryListItem {
   } | null;
 }
 
+type StarListsPage = {
+  viewer: {
+    lists: {
+      nodes: Array<GitHubStarListNode | null> | null;
+      pageInfo: {
+        hasNextPage: boolean;
+        endCursor: string | null;
+      };
+    };
+  };
+};
+
 async function getGithubStarLists(octokit: Octokit): Promise<GitHubStarListNode[]> {
   const allLists: GitHubStarListNode[] = [];
   let cursor: string | null = null;
 
   do {
-    const result = await octokit.graphql<{
-      viewer: {
-        lists: {
-          nodes: Array<GitHubStarListNode | null> | null;
-          pageInfo: {
-            hasNextPage: boolean;
-            endCursor: string | null;
-          };
-        };
-      };
-    }>(
+    const result: StarListsPage = await octokit.graphql<StarListsPage>(
       `
         query($after: String) {
           viewer {
@@ -774,6 +776,18 @@ async function getGithubStarLists(octokit: Octokit): Promise<GitHubStarListNode[
   return allLists;
 }
 
+type StarListItemsPage = {
+  node: {
+    items: {
+      nodes: Array<GitHubRepositoryListItem | null> | null;
+      pageInfo: {
+        hasNextPage: boolean;
+        endCursor: string | null;
+      };
+    };
+  } | null;
+};
+
 async function getGithubRepositoriesForStarList(
   octokit: Octokit,
   listId: string,
@@ -782,17 +796,7 @@ async function getGithubRepositoriesForStarList(
   let cursor: string | null = null;
 
   do {
-    const result = await octokit.graphql<{
-      node: {
-        items: {
-          nodes: Array<GitHubRepositoryListItem | null> | null;
-          pageInfo: {
-            hasNextPage: boolean;
-            endCursor: string | null;
-          };
-        };
-      } | null;
-    }>(
+    const result: StarListItemsPage = await octokit.graphql<StarListItemsPage>(
       `
         query($listId: ID!, $after: String) {
           node(id: $listId) {
@@ -1070,7 +1074,7 @@ export async function getGithubOrganizations({
             avatarUrl: org.avatar_url,
             membershipRole: membership.role as MembershipRole,
             isIncluded: false,
-            status: "imported" as RepoStatus,
+            status: "imported" as const,
             repositoryCount: totalRepos,
             createdAt: new Date(),
             updatedAt: new Date(),

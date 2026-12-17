@@ -123,8 +123,8 @@ describe.skipIf(!isChild)("Organization Mirroring API", () => {
 // tests then invoke directly with controlled repository rows.
 const authenticatedClient = { authenticated: true };
 const anonymousClient = { anonymous: true };
-const mockCreateGitHubClient = mock(() => authenticatedClient);
-const mockCreatePublicGitHubClient = mock(() => anonymousClient);
+const mockCreateGitHubClient = mock((..._args: unknown[]) => authenticatedClient);
+const mockCreatePublicGitHubClient = mock((..._args: unknown[]) => anonymousClient);
 
 if (isChild) mock.module("@/lib/github", () => ({
   createGitHubClient: mockCreateGitHubClient,
@@ -187,7 +187,7 @@ if (isChild) mock.module("@/lib/db", () => ({
   sessions: {},
 }));
 
-const mockMirrorGitHubOrgToGitea = mock(() => Promise.resolve());
+const mockMirrorGitHubOrgToGitea = mock((_options: Record<string, unknown>) => Promise.resolve());
 
 if (isChild) mock.module("@/lib/gitea", () => ({
   mirrorGitHubOrgToGitea: mockMirrorGitHubOrgToGitea,

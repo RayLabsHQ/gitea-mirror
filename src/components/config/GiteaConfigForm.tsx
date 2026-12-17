@@ -61,12 +61,14 @@ const destinationProviders: {
   icon: React.ComponentType<{ className?: string }>;
   /** Short pill shown next to the option, e.g. BETA. */
   badge?: string;
-}[] = [
-  { value: "gitea", label: DESTINATION_PROVIDER_LABELS.gitea, icon: SiGitea },
-  { value: "forgejo", label: DESTINATION_PROVIDER_LABELS.forgejo, icon: SiForgejo },
-  { value: "github", label: DESTINATION_PROVIDER_LABELS.github, icon: SiGithub },
-  { value: "gitlab", label: DESTINATION_PROVIDER_LABELS.gitlab, icon: SiGitlab },
-].map((option) => ({ ...option, badge: isBetaDestinationProvider(option.value) ? "BETA" : undefined }));
+}[] = (
+  [
+    { value: "gitea", label: DESTINATION_PROVIDER_LABELS.gitea, icon: SiGitea },
+    { value: "forgejo", label: DESTINATION_PROVIDER_LABELS.forgejo, icon: SiForgejo },
+    { value: "github", label: DESTINATION_PROVIDER_LABELS.github, icon: SiGithub },
+    { value: "gitlab", label: DESTINATION_PROVIDER_LABELS.gitlab, icon: SiGitlab },
+  ] satisfies { value: DestinationProvider; label: string; icon: React.ComponentType<{ className?: string }> }[]
+).map((option) => ({ ...option, badge: isBetaDestinationProvider(option.value) ? "BETA" : undefined }));
 
 /** The public instance URLs a hosted target is prefilled with. */
 const HOSTED_DEFAULT_URLS = new Set(Object.values(DESTINATION_PROVIDER_DEFAULT_URLS));

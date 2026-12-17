@@ -284,7 +284,7 @@ export async function processWithResilience<T, R>(
     onProgress?: (completed: number, total: number, result?: R) => void;
     onRetry?: (item: T, error: Error, attempt: number) => void;
     userId: string; // Required for creating mirror jobs
-    jobType: "mirror" | "sync" | "retry";
+    jobType: "mirror" | "sync";
     getItemId: (item: T) => string; // Required function to get a unique ID for each item
     getItemName: (item: T) => string; // Required function to get a display name for each item
     checkpointInterval?: number;
