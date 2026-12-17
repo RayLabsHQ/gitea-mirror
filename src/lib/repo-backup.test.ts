@@ -6,8 +6,23 @@ import {
   resolveBackupStrategy,
   shouldBackupForStrategy,
   shouldBlockSyncForStrategy,
+  snapshotTarget,
   strategyNeedsDetection,
 } from "@/lib/repo-backup";
+
+describe("snapshotTarget", () => {
+  test("snapshots the mirror where the row recorded it", () => {
+    expect(snapshotTarget({ name: "widget", mirroredLocation: "mirror/OctoOrg-widget" }, "me")).toEqual({
+      owner: "mirror",
+      name: "OctoOrg-widget",
+    });
+  });
+
+  test("falls back to the strategy owner and the repository name when nothing is recorded", () => {
+    expect(snapshotTarget({ name: "widget", mirroredLocation: "" }, "me")).toEqual({ owner: "me", name: "widget" });
+    expect(snapshotTarget({ name: "widget", mirroredLocation: null }, "me")).toEqual({ owner: "me", name: "widget" });
+  });
+});
 
 describe("resolveBackupPaths", () => {
   let originalBackupDirEnv: string | undefined;

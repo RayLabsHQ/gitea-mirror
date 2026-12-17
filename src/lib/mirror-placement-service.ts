@@ -6,7 +6,8 @@
  */
 
 import { eq } from "drizzle-orm";
-import { db, organizations, repositories, sources } from "@/lib/db";
+import { db, organizations, repositories } from "@/lib/db";
+import { findSourceForRepository, listSources } from "@/lib/sources";
 import type { Repository } from "@/lib/db/schema";
 import type { Config } from "@/types/config";
 import { HttpError, httpGet, httpRequest } from "@/lib/http-client";
@@ -24,6 +25,7 @@ import {
   splitLocation,
 } from "@/lib/destination-transfer";
 import { sourceRepoIdFinder } from "@/lib/destination-transfer-service";
+import { mirrorOwnerPart, ownerAddedName, shouldAddOwner } from "@/lib/mirror-name";
 import {
   isReservedOwnerName,
   scanPlacement,
@@ -151,11 +153,8 @@ async function loadScanRows(userId: string, config: Partial<Config>): Promise<Pl
   const orgDestinations = new Map(
     orgRows.filter((row) => row.destinationOrg).map((row) => [row.name, row.destinationOrg as string])
   );
-  const sourceRows = await db
-    .select({ id: sources.id, username: sources.username })
-    .from(sources)
-    .where(eq(sources.userId, userId));
-  const sourceUsernames = new Map(sourceRows.map((row) => [row.id, row.username]));
+  const sourceList = await listSources(userId);
+  const sourceUsernames = new Map(sourceList.map((row) => [row.id, row.username]));
 
   return rows.map((row) => {
     let onConfiguredDestination = true;
@@ -187,7 +186,33 @@ async function loadScanRows(userId: string, config: Partial<Config>): Promise<Pl
     } catch {
       target = null;
     }
-    return { row, target, onConfiguredDestination };
+    if (!target) return { row, target, onConfiguredDestination };
+
+    // The name a new mirror would get there (#800), with the same rule and
+    // the same source account as a mirror run. A mirror run refuses a row
+    // that matches no source, so the scan falls back to the configured owner.
+    const sourceAccount =
+      findSourceForRepository(row, sourceList)?.username ??
+      config.githubConfig?.owner ??
+      (config.githubConfig as { username?: string } | undefined)?.username ??
+      null;
+    const ownerPart = mirrorOwnerPart(row.fullName);
+    const addOwner = shouldAddOwner({
+      enabled: config.githubConfig?.addOwnerToMirrorName === true,
+      repositoryOwner: row.owner,
+      sourceAccount,
+      ownerPart,
+      destinationOwner: target.owner,
+    });
+    const desiredName = addOwner
+      ? ownerAddedName({
+          repoName: row.name,
+          ownerPart: ownerPart!,
+          strategy: config.githubConfig?.starredDuplicateStrategy,
+          attempt: 0,
+        })
+      : row.name;
+    return { row, target, onConfiguredDestination, desiredName };
   });
 }
 
@@ -257,7 +282,7 @@ export async function previewPlacement({
       id: row.id,
       fullName: row.fullName,
       from,
-      to: `${row.target.owner}/${renames(row) ? row.sourceName : row.from.name}`,
+      to: `${row.target.owner}/${renames(row) ? row.desiredName : row.from.name}`,
       via: row.target.via,
       reason,
       hint,
@@ -320,7 +345,7 @@ export async function previewPlacement({
   };
   const ready = located.filter((entry): entry is Located => "current" in entry);
   await mapLimit(ready, LOOKUP_CONCURRENCY, async ({ row, current }) => {
-    await probe(row.target.owner, renames(row) ? row.sourceName : current.name).catch(() => undefined);
+    await probe(row.target.owner, renames(row) ? row.desiredName : current.name).catch(() => undefined);
   });
 
   // owner/name -> the row that takes it in this plan.
@@ -359,7 +384,7 @@ export async function previewPlacement({
       continue;
     }
 
-    const desired = renames(row) ? row.sourceName : current.name;
+    const desired = renames(row) ? row.desiredName : current.name;
     if (ownerState.kind === "error") {
       block(`${target}/${desired}`, `Could not check ${target} on the destination: ${ownerState.message}`);
       continue;
@@ -427,9 +452,9 @@ export async function previewPlacement({
     if (!result.ok) {
       // Suggest the source name only when it is a different name.
       const hint =
-        rename || row.archived || row.sourceName.toLowerCase() === current.name.toLowerCase()
+        rename || row.archived || row.desiredName.toLowerCase() === current.name.toLowerCase()
           ? "Rename or remove that repository on the destination, or give this one another destination."
-          : `Rename or remove that repository on the destination, give this one another destination, or turn on Use the source name to move it as ${row.sourceName}.`;
+          : `Rename or remove that repository on the destination, give this one another destination, or turn on Use the source name to move it as ${row.desiredName}.`;
       const reason = result.why.startsWith("the ") ? `T${result.why.slice(1)}` : result.why;
       block(`${target}/${desired}`, `${reason}.`, hint);
       continue;
@@ -460,7 +485,7 @@ export async function previewPlacement({
       }
     }
 
-    if (row.archived && rename && row.sourceName.toLowerCase() !== finalName.toLowerCase()) {
+    if (row.archived && rename && row.desiredName.toLowerCase() !== finalName.toLowerCase()) {
       keptNameBecause = "it is archived.";
     }
     claimed.set(lower(target, finalName), row.fullName);

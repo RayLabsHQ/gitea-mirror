@@ -58,6 +58,7 @@ interface EnvConfig {
     starredMaxSizeMb?: number | null;
     mirrorStrategy?: 'preserve' | 'single-org' | 'flat-user' | 'mixed';
     ownReposInOrg?: boolean;
+    addOwnerToMirrorName?: boolean;
   };
   gitea: {
     provider?: DestinationProviderKind;
@@ -275,6 +276,7 @@ function parseEnvConfig(env: NodeJS.ProcessEnv = process.env): EnvConfig {
       starredMaxSizeMb: parseStarredMaxSizeEnv(env.STARRED_MAX_SIZE_MB),
       mirrorStrategy: env.MIRROR_STRATEGY as 'preserve' | 'single-org' | 'flat-user' | 'mixed',
       ownReposInOrg: envFlag('OWN_REPOS_IN_ORG', env),
+      addOwnerToMirrorName: envFlag('ADD_OWNER_TO_MIRROR_NAME', env),
     },
     gitea: {
       // DESTINATION_PROVIDER picks Gitea or Forgejo (pull mirrors, same API),
@@ -407,7 +409,7 @@ function noteRetiredSelectionVariables(): void {
  * the parser.
  */
 export const SEEDED_VARIABLES: readonly string[] = [
-  'AUTO_IMPORT_REPOS', 'AUTO_MIRROR_REPOS', 'AUTO_MIRROR_STARRED', 'CLEANUP_BATCH_SIZE',
+  'ADD_OWNER_TO_MIRROR_NAME', 'AUTO_IMPORT_REPOS', 'AUTO_MIRROR_REPOS', 'AUTO_MIRROR_STARRED', 'CLEANUP_BATCH_SIZE',
   'CLEANUP_DELETE_FROM_GITEA', 'CLEANUP_DELETE_IF_NOT_IN_GITHUB', 'CLEANUP_DRY_RUN',
   'CLEANUP_ENABLED', 'CLEANUP_ORPHANED_REPO_ACTION', 'CLEANUP_ORPHANED_REPO_GRACE_DAYS',
   'CLEANUP_PAUSE_BETWEEN_DELETES', 'CLEANUP_PROTECTED_REPOS', 'CLEANUP_RETENTION_DAYS',
@@ -644,6 +646,7 @@ export async function initializeConfigFromEnv(): Promise<void> {
       starredDuplicateStrategy: envConfig.github.starredDuplicateStrategy || existingConfig?.[0]?.githubConfig?.starredDuplicateStrategy || 'suffix',
       mirrorStrategy,
       ownReposInOrg: envConfig.github.ownReposInOrg ?? existingConfig?.[0]?.githubConfig?.ownReposInOrg ?? false,
+      addOwnerToMirrorName: envConfig.github.addOwnerToMirrorName ?? existingConfig?.[0]?.githubConfig?.addOwnerToMirrorName ?? false,
       defaultOrg: envConfig.gitea.organization || existingConfig?.[0]?.githubConfig?.defaultOrg || 'github-mirrors',
       starredCodeOnly: envConfig.github.starredCodeOnly ?? existingConfig?.[0]?.githubConfig?.starredCodeOnly ?? false,
       autoMirrorStarred: envConfig.github.autoMirrorStarred ?? existingConfig?.[0]?.githubConfig?.autoMirrorStarred ?? false,

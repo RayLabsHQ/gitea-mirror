@@ -308,14 +308,18 @@ const SEARCH_MAX_PAGES = 4;
  * empty: someone transferred the mirror to another owner in Gitea (issue
  * #400). The keyword search is by name, so the match is decided on
  * `original_url`, never on the name alone; a hit without a source URL is
- * ignored rather than guessed at.
+ * ignored rather than guessed at. When `accept` is given, a same-source hit
+ * must pass it too, and the scan goes on through the hits and pages until one
+ * does (#800: a never-mirrored row takes only a mirror under its own owner).
  */
 export async function findGiteaMirrorBySource({
   config,
   repository,
+  accept,
 }: {
   config: Partial<Config>;
   repository: Pick<Repository, "name" | "cloneUrl" | "url">;
+  accept?: (hit: GiteaRepoInfo) => boolean | Promise<boolean>;
 }): Promise<GiteaRepoInfo | null> {
   if (!config.giteaConfig?.url || !config.giteaConfig?.token) {
     throw new Error("Gitea config is required.");
@@ -339,9 +343,8 @@ export async function findGiteaMirrorBySource({
     for (const hit of hits) {
       if (!hit.mirror) continue;
       const original = typeof hit.original_url === "string" ? hit.original_url.trim() : "";
-      if (original && ownSources.includes(normalizeSourceUrl(original))) {
-        return hit;
-      }
+      if (!original || !ownSources.includes(normalizeSourceUrl(original))) continue;
+      if (!accept || (await accept(hit))) return hit;
     }
     if (hits.length < SEARCH_PAGE_SIZE) break;
   }

@@ -6,7 +6,7 @@ import { syncGiteaRepoEnhanced } from "@/lib/gitea-enhanced";
 import { withRepositoryLog } from "@/lib/log-context";
 import { createSecureErrorResponse } from "@/lib/utils";
 import { requireAuthenticatedUserId } from "@/lib/auth-guards";
-import { createPreSyncBundleBackup } from "@/lib/repo-backup";
+import { createPreSyncBundleBackup, snapshotTarget } from "@/lib/repo-backup";
 import { decryptConfigTokens } from "@/lib/utils/config-encryption";
 import type { Config } from "@/types/config";
 import { createMirrorJob } from "@/lib/helpers";
@@ -168,14 +168,15 @@ export const POST: APIRoute = async ({ request, locals }) => {
         try {
           const { getGiteaRepoOwnerAsync } = await import("@/lib/gitea");
           const repoOwner = await getGiteaRepoOwnerAsync({ config, repository: repo });
+          const target = snapshotTarget(repo, repoOwner);
 
           // Always create a backup before approved sync for safety
-          const cloneUrl = `${config.giteaConfig.url.replace(/\/$/, "")}/${repoOwner}/${repo.name}.git`;
+          const cloneUrl = `${config.giteaConfig.url.replace(/\/$/, "")}/${target.owner}/${target.name}.git`;
           try {
             const backupResult = await createPreSyncBundleBackup({
               config,
-              owner: repoOwner,
-              repoName: repo.name,
+              owner: target.owner,
+              repoName: target.name,
               cloneUrl,
               force: true, // Bypass legacy gate — approval implies backup
             });

@@ -15,7 +15,7 @@ import { createMirrorJob } from "./helpers";
 import { recordRateLimitPause } from "./rate-limit-pause";
 import { applyIssueMediaOption, stripIssueMedia } from "./utils/issue-media";
 import { db, organizations, repositories } from "./db";
-import { eq, and, ne } from "drizzle-orm";
+import { eq, and, ne, sql } from "drizzle-orm";
 import { decryptConfigTokens } from "./utils/config-encryption";
 import { normalizeStarredReposMode, usesStarredDestination } from "./utils/starred-destination";
 import { formatDateShort } from "./utils";
@@ -29,6 +29,7 @@ import { GiteaSourceProvider } from "./source-providers/gitea-source";
 import { GiteeSourceProvider } from "./source-providers/gitee-source";
 import { SOURCE_PROVIDER_LABELS, getRepositorySource, normalizeSourceProviderKind, sourceKindSupportsIssues } from "./source-providers/kinds";
 import { destinationOwnerName } from "./destination-owner-name";
+import { mirrorOwnerPart, ownerAddedName, shouldAddOwner } from "./mirror-name";
 import type { SourceConnection, SourceRelease } from "./source-providers/types";
 import {
   decryptSourceToken,
@@ -1271,6 +1272,16 @@ export const mirrorGithubRepoToGitea = async ({
       candidateName: repository.name,
     });
 
+    // A mirror in an owner other than its source owner gets the source owner
+    // in its name when the setting is on (#800).
+    const addOwner = shouldAddOwner({
+      enabled: config.githubConfig.addOwnerToMirrorName === true,
+      repositoryOwner: repository.owner,
+      sourceAccount: repoSource?.username ?? null,
+      ownerPart: mirrorOwnerPart(repository.fullName),
+      destinationOwner: repoOwner,
+    });
+
     if (existingMirror) {
       repoOwner = existingMirror.owner;
       targetRepoName = existingMirror.repoName;
@@ -1278,13 +1289,14 @@ export const mirrorGithubRepoToGitea = async ({
         `Reusing existing same-source mirror for ${repository.fullName} at ${repoOwner}/${targetRepoName}`
       );
     } else if (
-      repository.isStarred &&
-      config.githubConfig &&
-      // A starred repository shares its owner with others in the starred
-      // organization, and with the user's own repositories when it follows
-      // the strategy (#551), so both need a name that cannot clash. Under its
-      // source owner it keeps its own name.
-      normalizeStarredReposMode(config.githubConfig.starredReposMode) !== "preserve-owner"
+      addOwner ||
+      (repository.isStarred &&
+        config.githubConfig &&
+        // A starred repository shares its owner with others in the starred
+        // organization, and with the user's own repositories when it follows
+        // the strategy (#551), so both need a name that cannot clash. Under its
+        // source owner it keeps its own name.
+        normalizeStarredReposMode(config.githubConfig.starredReposMode) !== "preserve-owner")
     ) {
       // Extract GitHub owner from full_name (format: owner/repo)
       const githubOwner = repository.fullName.split('/')[0];
@@ -1297,11 +1309,12 @@ export const mirrorGithubRepoToGitea = async ({
         fullName: repository.fullName,
         strategy: config.githubConfig.starredDuplicateStrategy,
         sourceCloneUrl: repository.cloneUrl,
+        skipBaseName: addOwner,
       });
 
       if (targetRepoName !== repository.name) {
         console.log(
-          `Starred repo ${repository.fullName} will be mirrored as ${repoOwner}/${targetRepoName} to avoid naming conflict`
+          `Repository ${repository.fullName} will be mirrored as ${repoOwner}/${targetRepoName}`
         );
       }
     }
@@ -1364,6 +1377,7 @@ export const mirrorGithubRepoToGitea = async ({
             fullName: repository.fullName,
             strategy: config.githubConfig?.starredDuplicateStrategy,
             sourceCloneUrl: repository.cloneUrl,
+            skipBaseName: addOwner,
           });
           // expectedLocation is recomputed below before the "mirroring" write.
         } else {
@@ -2019,9 +2033,10 @@ export async function getOrCreateGiteaOrg({
  * Check if a candidate mirroredLocation is already claimed by another repository
  * in the local database. This prevents race conditions during concurrent batch
  * mirroring where two repos could both claim the same name before either
- * finishes creating in Gitea.
+ * finishes creating in Gitea. Gitea owner and repository names are
+ * case-insensitive, so the comparison is too.
  */
-async function isMirroredLocationClaimedInDb({
+export async function isMirroredLocationClaimedInDb({
   userId,
   candidateLocation,
   excludeFullName,
@@ -2037,7 +2052,7 @@ async function isMirroredLocationClaimedInDb({
       .where(
         and(
           eq(repositories.userId, userId),
-          eq(repositories.mirroredLocation, candidateLocation),
+          sql`lower(${repositories.mirroredLocation}) = lower(${candidateLocation})`,
           ne(repositories.fullName, excludeFullName)
         )
       )
@@ -2080,6 +2095,7 @@ async function generateUniqueRepoName({
   fullName,
   strategy,
   sourceCloneUrl,
+  skipBaseName = false,
 }: {
   config: Partial<Config>;
   orgName: string;
@@ -2091,14 +2107,18 @@ async function generateUniqueRepoName({
   // THIS repo's mirror (reuse) or a different source (suffix). When omitted,
   // behavior degrades to the legacy "any occupant collides" semantics.
   sourceCloneUrl?: string;
+  // The mirror name gets its source owner even when the base name is free
+  // (#800). A base name that already holds this source's mirror is still reused.
+  skipBaseName?: boolean;
 }): Promise<string> {
   if (!fullName?.includes("/")) {
     throw new Error(
-      `Invalid fullName "${fullName}" for starred repo dedup — expected "owner/repo" format`
+      `Invalid fullName "${fullName}" for mirror name, expected "owner/repo" format`
     );
   }
 
   const duplicateStrategy = strategy || "suffix";
+  const ownerPart = mirrorOwnerPart(fullName) ?? githubOwner;
   const userId = config.userId || "";
 
   const { getGiteaRepoInfo } = await import("./gitea-enhanced");
@@ -2145,7 +2165,7 @@ async function generateUniqueRepoName({
 
   // First check the base name — reuse it if it already holds our own mirror.
   const baseClass = await classifyName(baseName);
-  if (baseClass === "available") {
+  if (baseClass === "available" && !skipBaseName) {
     return baseName;
   }
   if (baseClass === "reusable") {
@@ -2153,31 +2173,17 @@ async function generateUniqueRepoName({
     return baseName;
   }
 
-  // Generate name based on strategy
-  let candidateName: string;
+  // Add the owner where the strategy puts it ("owner-org" falls back to suffix).
   let attempt = 0;
   const maxAttempts = 10;
 
   while (attempt < maxAttempts) {
-    switch (duplicateStrategy) {
-      case "prefix":
-        // Prefix with owner: owner-reponame
-        candidateName = attempt === 0
-          ? `${githubOwner}-${baseName}`
-          : `${githubOwner}-${baseName}-${attempt}`;
-        break;
-
-      case "owner-org":
-        // This would require creating sub-organizations, not supported in this PR
-        // Fall back to suffix strategy
-      case "suffix":
-      default:
-        // Suffix with owner: reponame-owner
-        candidateName = attempt === 0
-          ? `${baseName}-${githubOwner}`
-          : `${baseName}-${githubOwner}-${attempt}`;
-        break;
-    }
+    const candidateName = ownerAddedName({
+      repoName: baseName,
+      ownerPart,
+      strategy: duplicateStrategy,
+      attempt,
+    });
 
     const candidateClass = await classifyName(candidateName);
 
@@ -2187,7 +2193,7 @@ async function generateUniqueRepoName({
     }
 
     if (candidateClass === "available") {
-      console.log(`Found unique name for duplicate starred repo: ${candidateName}`);
+      console.log(`Found unique mirror name: ${candidateName}`);
       return candidateName;
     }
 
@@ -2285,6 +2291,16 @@ export async function mirrorGitHubRepoToGiteaOrg({
       candidateName: repository.name,
     });
 
+    // A mirror in an owner other than its source owner gets the source owner
+    // in its name when the setting is on (#800).
+    const addOwner = shouldAddOwner({
+      enabled: config.githubConfig?.addOwnerToMirrorName === true,
+      repositoryOwner: repository.owner,
+      sourceAccount: repoSource?.username ?? null,
+      ownerPart: mirrorOwnerPart(repository.fullName),
+      destinationOwner: orgName,
+    });
+
     if (existingMirror) {
       targetOwner = existingMirror.owner;
       targetRepoName = existingMirror.repoName;
@@ -2292,13 +2308,14 @@ export async function mirrorGitHubRepoToGiteaOrg({
         `Reusing existing same-source mirror for ${repository.fullName} at ${targetOwner}/${targetRepoName}`
       );
     } else if (
-      repository.isStarred &&
-      config.githubConfig &&
-      // A starred repository shares its owner with others in the starred
-      // organization, and with the user's own repositories when it follows
-      // the strategy (#551), so both need a name that cannot clash. Under its
-      // source owner it keeps its own name.
-      normalizeStarredReposMode(config.githubConfig.starredReposMode) !== "preserve-owner"
+      addOwner ||
+      (repository.isStarred &&
+        config.githubConfig &&
+        // A starred repository shares its owner with others in the starred
+        // organization, and with the user's own repositories when it follows
+        // the strategy (#551), so both need a name that cannot clash. Under its
+        // source owner it keeps its own name.
+        normalizeStarredReposMode(config.githubConfig.starredReposMode) !== "preserve-owner")
     ) {
       // Extract GitHub owner from full_name (format: owner/repo)
       const githubOwner = repository.fullName.split('/')[0];
@@ -2309,13 +2326,14 @@ export async function mirrorGitHubRepoToGiteaOrg({
         baseName: repository.name,
         githubOwner,
         fullName: repository.fullName,
-        strategy: config.githubConfig.starredDuplicateStrategy,
+        strategy: config.githubConfig?.starredDuplicateStrategy,
         sourceCloneUrl: repository.cloneUrl,
+        skipBaseName: addOwner,
       });
 
       if (targetRepoName !== repository.name) {
         console.log(
-          `Starred repo ${repository.fullName} will be mirrored as ${orgName}/${targetRepoName} to avoid naming conflict`
+          `Repository ${repository.fullName} will be mirrored as ${orgName}/${targetRepoName}`
         );
       }
     }
@@ -2379,6 +2397,7 @@ export async function mirrorGitHubRepoToGiteaOrg({
             fullName: repository.fullName,
             strategy: config.githubConfig?.starredDuplicateStrategy,
             sourceCloneUrl: repository.cloneUrl,
+            skipBaseName: addOwner,
           });
         } else {
           console.log(

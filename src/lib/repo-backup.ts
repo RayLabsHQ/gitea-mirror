@@ -4,6 +4,7 @@ import path from "node:path";
 import type { Config, BackupStrategy } from "@/types/config";
 import { decryptConfigTokens } from "./utils/config-encryption";
 import { backupStrategyFromEnv, storedBackupStrategy } from "./utils/backup-defaults";
+import { splitLocation } from "./destination-transfer";
 
 const TRUE_VALUES = new Set(["1", "true", "yes", "on"]);
 
@@ -212,6 +213,17 @@ export function resolveBackupPaths({
   );
 
   return { backupRoot, repoBackupDir };
+}
+
+/**
+ * The mirror a snapshot before a sync clones: where the row recorded it, which
+ * can differ from the strategy owner and the source name (#800), else there.
+ */
+export function snapshotTarget(
+  repo: { name: string; mirroredLocation?: string | null },
+  strategyOwner: string
+): { owner: string; name: string } {
+  return splitLocation(repo.mirroredLocation) ?? { owner: strategyOwner, name: repo.name };
 }
 
 export async function createPreSyncBundleBackup({

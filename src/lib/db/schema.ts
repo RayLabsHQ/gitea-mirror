@@ -52,6 +52,9 @@ export const githubConfigSchema = z.object({
   autoMirrorStarred: z.boolean().default(false),
   skipStarredIssues: z.boolean().optional(), // Deprecated: kept for backward compatibility, use starredCodeOnly instead
   starredDuplicateStrategy: z.enum(["suffix", "prefix", "owner-org"]).default("suffix").optional(),
+  // Gitea/Forgejo: add the source owner to the name of a mirror that lands in
+  // an owner other than its source owner; starredDuplicateStrategy picks the form.
+  addOwnerToMirrorName: z.boolean().default(false).optional(),
   skipPersonalRepos: z.boolean().default(false),
 });
 

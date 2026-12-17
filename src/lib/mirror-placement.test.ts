@@ -140,9 +140,39 @@ describe.skipIf(!isChild)("scanPlacement", () => {
     ]);
     expect(scan.inPlace).toBe(1);
   });
+
+  test("scanPlacement carries the desired name", () => {
+    const scan = scanPlacement([
+      { ...scanRow("OctoOrg/widget", "old/widget", "mirror"), desiredName: "OctoOrg-widget" },
+      scanRow("OctoOrg/gadget", "old/gadget", "mirror"),
+    ]);
+    expect(scan.candidates.map((c) => `${c.fullName} ${c.desiredName}`)).toEqual([
+      "OctoOrg/gadget gadget",
+      "OctoOrg/widget OctoOrg-widget",
+    ]);
+  });
 });
 
 describe.skipIf(!isChild)("previewPlacement", () => {
+  test("a rename targets the desired name", async () => {
+    const d = destination();
+    d.add({ owner: "old", name: "widget", mirror: true, original_url: url("OctoOrg/widget") });
+    const scan = scanPlacement([{ ...scanRow("OctoOrg/widget", "old/widget", "mirror"), desiredName: "OctoOrg-widget" }]);
+    const result = await preview(scan, d.deps);
+    expect(result.blocked).toEqual([]);
+    expect(result.moves).toMatchObject([{ from: "old/widget", to: "mirror/OctoOrg-widget", kind: "move", renamed: true }]);
+  });
+
+  test("an archived mirror says it kept its name when the desired name differs", async () => {
+    const d = destination();
+    d.add({ owner: "old", name: "widget", mirror: true, original_url: url("OctoOrg/widget") });
+    const scan = scanPlacement([
+      { ...scanRow("OctoOrg/widget", "old/widget", "mirror", { status: "archived" }), desiredName: "OctoOrg-widget" },
+    ]);
+    const result = await preview(scan, d.deps);
+    expect(result.moves).toMatchObject([{ to: "mirror/widget", renamed: false, keptNameBecause: "it is archived.", archived: true }]);
+  });
+
   test("moves into a new organization under the source's name", async () => {
     const d = destination();
     d.add({ owner: "Mirrors", name: "Jeffs-Bar", mirror: true, original_url: url("jeff/bar") });
