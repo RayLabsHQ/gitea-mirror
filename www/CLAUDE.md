@@ -15,6 +15,8 @@ From the repository root, `bun scripts/check-docs-links.ts` checks every link in
 
 The site uses pnpm. Never commit a `bun.lock` here: Cloudflare Pages installs with Bun when it finds one, and that build fails.
 
+pnpm 12 is pinned in `packageManager`, and its settings, the `overrides` included, live in `pnpm-workspace.yaml`. pnpm 12 refuses versions published less than a day ago, so a bump to a release from today has to wait a day.
+
 ## Stack
 
 Astro 7 (static output) with MDX, React 19, Tailwind CSS v4 through the Vite plugin, and `@astrojs/sitemap`.
