@@ -257,13 +257,8 @@ trap 'shutdown_handler' TERM INT HUP
 
 # Start the application
 echo "Starting Gitea Mirror..."
-if [ -f "./scripts/runtime-server.ts" ]; then
-  bun ./scripts/runtime-server.ts &
-elif [ -f "./dist/scripts/runtime-server.js" ]; then
-  bun ./dist/scripts/runtime-server.js &
-else
-  bun ./dist/server/entry.mjs &
-fi
+# scripts/runtime-server.ts and the app, compiled in the Dockerfile.
+bun --aot-program-file ./dist/server.aot &
 APP_PID=$!
 
 # Wait for the application to finish

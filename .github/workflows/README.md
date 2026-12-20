@@ -15,16 +15,18 @@ This directory contains GitHub Actions workflows that automate the build, test, 
 
 This workflow runs on all branches and pull requests. It:
 
+- Runs the linter and the type checker
+- Runs all tests, with the files in parallel
+- Validates the database migrations
 - Builds the Astro project
-- Runs all tests
 - Uploads build artifacts for potential use in other workflows
 
 **When it runs:**
 - On push to any branch (except changes to README.md and docs)
 - On pull requests to any branch (except changes to README.md and docs)
 
-- Uses Bun for dependency installation
-- Caches dependencies to speed up builds
+- Uses the Bun version in `packageManager` in `package.json`
+- Fails when `bun.lock` does not match `package.json`
 - Uploads build artifacts for 7 days
 
 ### Docker Build, Push & Security Scan (`docker-build.yml`)
@@ -52,7 +54,8 @@ This workflow builds Docker images on pushes and pull requests, scans them, and 
 - Docker Scout runs on main/tag pushes, the weekly schedule, and same-repo PRs. It needs the `DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN` secrets, posts a PR comment, and uploads SARIF to the Security tab.
 - Trivy runs on fork PRs, which cannot use Scout. It needs no credentials and writes critical/high (fixable) findings to the job summary. Same-repo PRs get Scout only.
 - Fork PRs cannot use Docker Scout because GitHub never exposes repository secrets to them. Do not "fix" that with `pull_request_target`; it would run untrusted PR code with the secrets available.
-- Both scanners are informational and do not fail the build.
+- The image has no `node_modules`, because the packages are compiled into `dist/server.aot`. `bun audit` checks them from `bun.lock` instead and writes high and critical findings to the job summary.
+- All of these are informational and do not fail the build.
 
 ## CI/CD Pipeline Philosophy
 

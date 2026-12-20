@@ -230,6 +230,8 @@ if [[ "$NO_BUILD" == false ]]; then
   GITHUB_API_URL="$FAKE_GITHUB_URL" \
     BETTER_AUTH_SECRET="e2e-test-secret" \
     $BUN_CMD run build 2>&1 | tail -10
+  # The compiled server, which is what the Docker image runs.
+  $BUN_CMD run build:server 2>&1 | tail -3
 
   echo "[build] ✓ Build complete"
   echo ""
@@ -372,7 +374,7 @@ GITHUB_API_URL="$FAKE_GITHUB_URL" \
   NODE_ENV="production" \
   PRE_SYNC_BACKUP_ENABLED="false" \
   ENCRYPTION_SECRET="e2e-encryption-secret-32char!!" \
-  $BUN_CMD run start &
+  $BUN_CMD --aot-program-file ./dist/server.aot &
 APP_PID=$!
 echo "$APP_PID" > "$SCRIPT_DIR/.app.pid"
 

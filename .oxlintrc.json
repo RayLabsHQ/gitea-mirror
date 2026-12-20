@@ -1,12 +1,23 @@
 {
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "$schema": "https://raw.githubusercontent.com/oxc-project/oxc/main/npm/oxlint/configuration_schema.json",
   "ignorePatterns": [
     "dist/**",
     "www/**",
     "drizzle/**",
     "coverage/**"
   ],
+  "options": {
+    "typeAware": true
+  },
   "rules": {
+    "typescript/no-floating-promises": "off",
+    "typescript/await-thenable": "off",
+    "typescript/no-base-to-string": "off",
+    "typescript/no-misused-spread": "off",
+    "typescript/no-redundant-type-constituents": "off",
+    "typescript/require-array-sort-compare": "off",
+    "typescript/restrict-template-expressions": "off",
+    "typescript/unbound-method": "off",
     "no-control-regex": "off",
     "unicorn/no-new-array": "off",
     "no-unused-vars": [
@@ -22,6 +33,15 @@
   "overrides": [
     {
       "files": [
+        "src/lib/**",
+        "src/pages/api/**"
+      ],
+      "rules": {
+        "typescript/no-floating-promises": "error"
+      }
+    },
+    {
+      "files": [
         "**/*.test.ts",
         "**/*.test.tsx",
         "src/tests/**",
@@ -29,6 +49,7 @@
       ],
       "rules": {
         "unicorn/no-thenable": "off",
+        "typescript/no-floating-promises": "off",
         "no-unsafe-optional-chaining": "off",
         "no-unused-vars": [
           "warn",

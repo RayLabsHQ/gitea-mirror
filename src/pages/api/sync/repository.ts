@@ -245,7 +245,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
         target: [repositories.userId, repositories.sourceId, repositories.normalizedFullName],
       });
 
-    createMirrorJob({
+    await createMirrorJob({
       userId,
       organizationId: metadata.organization ?? undefined,
       organizationName: metadata.organization ?? undefined,

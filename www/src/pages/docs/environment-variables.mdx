@@ -293,7 +293,7 @@ Process variables: read by the server on every start, so a change takes effect a
 | `SERVER_CERT_PATH` | none | Path to a TLS certificate for direct HTTPS. |
 | `SERVER_KEY_PATH` | none | Path to the matching private key. |
 
-> **Warning:** `SERVER_CERT_PATH` and `SERVER_KEY_PATH` are read by the Astro Node standalone adapter, which only runs when you launch `dist/server/entry.mjs` directly. The default startup path, used by `bun run start` and by the Docker image, runs `scripts/runtime-server.ts` instead, which serves plain HTTP so it can apply `BASE_URL` path rewriting. In those setups these two variables have no effect and you should terminate TLS at a reverse proxy.
+> **Warning:** `SERVER_CERT_PATH` and `SERVER_KEY_PATH` are read by the Astro Node standalone adapter, which only runs when you launch `dist/server/entry.mjs` directly. The default startup path, used by `bun run start` and, in compiled form, by the Docker image, runs `scripts/runtime-server.ts` instead, which serves plain HTTP so it can apply `BASE_URL` path rewriting. In those setups these two variables have no effect and you should terminate TLS at a reverse proxy.
 
 ## Docker Compose substitution
 

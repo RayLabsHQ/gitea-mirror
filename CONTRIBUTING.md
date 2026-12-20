@@ -4,7 +4,7 @@ Thanks for helping out. This page covers getting set up, what fits the project, 
 
 ## Getting started
 
-You need [Bun](https://bun.sh) 1.2.9 or later.
+You need [Bun](https://bun.sh) 1.5 or later.
 
 ```bash
 git clone https://github.com/<your-username>/gitea-mirror.git

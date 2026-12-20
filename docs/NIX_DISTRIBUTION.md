@@ -48,8 +48,7 @@ The package version is read from `package.json`, so the release bump covers it.
 `flake.nix` pins Bun to the version in the Dockerfile instead of taking nixpkgs' `bun`, which trails Bun's releases (nixos-unstable had 1.4.4 when 1.4.5 shipped with security fixes). CI fails when the two differ. When Bun is bumped, change all of these together:
 
 - `Dockerfile`: the `FROM oven/bun:<version>-debian@sha256:...` line. The runtime stage copies Bun from it.
-- The `bun-version` and `BUN_VERSION` pins in `.github/workflows/`.
-- `packageManager` in `package.json`.
+- `packageManager` in `package.json`. The workflows have no pin of their own: `setup-bun` reads this one.
 - `bunVersion` and the three hashes in `flake.nix`. The hashes come from the release's `SHASUMS256.txt`; convert one with `nix hash convert --hash-algo sha256 --to sri <hex>`.
 
 The override sets `src` itself, because some nixpkgs versions define `bun` with `rec`, where overriding `passthru.sources` alone leaves the download unchanged. The x64 build is Bun's baseline build, which runs on CPUs without AVX2.

@@ -35,19 +35,19 @@
         # define bun with rec, where overriding passthru.sources alone changes
         # nothing. The x64 build is the baseline one, which runs on CPUs
         # without AVX2.
-        bunVersion = "1.4.5";
+        bunVersion = "1.5.0";
         bunSources = {
           "aarch64-darwin" = pkgs.fetchurl {
             url = "https://github.com/oven-sh/bun/releases/download/bun-v${bunVersion}/bun-darwin-aarch64.zip";
-            hash = "sha256-tda8LhPK8U5XyJZh6J79Bz/xYWW0G/5DiCYWQQYJzRA=";
+            hash = "sha256-8ZTCyXwYzzseVbW+hrzG8x2PthThltomaYbfRAJ+bmc=";
           };
           "aarch64-linux" = pkgs.fetchurl {
             url = "https://github.com/oven-sh/bun/releases/download/bun-v${bunVersion}/bun-linux-aarch64.zip";
-            hash = "sha256-GGVqO/DqVkH1eWrkITt1JVV5pwoP3tLzN5M3hVaM34Q=";
+            hash = "sha256-JPAjC8twdHz0iSAZeiK6TgV9Z2NjgaOnZLanf3Bi8Vk=";
           };
           "x86_64-linux" = pkgs.fetchurl {
             url = "https://github.com/oven-sh/bun/releases/download/bun-v${bunVersion}/bun-linux-x64-baseline.zip";
-            hash = "sha256-3LI6GKHC//EtV7zvaW27tC62f94p9DgW7LWVRZokxGM=";
+            hash = "sha256-leV+7L4V1FcLA1O60Onu4zZWyKTlM67oZ3ga2+LacB0=";
           };
         };
         bun = pkgs.bun.overrideAttrs (previousAttrs: {

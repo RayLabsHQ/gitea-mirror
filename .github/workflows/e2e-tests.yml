@@ -41,7 +41,6 @@ env:
   FAKE_GITHUB_PORT: 4580
   GIT_SERVER_PORT: 4590
   APP_PORT: 4321
-  BUN_VERSION: "1.4.5"
 
 jobs:
   e2e-tests:
@@ -61,21 +60,19 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Setup Bun
-        uses: oven-sh/setup-bun@v1
-        with:
-          bun-version: ${{ env.BUN_VERSION }}
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22"
 
       - name: Install dependencies
         run: |
-          bun install
+          bun install --frozen-lockfile
           echo "✓ Dependencies installed"
 
       # The tests run headless, which uses Chromium's headless shell, so the
@@ -87,7 +84,7 @@ jobs:
 
       - name: Cache Playwright browser
         id: playwright-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ runner.arch }}-${{ steps.playwright.outputs.version }}-shell
@@ -188,6 +185,8 @@ jobs:
           BETTER_AUTH_SECRET: e2e-test-secret
         run: |
           bun run build
+          # The compiled server, which is what the Docker image runs.
+          bun run build:server
           echo "✓ Build complete"
 
       - name: Build MCP bridge
@@ -233,7 +232,7 @@ jobs:
           # Re-init DB in case build step cleared it
           bun run manage-db init 2>/dev/null || true
 
-          bun run start &
+          bun --aot-program-file ./dist/server.aot &
           echo $! > /tmp/app.pid
 
           echo "Waiting for gitea-mirror app..."
@@ -312,7 +311,7 @@ jobs:
           ps aux | grep -E "(fake-github|astro|bun|node)" | grep -v grep || true
 
       - name: Upload Playwright report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: always()
         with:
           name: e2e-playwright-report-${{ matrix.destination }}
@@ -320,7 +319,7 @@ jobs:
           retention-days: 14
 
       - name: Upload test results
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: always()
         with:
           name: e2e-test-results-${{ matrix.destination }}
