@@ -54,6 +54,7 @@ This workflow builds Docker images on pushes and pull requests, scans them, and 
 - Docker Scout runs on main/tag pushes, the weekly schedule, and same-repo PRs. It needs the `DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN` secrets, posts a PR comment, and uploads SARIF to the Security tab.
 - Trivy runs on fork PRs, which cannot use Scout. It needs no credentials and writes critical/high (fixable) findings to the job summary. Same-repo PRs get Scout only.
 - Fork PRs cannot use Docker Scout because GitHub never exposes repository secrets to them. Do not "fix" that with `pull_request_target`; it would run untrusted PR code with the secrets available.
+- Each platform's image is started once and has to answer before the `docker` job tags it, because a compiled server that builds can still fail to run.
 - The image has no `node_modules`, because the packages are compiled into `dist/server.aot`. `bun audit` checks them from `bun.lock` instead and writes high and critical findings to the job summary.
 - All of these are informational and do not fail the build.
 

@@ -198,20 +198,47 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
-      # PR scans run on the amd64 image, loaded from what this job just
-      # built. No cache-from here: everything comes from this builder's own
-      # cache, including the runner stage built a moment ago.
-      - name: Load image for scanning
-        if: matrix.arch == 'amd64' && github.event_name == 'pull_request'
+      # The image for the start check and the PR scans: the one just pushed,
+      # or on fork PRs, which push nothing, the same build loaded from this
+      # builder's own cache.
+      - name: Pull the pushed image
+        if: env.CAN_PUSH == 'true'
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          docker pull -q "${REGISTRY}/${IMAGE_LC}@${DIGEST}"
+          docker tag "${REGISTRY}/${IMAGE_LC}@${DIGEST}" gitea-mirror:scan
+
+      - name: Load the image (fork PRs)
+        if: env.CAN_PUSH != 'true'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
-          platforms: linux/amd64
+          platforms: linux/${{ matrix.arch }}
           load: true
           tags: gitea-mirror:scan
           labels: ${{ steps.meta.outputs.labels }}
           provenance: false # Disable provenance to avoid unknown/unknown
           sbom: false       # Disable sbom to avoid unknown/unknown
+
+      # The server is compiled for one platform and one Bun version, so a build
+      # that passes can still hold a file that does not run. A failure here
+      # stops the docker job, and the image never gets a tag.
+      - name: Start the image
+        run: |
+          docker run -d --name start-check -p 4321:4321 gitea-mirror:scan
+          for _ in $(seq 60); do
+            if curl -sf -m 5 -o health.json http://localhost:4321/api/health &&
+              [ "$(curl -s -m 5 -o /dev/null -w '%{http_code}' http://localhost:4321/signup)" = 200 ]; then
+              jq -c '{status, version}' health.json
+              docker rm -f start-check > /dev/null
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs start-check
+          echo "::error::The ${{ matrix.arch }} image did not start"
+          exit 1
 
       # The packages are compiled into dist/server.aot, so the image holds no
       # node_modules for Scout and Trivy to read. This covers them, from

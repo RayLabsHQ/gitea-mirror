@@ -28,14 +28,17 @@ RUN mkdir -p dist/scripts && \
 # releases closely, so git and the libraries it loads carry current fixes.
 # Debian's git also pulls in perl and expat, which kept unfixed CVEs in the
 # image.
-FROM cgr.dev/chainguard/wolfi-base:latest@sha256:cc7d4006ee760d035bbfb8475cabbed324d2ee400bfce8972742a318608d31fd AS runner
+FROM cgr.dev/chainguard/wolfi-base:latest@sha256:08fde33c72c0d405d41a7176291e445d12572ce9adc8fe494aa0be6e92f826a5 AS runner
 WORKDIR /app
 # git: pre-sync backups and push destinations. wget: the healthcheck, here and
 # in the compose files. sqlite: the sqlite3 tool the backup docs use. Gitea and
 # Forgejo fetch LFS objects themselves, so the image needs no git-lfs.
 # Keep the shell (busybox): the entrypoint and the healthcheck are shell
 # scripts, and git runs the push engine's credential helper through /bin/sh.
-RUN apk upgrade --no-cache && apk add --no-cache git wget sqlite tzdata ca-certificates-bundle
+# The base pins its own packages to exact versions in /etc/apk/world, and
+# `apk upgrade` skips pinned packages, so the pins go first. Without that, glibc
+# and OpenSSL only get their fixes when the digest above changes.
+RUN sed -i 's/=.*//' /etc/apk/world && apk upgrade --no-cache && apk add --no-cache git wget sqlite tzdata ca-certificates-bundle
 # Bun from the pinned base image. It only runs a server.aot that the same
 # version compiled.
 COPY --from=base /usr/local/bin/bun /usr/local/bin/bun
