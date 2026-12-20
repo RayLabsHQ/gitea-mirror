@@ -4,7 +4,7 @@ Local setup and day to day work on Gitea Mirror. [CLAUDE.md](../CLAUDE.md) has a
 
 ## Prerequisites
 
-- Bun 1.2.9 or later. The app runs on Bun only.
+- Bun 1.5 or later. The type check, the linter and some tests need it; the app itself runs on 1.2.9 or later, and on Bun only.
 - Git.
 - A source account and a Gitea or Forgejo instance to test against. `docker-compose.dev.yml` starts a local Gitea on port 3001.
 - For the end to end tests only: Docker or Podman with compose, and Node 22 (what CI uses for Playwright).
@@ -27,8 +27,9 @@ A `.env` file is optional; copy `.env.example` to preset settings. Without `BETT
 | `bun run dev` | Astro dev server with hot reload. Change the port with `bun run dev --port 3001`; `PORT` is ignored here. |
 | `bun run dev:clean` | Delete the database, create it again and start the dev server. |
 | `bun run build` | Production build into `dist/`. |
-| `bun run start` | Run the production build, the way the Docker image does. |
-| `bun test` | Unit tests. `bun test path/to/file.test.ts` runs one file. |
+| `bun run start` | Run the production build. |
+| `bun run build:server` | Compile the production build to machine code in `dist/server.aot`, as the Docker image does. Run it with `bun --aot-program-file ./dist/server.aot`. |
+| `bun run test` | Unit tests, with the files in parallel. `bun test path/to/file.test.ts` runs one file. |
 | `bun run test:coverage` | Unit tests with coverage, as in CI. |
 | `bun run test:migrations` | Validate the migrations in `drizzle/`. |
 | `bun run test:e2e` | Playwright suite in `tests/e2e/`, against a Gitea 1.27 container it starts. `bun run test:e2e -- --forgejo` runs it against Forgejo 17. |
@@ -110,7 +111,7 @@ bun run typecheck
 bun run lint
 ```
 
-CI runs both. The code has no type errors or lint warnings, so anything they report is new. Lint rules live in `.oxlintrc.json`.
+These are Bun's own `bun check` and `bun lint`. CI runs both. The code has no type errors or lint warnings, so anything they report is new. Lint rules live in `.oxlintrc.json`, which `bun lint` reads.
 
 ## Common problems
 

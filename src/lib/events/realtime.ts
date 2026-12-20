@@ -196,10 +196,10 @@ export function useRealtimeEvents(
     const { useEffect } = require('react');
     
     useEffect(() => {
-      eventBus.subscribe(channel, handler);
+      void eventBus.subscribe(channel, handler);
       
       return () => {
-        eventBus.unsubscribe(channel, handler);
+        void eventBus.unsubscribe(channel, handler);
       };
     }, deps);
   }
@@ -241,7 +241,7 @@ export async function createSSEHandler(userId: string) {
       return () => {
         clearInterval(heartbeat);
         eventBus.off(`user:${userId}`, handleEvent);
-        eventBus.unsubscribeUser(userId);
+        void eventBus.unsubscribeUser(userId);
       };
     },
   });

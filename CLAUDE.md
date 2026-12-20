@@ -24,11 +24,12 @@ bun install                 # dependencies
 bun run setup               # install and create the database
 bun run dev                 # dev server on http://localhost:4321 (use --port to change it)
 bun run build               # production build
+bun run build:server        # compile the built server to dist/server.aot, which the Docker image runs
 bun run start               # production server (scripts/runtime-server.ts)
 
-bun test                    # unit tests
-bun run typecheck           # tsc, also in CI
-bun run lint                # oxlint, also in CI
+bun run test                # unit tests, files in parallel; bun test <file> runs one
+bun run typecheck           # bun check, also in CI
+bun run lint                # bun lint, also in CI
 bun run test:coverage       # what CI runs
 bun run test:migrations     # validate drizzle/ migrations, also in CI
 bun run test:e2e            # Playwright suite in tests/e2e, needs Docker or Podman
@@ -42,7 +43,7 @@ bun scripts/check-docs-links.ts   # links in the site and all markdown
 bun scripts/check-env-docs.ts     # env var reference matches the code
 ```
 
-Type checking and lint: `bun run typecheck` (`tsc --noEmit`) and `bun run lint` (oxlint, rules in `.oxlintrc.json`). CI runs both and they must stay at zero. There is no formatter.
+Type checking and lint: `bun run typecheck` (`bun check`) and `bun run lint` (`bun lint`, which reads the rules in `.oxlintrc.json`). CI runs both and they must stay at zero. There is no formatter.
 
 The website in `www/` uses pnpm, not Bun. See `www/CLAUDE.md`.
 
@@ -101,9 +102,10 @@ Server-Sent Events at `/api/sse`, fed from the `events` table (`src/lib/events.t
 
 - Tests sit next to their code as `*.test.ts` and use Bun's runner.
 - `src/tests/setup.bun.ts` is preloaded for every file. It mocks `@/lib/db` and the Drizzle migrator, and makes `setTimeout` fire immediately.
-- `mock.module` leaks into later test files. A file that mocks modules should use `runsIsolated(import.meta.path)` from `src/tests/isolated.ts` with `describe.skipIf(!isChild)`, and mock every module its assertions depend on.
+- `mock.module` leaks into later test files. A file that mocks modules should use `runsIsolated(import.meta.path)` from `src/tests/isolated.ts` with `describe.skipIf(!isChild)`, and mock every module its assertions depend on. To get the real module behind one the preload stubs, use `await vi.importActual("@/lib/helpers")`.
 - Tests that need a real database create an in-memory SQLite and apply `drizzle/*.sql` themselves, since the migrator is mocked.
-- Run the full suite before pushing; the file order in CI differs from local runs.
+- `bun run test` and CI run the files in parallel, each with its own globals and modules. A plain `bun test` runs them in one process, where mocks leak.
+- Run the full suite before pushing.
 
 ## Conventions
 
@@ -116,7 +118,7 @@ Server-Sent Events at `/api/sse`, fed from the `events` table (`src/lib/events.t
 
 ## Deployment
 
-- `Dockerfile`: stages base, builder and pruner on `oven/bun` (Debian), and runner on Wolfi (`cgr.dev/chainguard/wolfi-base`) with Bun copied from base and git, wget, sqlite and tzdata from apk. The pruner deletes astro's build toolchain and musl binaries from node_modules before the runner copies it. The image runs as user `gitea-mirror` (uid 1001).
+- `Dockerfile`: stages base and builder on `oven/bun` (Debian), and runner on Wolfi (`cgr.dev/chainguard/wolfi-base`) with Bun copied from base and git, wget, sqlite and tzdata from apk. The builder compiles the server and its packages to machine code (`bun run build:server`, `bun compile`), so the image has `dist/server.aot` and no `node_modules`. Only the Bun version and platform that compiled that file can run it. `import()` of a computed path and replacing built-in methods do not work in it, and `eval` is off. Nix and `bun run start` run the same server uncompiled. The image runs as user `gitea-mirror` (uid 1001).
 - `docker-entrypoint.sh`: bundles CA certificates from `/app/certs`, generates the two secrets into `/app/data` if missing, runs the env config loader and startup recovery, then starts the server and forwards SIGTERM.
 - `docker-compose.alt.yml`: quick start with the published image. `docker-compose.yml`: builds or pulls, with every variable. `docker-compose.dev.yml`: a local Gitea on port 3001 plus the app built from the Dockerfile.
 - `helm/gitea-mirror/`: the Helm chart. `flake.nix`: the Nix package and NixOS module.

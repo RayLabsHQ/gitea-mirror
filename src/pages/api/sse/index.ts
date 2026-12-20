@@ -60,7 +60,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
       sendMessage(": connected\n\n");
 
       // Start polling for events
-      pollForEvents();
+      void pollForEvents();
 
       // Set up polling interval
       pollIntervalId = setInterval(pollForEvents, POLL_INTERVAL);

@@ -1,5 +1,5 @@
 // @ts-check
-import { defineConfig } from 'astro/config';
+import { defineConfig, passthroughImageService } from 'astro/config';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@astrojs/react';
 import node from '@astrojs/node';
@@ -10,6 +10,8 @@ export default defineConfig({
   adapter: node({
     mode: 'standalone',
   }),
+  // No page resizes images, so the build leaves out sharp and its native library.
+  image: { service: passthroughImageService() },
   vite: {
     plugins: [tailwindcss()],
     build: {

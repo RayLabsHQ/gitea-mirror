@@ -7,7 +7,7 @@
  * Runs against the real schema in an in-memory SQLite database that replaces
  * @/lib/db through mock.module, so the file runs in its own process.
  */
-import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test, vi } from "bun:test";
 import { Database } from "bun:sqlite";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { eq } from "drizzle-orm";
@@ -60,7 +60,7 @@ if (isolated) {
   }));
   // The test preload replaces @/lib/helpers with a stub; recovery and the
   // pause need the real job bookkeeping.
-  const realHelpers = { ...(await import(`${join(process.cwd(), "src/lib/helpers.ts")}?real`)) };
+  const realHelpers = { ...(await vi.importActual<typeof import("@/lib/helpers")>("@/lib/helpers")) };
   mock.module("@/lib/helpers", () => realHelpers);
 
   // Stands in for the sync of one repository: claims the row, and on the

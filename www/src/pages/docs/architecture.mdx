@@ -12,7 +12,7 @@ Gitea Mirror is a single self-hosted process. It serves a web interface, talks t
 
 The frontend is Astro 7 in server-side rendering mode, with React 19 islands for the interactive parts, Shadcn UI components, and Tailwind CSS 4.
 
-The backend is Astro API routes served through the `@astrojs/node` adapter in standalone mode. Everything runs on the Bun runtime, which requires version 1.2.9 or newer.
+The backend is Astro API routes served through the `@astrojs/node` adapter in standalone mode. Everything runs on the Bun runtime, which requires version 1.2.9 or newer. The Docker image ships the server compiled to machine code with `bun compile`, which starts faster and uses less memory; other installs run the same server from its JavaScript build.
 
 Persistence is SQLite accessed through Drizzle ORM, using Bun's native SQLite driver. Authentication is Better Auth with session cookies, plus API keys through the Better Auth API key plugin. GitHub access goes through Octokit with the throttling plugin; GitLab, Gitea and Forgejo are reached through their REST APIs directly. The push engine for GitHub and GitLab destinations drives the `git` binary as a child process.
 

@@ -6,7 +6,7 @@
  * Runs against the real schema in an in-memory SQLite database that replaces
  * @/lib/db through mock.module, so the file runs in its own process.
  */
-import { describe, expect, mock, spyOn, test } from "bun:test";
+import { describe, expect, mock, spyOn, test, vi } from "bun:test";
 import { Database } from "bun:sqlite";
 import { drizzle } from "drizzle-orm/bun-sqlite";
 import { eq } from "drizzle-orm";
@@ -44,10 +44,10 @@ if (isolated) {
   }));
 }
 
-// The test preload replaces @/lib/helpers with a stub. The query string
-// loads the real file as a separate module.
+// The test preload replaces @/lib/helpers with a stub. vi.importActual
+// loads the real file.
 const helpers: typeof import("@/lib/helpers") = isolated
-  ? await import(`${join(process.cwd(), "src/lib/helpers.ts")}?real`)
+  ? await vi.importActual<typeof import("@/lib/helpers")>("@/lib/helpers")
   : ({} as typeof import("@/lib/helpers"));
 const shutdown = isolated
   ? await import("@/lib/shutdown-manager")
