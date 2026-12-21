@@ -94,6 +94,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An SSO sign-in is no longer linked to a local account from another domain. When the identity provider said the email was verified, the sign-in was linked to the local account with that email whatever the provider's Email Domain, so someone who could get that email at the provider could take over the account. Linking now only happens for emails in the provider's domain, as the docs already said
 
 ### Changed
+- **A shorter Data retention section**. Under **Database Maintenance** on the Automation tab, a paragraph explained the period, how often the cleanup runs and that repositories are left alone. What is removed now stands next to the period in one short text, and how often the cleanup runs below it.
+- **Shorter Russian texts**. Titles, labels and one line descriptions wrapped over several lines or were cut off, most of all on phones. About a hundred are shorter now, starred repositories have one name everywhere, and the Russian guides use the new names.
+- **The website's home page shows the app's own cards**. The schedule, force-push protection and snapshots cards were pictures, always in English and taken again after every change. They are now rendered from the app's components in the language of the page. `bun run site:screens` writes them, and a unit test fails when they are out of date.
 - **Every page is live, and the LIVE switch is gone** (#815, #817). The page in focus shows changes seconds after they happen, and reads its data only then and once a minute, instead of every three seconds. Tabs and windows you are not using ask for nothing and catch up when you go back to them. After a server restart pages reconnect by themselves.
 - **Clear history** (#814) moved to Configuration > Automation > Database Maintenance and leaves work that is still running alone.
 - **The log level** (#814) is set on the Server log tab, by the instance owner.
@@ -135,6 +138,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Pages keep what they last showed in this browser tab. Going back to the Dashboard, Repositories, Organizations, Storage or Activity Log shows that data at once and refreshes it in the background, instead of starting from a skeleton and waiting for the whole list again. Nothing is written to browser storage; a reload or a new tab starts fresh
 
 ### Fixed
+- **Labels in the Snapshots window on phones**. In German, Russian and other languages with longer words, why a snapshot was taken ran under its **Restore** button. It now wraps.
+- **Add provider on phones in Russian**. The button ran off the **Identity Providers** card.
 - **Releases on Forgejo for mirrors created with the wiki** (#813, thanks @gerket). Forgejo turns releases off on those mirrors, so every release failed with a 404. They are now turned on before releases are sent. Mirrors made by earlier versions are repaired at their next full sync, or right away with **Sync** on the Repositories page.
 - **Live updates with more than one page open** (#815). Each update went to one open page only, so the others showed old statuses.
 - **A blank page in browsers with a language tag that is not valid** (#814), such as Chrome on Linux started with `LANG=C`.
