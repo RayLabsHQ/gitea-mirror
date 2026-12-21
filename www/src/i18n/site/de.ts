@@ -188,7 +188,7 @@ const de: SiteText = {
         body: 'Fehlgeschlagene Synchronisierungen und Mirrors, die Gitea nicht mehr aktualisiert, können ntfy, Apprise, Gotify oder deinen eigenen Webhook benachrichtigen.',
       },
     },
-    alt: 'Die Karte Automatische Synchronisierung in der App: ein täglicher Zeitplan um 10 PM, mit eingeschaltetem automatischem Import und Spiegeln neuer Repositories',
+    alt: 'Die Karte Automatische Synchronisierung in der App: ein täglicher Zeitplan um 22 Uhr, mit eingeschaltetem automatischem Import und Spiegeln neuer Repositories',
     caption: 'Automatische Synchronisierung, unter Konfiguration, Automatisierung.',
   },
 

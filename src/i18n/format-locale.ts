@@ -18,6 +18,12 @@ export function setFormatLocale(locale: string | undefined, never?: string): voi
   if (never) neverText = never;
 }
 
+/** For scripts/site-screens.tsx, which renders the interface one language at a time. */
+export function setServerFormatLocale(locale: string, never: string): void {
+  interfaceLocale = locale;
+  neverText = never;
+}
+
 /** What a missing date reads as ("Never"), in the interface language. */
 export function neverLabel(): string {
   return neverText;
@@ -28,7 +34,7 @@ export function neverLabel(): string {
  * with LANG=C says "en-US@posix", and formatting with that throws.
  */
 export function browserLocale(): string | undefined {
-  if (typeof navigator === "undefined") return undefined;
+  if (typeof window === "undefined") return undefined;
   try {
     return Intl.getCanonicalLocales(navigator.language)[0];
   } catch {

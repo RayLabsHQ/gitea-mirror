@@ -1,0 +1,24 @@
+---
+import type { Lang } from '../i18n/locales';
+
+/**
+ * One of the app's cards, in the language of the page. The HTML in
+ * ../app-screens comes from the app's own components: `bun run site:screens`
+ * in the repository root writes it. It is a picture to the reader, so nothing
+ * in it can be clicked or focused.
+ */
+interface Props {
+  name: 'schedule' | 'protection' | 'snapshots';
+  lang: Lang;
+  alt: string;
+}
+
+const { name, lang, alt } = Astro.props;
+const screens = import.meta.glob<string>('../app-screens/*.html', { query: '?raw', import: 'default', eager: true });
+const html = screens[`../app-screens/${name}.${lang}.html`];
+if (!html) throw new Error(`No ${name} card in ${lang}: run "bun run site:screens" in the repository root`);
+---
+
+<div role="img" aria-label={alt} data-nosnippet>
+  <div inert set:html={html} />
+</div>

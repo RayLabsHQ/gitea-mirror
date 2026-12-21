@@ -188,7 +188,7 @@ const ptBR: SiteText = {
         body: 'Sincronizações com falha, e espelhos que o Gitea parou de atualizar, podem gerar alertas no ntfy, Apprise, Gotify ou no seu próprio webhook.',
       },
     },
-    alt: 'O cartão Sincronização automática no aplicativo: um agendamento diário às 10 PM, com a importação automática e o espelhamento automático de novos repositórios ativados',
+    alt: 'O cartão Sincronização automática no aplicativo: um agendamento diário às 22h, com a importação automática e o espelhamento automático de novos repositórios ativados',
     caption: 'Sincronização automática, em Configuração, Automação.',
   },
 

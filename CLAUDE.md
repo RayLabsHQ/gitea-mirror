@@ -39,6 +39,7 @@ bun run db:check            # migration consistency, also in CI
 bun run db:studio           # browse the database
 bun run reset-password -- --email=user@example.com --new-password='...'
 
+bun run site:screens        # the app's cards on the website, after changing one of them
 bun scripts/check-docs-links.ts   # links in the site and all markdown
 bun scripts/check-env-docs.ts     # env var reference matches the code
 ```

@@ -35,6 +35,7 @@
     "preview": "bunx --bun astro preview",
     "start": "bun scripts/runtime-server.ts",
     "start:fresh": "bun run cleanup-db && bun run manage-db init && bun scripts/runtime-server.ts",
+    "site:screens": "bun scripts/site-screens.tsx",
     "test": "bun test --parallel",
     "typecheck": "bun check",
     "lint": "bun lint --max-warnings=0 src scripts tests mcp/src",

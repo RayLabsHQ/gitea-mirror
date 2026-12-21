@@ -184,7 +184,7 @@ const es: SiteText = {
         body: 'Las sincronizaciones fallidas, y las réplicas que Gitea dejó de actualizar, pueden avisar a ntfy, Apprise, Gotify o tu propio webhook.',
       },
     },
-    alt: 'La tarjeta Sincronización automática en la app: una programación diaria a las 10 PM, con la importación y la replicación automáticas de repositorios nuevos activadas',
+    alt: 'La tarjeta Sincronización automática en la app: una programación diaria a las 22:00, con la importación y la replicación automáticas de repositorios nuevos activadas',
     caption: 'Sincronización automática, en Configuración, Automatización.',
   },
 
