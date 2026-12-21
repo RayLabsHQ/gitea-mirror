@@ -174,7 +174,7 @@ export function SnapshotsDialog({
   );
 }
 
-function SnapshotList({
+export function SnapshotList({
   state,
   grouped,
   large,
@@ -285,7 +285,8 @@ function SnapshotItem({
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-medium">
           <span>{formatDateTime(snapshot.createdAt)}</span>
           {snapshot.reason && (
-            <Badge variant="secondary" className="h-5 text-[11px] font-normal">
+            // Long in some languages: on a phone it wraps before the button.
+            <Badge variant="secondary" className="min-h-5 shrink text-[11px] font-normal whitespace-normal">
               {t(`reason.${snapshot.reason}`)}
             </Badge>
           )}
