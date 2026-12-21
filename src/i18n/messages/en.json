@@ -127,14 +127,6 @@
     "collapseSidebar": "Collapse sidebar",
     "logoAlt": "Gitea Mirror Logo"
   },
-  "header": {
-    "live": "LIVE",
-    "liveLoading": "Loading configuration...",
-    "liveNeedsConfigOn": "Live refresh enabled but requires GitHub and Gitea configuration to function",
-    "liveNeedsConfigOff": "Enable live refresh (requires GitHub and Gitea configuration)",
-    "liveDisable": "Disable live refresh",
-    "liveEnable": "Enable live refresh"
-  },
   "theme": {
     "label": "Theme",
     "light": "Light",
@@ -1463,8 +1455,6 @@
     "rateLimitExceeded": "GitHub API Rate Limit Exceeded",
     "rateLimitReset": "Rate Limit Reset",
     "rateLimitResumed": "API operations have resumed.",
-    "configureFirst": "Please configure GitHub and Gitea settings first",
-    "refreshed": "Dashboard data refreshed successfully",
     "fetchFailed": "Error fetching dashboard data",
     "recentActivity": "Recent Activity",
     "noActivityTitle": "No recent activity",

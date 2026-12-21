@@ -2,9 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useTranslations } from "use-intl";
 import { useAuth } from "@/hooks/useAuth";
-import { useConfigStatus } from "@/hooks/useConfigStatus";
-import { useLiveRefresh } from "@/hooks/useLiveRefresh";
-import { useSSE } from "@/hooks/useSEE";
+import { useLiveUpdates } from "@/hooks/useLiveUpdates";
 import { useNavigation } from "@/components/layout/MainLayout";
 import {
   ACTIVITY_MAX_PAGE_SIZE,
@@ -25,8 +23,6 @@ interface ActivityPageCache {
 }
 
 const CACHE_PAGE = "activity-log";
-/** Events come in bursts while a run goes on; the list is read once per this long. */
-const EVENT_REFRESH_MS = 2000;
 const ROOM_FOR_NEW = 10;
 
 /**
@@ -64,8 +60,6 @@ export function rowsToRefresh(rows: ActivityRow[], all: boolean): number {
 export function useActivityRows(params: ActivityFilterParams) {
   const t = useTranslations("activity");
   const { user } = useAuth();
-  const { registerRefreshCallback } = useLiveRefresh();
-  const { isFullyConfigured } = useConfigStatus();
   const { navigationKey } = useNavigation();
 
   // Names the filters, so a response for filters that have since changed is dropped.
@@ -163,22 +157,7 @@ export function useActivityRows(params: ActivityFilterParams) {
 
   // Every entry the server writes arrives as an event. It says that something
   // changed; what the rows look like now is read from the server.
-  const eventTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => () => void (eventTimer.current && clearTimeout(eventTimer.current)), []);
-  useSSE({
-    userId: user?.id,
-    onMessage: () => {
-      eventTimer.current ??= setTimeout(() => {
-        eventTimer.current = null;
-        void refresh({ quiet: true });
-      }, EVENT_REFRESH_MS);
-    },
-  });
-
-  useEffect(() => {
-    if (!isFullyConfigured) return;
-    return registerRefreshCallback(() => void refresh({ quiet: true }));
-  }, [registerRefreshCallback, refresh, isFullyConfigured]);
+  useLiveUpdates({ userId: user?.id, refresh: () => refresh({ quiet: true }) });
 
   return {
     rows: list?.rows ?? [],

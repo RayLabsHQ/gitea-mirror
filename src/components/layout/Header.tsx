@@ -4,10 +4,7 @@ import { Button } from "@/components/ui/button";
 
 import { TimeFormatToggle } from "@/components/layout/TimeFormatToggle";
 import { LanguageMenu } from "@/i18n/LanguageMenu";
-import { headerControl } from "@/components/layout/header-controls";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useLiveRefresh } from "@/hooks/useLiveRefresh";
-import { useConfigStatus } from "@/hooks/useConfigStatus";
 import { PanelRightOpen, PanelRightClose } from "lucide-react";
 import { AccountMenu } from "@/components/auth/AccountMenu";
 import { withBase } from "@/lib/base-path";
@@ -22,26 +19,8 @@ interface HeaderProps {
 }
 
 export function Header({ currentPage, onNavigate, onMenuClick, onToggleCollapse, isSidebarCollapsed, isSidebarOpen }: HeaderProps) {
-  const t = useTranslations("header");
   const tNav = useTranslations("nav");
   const { isLoading } = useAuth();
-  const { isLiveEnabled, toggleLive } = useLiveRefresh();
-  const { isFullyConfigured, isLoading: configLoading } = useConfigStatus();
-
-  // Show Live button on all pages except configuration
-  const showLiveButton = currentPage && currentPage !== "configuration";
-
-  // Determine button state and tooltip
-  const isLiveActive = isLiveEnabled && isFullyConfigured;
-  const getTooltip = () => {
-    if (configLoading) {
-      return t("liveLoading");
-    }
-    if (!isFullyConfigured) {
-      return isLiveEnabled ? t("liveNeedsConfigOn") : t("liveNeedsConfigOff");
-    }
-    return isLiveEnabled ? t("liveDisable") : t("liveEnable");
-  };
 
   // Auth buttons skeleton loader
   function AuthButtonsSkeleton() {
@@ -108,26 +87,6 @@ export function Header({ currentPage, onNavigate, onMenuClick, onToggleCollapse,
 
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-0.5 rounded-lg bg-muted p-1">
-          {showLiveButton && (
-            <Button
-              variant="ghost"
-              className={headerControl}
-              onClick={toggleLive}
-              title={getTooltip()}
-            >
-              <div className={`size-3 rounded-full ${
-                configLoading
-                  ? 'bg-yellow-400 animate-pulse'
-                  : isLiveActive
-                    ? 'bg-emerald-400 animate-pulse'
-                    : isLiveEnabled
-                      ? 'bg-orange-400'
-                      : 'bg-gray-500'
-              }`} />
-              <span className="text-[13px] font-medium hidden sm:inline">{t("live")}</span>
-            </Button>
-          )}
-
           <TimeFormatToggle />
 
           <LanguageMenu />

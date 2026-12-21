@@ -127,14 +127,6 @@
     "collapseSidebar": "Recolher a barra lateral",
     "logoAlt": "Logo do Gitea Mirror"
   },
-  "header": {
-    "live": "AO VIVO",
-    "liveLoading": "Carregando configuração...",
-    "liveNeedsConfigOn": "A atualização ao vivo está ativada, mas precisa da configuração do GitHub e do Gitea para funcionar",
-    "liveNeedsConfigOff": "Ativar a atualização ao vivo (precisa da configuração do GitHub e do Gitea)",
-    "liveDisable": "Desativar a atualização ao vivo",
-    "liveEnable": "Ativar a atualização ao vivo"
-  },
   "theme": {
     "label": "Tema",
     "light": "Claro",
@@ -1463,8 +1455,6 @@
     "rateLimitExceeded": "Limite de requisições da API do GitHub excedido",
     "rateLimitReset": "Limite de requisições redefinido",
     "rateLimitResumed": "As operações da API foram retomadas.",
-    "configureFirst": "Configure o GitHub e o Gitea primeiro",
-    "refreshed": "Dados do painel atualizados",
     "fetchFailed": "Erro ao carregar os dados do painel",
     "recentActivity": "Atividade recente",
     "noActivityTitle": "Nenhuma atividade recente",

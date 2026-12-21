@@ -49,7 +49,7 @@ Sign-in requests then go to `https://git.example.com/mirror/api/auth/*`. `BASE_U
 
 ## Live updates
 
-The Dashboard, Repositories, Organizations and Activity pages get live updates over server-sent events, long-lived responses from `/api/sse` and `/api/events` (with your `BASE_URL` in front). A proxy that buffers or compresses responses holds them back, so status badges and progress only change when you reload.
+The Dashboard, Repositories, Organizations, Storage and Activity pages get live updates over server-sent events, long-lived responses from `/api/sse` and `/api/events` (with your `BASE_URL` in front). A proxy that buffers or compresses responses holds them back, so status badges and progress only change about once a minute, when the page reads its data again.
 
 Only the page in focus updates live: the tab in front, in the window you are using. Other open tabs and windows keep what they show and catch up when you go back to them.
 

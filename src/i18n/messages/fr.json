@@ -127,14 +127,6 @@
     "collapseSidebar": "Replier la barre latérale",
     "logoAlt": "Logo Gitea Mirror"
   },
-  "header": {
-    "live": "DIRECT",
-    "liveLoading": "Chargement de la configuration...",
-    "liveNeedsConfigOn": "L’actualisation en direct est activée mais a besoin de la configuration GitHub et Gitea pour fonctionner",
-    "liveNeedsConfigOff": "Activer l’actualisation en direct (nécessite la configuration GitHub et Gitea)",
-    "liveDisable": "Désactiver l’actualisation en direct",
-    "liveEnable": "Activer l’actualisation en direct"
-  },
   "theme": {
     "label": "Thème",
     "light": "Clair",
@@ -1463,8 +1455,6 @@
     "rateLimitExceeded": "Limite de débit de l’API GitHub dépassée",
     "rateLimitReset": "Limite de débit réinitialisée",
     "rateLimitResumed": "Les opérations de l’API ont repris.",
-    "configureFirst": "Veuillez d’abord configurer GitHub et Gitea",
-    "refreshed": "Données du tableau de bord actualisées",
     "fetchFailed": "Erreur lors de la récupération des données du tableau de bord",
     "recentActivity": "Activité récente",
     "noActivityTitle": "Aucune activité récente",

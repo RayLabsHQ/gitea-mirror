@@ -127,14 +127,6 @@
     "collapseSidebar": "Свернуть боковую панель",
     "logoAlt": "Логотип Gitea Mirror"
   },
-  "header": {
-    "live": "LIVE",
-    "liveLoading": "Загрузка настроек...",
-    "liveNeedsConfigOn": "Автообновление включено, но для работы нужны настройки GitHub и Gitea",
-    "liveNeedsConfigOff": "Включить автообновление (нужны настройки GitHub и Gitea)",
-    "liveDisable": "Выключить автообновление",
-    "liveEnable": "Включить автообновление"
-  },
   "theme": {
     "label": "Тема",
     "light": "Светлая",
@@ -1463,8 +1455,6 @@
     "rateLimitExceeded": "Лимит запросов GitHub API исчерпан",
     "rateLimitReset": "Лимит запросов сброшен",
     "rateLimitResumed": "Работа с API возобновлена.",
-    "configureFirst": "Сначала настройте GitHub и Gitea",
-    "refreshed": "Данные панели обновлены",
     "fetchFailed": "Ошибка при загрузке данных панели",
     "recentActivity": "Недавняя активность",
     "noActivityTitle": "Недавней активности нет",
