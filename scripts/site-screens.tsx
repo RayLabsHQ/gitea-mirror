@@ -185,8 +185,9 @@ function render(card: Card, locale: Locale, messages: Messages): string {
       .transform(`<body>${html}</body>`)
       .replace(/^<body>|<\/body>$/g, "")
       // Tailwind reads the class names from these files as they are written.
+      // "&amp;" comes last, or "&amp;gt;" would be unescaped twice.
       .replace(/ class="[^"]*"/g, (attribute) =>
-        attribute.replaceAll("&amp;", "&").replaceAll("&gt;", ">").replaceAll("&#x27;", "'"),
+        attribute.replaceAll("&gt;", ">").replaceAll("&#x27;", "'").replaceAll("&amp;", "&"),
       )
       // macOS and Linux put different things between a date and its time ("at"
       // or a comma) and before "PM". Browsers have the comma.
