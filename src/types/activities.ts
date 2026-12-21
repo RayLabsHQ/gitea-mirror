@@ -42,6 +42,8 @@ export type ActivityRow = ActivityEntry & { run?: ActivityRunSummary };
 /** What the page's first page of rows also carries, for the filters asked for. */
 export interface ActivityRowsSummary {
   matching: number;
+  /** Nothing in the log has the searched words, so these are about the closest names. */
+  similar: boolean;
   problems: number;
   /** Repositories and organizations the log mentions. */
   names: string[];
@@ -64,6 +66,8 @@ export interface ActivitySummary {
   total: number;
   /** Entries that match the filters asked for. */
   matching: number;
+  /** Nothing in the log has the searched words, so these are about the closest names. */
+  similar: boolean;
   /** Entries per status. */
   statusCounts: Record<string, number>;
   /** Repositories and organizations per current status. */
