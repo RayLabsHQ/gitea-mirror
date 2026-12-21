@@ -54,7 +54,7 @@ function allowedErrors(word: string): number {
  * missing, extra or swapped with the next one.
  */
 function containsWithErrors(word: string, text: string, limit: number): boolean {
-  if (limit === 0) return false;
+  if (limit === 0 || word.length > text.length + limit) return false;
   // Edit distance, a row per letter of the word. The first row is zero
   // everywhere, so the match may start anywhere in the text.
   let before: number[] = [];
@@ -80,13 +80,20 @@ function containsWithErrors(word: string, text: string, limit: number): boolean 
 
 /** Whether `letters` are beginnings of the words in order, like "hinfra" for homelab-infra. */
 function abbreviates(letters: string, words: string[]): boolean {
-  if (letters === "") return true;
-  return words.some((word, index) => {
-    for (let length = Math.min(word.length, letters.length); length > 0; length--) {
-      if (word.startsWith(letters.slice(0, length)) && abbreviates(letters.slice(length), words.slice(index + 1))) return true;
+  // How many of the letters the words so far can account for. Remembering that
+  // instead of trying every split keeps names like a-a-a-a-a cheap.
+  const reached = new Array<boolean>(letters.length + 1).fill(false);
+  reached[0] = true;
+  for (const word of words) {
+    // From the end, so a word is not used twice.
+    for (let start = letters.length - 1; start >= 0; start--) {
+      if (!reached[start]) continue;
+      for (let length = 1; length <= word.length && letters[start + length - 1] === word[length - 1]; length++) {
+        reached[start + length] = true;
+      }
     }
-    return false;
-  });
+  }
+  return reached[letters.length];
 }
 
 function resembles(word: string, haystack: Haystack): boolean {
@@ -94,7 +101,7 @@ function resembles(word: string, haystack: Haystack): boolean {
   const letters = word.replace(SEPARATORS, "");
   return (
     containsWithErrors(letters, haystack.joined, allowedErrors(letters)) ||
-    (letters.length > 1 && abbreviates(letters, haystack.nameWords))
+    (letters.length > 1 && letters.length <= haystack.joined.length && abbreviates(letters, haystack.nameWords))
   );
 }
 
