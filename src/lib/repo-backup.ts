@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readdir, rm, stat } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import type { Config, BackupStrategy } from "@/types/config";
@@ -22,7 +22,7 @@ function parsePositiveInt(value: string | undefined, fallback: number): number {
   return parsed;
 }
 
-function sanitizePathSegment(input: string): string {
+export function sanitizePathSegment(input: string): string {
   return input.replace(/[^a-zA-Z0-9._-]/g, "_");
 }
 
@@ -47,7 +47,7 @@ function maskToken(text: string, token: string): string {
   return text.split(token).join("***");
 }
 
-async function runGit(args: string[], tokenToMask: string): Promise<void> {
+async function runGit(args: string[], tokenToMask: string): Promise<string> {
   const proc = Bun.spawn({
     cmd: ["git", ...args],
     stdout: "pipe",
@@ -65,6 +65,7 @@ async function runGit(args: string[], tokenToMask: string): Promise<void> {
     const safeDetails = maskToken(details, tokenToMask);
     throw new Error(`git command failed: ${safeDetails || "unknown git error"}`);
   }
+  return stdout;
 }
 
 async function enforceRetention(
@@ -112,7 +113,10 @@ async function enforceRetention(
   }
 
   if (toDelete.size > 0) {
-    await Promise.all([...toDelete].map((fp) => rm(fp, { force: true })));
+    // Each snapshot's info file goes with it (#810).
+    await Promise.all(
+      [...toDelete].flatMap((fp) => [rm(fp, { force: true }), rm(snapshotInfoPath(fp), { force: true })])
+    );
   }
 }
 
@@ -185,6 +189,24 @@ export function strategyNeedsDetection(strategy: BackupStrategy): boolean {
   return strategy === "on-force-push" || strategy === "block-on-force-push";
 }
 
+/** Where one account's snapshots live: a folder per destination owner, then per repository. */
+export function snapshotUserRoot(config: Partial<Config>): string {
+  return path.join(resolveBackupRoot(config), sanitizePathSegment(config.userId || "unknown-user"));
+}
+
+function resolveBackupRoot(config: Partial<Config>): string {
+  const backupRoot =
+    config.giteaConfig?.backupDirectory?.trim() ||
+    process.env.PRE_SYNC_BACKUP_DIR?.trim() ||
+    path.join(process.cwd(), "data", "repo-backups");
+
+  // Ensure backupRoot is absolute - relative paths break git bundle creation
+  // because git runs with -C mirrorClonePath and interprets relative paths from there.
+  // Always use path.resolve() which guarantees an absolute path, rather than a
+  // conditional check that can miss edge cases (e.g., NixOS systemd services).
+  return path.resolve(backupRoot);
+}
+
 export function resolveBackupPaths({
   config,
   owner,
@@ -194,25 +216,42 @@ export function resolveBackupPaths({
   owner: string;
   repoName: string;
 }): { backupRoot: string; repoBackupDir: string } {
-  let backupRoot =
-    config.giteaConfig?.backupDirectory?.trim() ||
-    process.env.PRE_SYNC_BACKUP_DIR?.trim() ||
-    path.join(process.cwd(), "data", "repo-backups");
-
-  // Ensure backupRoot is absolute - relative paths break git bundle creation
-  // because git runs with -C mirrorClonePath and interprets relative paths from there.
-  // Always use path.resolve() which guarantees an absolute path, rather than a
-  // conditional check that can miss edge cases (e.g., NixOS systemd services).
-  backupRoot = path.resolve(backupRoot);
-
+  const backupRoot = resolveBackupRoot(config);
   const repoBackupDir = path.join(
-    backupRoot,
-    sanitizePathSegment(config.userId || "unknown-user"),
+    snapshotUserRoot(config),
     sanitizePathSegment(owner),
     sanitizePathSegment(repoName)
   );
 
   return { backupRoot, repoBackupDir };
+}
+
+/** Why a snapshot was taken, shown in the snapshot list (#810). */
+export type SnapshotReason = "force-push" | "before-sync" | "approval";
+
+/**
+ * What a snapshot's info file records next to the bundle (#810). The folder a
+ * bundle sits in is named after where the mirror was, which another
+ * repository can take over later, so the info file says which repository the
+ * snapshot belongs to, and which branch was the default: a bundle only holds
+ * the commit HEAD pointed at, which several branches can share.
+ */
+export interface SnapshotInfo {
+  version: 1;
+  repositoryId: string | null;
+  /** The source repository, as owner/name. */
+  repositoryName: string | null;
+  /** Where the mirror was on the destination. */
+  owner: string;
+  name: string;
+  destinationUrl: string | null;
+  defaultBranch: string | null;
+  reason: SnapshotReason | null;
+  createdAt: string;
+}
+
+export function snapshotInfoPath(bundlePath: string): string {
+  return `${bundlePath}.json`;
 }
 
 /**
@@ -232,6 +271,8 @@ export async function createPreSyncBundleBackup({
   repoName,
   cloneUrl,
   force,
+  repository,
+  reason,
 }: {
   config: Partial<Config>;
   owner: string;
@@ -240,6 +281,9 @@ export async function createPreSyncBundleBackup({
   /** When true, skip the legacy shouldCreatePreSyncBackup check.
    *  Used by the strategy-driven path which has already decided to backup. */
   force?: boolean;
+  /** The repository the snapshot belongs to, recorded in its info file. */
+  repository?: { id?: string | null; fullName?: string | null };
+  reason?: SnapshotReason;
 }): Promise<{ bundlePath: string }> {
   if (!force && !shouldCreatePreSyncBackup(config)) {
     throw new Error("Pre-sync backup is disabled.");
@@ -282,6 +326,28 @@ export async function createPreSyncBundleBackup({
 
     await runGit(["clone", "--mirror", authCloneUrl, mirrorClonePath], giteaToken);
     await runGit(["-C", mirrorClonePath, "bundle", "create", bundlePath, "--all"], giteaToken);
+
+    // The info file is a convenience: a snapshot without one can still be
+    // restored, so a failure here never fails the snapshot.
+    try {
+      const defaultBranch = (
+        await runGit(["-C", mirrorClonePath, "symbolic-ref", "--short", "HEAD"], giteaToken).catch(() => "")
+      ).trim();
+      const info: SnapshotInfo = {
+        version: 1,
+        repositoryId: repository?.id ?? null,
+        repositoryName: repository?.fullName ?? null,
+        owner,
+        name: repoName,
+        destinationUrl: config.giteaConfig?.url ?? null,
+        defaultBranch: defaultBranch || null,
+        reason: reason ?? null,
+        createdAt: new Date().toISOString(),
+      };
+      await writeFile(snapshotInfoPath(bundlePath), `${JSON.stringify(info, null, 2)}\n`);
+    } catch (error) {
+      console.warn(`Could not write the info file for ${bundlePath}: ${error instanceof Error ? error.message : String(error)}`);
+    }
 
     await enforceRetention(repoBackupDir, retention, retentionDays);
     return { bundlePath };

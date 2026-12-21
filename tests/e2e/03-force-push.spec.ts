@@ -13,7 +13,8 @@
  * Detection asks the fake GitHub for branches and compares, which it answers
  * from the bare repositories, so it sees the real rewritten history. Each
  * snapshot is checked by cloning the bundle and finding the commit the
- * force-push dropped.
+ * force-push dropped, and the Smart one is restored into a new repository
+ * through the API (#810).
  */
 
 import { execFileSync } from "node:child_process";
@@ -107,6 +108,8 @@ test.describe("E2E: Force-push protection", () => {
   let giteaApi: GiteaAPI;
   let cookies = "";
   let repoId = "";
+  /** The head the Smart force-push dropped, which its snapshot holds. */
+  let smartDropped = "";
 
   const mirrorHead = async () => (await giteaApi.getBranch(GITEA_MIRROR_ORG, REPO, "main"))?.commit?.id;
   const waitForMirrorHead = (sha: string) =>
@@ -158,6 +161,51 @@ test.describe("E2E: Force-push protection", () => {
     expect(after.length).toBe(before + 1);
     expectBundleHas(after[0], dropped);
     await waitForMirrorHead(head);
+    smartDropped = dropped;
+  });
+
+  test("Restore: the snapshot becomes a new private repository with the dropped history", async ({ request }) => {
+    const headers = { Cookie: cookies };
+    const list = await request.get(`${APP_URL}/api/snapshots?repositoryId=${repoId}`, { headers });
+    expect(list.status(), await list.text()).toBe(200);
+    const [newest] = (await list.json()).snapshots;
+    expect(newest?.reason).toBe("force-push");
+    expect(newest?.defaultBranch).toBe("main");
+
+    const name = `${REPO}-restored`;
+    const restore = (data: object) =>
+      request.post(`${APP_URL}/api/snapshots/restore`, { headers, data, failOnStatusCode: false });
+    await giteaApi.deleteRepo(GITEA_MIRROR_ORG, name);
+    try {
+      const resp = await restore({ snapshotId: newest.id, owner: GITEA_MIRROR_ORG, name });
+      expect(resp.status(), await resp.text()).toBe(202);
+      const { jobId } = await resp.json();
+
+      let job: any;
+      await waitFor(
+        async () => {
+          const query = new URLSearchParams({ repositoryId: repoId, limit: "200", summary: "0" });
+          const activities = (await (await request.get(`${APP_URL}/api/activities?${query}`, { headers })).json()).activities;
+          job = activities.find((a: any) => a.id === jobId);
+          return Boolean(job && !job.inProgress);
+        },
+        { timeout: 60_000, interval: 1_000, label: "restore finished" },
+      );
+      expect(job.status, job.details).toBe("synced");
+
+      const restored = await giteaApi.getRepo(GITEA_MIRROR_ORG, name);
+      expect(restored?.mirror).toBe(false);
+      expect(restored?.private).toBe(true);
+      expect(restored?.has_actions).toBe(false);
+      expect(restored?.default_branch).toBe("main");
+      expect((await giteaApi.getBranch(GITEA_MIRROR_ORG, name, "main"))?.commit?.id).toBe(smartDropped);
+
+      // A name that is taken is refused before anything runs.
+      const again = await restore({ snapshotId: newest.id, owner: GITEA_MIRROR_ORG, name });
+      expect(again.status()).toBe(409);
+    } finally {
+      await giteaApi.deleteRepo(GITEA_MIRROR_ORG, name);
+    }
   });
 
   test("Block & Approve: a force-push holds the sync until approved", async ({ request }) => {

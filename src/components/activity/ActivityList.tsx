@@ -37,7 +37,10 @@ type StatusLabelKey =
   | 'imported'
   | 'warning'
   | 'mirroringStarted'
-  | 'syncingStarted';
+  | 'syncingStarted'
+  | 'restoring'
+  | 'restored'
+  | 'restoreFailed';
 
 type StatusShortKey =
   | 'synced'
@@ -145,9 +148,16 @@ const STARTED_LABEL: Record<string, StatusLabelKey> = {
 export function presentationFor(activity: {
   status: string;
   inProgress?: boolean | null;
+  jobType?: string | null;
 }) {
   const base: typeof FALLBACK_PRESENTATION =
     STATUS_PRESENTATION[activity.status] ?? FALLBACK_PRESENTATION;
+  // A snapshot restore (#810) reuses the sync statuses but says what it is.
+  if (activity.jobType === 'restore') {
+    const labelKey: StatusLabelKey =
+      activity.status === 'failed' ? 'restoreFailed' : activity.inProgress ? 'restoring' : 'restored';
+    return { ...base, labelKey, spin: Boolean(base.spin && activity.inProgress) };
+  }
   if (base.spin && !activity.inProgress) {
     return {
       ...base,

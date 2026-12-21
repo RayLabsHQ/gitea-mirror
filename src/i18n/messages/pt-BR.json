@@ -1524,7 +1524,10 @@
       "imported": "Importado",
       "warning": "Aviso de configuração",
       "mirroringStarted": "Espelhamento iniciado",
-      "syncingStarted": "Sincronização iniciada"
+      "syncingStarted": "Sincronização iniciada",
+      "restoring": "Restaurando",
+      "restored": "Restauração concluída",
+      "restoreFailed": "A restauração falhou"
     },
     "statusShort": {
       "synced": "Sincronizado",
@@ -2000,5 +2003,40 @@
       "allBut": "Todos exceto {status}",
       "someStatuses": "{count} status"
     }
+  },
+  "snapshots": {
+    "menuItem": "Snapshots",
+    "moreActions": "Mais ações",
+    "browse": "Ver snapshots",
+    "titleFor": "Snapshots de {name}",
+    "titleAll": "Snapshots",
+    "descriptionFor": "Cópias deste espelho feitas antes de uma sincronização que reescreveria o histórico. Restaurar uma cria um repositório novo e não mexe no espelho.",
+    "descriptionAll": "Todos os snapshots dos seus espelhos, inclusive de repositórios que não estão mais no gitea-mirror. Restaurar um cria um repositório novo e não mexe nos espelhos.",
+    "emptyFor": "Ainda não há snapshots deste repositório.",
+    "emptyAll": "Ainda não há snapshots.",
+    "emptyHelp": "A proteção contra atualizações destrutivas faz um antes de uma sincronização que reescreveria o histórico. Ela é configurada na página Configuração, em Automação.",
+    "unsupported": "Snapshots só são feitos para destinos Gitea e Forgejo.",
+    "removed": "Não está mais no gitea-mirror",
+    "branches": "{count, plural, one {# branch} other {# branches}}",
+    "tags": "{count, plural, one {# tag} other {# tags}}",
+    "unreadable": "Não pode ser lido como bundle do git",
+    "reason": {
+      "force-push": "Antes de um force-push",
+      "before-sync": "Antes de uma sincronização",
+      "approval": "Antes de uma sincronização aprovada"
+    },
+    "restore": "Restaurar",
+    "restoreTitle": "Restaurar em um repositório novo",
+    "restoreDescription": "O snapshot de {location} feito em {date}.",
+    "owner": "Proprietário",
+    "name": "Nome do repositório",
+    "defaultBranch": "Branch padrão",
+    "pickBranch": "Escolha um branch",
+    "pickBranchHelp": "Este snapshot não registra qual branch era o padrão.",
+    "restoreNote": "O repositório novo é privado, fica com Actions desligado e não sincroniza. Snapshots guardam só branches e tags: arquivos LFS, issues e releases não vêm junto.",
+    "restoreAction": "Restaurar",
+    "started": "Restaurando em {location}",
+    "startedHelp": "Isso roda em segundo plano. O registro de atividades mostra quando terminar.",
+    "openActivity": "Registro de atividades"
   }
 }

@@ -195,8 +195,11 @@ export async function initializeRecovery(options: {
           const resumeData = await resumeInterruptedJob(job);
 
           if (!resumeData) {
-            console.warn(`Job ${job.id} could not be resumed.`);
-            failureCount++;
+            // Restores are never resumed; resumeInterruptedJob marked it failed.
+            if (job.jobType !== 'restore') {
+              console.warn(`Job ${job.id} could not be resumed.`);
+              failureCount++;
+            }
             continue;
           }
 

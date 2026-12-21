@@ -54,7 +54,7 @@ Each row has one main button, chosen by its status:
 | `pending-approval` | **Approve** or **Dismiss**, see [Approving a held sync](#approving-a-held-sync). |
 | `ignored` | **Include** sets it back to `imported`. |
 
-The arrow next to the main button opens **Mirror Options**, **Ignore Repository** and **Delete from Mirror**. Delete removes the repository from Gitea Mirror only; the mirror on the destination stays where it is, and you remove it there yourself if you want it gone. With a GitHub or GitLab destination, the local clone used for pushing is removed too.
+The arrow next to the main button opens **Mirror Options**, **Snapshots**, **Ignore Repository** and **Delete from Mirror**. **Snapshots**, there for Gitea and Forgejo mirrors, lists the copies [force-push protection](/docs/force-push-protection/#restoring-a-snapshot) took and restores one into a new repository; rows waiting for approval have it under their own arrow. Delete removes the repository from Gitea Mirror only; the mirror on the destination stays where it is, and you remove it there yourself if you want it gone. With a GitHub or GitLab destination, the local clone used for pushing is removed too.
 
 ### Working on many at once
 

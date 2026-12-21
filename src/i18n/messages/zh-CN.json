@@ -1524,7 +1524,10 @@
       "imported": "已导入",
       "warning": "配置警告",
       "mirroringStarted": "已开始镜像",
-      "syncingStarted": "已开始同步"
+      "syncingStarted": "已开始同步",
+      "restoring": "正在恢复",
+      "restored": "恢复完成",
+      "restoreFailed": "恢复失败"
     },
     "statusShort": {
       "synced": "已同步",
@@ -2000,5 +2003,40 @@
       "allBut": "除 {status} 外全部",
       "someStatuses": "已选 {count} 项状态"
     }
+  },
+  "snapshots": {
+    "menuItem": "快照",
+    "moreActions": "更多操作",
+    "browse": "浏览快照",
+    "titleFor": "{name} 的快照",
+    "titleAll": "快照",
+    "descriptionFor": "在会改写历史的同步之前为此镜像保存的副本。恢复会创建一个新仓库，不会改动镜像。",
+    "descriptionAll": "你所有镜像的快照，包括已不在 gitea-mirror 中的仓库。恢复会创建一个新仓库，不会改动镜像。",
+    "emptyFor": "此仓库还没有快照。",
+    "emptyAll": "还没有快照。",
+    "emptyHelp": "破坏性更新保护会在会改写历史的同步之前保存一份快照。它在“配置”页面的“自动化”中设置。",
+    "unsupported": "只有 Gitea 和 Forgejo 目标会保存快照。",
+    "removed": "已不在 gitea-mirror 中",
+    "branches": "{count, plural, other {# 个分支}}",
+    "tags": "{count, plural, other {# 个标签}}",
+    "unreadable": "无法作为 git bundle 读取",
+    "reason": {
+      "force-push": "强制推送之前",
+      "before-sync": "同步之前",
+      "approval": "批准的同步之前"
+    },
+    "restore": "恢复",
+    "restoreTitle": "恢复到新仓库",
+    "restoreDescription": "{location} 于 {date} 保存的快照。",
+    "owner": "所有者",
+    "name": "仓库名称",
+    "defaultBranch": "默认分支",
+    "pickBranch": "选择分支",
+    "pickBranchHelp": "此快照没有记录哪个分支是默认分支。",
+    "restoreNote": "新仓库为私有，关闭 Actions，且不会同步。快照只包含分支和标签：不包含 LFS 文件、议题和版本发布。",
+    "restoreAction": "恢复",
+    "started": "正在恢复到 {location}",
+    "startedHelp": "恢复在后台进行。完成后可在活动日志中看到。",
+    "openActivity": "活动日志"
   }
 }

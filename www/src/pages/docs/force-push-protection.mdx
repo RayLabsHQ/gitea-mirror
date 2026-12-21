@@ -85,24 +85,47 @@ Bundles are written to:
 
 The default snapshot directory is `data/repo-backups` relative to the working directory, resolved to an absolute path before use. Path segments are sanitized, so characters outside letters, digits, dot, underscore, and hyphen become underscores.
 
-### Restoring from a bundle
+Newer snapshots also have a small `<timestamp>.bundle.json` file next to them, recording which repository it belongs to, which branch was the default and why it was taken. Retention deletes it with its bundle.
 
-There is no restore button in the UI. A bundle is an ordinary git artifact, so you recover with git directly:
+## Restoring a snapshot
+
+A mirror on Gitea or Forgejo is read-only, so a snapshot never goes back into it. Restoring creates a new repository next to the mirror, with the snapshot's branches and tags.
+
+Open a repository's snapshots from its menu on the Repositories page (**Snapshots**), or every snapshot with **Browse snapshots** at the bottom of the Destructive Update Protection card, on the Automation tab of the Configuration page. That second list also has the snapshots of repositories no longer in Gitea Mirror. Each snapshot shows when it was taken, its size, how many branches and tags it holds, and why it was taken.
+
+Click **Restore**, check the owner and the name (the mirror's owner and `<name>-restored-<date>` to start with), and click **Restore** again. The restore runs in the background and appears in the Activity Log, which ends with a link to the new repository or the step that failed.
+
+The new repository:
+
+- is private;
+- has Actions turned off before anything is pushed, so the workflows in the snapshot don't run on your runners. Turn Actions on in its settings if you want them;
+- gets the branch that was the default when the snapshot was taken. Older snapshots don't record it; when more than one branch was at the same commit, the dialog asks which one;
+- is an ordinary repository, not a mirror: it doesn't sync, and Gitea Mirror doesn't track it.
+
+A restore never pushes into a repository that already exists, never touches the mirror and never forces anything. A name that is taken is refused before anything starts. If the app restarts during a restore, its Activity Log entry ends as failed: delete the half-made repository and restore again.
+
+Snapshots hold the git repository only. LFS files are not in them (the restored repository has the small pointer files instead), and neither are issues, pull requests, releases, the wiki or the settings.
+
+The same is available from the [API](/docs/api/#snapshots).
+
+### Restoring by hand
+
+A bundle is an ordinary git file, so git can restore it without the app:
 
 ```bash
-# Inspect what the bundle contains
+# What the bundle holds
 git bundle list-heads 2026-08-03T14-22-31-004Z.bundle
 
-# Clone it into a working directory
-git clone 2026-08-03T14-22-31-004Z.bundle recovered-repo
+# Unpack every branch and tag
+git clone --mirror 2026-08-03T14-22-31-004Z.bundle restored.git
+cd restored.git
 
-# Push the recovered history back to Gitea
-cd recovered-repo
-git remote add gitea https://gitea.example.com/owner/repo.git
-git push --mirror gitea
+# Push the default branch first, then the rest, into a new empty repository
+git push https://gitea.example.com/owner/new-repo.git main
+git push https://gitea.example.com/owner/new-repo.git 'refs/heads/*:refs/heads/*' 'refs/tags/*:refs/tags/*'
 ```
 
-> **Warning:** `git push --mirror` replaces the remote's refs with what you have locally. Confirm the bundle holds the history you want before pushing it over a live repository.
+Create the repository first, empty, and turn off its Actions before pushing. `--mirror` matters: a plain `git clone` of the bundle only brings back the default branch. Pushing branches and tags rather than `--mirror` skips the mirror's own refs, such as `refs/pull/*`, which Gitea refuses. Pushing into the mirror itself does not work: Gitea answers that the mirror repository is read-only.
 
 ## Retention settings
 
@@ -134,7 +157,7 @@ Retention is enforced right after a new bundle is written, so pruning only happe
 
 ## Approving a blocked repository
 
-In Block & Approve mode, a detected force-push leaves the repository with status `pending-approval`. Scheduled syncs skip it until you act. The repository table shows a badge along with **Approve** and **Dismiss** buttons.
+In Block & Approve mode, a detected force-push leaves the repository with status `pending-approval`. Scheduled syncs skip it until you act. The repository table shows a badge and an **Approve** button, with **Dismiss** under its arrow.
 
 - **Approve** creates a snapshot first, then runs the sync. The rewritten history lands in Gitea and the previous state is preserved in a bundle. If the snapshot fails, the approved sync still runs.
 - **Dismiss** clears the flag and resumes normal syncing without creating a snapshot. Use this when you already know the rewrite is fine.
@@ -169,7 +192,7 @@ The mode is normally set in the UI and stored in the database. Environment varia
 | `PRE_SYNC_BACKUP_DIR` | Starting snapshot directory | `data/repo-backups` |
 | `PRE_SYNC_BACKUP_KEEP_COUNT` | Starting retention count | `5` |
 | `PRE_SYNC_BACKUP_RETENTION_DAYS` | Starting retention days | `30` |
-| `PRE_SYNC_BACKUP_GIT_USERNAME` | Username paired with the Gitea token when cloning for a snapshot | `oauth2` |
+| `PRE_SYNC_BACKUP_GIT_USERNAME` | Username paired with the Gitea token when cloning for a snapshot, and when pushing a restored one | `oauth2` |
 
 > **Note:** These set the starting values. Once the configuration exists, the saved settings are the ones used, and a variable replaces its setting again only on a restart after you change its value, like the other [seeded variables](/docs/environment-variables/#how-environment-configuration-is-applied). Settings changed in the UI stay across restarts.
 

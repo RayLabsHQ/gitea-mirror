@@ -1524,7 +1524,10 @@
       "imported": "Importiert",
       "warning": "Konfigurationswarnung",
       "mirroringStarted": "Spiegelung gestartet",
-      "syncingStarted": "Synchronisierung gestartet"
+      "syncingStarted": "Synchronisierung gestartet",
+      "restoring": "Wird wiederhergestellt",
+      "restored": "Wiederherstellung abgeschlossen",
+      "restoreFailed": "Wiederherstellung fehlgeschlagen"
     },
     "statusShort": {
       "synced": "Synchronisiert",
@@ -2000,5 +2003,40 @@
       "allBut": "Alle außer {status}",
       "someStatuses": "{count} Status"
     }
+  },
+  "snapshots": {
+    "menuItem": "Snapshots",
+    "moreActions": "Weitere Aktionen",
+    "browse": "Snapshots ansehen",
+    "titleFor": "Snapshots von {name}",
+    "titleAll": "Snapshots",
+    "descriptionFor": "Kopien dieses Mirrors, erstellt vor einer Synchronisierung, die seine Historie überschreiben würde. Eine Wiederherstellung legt ein neues Repository an und lässt den Mirror unverändert.",
+    "descriptionAll": "Alle Snapshots deiner Mirrors, auch von Repositories, die nicht mehr in gitea-mirror sind. Eine Wiederherstellung legt ein neues Repository an und lässt die Mirrors unverändert.",
+    "emptyFor": "Noch keine Snapshots dieses Repositorys.",
+    "emptyAll": "Noch keine Snapshots.",
+    "emptyHelp": "Der Schutz vor destruktiven Updates erstellt einen vor einer Synchronisierung, die die Historie überschreiben würde. Er wird auf der Seite Konfiguration unter Automatisierung eingestellt.",
+    "unsupported": "Snapshots gibt es nur für Gitea- und Forgejo-Ziele.",
+    "removed": "Nicht mehr in gitea-mirror",
+    "branches": "{count, plural, one {# Branch} other {# Branches}}",
+    "tags": "{count, plural, one {# Tag} other {# Tags}}",
+    "unreadable": "Kein lesbares Git-Bundle",
+    "reason": {
+      "force-push": "Vor einem Force-Push",
+      "before-sync": "Vor einer Synchronisierung",
+      "approval": "Vor einer freigegebenen Synchronisierung"
+    },
+    "restore": "Wiederherstellen",
+    "restoreTitle": "In ein neues Repository wiederherstellen",
+    "restoreDescription": "Der Snapshot von {location} vom {date}.",
+    "owner": "Besitzer",
+    "name": "Repository-Name",
+    "defaultBranch": "Standard-Branch",
+    "pickBranch": "Branch wählen",
+    "pickBranchHelp": "Dieser Snapshot hält nicht fest, welcher Branch der Standard war.",
+    "restoreNote": "Das neue Repository ist privat, hat Actions ausgeschaltet und wird nicht synchronisiert. Snapshots enthalten nur Branches und Tags: LFS-Dateien, Issues und Releases sind nicht dabei.",
+    "restoreAction": "Wiederherstellen",
+    "started": "Wird in {location} wiederhergestellt",
+    "startedHelp": "Das läuft im Hintergrund. Das Aktivitätsprotokoll zeigt, wann es fertig ist.",
+    "openActivity": "Aktivitätsprotokoll"
   }
 }

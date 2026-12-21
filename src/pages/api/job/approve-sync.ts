@@ -175,6 +175,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
               repoName: target.name,
               cloneUrl,
               force: true, // Bypass legacy gate — approval implies backup
+              repository: repo,
+              reason: "approval",
             });
 
             await createMirrorJob({

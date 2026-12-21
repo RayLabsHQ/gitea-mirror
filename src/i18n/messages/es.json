@@ -1524,7 +1524,10 @@
       "imported": "Importado",
       "warning": "Advertencia de configuración",
       "mirroringStarted": "Replicación iniciada",
-      "syncingStarted": "Sincronización iniciada"
+      "syncingStarted": "Sincronización iniciada",
+      "restoring": "Restaurando",
+      "restored": "Restauración completada",
+      "restoreFailed": "La restauración falló"
     },
     "statusShort": {
       "synced": "Sincronizado",
@@ -2000,5 +2003,40 @@
       "allBut": "Todos menos {status}",
       "someStatuses": "{count, plural, one {# estado} other {# estados}}"
     }
+  },
+  "snapshots": {
+    "menuItem": "Instantáneas",
+    "moreActions": "Más acciones",
+    "browse": "Ver instantáneas",
+    "titleFor": "Instantáneas de {name}",
+    "titleAll": "Instantáneas",
+    "descriptionFor": "Copias de esta réplica tomadas antes de una sincronización que reescribiría su historial. Restaurar una crea un repositorio nuevo y no toca la réplica.",
+    "descriptionAll": "Todas las instantáneas de tus réplicas, también de repositorios que ya no están en gitea-mirror. Restaurar una crea un repositorio nuevo y no toca las réplicas.",
+    "emptyFor": "Todavía no hay instantáneas de este repositorio.",
+    "emptyAll": "Todavía no hay instantáneas.",
+    "emptyHelp": "La protección contra actualizaciones destructivas toma una antes de una sincronización que reescribiría el historial. Se configura en la página Configuración, en Automatización.",
+    "unsupported": "Solo se toman instantáneas con destinos Gitea y Forgejo.",
+    "removed": "Ya no está en gitea-mirror",
+    "branches": "{count, plural, one {# rama} other {# ramas}}",
+    "tags": "{count, plural, one {# etiqueta} other {# etiquetas}}",
+    "unreadable": "No se puede leer como bundle de git",
+    "reason": {
+      "force-push": "Antes de un force-push",
+      "before-sync": "Antes de una sincronización",
+      "approval": "Antes de una sincronización aprobada"
+    },
+    "restore": "Restaurar",
+    "restoreTitle": "Restaurar en un repositorio nuevo",
+    "restoreDescription": "La instantánea de {location} tomada el {date}.",
+    "owner": "Propietario",
+    "name": "Nombre del repositorio",
+    "defaultBranch": "Rama predeterminada",
+    "pickBranch": "Elige una rama",
+    "pickBranchHelp": "Esta instantánea no indica cuál era la rama predeterminada.",
+    "restoreNote": "El repositorio nuevo es privado, tiene Actions desactivado y no se sincroniza. Las instantáneas solo contienen ramas y etiquetas: no incluyen archivos LFS, incidencias ni versiones.",
+    "restoreAction": "Restaurar",
+    "started": "Restaurando en {location}",
+    "startedHelp": "Se ejecuta en segundo plano. El registro de actividad muestra cuándo termina.",
+    "openActivity": "Registro de actividad"
   }
 }
