@@ -109,6 +109,11 @@ const en = {
         short: 'Orgs',
         alt: 'The Organizations page: every organization with its role, source, destination, repository counts and mirror status',
       },
+      storage: {
+        label: 'Storage',
+        short: 'Storage',
+        alt: 'The Storage page: how much space the mirrors take and what it is made of, and every repository with its sizes and a bar',
+      },
       configuration: {
         label: 'Configuration',
         short: 'Config',

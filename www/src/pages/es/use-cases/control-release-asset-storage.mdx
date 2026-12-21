@@ -106,6 +106,26 @@ Con **Eliminar archivos de lanzamientos antiguos** activado, la situación cambi
 
 Multiplica por el número de repositorios que publican binarios y compáralo con el espacio libre del servidor de Gitea. Gitea guarda los adjuntos de los lanzamientos en su propio almacenamiento de adjuntos, separado de los objetos git y de LFS, así que revisa esa ruta cuando planifiques la capacidad.
 
+La página **Almacenamiento** de Gitea Mirror muestra lo que ocupan ahora los archivos de lanzamientos, en total y por repositorio. Haz clic en **Lanzamientos** para ver primero los más grandes. Si esos archivos son al menos la mitad de un repositorio, y al menos 50 MB, aparece una señal naranja junto a ellos.
+
+<figure class="mt-8 flex flex-col items-center">
+  <img
+    src="/assets/storage.png"
+    alt="Página Almacenamiento de Gitea Mirror con el espacio que ocupa cada repositorio y qué parte son archivos de lanzamientos."
+    class="w-full max-w-5xl rounded-xl border border-muted shadow-sm dark:hidden"
+    loading="lazy"
+  />
+  <img
+    src="/assets/storage_dark.png"
+    alt="Página Almacenamiento de Gitea Mirror con el espacio que ocupa cada repositorio y qué parte son archivos de lanzamientos."
+    class="w-full max-w-5xl rounded-xl border border-muted shadow-sm hidden dark:block"
+    loading="lazy"
+  />
+  <figcaption class="mt-3 text-sm text-muted-foreground text-center">
+    Los archivos de lanzamientos son la parte naranja de cada barra, así que se ve enseguida en qué repositorios compensa poner un límite.
+  </figcaption>
+</figure>
+
 ## Dónde se aplican los lanzamientos
 
 Los lanzamientos se leen de la API del origen, así que se replican desde GitHub y desde orígenes Gitea, Forgejo y Codeberg. Para orígenes GitLab el interruptor Lanzamientos y tags está desactivado, y para destinos GitHub o GitLab no se crean lanzamientos, porque el motor de push solo mueve ramas y tags. Por eso los dos límites importan para destinos Gitea y Forgejo y se ignoran en los demás.

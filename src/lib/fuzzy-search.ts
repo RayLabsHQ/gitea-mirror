@@ -105,18 +105,21 @@ function resembles(word: string, haystack: Haystack): boolean {
   );
 }
 
+/** An item's name, or all of them when it goes by more than one. */
+type NameOf<T> = (item: T) => string | string[];
+
 /** Finds the items whose name has every one of these words or, with `similar`, comes close to it. */
-export function nameFinder<T>(items: T[], nameOf: (item: T) => string): (words: string[], similar: boolean) => T[] {
-  const haystacks = items.map((item) => haystackOf(nameOf(item)));
+export function nameFinder<T>(items: T[], nameOf: NameOf<T>): (words: string[], similar: boolean) => T[] {
+  const haystacks = items.map((item) => [nameOf(item)].flat().map(haystackOf));
   return (words, similar) => {
     const matches = similar ? resembles : contains;
     const wanted = words.map(plain);
-    return items.filter((_, index) => wanted.every((word) => matches(word, haystacks[index])));
+    return items.filter((_, index) => wanted.every((word) => haystacks[index].some((name) => matches(word, name))));
   };
 }
 
 /** The items whose name has every word of the search, or else those that come close. */
-export function fuzzySearch<T>(items: T[], search: string | undefined, nameOf: (item: T) => string): FuzzySearchResult<T> {
+export function fuzzySearch<T>(items: T[], search: string | undefined, nameOf: NameOf<T>): FuzzySearchResult<T> {
   const words = (search ?? "").split(/\s+/).filter((word) => word.replace(SEPARATORS, "") !== "");
   if (words.length === 0) return { rows: items, similar: false };
   const find = nameFinder(items, nameOf);

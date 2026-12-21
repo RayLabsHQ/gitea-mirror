@@ -99,6 +99,11 @@ const es: SiteText = {
         short: 'Orgs',
         alt: 'La página Organizaciones: cada organización con su rol, origen, destino, número de repositorios y estado de réplica',
       },
+      storage: {
+        label: 'Almacenamiento',
+        short: 'Espacio',
+        alt: 'La página Almacenamiento: cuánto espacio ocupan las réplicas y de qué se compone, y cada repositorio con sus tamaños y una barra',
+      },
       configuration: {
         label: 'Configuración',
         short: 'Config',

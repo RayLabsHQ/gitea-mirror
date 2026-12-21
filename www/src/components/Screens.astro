@@ -14,7 +14,7 @@ interface Props {
 
 const { lang = DEFAULT_LANG } = Astro.props;
 const t = siteText(lang).screens;
-const ids = ['dashboard', 'repositories', 'organizations', 'configuration', 'activity'] as const;
+const ids = ['dashboard', 'repositories', 'organizations', 'storage', 'configuration', 'activity'] as const;
 const screens = ids.map((id) => ({ id, ...t.tabs[id] }));
 const themes = ['light', 'dark'] as const;
 ---
@@ -30,10 +30,14 @@ const themes = ['light', 'dark'] as const;
           aria-controls={`screen-${s.id}`}
           aria-selected={i === 0 ? 'true' : 'false'}
           tabindex={i === 0 ? 0 : -1}
-          class="tab max-sm:px-2.5 max-sm:text-[0.8125rem] max-[23.4rem]:px-2 max-[22rem]:px-1.5 max-[22rem]:text-xs"
+          class:list={[
+            'tab max-lg:px-2.5 max-sm:text-[0.8125rem] max-[23.4rem]:px-1.5 max-[22rem]:px-1 max-[22rem]:text-xs',
+            // Five tabs fit a phone, and this page looks the most like another one.
+            s.id === 'organizations' && 'max-sm:hidden',
+          ]}
         >
-          <span class="sm:hidden">{s.short}</span>
-          <span class="hidden sm:inline">{s.label}</span>
+          <span class="md:hidden">{s.short}</span>
+          <span class="hidden md:inline">{s.label}</span>
         </button>
       ))}
     </div>
@@ -182,24 +186,27 @@ const themes = ['light', 'dark'] as const;
       if (wanted === tab) reveal(panelOf(tab));
     };
 
-    tabs.forEach((tab, i) => {
+    tabs.forEach((tab) => {
       tab.addEventListener('click', () => select(tab));
       tab.addEventListener('pointerenter', () => prime(tab));
       tab.addEventListener('focus', () => prime(tab));
       tab.addEventListener('keydown', (e) => {
+        // a phone leaves one tab out
+        const row = tabs.filter((t) => t.offsetParent);
+        const i = row.indexOf(tab);
         const to =
           e.key === 'ArrowRight'
-            ? (i + 1) % tabs.length
+            ? (i + 1) % row.length
             : e.key === 'ArrowLeft'
-              ? (i - 1 + tabs.length) % tabs.length
+              ? (i - 1 + row.length) % row.length
               : e.key === 'Home'
                 ? 0
                 : e.key === 'End'
-                  ? tabs.length - 1
+                  ? row.length - 1
                   : -1;
         if (to < 0) return;
         e.preventDefault();
-        select(tabs[to], true);
+        select(row[to], true);
       });
     });
   }

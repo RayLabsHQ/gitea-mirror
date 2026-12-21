@@ -180,7 +180,12 @@ With more than one source connected, the menu of an organization has a **Source*
 
 ## Storage
 
-The **Storage** page shows how much space your mirrors take on the destination: a total, Git and LFS data as the destination reports it, release assets, container images once any are copied, attachments once any are measured (files attached to issues, pull requests, discussions, advisories and their comments), and how many mirrors have been measured. Below that are the owners and repositories taking the most space, and a table you can search and sort.
+The **Storage** page shows how much space your mirrors take on the destination. The card at the top has the total and what it is made of: Git and LFS data as the destination reports it, release assets, container images once any are copied, and attachments once any are measured (files attached to issues, pull requests, discussions, advisories and their comments). The bar along its edge shows their shares, in the same colors as the bars in the list.
+
+<img src="/assets/storage.png" alt="Storage page: the total, what Git, releases, images and attachments take of it, and below it every repository with its sizes and a bar" class="dark:hidden" />
+<img src="/assets/storage_dark.png" alt="Storage page: the total, what Git, releases, images and attachments take of it, and below it every repository with its sizes and a bar" class="hidden dark:block" />
+
+**Repositories** lists every measured mirror, the largest first, and **Owners** adds them up by their owner on the destination. Click an owner to see its repositories. All bars share one scale, so the longest one takes the most space. Click a column's title to sort by it, and once more to turn the order around. Point at a size to see how many files or images it is, and at a total to see when it was measured. The search works as on the Repositories page and finds a mirror by its name on the destination and by its source's. On a phone, tap a repository to see its sizes. While some mirrors have no size yet, the card says how many do, such as **24 of 27 measured**.
 
 Sizes are recorded during each sync from answers Gitea Mirror already gets, so they trail by one sync and cost no extra requests. Nothing is asked of the source. [Container images](/docs/configuration/#mirroring) are measured on the destination after a sync that copies a new tag: each image counts its layers once, even when several tags share them. A repository whose release assets are at least half its size, and at least 50 MB, gets a hint pointing to its release limit.
 

@@ -99,6 +99,11 @@ const fr: SiteText = {
         short: 'Orgs',
         alt: 'La page Organisations : chaque organisation avec son rôle, sa source, sa destination, le nombre de dépôts et l’état des miroirs',
       },
+      storage: {
+        label: 'Stockage',
+        short: 'Stockage',
+        alt: 'La page Stockage : l’espace occupé par les miroirs et ce qui le compose, et chaque dépôt avec ses tailles et une barre',
+      },
       configuration: {
         label: 'Configuration',
         short: 'Config',

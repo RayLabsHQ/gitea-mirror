@@ -99,6 +99,11 @@ const ptBR: SiteText = {
         short: 'Orgs',
         alt: 'A página Organizações: cada organização com sua função, origem, destino, contagem de repositórios e status do espelho',
       },
+      storage: {
+        label: 'Armazenamento',
+        short: 'Espaço',
+        alt: 'A página Armazenamento: quanto espaço os espelhos ocupam e do que ele é feito, e cada repositório com seus tamanhos e uma barra',
+      },
       configuration: {
         label: 'Configuração',
         short: 'Config',

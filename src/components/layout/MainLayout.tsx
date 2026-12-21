@@ -172,8 +172,9 @@ function AppWithProviders({ page: initialPage, logLevel }: Pick<AppProps, "page"
                 "mx-auto w-full",
                 // Settings rows read best narrower; tables get more room.
                 currentPage === "configuration" ? "max-w-7xl" : "max-w-[100rem]",
-                // These two size their tables to the window.
-                (currentPage === "repositories" || currentPage === "activity-log") && "h-full"
+                // These size their tables to the window.
+                (currentPage === "repositories" || currentPage === "activity-log") && "h-full",
+                currentPage === "storage" && "lg:h-full"
               )}
             >
               {currentPage === "dashboard" && <Dashboard />}

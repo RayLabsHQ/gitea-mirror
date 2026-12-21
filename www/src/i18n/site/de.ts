@@ -99,6 +99,11 @@ const de: SiteText = {
         short: 'Orgs',
         alt: 'Die Seite Organisationen: jede Organisation mit Rolle, Quelle, Ziel, Anzahl der Repositories und Mirror-Status',
       },
+      storage: {
+        label: 'Speicher',
+        short: 'Platz',
+        alt: 'Die Seite Speicher: wie viel Platz die Mirrors belegen und woraus er besteht, und jedes Repository mit seinen Größen und einem Balken',
+      },
       configuration: {
         label: 'Konfiguration',
         short: 'Konfig',
