@@ -1555,6 +1555,7 @@
     "showMore": "Mostrar mais {count}",
     "alsoHappened": "{what}: {line}",
     "subjectCount": "{count, plural, one {# repositório} other {# repositórios}}",
+    "organizationCount": "{count, plural, one {# organização} other {# organizações}}",
     "filterKind": "Tipo",
     "filterPeriod": "Período",
     "allKinds": "Todos os tipos",

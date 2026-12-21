@@ -10,9 +10,9 @@ import { v4 as uuidv4 } from "uuid";
 import { publishEvent } from "./events";
 import { withKeyedLock } from "./utils/keyed-mutex";
 import { triggerJobNotification } from "./notification-service";
-import { currentActivityContext } from "./activity-run";
+import { closeActivityRun, currentActivityContext, runOutcome } from "./activity-run";
 import { STARTED_STATUSES, type ActivityKind } from "./activity-kinds";
-import { currentRepositoryWorkStart } from "./log-context";
+import { currentRepositoryWorkStart, noteRepositoryFailureRecorded } from "./log-context";
 
 export async function createMirrorJob({
   kind,
@@ -29,6 +29,7 @@ export async function createMirrorJob({
   totalItems,
   itemIds,
   inProgress,
+  startsRun,
   skipDuplicateEvent,
   skipNotification,
 }: {
@@ -47,6 +48,8 @@ export async function createMirrorJob({
   totalItems?: number;
   itemIds?: string[];
   inProgress?: boolean;
+  /** The row of a run that no restart resumes. `closeActivityRun` says how it ended. */
+  startsRun?: boolean;
   skipDuplicateEvent?: boolean; // Option to skip event publishing for internal operations
   skipNotification?: boolean; // Option to skip push notifications for specific internal operations
 }) {
@@ -83,7 +86,7 @@ export async function createMirrorJob({
     itemIds: itemIds || undefined,
     completedItemIds: [],
     inProgress: inProgress !== undefined ? inProgress : false,
-    startedAt: inProgress ? currentTimestamp : workStartedAt,
+    startedAt: inProgress || startsRun ? currentTimestamp : workStartedAt,
     completedAt: workStartedAt ? currentTimestamp : undefined,
     // An in-progress job starts with a checkpoint at its creation time.
     // Without one, findInterruptedJobs used to treat the job as
@@ -94,6 +97,7 @@ export async function createMirrorJob({
   try {
     // Insert the job into the database
     await db.insert(mirrorJobs).values(job);
+    if (repositoryId && status === "failed" && kind !== "snapshot") noteRepositoryFailureRecorded();
 
     // Publish realtime status events unless explicitly skipped
     if (!skipDuplicateEvent) {
@@ -338,6 +342,19 @@ export async function findInterruptedJobs(
 }
 
 /**
+ * Close an interrupted job that has nothing left to do, and the run it was
+ * part of, with how their repositories went.
+ */
+export async function completeResumedJob(
+  job: { id: string; batchId?: string | null; jobType?: string },
+  message: string,
+): Promise<void> {
+  const status = await runOutcome(job.batchId ?? job.id, job.jobType === "sync" ? "synced" : "mirrored");
+  await updateMirrorJobProgress({ jobId: job.id, status, message, inProgress: false, isCompleted: true });
+  if (job.batchId) await closeActivityRun(job.batchId, { status });
+}
+
+/**
  * Resumes an interrupted job
  */
 export async function resumeInterruptedJob(job: any) {
@@ -387,14 +404,7 @@ export async function resumeInterruptedJob(job: any) {
     if (remainingItemIds.length === 0) {
       console.log(`Job ${job.id} has no remaining items, marking as completed`);
 
-      // Mark the job as completed
-      await updateMirrorJobProgress({
-        jobId: job.id,
-        status: "mirrored",
-        message: "Job completed after resuming",
-        inProgress: false,
-        isCompleted: true,
-      });
+      await completeResumedJob(job, "Job completed after resuming");
 
       return null;
     }

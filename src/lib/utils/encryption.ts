@@ -100,6 +100,7 @@ export function decrypt(encryptedString: string): string {
   try {
     // Check if it's already plaintext (for backward compatibility during migration)
     if (!isEncrypted(encryptedString)) {
+      rememberSecret(encryptedString);
       return encryptedString;
     }
     

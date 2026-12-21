@@ -6,7 +6,7 @@
 
 import { db, configs, events, mirrorJobs } from "@/lib/db";
 import { eq, lt, and } from "drizzle-orm";
-import { deleteEntriesOfDeletedRuns } from "@/lib/activity-log";
+import { deleteEntriesOfDeletedRuns, notInRunGoingOn } from "@/lib/activity-log";
 import { cleanupIntervalHours } from "@/lib/utils/cleanup-schedule";
 import { formatLogTime } from "@/lib/log-time";
 import { removeOrphanedIssueNumbers } from "@/lib/destination-issue-index";
@@ -59,7 +59,7 @@ async function cleanupForUser(userId: string, retentionSeconds: number): Promise
       .where(
         and(
           eq(mirrorJobs.userId, userId),
-          eq(mirrorJobs.inProgress, false),
+          notInRunGoingOn(userId),
           lt(mirrorJobs.timestamp, cutoffDate)
         )
       );

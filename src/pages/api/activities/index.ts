@@ -9,9 +9,7 @@ import {
   ACTIVITY_MAX_PAGE_SIZE,
   ACTIVITY_PAGE_SIZE,
   ACTIVITY_PERIOD_SECONDS,
-  isActivityFilterActive,
   parseActivityFilter,
-  type ActivityFilter,
   type ActivityPeriod,
 } from "@/lib/activity-filter";
 import { ACTIVITY_KIND_GROUPS, type ActivityKindGroup } from "@/lib/activity-kinds";
@@ -44,10 +42,9 @@ const querySchema = z.object({
   run: z.string().max(200).optional(),
 });
 
-/** The counts that go with the plain list. */
+/** The counts that go with the plain list. The first condition is the user. */
 async function activitySummary(
   userId: string,
-  filter: ActivityFilter,
   conditions: SQL[],
 ): Promise<ActivitySummary> {
   const statusRows = await db
@@ -101,7 +98,7 @@ async function activitySummary(
   `);
 
   let matching = total;
-  if (isActivityFilterActive(filter)) {
+  if (conditions.length > 1) {
     const [row] = await db
       .select({ count: sql<number>`count(*)` })
       .from(mirrorJobs)
@@ -151,7 +148,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
       const conditions = entryConditions(userId, filter, { repositoryId: query.repositoryId, runId: query.run });
       body = {
         ...(await listEntries(conditions, page)),
-        ...(withSummary ? { summary: await activitySummary(userId, filter, conditions) } : {}),
+        ...(withSummary ? { summary: await activitySummary(userId, conditions) } : {}),
       };
     }
 

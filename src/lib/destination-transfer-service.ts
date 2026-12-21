@@ -490,11 +490,12 @@ export async function moveOrganizationMirrors({
     organizationName: organization.name,
     message: `Moving the mirrors of ${organization.name} to ${targetLabel}`,
     status: "mirroring",
+    startsRun: true,
     skipNotification: true,
   });
 
   const rowsById = new Map(rows.map((row) => [row.id, row]));
-  await processInParallel(
+  await withActivityRun(runId, () => processInParallel(
     plan.moves,
     async (entry) => {
       const row = rowsById.get(entry.id);
@@ -504,19 +505,28 @@ export async function moveOrganizationMirrors({
         return;
       }
       try {
-        const moved = await withActivityRun(runId, () =>
-          moveMirror({ userId, config, repository: row, newOwner: target, deps })
-        );
+        const moved = await moveMirror({ userId, config, repository: row, newOwner: target, deps });
         const summary = { fullName: entry.fullName, from: moved.from, to: moved.to };
         if (moved.outcome === "moved") result.moved.push(summary);
         else if (moved.outcome === "pending") result.pending.push(summary);
         else if (moved.outcome === "recorded") result.recorded.push(summary);
       } catch (error) {
-        result.failed.push({ fullName: entry.fullName, error: describeError(error) });
+        const reason = describeError(error);
+        result.failed.push({ fullName: entry.fullName, error: reason });
+        await createMirrorJob({
+          kind: "move",
+          userId,
+          repositoryId: row.id,
+          repositoryName: row.name,
+          message: `Could not move ${entry.fullName} to ${entry.to}`,
+          details: reason,
+          status: "failed",
+          skipNotification: true,
+        });
       }
     },
     ORG_MOVE_CONCURRENCY
-  );
+  ));
 
   const sortByName = (a: { fullName: string }, b: { fullName: string }) => a.fullName.localeCompare(b.fullName);
   result.moved.sort(sortByName);
@@ -527,7 +537,7 @@ export async function moveOrganizationMirrors({
   await closeActivityRun(runId, {
     message: `Moved the mirrors of ${organization.name} to ${targetLabel}`,
     details: `Moved ${result.moved.length}, waiting for acceptance ${result.pending.length}, recorded ${result.recorded.length}, failed ${result.failed.length}, skipped ${plan.skipped.length}.`,
-    status: result.failed.length > 0 && result.moved.length === 0 ? "failed" : "mirrored",
+    status: result.failed.length > 0 ? "failed" : "mirrored",
   });
 
   return result;

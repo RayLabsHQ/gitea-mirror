@@ -22,6 +22,9 @@ describe("withoutSecrets", () => {
     ["Authorization: Bearer 0123456789abcdef0123456789abcdef01234567", "Authorization: Bearer ***"],
     ["sent token 0123456789abcdef0123456789abcdef01234567", "sent token ***"],
     ['{"password":"x y z","name":"demo"}', '{"password":***,"name":"demo"}'],
+    ["Authorization: token 0123456789abcdef", "Authorization: token ***"],
+    ["Cookie: theme=dark; better-auth.session=abc.def", "Cookie: ***"],
+    ["psql password=hunter2 host=db", "psql password=*** host=db"],
     ["GET /download?sig=abc123&page=2", "GET /download?sig=***&page=2"],
     ["key -----BEGIN RSA PRIVATE KEY-----\nMIIE\n-----END RSA PRIVATE KEY----- end", "key *** end"],
   ])("%s", (line, expected) => {
@@ -34,6 +37,7 @@ describe("withoutSecrets", () => {
       "[Sync] main moved from 0123456789abcdef0123456789abcdef01234567 to 89abcdef",
       "[Sources] Gave the current token of GitHub (alex) to 12 mirror(s)",
       "GET https://api.github.com/repos/acme/tool/issues?state=all&page=2 - 200 in 85ms",
+      "BETTER_AUTH_SECRET: not set",
     ]) {
       expect(withoutSecrets(line)).toBe(line);
     }
@@ -72,9 +76,12 @@ describe("the kept lines", () => {
     expect(behind.lines.map((line) => line.seq)).toEqual([1, 2, 3, 4].map((n) => SERVER_LOG_MAX_LINES + n));
   });
 
-  test("a huge line is cut, and a token at the cut does not survive in part", () => {
-    recordServerLog("info", [`${"x ".repeat(3995)}ghp_0123456789abcdefghijABCDEFGHIJ012345`]);
+  test("a huge line is cut, and a secret at the cut does not survive in part", () => {
+    rememberSecret("correct horse battery staple");
+    recordServerLog("info", [`${"x ".repeat(3990)}correct horse battery staple ${"y ".repeat(5000)}`]);
     expect(lastText()).toEndWith("...");
+    expect(lastText()).not.toContain("correct");
+    recordServerLog("info", [`${"x ".repeat(7990)}ghp_0123456789abcdefghijABCDEFGHIJ012345`]);
     expect(lastText()).not.toContain("ghp_");
   });
 });

@@ -128,9 +128,13 @@ export function activityLine(row: ActivityRow, t: Translate): string {
 
 /** The repository or organization it is about, or how many there are. */
 export function activitySubject(row: ActivityRow, t: Translate): string {
-  const name = row.repositoryFullName || row.repositoryName || row.organizationName;
+  const name = entryName(row);
   if (name) return name;
-  return row.run && row.run.total > 0 ? t("subjectCount", { count: row.run.total }) : "";
+  const { total = 0, organizations = 0 } = row.run ?? {};
+  return [
+    total > 0 && t("subjectCount", { count: total }),
+    organizations > 0 && t("organizationCount", { count: organizations }),
+  ].filter(Boolean).join(", ");
 }
 
 export interface ActivityBadge {
@@ -203,6 +207,11 @@ export function formatElapsed(ms: number, locale: string | undefined = formatLoc
   return unit(seconds, "second");
 }
 
+/** Whom an entry is about, with its owner when that is known. */
+export function entryName(entry: ActivityEntry): string | undefined {
+  return entry.repositoryFullName || entry.repositoryName || entry.organizationName || undefined;
+}
+
 /** One repository of an opened run. */
 export interface RunRepository {
   key: string;
@@ -215,12 +224,16 @@ export interface RunRepository {
 /**
  * The repositories of a run from its entries, newest first: what failed comes
  * first, then warnings, then the rest by name. Entries about no repository,
- * like the headings of the batches inside an organization's sync, are left out.
+ * like the headings of the batches inside an organization's sync, are left
+ * out, except the organizations an import added.
  */
 export function runRepositories(entries: ActivityEntry[]): RunRepository[] {
   const byRepository = new Map<string, RunRepository>();
   for (const entry of entries) {
-    const key = entry.repositoryId || entry.repositoryName;
+    const key =
+      entry.repositoryId ||
+      entry.repositoryName ||
+      (entry.kind === "import" ? entry.organizationId || entry.organizationName : undefined);
     if (!key) continue;
     const known = byRepository.get(key);
     if (!known) byRepository.set(key, { key, entry, also: [] });
@@ -232,14 +245,15 @@ export function runRepositories(entries: ActivityEntry[]): RunRepository[] {
     : also.some((other) => isProblem(other.status)) ? 2
     : isStarted(entry.status) ? 3
     : 4;
-  const name = ({ entry }: RunRepository) => entry.repositoryFullName ?? entry.repositoryName ?? "";
+  const name = ({ entry }: RunRepository) => entryName(entry) ?? "";
   return [...byRepository.values()].sort((a, b) => rank(a) - rank(b) || name(a).localeCompare(name(b)));
 }
 
-/** Kinds the Retry button can do again. */
-export function canRetry(entry: Pick<ActivityEntry, "status" | "kind" | "repositoryId">): boolean {
+/** Kinds the Retry button can do again, while the repository is still failed: it can have worked or been ignored since. */
+export function canRetry(entry: Pick<ActivityEntry, "status" | "kind" | "repositoryId" | "repositoryStatus">): boolean {
   return (
     entry.status === "failed" &&
+    entry.repositoryStatus === "failed" &&
     !!entry.repositoryId &&
     (entry.kind === "sync" || entry.kind === "sync-no-push" || entry.kind === "mirror" || entry.kind === "retry")
   );

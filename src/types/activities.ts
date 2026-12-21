@@ -8,12 +8,16 @@ export const activityLogLevelEnum = z.enum(["info", "warning", "error", ""]);
 export type ActivityEntry = Omit<MirrorJob, "itemIds" | "completedItemIds"> & {
   /** owner/name, while the repository is still in the app. */
   repositoryFullName?: string;
+  /** The repository's status now, which can differ from what the entry says. */
+  repositoryStatus?: string;
 };
 
 /** What the repositories in a run came to, counted from their own entries. */
 export interface ActivityRunSummary {
   /** Repositories in the run. */
   total: number;
+  /** Organizations an import added, on top of the repositories. */
+  organizations?: number;
   /** Repositories that are done, whatever came of them. */
   done: number;
   failed: number;

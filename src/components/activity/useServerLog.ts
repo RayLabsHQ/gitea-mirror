@@ -21,17 +21,25 @@ export function useServerLog(paused: boolean): ServerLogState & { retry: () => v
   const [state, setState] = useState<ServerLogState>({ lines: [], startedAt: null, problem: null });
   const linesRef = useRef<ServerLogLine[]>([]);
   const startedAtRef = useRef<number | null>(null);
+  /** The first line on screen while the ones before it are still to be read. */
+  const olderThanRef = useRef<number | null>(null);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let current = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
 
-    const read = async (query: string): Promise<ServerLogPage | "owner"> => {
+    /** Null when this account may not read the log, or the answer came too late. */
+    const read = async (query: string): Promise<ServerLogPage | null> => {
       const response = await fetch(withBase(`/api/server-log?${query}`));
-      if (response.status === 403) return "owner";
+      if (response.status === 403) {
+        if (current) setState({ lines: [], startedAt: null, problem: "owner" });
+        current = false;
+        return null;
+      }
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
-      return (await response.json()) as ServerLogPage;
+      const page = (await response.json()) as ServerLogPage;
+      return current ? page : null;
     };
     const show = (lines: ServerLogLine[], startedAt: number) => {
       linesRef.current = lines.slice(-MAX_LINES);
@@ -39,44 +47,43 @@ export function useServerLog(paused: boolean): ServerLogState & { retry: () => v
       setState({ lines: linesRef.current, startedAt, problem: null });
     };
 
-    /** The newest page first, then the older ones above it. */
-    const readAll = async () => {
-      let page = await read(`limit=${FIRST_PAGE}`);
-      if (page === "owner") {
-        if (current) setState({ lines: [], startedAt: null, problem: "owner" });
-        return false;
-      }
-      if (!current) return false;
+    const readNewest = async () => {
+      const page = await read(`limit=${FIRST_PAGE}`);
+      if (!page) return;
+      olderThanRef.current = page.hasOlder ? (page.lines[0]?.seq ?? null) : null;
       show(page.lines, page.startedAt);
-      while (page.hasOlder && page.lines.length > 0) {
-        const older = await read(`limit=${NEXT_PAGE}&before=${page.lines[0]!.seq}`);
-        if (!current || older === "owner" || older.startedAt !== startedAtRef.current) return current;
-        show([...older.lines, ...linesRef.current], older.startedAt);
-        page = older;
-      }
-      return true;
+    };
+
+    const readOlder = async () => {
+      const page = await read(`limit=${NEXT_PAGE}&before=${olderThanRef.current}`);
+      if (!page) return;
+      if (page.startedAt !== startedAtRef.current) return readNewest();
+      olderThanRef.current = page.hasOlder ? (page.lines[0]?.seq ?? null) : null;
+      show([...page.lines, ...linesRef.current], page.startedAt);
     };
 
     const readNew = async () => {
-      const after = linesRef.current.at(-1)?.seq ?? 0;
-      const page = await read(`after=${after}&limit=${NEXT_PAGE}`);
-      if (!current || page === "owner") return;
+      const page = await read(`after=${linesRef.current.at(-1)?.seq ?? 0}&limit=${NEXT_PAGE}`);
+      if (!page) return;
       // The server restarted, so its lines count from 1 again.
-      if (page.startedAt !== startedAtRef.current) return void (await readAll());
+      if (page.startedAt !== startedAtRef.current) return readNewest();
       if (page.lines.length > 0) show([...linesRef.current, ...page.lines], page.startedAt);
       else setState((before) => (before.problem ? { ...before, problem: null } : before));
     };
 
+    // What the server had when the page opened is read in full, also when
+    // paused meanwhile or after an error; pausing only keeps new lines out.
+    const isComplete = () => startedAtRef.current !== null && olderThanRef.current === null;
     const loop = async () => {
-      let again = true;
       try {
-        if (startedAtRef.current === null) again = await readAll();
-        else if (!paused && !document.hidden) await readNew();
+        if (startedAtRef.current === null) await readNewest();
+        else if (isComplete() && !paused && !document.hidden) await readNew();
+        while (current && olderThanRef.current !== null) await readOlder();
       } catch {
         // The server may be restarting; keep what is on screen and keep trying.
         if (current) setState((before) => ({ ...before, problem: "failed" }));
       }
-      if (current && again && !paused) timer = setTimeout(loop, POLL_MS);
+      if (current && !(paused && isComplete())) timer = setTimeout(loop, POLL_MS);
     };
     void loop();
 

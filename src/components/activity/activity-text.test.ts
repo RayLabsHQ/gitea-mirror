@@ -3,7 +3,7 @@ import { createTranslator } from "use-intl/core";
 import { getMessages } from "@/i18n/messages";
 import type { ActivityRow, ActivityRunSummary } from "@/types/activities";
 import { activityBadge, activityDuration, activityLine, activitySubject, activityTitle, formatElapsed, runRepositories } from "./activity-text";
-import { mergeNewestPage } from "./useActivityRows";
+import { mergeNewestPage, rowsToRefresh } from "./useActivityRows";
 
 const t = createTranslator({ locale: "en", messages: getMessages("en"), namespace: "activity" }) as unknown as Parameters<typeof activityTitle>[1];
 const label = (status: string) => status;
@@ -68,6 +68,16 @@ test("an opened run lists what failed first, and each repository once", () => {
     entry("2", undefined, "synced"),
   ]);
   expect(list.map(({ key, also }) => [key, also.length])).toEqual([["zeta", 0], ["beta", 1], ["alpha", 0]]);
+});
+
+test("a refresh reaches down to the last row that can still change", () => {
+  const list = (count: number, running?: number) =>
+    Array.from({ length: count }, (_, i) => ({ id: String(i), status: "synced", inProgress: i === running }) as ActivityRow);
+  expect(rowsToRefresh([], false)).toBe(50);
+  expect(rowsToRefresh(list(150), false)).toBe(50);
+  expect(rowsToRefresh(list(150, 60), false)).toBe(100);
+  expect(rowsToRefresh(list(150), true)).toBe(200);
+  expect(rowsToRefresh(list(3000), true)).toBe(1000);
 });
 
 test("a refresh keeps the pages below the newest one, and reports a gap", () => {

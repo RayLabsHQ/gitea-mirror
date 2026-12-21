@@ -87,6 +87,11 @@ const SECRET_SHAPES: ReadonlyArray<[RegExp, string]> = [
   // GitHub, GitLab, this app's API keys, and signed tokens
   [/\b(?:gh[oprsu]_\w{16,}|github_pat_\w{16,}|gl[a-z]{2,6}-[\w-]{16,}|gm_\w{16,}|eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*)/g, "***"],
   [/\b(Bearer|Basic|token)(\s+)[\w.~+/=-]{20,}/gi, "$1$2***"],
+  // Whole headers: the scheme or the first cookie would end the match further down.
+  [/\b(authorization["']?\s{0,3}[:=]\s{0,3}["']?(?:(?:Bearer|Basic|token)\s{1,3})?)[^\s"',]+/gi, "$1***"],
+  [/\b(cookie["']?\s{0,3}:\s{0,3})(?:"[^"]*"|'[^']*'|[^\s=;]{1,200}=[^\n]*)/gi, "$1***"],
+  // password=hunter2: short ones count too. After a colon it can be a sentence.
+  [/\b([\w-]{0,40}(?:password|passwd|secret)["']?=)[^\s"',;&)}\]]+/gi, "$1***"],
   // token=..., "password": "..."
   [/\b([\w-]{0,40}(?:token|password|passwd|secret|api_?key|authorization|cookie)["']?\s{0,3}[:=]\s{0,3})(?:"[^"]*"|'[^']*'|[^\s"',;&)}\]]{12,})/gi, "$1***"],
   [/([?&;](?:access_token|token|key|sig|signature|code|password|X-Amz-[\w-]+)=)[^\s&"'<>]+/gi, "$1***"],
@@ -101,6 +106,14 @@ export function withoutSecrets(text: string): string {
   return clean;
 }
 
+/** The first `chars` of a text, without the word that ends up incomplete. */
+function cut(text: string, chars: number): string {
+  if (text.length <= chars) return text;
+  let end = chars;
+  while (end > 0 && !/\s/.test(text[end - 1]!)) end--;
+  return text.slice(0, end);
+}
+
 /** A stamp and level a library wrote itself, as Better Auth does. */
 const OWN_STAMP = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\S*\s+(?:(?:DEBUG|INFO|WARN|ERROR|SUCCESS)\s+)?/;
 
@@ -109,11 +122,11 @@ export function recordServerLog(level: LogLevel, args: unknown[]): void {
   try {
     const whole = stripVTControlCharacters(format(...args)).trim().replace(OWN_STAMP, "");
     if (!whole) return;
-    // Cut before looking for secrets, so a huge line costs no more than a long one,
-    // and leave out the last word, which the cut may have made unrecognizable.
-    const text = withoutSecrets(
-      whole.length > MAX_LINE_CHARS ? `${whole.slice(0, MAX_LINE_CHARS).replace(/\S*$/, "")}...` : whole,
-    );
+    // Cut before looking for secrets, so a huge line costs no more than a long
+    // one, but well past what is kept: a secret the cut goes through, which
+    // nothing recognizes any more, is in the part that is left out.
+    const clean = withoutSecrets(cut(whole, MAX_LINE_CHARS * 2));
+    const text = clean.length > MAX_LINE_CHARS ? `${cut(clean, MAX_LINE_CHARS)}...` : clean;
     const log = buffer();
     const repository = currentLogRepository();
     log.lines.push({ seq: log.nextSeq++, at: Date.now(), level, ...(repository ? { repository } : {}), text });

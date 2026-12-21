@@ -27,6 +27,7 @@ interface ActivityPageCache {
 const CACHE_PAGE = "activity-log";
 /** Events come in bursts while a run goes on; the list is read once per this long. */
 const EVENT_REFRESH_MS = 2000;
+const ROOM_FOR_NEW = 10;
 
 /**
  * Fold the newest page into the list on screen. Rows below that page stay as
@@ -42,6 +43,21 @@ export function mergeNewestPage(
   const lastKnown = current.findLastIndex((row) => fetched.has(row.id));
   if (lastKnown === -1) return null;
   return [...page.activities, ...current.slice(lastKnown + 1)];
+}
+
+/** Rows that can still change: work going on, and what waits for an answer or a retry. */
+const canChange = (row: ActivityRow) =>
+  row.inProgress || row.status === "failed" || row.status === "warning" || row.status === "pending-approval";
+
+/**
+ * How many rows a refresh asks for: whole pages, down to the last row that can
+ * still change, with room for the new ones above it. `all` is for the Refresh
+ * button, which reads again everything that is on screen.
+ */
+export function rowsToRefresh(rows: ActivityRow[], all: boolean): number {
+  const upTo = (all ? rows.length : rows.findLastIndex(canChange) + 1) + ROOM_FOR_NEW;
+  const pages = Math.max(1, Math.ceil(upTo / ACTIVITY_ROWS_PAGE_SIZE));
+  return Math.min(pages * ACTIVITY_ROWS_PAGE_SIZE, ACTIVITY_MAX_PAGE_SIZE);
 }
 
 /** The rows for these filters, kept up to date, a page at a time. */
@@ -83,23 +99,24 @@ export function useActivityRows(params: ActivityFilterParams) {
     [],
   );
 
-  /** Reads the newest page. Rows already loaded below it stay. */
+  /** Reads the newest rows. Those already loaded below them stay. */
   const refresh = useCallback(
     async ({ quiet = false }: { quiet?: boolean } = {}) => {
       if (!user?.id) return;
       const seq = ++firstPageSeq.current;
       const filters = keyRef.current;
       try {
-        const res = await requestPage(filters, {});
+        const known = listRef.current?.key === filters ? listRef.current.rows : [];
+        const res = await requestPage(filters, { limit: String(rowsToRefresh(known, !quiet)) });
         if (seq !== firstPageSeq.current || filters !== keyRef.current) return;
         if (!res.success) throw new Error(res.message);
         const current = listRef.current?.key === filters ? listRef.current : null;
         const rows = current && mergeNewestPage(current.rows, res);
-        const joined = rows && res.nextCursor ? { rows, nextCursor: current.nextCursor } : null;
+        const hasBelow = !!rows && rows.length > res.activities.length;
         show({
           key: filters,
-          rows: joined?.rows ?? res.activities,
-          nextCursor: joined ? joined.nextCursor : res.nextCursor,
+          rows: rows ?? res.activities,
+          nextCursor: hasBelow ? current!.nextCursor : res.nextCursor,
           summary: res.summary ?? current?.summary ?? null,
         });
         setFailed(false);

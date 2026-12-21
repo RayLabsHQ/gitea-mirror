@@ -11,6 +11,7 @@ import {
   activityTitle,
   canRetry,
   entryLine,
+  entryName,
   formatElapsed,
   runRepositories,
   type RunRepository,
@@ -45,6 +46,9 @@ function withLinks(text: string) {
 function useRunEntries(row: ActivityRow): { entries: ActivityEntry[] | null; failed: boolean } {
   const [state, setState] = useState<{ entries: ActivityEntry[] | null; failed: boolean }>({ entries: null, failed: false });
   const signature = JSON.stringify([row.inProgress, row.status, row.run]);
+  // A repository that failed can be retried from here, which the run's own row
+  // does not show, so an open one is read again with the list.
+  const reread = row.run?.failed ? row : null;
   useEffect(() => {
     let current = true;
     fetchEntries({ run: row.id })
@@ -53,7 +57,7 @@ function useRunEntries(row: ActivityRow): { entries: ActivityEntry[] | null; fai
     return () => {
       current = false;
     };
-  }, [row.id, signature]);
+  }, [row.id, signature, reread]);
   return state;
 }
 
@@ -107,7 +111,7 @@ function ProblemRepository({ repository, actions }: { repository: RunRepository;
   return (
     <div className="flex items-start gap-4 border-b p-3 last:border-b-0 max-lg:flex-col max-lg:gap-0">
       <div className="min-w-0 flex-1 text-sm">
-        <p className="break-words font-medium">{entry.repositoryFullName ?? entry.repositoryName}</p>
+        <p className="break-words font-medium">{entryName(entry)}</p>
         <p className="mt-0.5 break-words text-muted-foreground">{entryLine(entry, t)}</p>
         {also
           .filter((other) => other.kind !== entry.kind || other.message !== entry.message)
@@ -126,7 +130,7 @@ function PlainRepository({ repository }: { repository: RunRepository }) {
   const t = useTranslations("activity");
   const { entry } = repository;
   const duration = activityDuration(entry, 0);
-  const name = entry.repositoryFullName ?? entry.repositoryName ?? undefined;
+  const name = entryName(entry);
   return (
     <div className="flex min-h-10 items-center gap-x-4 border-b px-3 text-sm last:border-b-0 max-lg:flex-wrap max-lg:py-2.5">
       <span className="w-64 shrink-0 truncate max-lg:w-auto max-lg:min-w-0 max-lg:flex-1" title={name}>

@@ -2,7 +2,8 @@ import {
   JOB_HEARTBEAT_INTERVAL_MS,
   SHUTDOWN_INTERRUPTED_MESSAGE,
 } from "@/lib/interrupted-job-detection";
-import { closeActivityRun, runOutcome, withActivityRun } from "@/lib/activity-run";
+import { closeActivityRun, runOutcome, withActivityRun, withActivityTrigger } from "@/lib/activity-run";
+import type { ActivityTrigger } from "@/lib/activity-kinds";
 import type { ActivityKind } from "@/lib/activity-kinds";
 import { isRateLimitError } from "@/lib/rate-limit-gate";
 import { inQueuedBatch, leaveRepositoryQueue, queueRepositories } from "@/lib/repository-queue";
@@ -340,6 +341,8 @@ export async function processWithResilience<T, R>(
   let jobId: string;
   // The run the entries belong to: this job, or the one it was started in.
   let runId: string;
+  // A resumed job goes on for whoever started it, not for the restart.
+  let resumedTrigger: ActivityTrigger | null | undefined;
   let completedItemIds: string[] = [];
   let itemsToProcess = [...items];
 
@@ -356,6 +359,7 @@ export async function processWithResilience<T, R>(
       .where(eq(mirrorJobs.id, resumeFromJobId));
 
     runId = job?.batchId ?? jobId;
+    resumedTrigger = job?.trigger;
 
     if (job && job.completedItemIds) {
       completedItemIds = job.completedItemIds;
@@ -451,7 +455,8 @@ export async function processWithResilience<T, R>(
       itemsToProcess,
       (item) => {
         leaveRepositoryQueue(userId, getItemId(item));
-        return withActivityRun(runId, () => inQueuedBatch(queuedAt, () => processItem(item)));
+        const work = () => withActivityRun(runId, () => inQueuedBatch(queuedAt, () => processItem(item)));
+        return resumedTrigger ? withActivityTrigger(resumedTrigger, work) : work();
       },
       {
         ...otherOptions,

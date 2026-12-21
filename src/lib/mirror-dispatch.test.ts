@@ -4,7 +4,7 @@
  */
 import { describe, expect, mock, test } from "bun:test";
 import { createMirrorDispatcher, resolveMirrorTransport, type MirrorDispatchDeps } from "./mirror-dispatch";
-import { currentLogRepository } from "./log-context";
+import { currentLogRepository, noteRepositoryFailureRecorded } from "./log-context";
 import { inQueuedBatch, queueRepositories, queuedRepositories, resetRepositoryQueueForTests } from "./repository-queue";
 import { ALREADY_DONE_SKIP } from "./utils/in-flight-skip";
 
@@ -109,6 +109,23 @@ describe("the queue (#733)", () => {
 });
 
 describe("repositories another run finished (#781)", () => {
+  test("a failure the work did not write to the Activity Log is added, once", async () => {
+    const recordFailure = mock(async () => {});
+    const failing = (error: Error, recorded: boolean) =>
+      createMirrorDispatcher({
+        ...deps(),
+        recordFailure,
+        giteaSync: async () => {
+          if (recorded) noteRepositoryFailureRecorded();
+          throw error;
+        },
+      }).sync({ config: configFor("gitea"), repository });
+    await expect(failing(new Error("its source was removed"), false)).rejects.toThrow("its source was removed");
+    expect(recordFailure).toHaveBeenCalledTimes(1);
+    await expect(failing(new Error("refused"), true)).rejects.toThrow("refused");
+    expect(recordFailure).toHaveBeenCalledTimes(1);
+  });
+
   test("a batch skips one finished in a later second than it was queued, and nothing else", async () => {
     const queuedAt = Date.UTC(2026, 11, 13, 12, 0, 0, 500);
     let lastMirrored: number | null = queuedAt + 1000;

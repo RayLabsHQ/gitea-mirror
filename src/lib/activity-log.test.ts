@@ -41,9 +41,11 @@ describe.skipIf(!isolated)("runs in the Activity Log", async () => {
   const helpers = await vi.importActual<typeof import("@/lib/helpers")>("@/lib/helpers");
   mock.module("@/lib/helpers", () => helpers);
   const { createMirrorJob } = helpers;
-  const { withActivityTrigger } = await import("./activity-run");
+  const { closeInterruptedRuns, withActivityRun, withActivityTrigger } = await import("./activity-run");
+  const { recordImports } = await import("./import-activity");
   const { processWithResilience } = await import("./utils/concurrency");
-  const { deleteEntriesOfDeletedRuns, entryConditions, listEntries, listRows, summarizeRows } = await import("./activity-log");
+  const { deleteEntriesOfDeletedRuns, entryConditions, listEntries, listRows, notInRunGoingOn, summarizeRows } =
+    await import("./activity-log");
 
   const rows = async (params: ActivityFilterParams = {}) =>
     (await listRows("u", parseActivityFilter(params), { limit: 50 })).activities;
@@ -131,6 +133,45 @@ describe.skipIf(!isolated)("runs in the Activity Log", async () => {
     const again = (await rows()).find((row) => row.run?.total === 2)!;
     expect(again.status).toBe("synced");
     expect(again.run).toMatchObject({ failed: 0, pulled: 2 });
+  });
+
+  test("an import counts its organizations apart, and is found by their name", async () => {
+    await recordImports({
+      userId: "u",
+      from: "GitHub",
+      entries: [
+        { repositoryId: "alpha", repositoryName: "alpha", message: "alpha", details: "" },
+        { repositoryId: "bravo", repositoryName: "bravo", message: "bravo", details: "" },
+        { organizationId: "o", organizationName: "initech", message: "initech", details: "" },
+      ],
+    });
+    const row = (await rows()).find((candidate) => candidate.kind === "import")!;
+    expect(row.run).toMatchObject({ total: 2, organizations: 1 });
+    expect((await rows({ name: "initech" })).map((found) => found.organizationName)).toEqual(["initech"]);
+  });
+
+  test("a run going on without a job stays when the log is cleared, and a restart closes it", async () => {
+    const heading = await createMirrorJob({
+      kind: "sync", userId: "u", organizationId: "o", organizationName: "initech", message: "Started", status: "mirroring", startsRun: true,
+    });
+    const deletable = async () =>
+      (await db.select({ id: schema.mirrorJobs.id }).from(schema.mirrorJobs).where(notInRunGoingOn("u"))).map(({ id }) => id);
+    const problems = async () => (await summarizeRows("u", parseActivityFilter({}))).problems;
+    const before = await problems();
+    await withActivityRun(heading, async () => {
+      const failed = await entry(repos[0]!, { status: "failed" });
+      expect(await deletable()).not.toContain(heading);
+      expect(await deletable()).not.toContain(failed);
+      expect((await rows()).find((row) => row.id === heading)?.inProgress).toBe(true);
+      expect(await problems()).toBe(before + 1);
+      expect(await closeInterruptedRuns()).toBe(0);
+    });
+    expect(await deletable()).toContain(heading);
+    // An entry that only says work started is no run.
+    const started = await entry(repos[1]!, { status: "syncing" });
+    expect(await closeInterruptedRuns()).toBe(1);
+    expect((await rows()).find((row) => row.id === heading)).toMatchObject({ status: "failed", inProgress: false });
+    expect((await rows()).find((row) => row.id === started)?.status).toBe("syncing");
   });
 
   test("a run that is deleted takes its entries along, and nothing else", async () => {

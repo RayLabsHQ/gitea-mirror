@@ -1555,6 +1555,7 @@
     "showMore": "再显示 {count} 个",
     "alsoHappened": "{what}：{line}",
     "subjectCount": "{count, plural, other {# 个仓库}}",
+    "organizationCount": "{count, plural, other {# 个组织}}",
     "filterKind": "类型",
     "filterPeriod": "时间范围",
     "allKinds": "全部类型",

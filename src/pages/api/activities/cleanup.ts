@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro";
 import { db, mirrorJobs, events } from "@/lib/db";
-import { and, eq, isNull, notInArray, or } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
+import { notInRunGoingOn } from "@/lib/activity-log";
 import { createSecureErrorResponse } from "@/lib/utils";
 import { requireAuthenticatedUserId } from "@/lib/auth-guards";
 
@@ -14,22 +15,12 @@ export const POST: APIRoute = async ({ request, locals }) => {
     // row after every repository, and recovery resumes them from it after a
     // restart. Deleting them made each finished repository run again and
     // left nothing to resume. Recovery settles running jobs whose process is
-    // gone, and the next clear takes them. What a running job has written so
-    // far stays with it.
+    // gone, and the next clear takes them. What a run has written so far
+    // stays with it.
     const result = await db.transaction(async (tx) => {
-      const running = tx
-        .select({ id: mirrorJobs.id })
-        .from(mirrorJobs)
-        .where(and(eq(mirrorJobs.userId, userId), eq(mirrorJobs.inProgress, true)));
       const deletedJobs = await tx
         .delete(mirrorJobs)
-        .where(
-          and(
-            eq(mirrorJobs.userId, userId),
-            eq(mirrorJobs.inProgress, false),
-            or(isNull(mirrorJobs.batchId), notInArray(mirrorJobs.batchId, running)),
-          ),
-        )
+        .where(and(eq(mirrorJobs.userId, userId), notInRunGoingOn(userId)))
         .returning({ id: mirrorJobs.id });
 
       const deletedEvents = await tx

@@ -267,6 +267,7 @@ export async function runOrganizationSync(args: OrganizationSyncArgs): Promise<O
     details: `Organization ${organization.name} is being re-discovered, mirrored and synced.`,
     status: repoStatusEnum.parse("mirroring"),
     jobType: "sync",
+    startsRun: true,
   });
   return withActivityRun(runId, () => syncOrganization(args, runId));
 }

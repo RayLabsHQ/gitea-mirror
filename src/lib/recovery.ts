@@ -3,7 +3,8 @@
  * This module handles detecting and resuming jobs that were interrupted by container restarts
  */
 
-import { findInterruptedJobs, resumeInterruptedJob } from './helpers';
+import { completeResumedJob, findInterruptedJobs, resumeInterruptedJob } from './helpers';
+import { closeInterruptedRuns } from './activity-run';
 import { resetStuckMirrorStatuses } from './stuck-status-recovery';
 import { db, repositories, mirrorJobs, configs } from './db';
 import { eq, and, lt, inArray, sql } from 'drizzle-orm';
@@ -105,10 +106,11 @@ export async function closeAbandonedJobs(): Promise<number> {
     .where(buildAbandonedJobsCondition(mirrorJobs))
     .returning({ id: mirrorJobs.id });
 
-  if (closed.length > 0) {
-    console.log(`Closed ${closed.length} jobs a restart had left unfinished`);
+  const count = closed.length + (await closeInterruptedRuns());
+  if (count > 0) {
+    console.log(`Closed ${count} jobs a restart had left unfinished`);
   }
-  return closed.length;
+  return count;
 }
 
 /**
@@ -170,6 +172,7 @@ export async function initializeRecovery(options: {
 
       if (interruptedJobs.length === 0) {
         console.debug('No interrupted jobs found.');
+        await closeInterruptedRuns();
         recoveryInProgress = false;
         return true;
       }
@@ -258,6 +261,9 @@ export async function initializeRecovery(options: {
         }
       }
 
+      // The runs whose jobs could not be resumed.
+      await closeInterruptedRuns();
+
       (failureCount > 0 || pausedCount > 0 ? console.warn : console.log)(
         `Recovery process completed. Success: ${successCount}, Failures: ${failureCount}` +
           (pausedCount > 0 ? `, Stopped at the rate limit: ${pausedCount}` : "")
@@ -332,15 +338,7 @@ async function recoverMirrorJob(job: any, remainingItemIds: string[]) {
   if (repos.length === 0) {
     console.warn(`No repositories found for remaining item IDs: ${remainingItemIds.join(', ')}`);
     // Mark job as completed since there's nothing to process
-    await db
-      .update(mirrorJobs)
-      .set({
-        inProgress: false,
-        completedAt: new Date(),
-        status: "mirrored",
-        message: "Job completed - no repositories found to process"
-      })
-      .where(eq(mirrorJobs.id, job.id));
+    await completeResumedJob(job, "Job completed - no repositories found to process");
     return;
   }
 
@@ -455,15 +453,7 @@ async function recoverSyncJob(job: any, remainingItemIds: string[]) {
   if (repos.length === 0) {
     console.warn(`No repositories found for remaining item IDs: ${remainingItemIds.join(', ')}`);
     // Mark job as completed since there's nothing to process
-    await db
-      .update(mirrorJobs)
-      .set({
-        inProgress: false,
-        completedAt: new Date(),
-        status: "mirrored",
-        message: "Job completed - no repositories found to process"
-      })
-      .where(eq(mirrorJobs.id, job.id));
+    await completeResumedJob(job, "Job completed - no repositories found to process");
     return;
   }
 

@@ -116,6 +116,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
         status: "syncing",
         jobType: "sync",
         totalItems: repos.length,
+        startsRun: true,
       });
       await withActivityRun(runId, syncAll);
       await closeActivityRun(runId, {

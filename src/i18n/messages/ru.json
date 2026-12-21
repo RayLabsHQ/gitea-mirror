@@ -1555,6 +1555,7 @@
     "showMore": "Показать ещё {count}",
     "alsoHappened": "{what}: {line}",
     "subjectCount": "{count, plural, one {# репозиторий} few {# репозитория} many {# репозиториев} other {# репозитория}}",
+    "organizationCount": "{count, plural, one {# организация} few {# организации} many {# организаций} other {# организации}}",
     "filterKind": "Тип",
     "filterPeriod": "Период",
     "allKinds": "Все типы",

@@ -23,6 +23,8 @@ interface LogContext {
   repository: string;
   /** When the work on it started. */
   startedAt: Date;
+  /** Whether the Activity Log has an entry saying it failed. */
+  failureRecorded?: boolean;
 }
 
 // The server entry, the middleware and the startup scripts can each carry a
@@ -54,6 +56,16 @@ export function currentLogRepository(): string | undefined {
 /** When the work on the current repository started, for how long it took. */
 export function currentRepositoryWorkStart(): Date | undefined {
   return store().getStore()?.startedAt;
+}
+
+/** Note that the Activity Log says the current repository's work failed. */
+export function noteRepositoryFailureRecorded(): void {
+  const context = store().getStore();
+  if (context) context.failureRecorded = true;
+}
+
+export function isRepositoryFailureRecorded(): boolean {
+  return store().getStore()?.failureRecorded ?? false;
 }
 
 /**

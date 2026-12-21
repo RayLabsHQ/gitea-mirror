@@ -1555,6 +1555,7 @@
     "showMore": "{count} weitere anzeigen",
     "alsoHappened": "{what}: {line}",
     "subjectCount": "{count, plural, one {# Repository} other {# Repositories}}",
+    "organizationCount": "{count, plural, one {# Organisation} other {# Organisationen}}",
     "filterKind": "Art",
     "filterPeriod": "Zeitraum",
     "allKinds": "Alle Arten",

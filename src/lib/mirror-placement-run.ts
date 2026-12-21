@@ -26,7 +26,7 @@ import { ensureDestinationOwner } from "@/lib/destination-transfer-service";
 import { ownerLogin, splitLocation } from "@/lib/destination-transfer";
 import { pointLinksAtMirror } from "@/lib/mirror-links";
 import { parseRepositoryMetadataState, serializeRepositoryMetadataState } from "@/lib/metadata-state";
-import { closeActivityRun, withActivityRun } from "@/lib/activity-run";
+import { closeActivityRun, holdActivityRun, runOutcome, withActivityRun } from "@/lib/activity-run";
 import { withRepositoryLog } from "@/lib/log-context";
 import {
   giteaPlacementDeps,
@@ -123,14 +123,19 @@ export function giteaRunDeps(userId: string, config: Partial<Config>): Placement
   // The run's row in the Activity Log, with a row per mirror inside it. It is
   // made with the first of them.
   let runRow: Promise<string> | null = null;
-  const startRunRow = () =>
-    createMirrorJob({
+  let release = () => {};
+  const startRunRow = async () => {
+    const id = await createMirrorJob({
       kind: "move",
       userId,
       message: "Moving mirrors to match the settings",
       status: "mirroring",
+      startsRun: true,
       skipNotification: true,
     });
+    release = holdActivityRun(id);
+    return id;
+  };
   return {
     ensureOwner: (owner) => ensureDestinationOwner({ config, owner }),
     transfer: (owner, name, newOwner) => transferGiteaRepo({ config, owner, repoName: name, newOwner }),
@@ -216,9 +221,15 @@ export function giteaRunDeps(userId: string, config: Partial<Config>): Placement
       );
     },
     logRun: async ({ message, details, failed }) => {
-      const status = failed ? "failed" : "mirrored";
-      if (runRow) await closeActivityRun(await runRow, { status, message, details });
-      else await createMirrorJob({ kind: "move", userId, message, details, status, skipNotification: true });
+      if (!runRow) {
+        const status = failed ? "failed" : "mirrored";
+        await createMirrorJob({ kind: "move", userId, message, details, status, skipNotification: true });
+        return;
+      }
+      const runId = await runRow;
+      const status = failed ? "failed" : await runOutcome(runId, "mirrored");
+      await closeActivityRun(runId, { status, message, details });
+      release();
     },
     replan: async (rename) =>
       previewPlacement({
@@ -398,6 +409,12 @@ export async function startPlacementRun({
         }
       }
 
+      const fail = async (item: PlacementRunItem, message: string) => {
+        Object.assign(item, { status: "failed", message });
+        await run
+          .log({ id: item.id, fullName: item.fullName, message: `Could not move ${item.fullName} to ${item.to}`, details: message, failed: true })
+          .catch(() => undefined);
+      };
       let consecutiveErrors = 0;
       let next = 0;
       const worker = async () => {
@@ -409,19 +426,17 @@ export async function startPlacementRun({
           }
           const ownerError = ownerFailures.get(splitLocation(move.to)!.owner.toLowerCase());
           if (ownerError) {
-            Object.assign(item, {
-              status: "failed",
-              message: `Could not create the organization ${splitLocation(move.to)!.owner}: ${ownerError}`,
-            });
+            await fail(item, `Could not create the organization ${splitLocation(move.to)!.owner}: ${ownerError}`);
             continue;
           }
           item.status = "moving";
           try {
             const result = await executeMove(move, run);
-            Object.assign(item, { status: result.status, message: result.message });
+            if (result.status === "failed") await fail(item, result.message);
+            else Object.assign(item, { status: result.status, message: result.message });
             consecutiveErrors = result.unexpected ? consecutiveErrors + 1 : 0;
           } catch (error) {
-            Object.assign(item, { status: "failed", message: describe(error) });
+            await fail(item, describe(error));
             consecutiveErrors++;
           }
           if (consecutiveErrors >= MAX_CONSECUTIVE_ERRORS && !state.stoppedBecause) {
@@ -445,7 +460,7 @@ export async function startPlacementRun({
         .logRun({
           message: "Moved mirrors to match the settings",
           details: `Moved ${count("moved")}, recorded ${count("recorded")}, waiting for acceptance ${count("pending")}, failed ${count("failed")}, skipped ${count("skipped")}.${state.stoppedBecause ? ` ${state.stoppedBecause}` : ""}`,
-          failed: count("failed") > 0 && count("moved") === 0,
+          failed: count("failed") > 0,
         })
         .catch(() => undefined);
     }

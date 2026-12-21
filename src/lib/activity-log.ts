@@ -6,7 +6,7 @@
  * repositories, and `entries of a run` are read with `listEntries({ runId })`
  * when it is opened.
  */
-import { and, eq, inArray, or, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { db, mirrorJobs, repositories } from "@/lib/db";
 import {
   ACTIVITY_KIND_GROUPS,
@@ -16,6 +16,7 @@ import {
   type ActivityKindGroup,
 } from "@/lib/activity-kinds";
 import { ACTIVITY_PERIOD_SECONDS, type ActivityFilter } from "@/lib/activity-filter";
+import { activeActivityRuns, isActivityRunActive } from "@/lib/activity-run";
 import { activityStatusEnum } from "@/types/Repository";
 import type { ActivityEntry, ActivityRow, ActivityRowsSummary, ActivityRunSummary } from "@/types/activities";
 
@@ -106,8 +107,11 @@ function rowConditions(userId: string, filter: ActivityFilter): SQL[] {
     conditions.push(sql`NOT ${startedInRun}`);
     if (filter.name) {
       conditions.push(nameCondition(userId, filter.name));
-      // An organization's run already has a row, with the same words.
-      conditions.push(sql`(${mirrorJobs.batchId} IS NULL OR coalesce(${mirrorJobs.repositoryId}, ${mirrorJobs.repositoryName}, '') <> '')`);
+      // An organization's own run already has a row, with the same words.
+      conditions.push(sql`(${mirrorJobs.organizationId} IS NULL OR NOT EXISTS (
+        SELECT 1 FROM mirror_jobs AS run
+        WHERE run.id = ${mirrorJobs.batchId} AND run.organization_id = ${mirrorJobs.organizationId}
+      ))`);
     }
     conditions.push(...textConditions(filter.terms));
     return conditions;
@@ -130,8 +134,8 @@ function rowConditions(userId: string, filter: ActivityFilter): SQL[] {
 /** A run still going gets its status at the end, so until then its entries tell. */
 const problemCondition = sql`(
   ${statusCondition(PROBLEM_STATUSES)}
-  OR (${mirrorJobs.inProgress} = 1 AND EXISTS (
-    SELECT 1 FROM mirror_jobs AS entry WHERE entry.batch_id = ${mirrorJobs.id} AND entry.status = 'failed'
+  OR (${mirrorJobs.startedAt} IS NOT NULL AND ${mirrorJobs.completedAt} IS NULL AND EXISTS (
+    SELECT 1 FROM mirror_jobs AS entry WHERE entry.batch_id = mirror_jobs.id AND entry.status = 'failed'
   ))
 )`;
 
@@ -141,6 +145,7 @@ const ENTRY_COLUMNS = {
   repositoryId: mirrorJobs.repositoryId,
   repositoryName: mirrorJobs.repositoryName,
   repositoryFullName: repositories.fullName,
+  repositoryStatus: repositories.status,
   organizationId: mirrorJobs.organizationId,
   organizationName: mirrorJobs.organizationName,
   details: mirrorJobs.details,
@@ -195,6 +200,7 @@ export async function listEntries(
       repositoryId: entry.repositoryId ?? undefined,
       repositoryName: entry.repositoryName ?? undefined,
       repositoryFullName: entry.repositoryFullName ?? undefined,
+      repositoryStatus: entry.repositoryStatus ?? undefined,
       organizationId: entry.organizationId ?? undefined,
       organizationName: entry.organizationName ?? undefined,
       // Job/activity statuses include the activity-only "warning" (see mirrorJobSchema).
@@ -217,6 +223,7 @@ export async function listEntries(
 interface RunCounts {
   runId: string;
   repositories: number;
+  organizations: number;
   done: number;
   failed: number;
   failedNames: string;
@@ -250,15 +257,17 @@ function countRuns(runIds: string[]): Map<string, RunCounts> {
     WITH subjects AS (
       SELECT batch_id, status, kind, message, details, repository_id, repository_name,
         coalesce(nullif(repository_id, ''), nullif(repository_name, '')) AS subject,
+        CASE WHEN coalesce(repository_id, repository_name, '') = '' THEN organization_id END AS organization,
         sum(status = 'warning' OR (status = 'failed' AND kind = 'snapshot')) > 0 AS warned,
         sum(in_progress) > 0 AS in_progress,
         max(timestamp * 1000000000 + rowid) AS newest
       FROM mirror_jobs
       WHERE batch_id IN (${ids})
-      GROUP BY batch_id, subject
+      GROUP BY batch_id, subject, organization
     )
     SELECT batch_id AS runId,
       count(subject) AS repositories,
+      count(organization) AS organizations,
       coalesce(sum(subject IS NOT NULL AND status NOT IN (${started})), 0) AS done,
       coalesce(sum(subject IS NOT NULL AND status = 'failed'), 0) AS failed,
       json_group_array(repository_name) FILTER (WHERE subject IS NOT NULL AND status = 'failed') AS failedNames,
@@ -298,16 +307,21 @@ function toRow(
   counts: RunCounts | undefined,
   single: { id: string; name: string; fullName: string } | undefined,
 ): ActivityRow {
-  if (entry.batchId || (!counts && entry.totalItems == null)) return entry;
+  if (entry.batchId) return entry;
+  const inProgress = entry.inProgress || !!counts?.running || isActivityRunActive(entry.id);
+  if (!counts && entry.totalItems == null) return { ...entry, inProgress };
 
-  // An organization's job counts organizations, so its repositories are the
-  // ones that have written something.
-  const total = entry.organizationId ? (counts?.repositories ?? 0) : (entry.totalItems ?? counts?.repositories ?? 0);
+  // A job that mirrors organizations counts those, and an import counts both,
+  // so their repositories are the ones that have written something.
+  const organizations = entry.organizationId ? 0 : (counts?.organizations ?? 0);
+  const countsRepositories = !entry.organizationId && organizations === 0;
+  const total = countsRepositories ? (entry.totalItems ?? counts?.repositories ?? 0) : (counts?.repositories ?? 0);
   const run: ActivityRunSummary = {
     total,
+    ...(organizations > 0 ? { organizations } : {}),
     // The job counts every repository it is through with, also those another
     // run had already done, which write no entry.
-    done: entry.organizationId ? (counts?.done ?? 0) : Math.max(entry.completedItems ?? 0, counts?.done ?? 0),
+    done: countsRepositories ? Math.max(entry.completedItems ?? 0, counts?.done ?? 0) : (counts?.done ?? 0),
     failed: counts?.failed ?? 0,
     failedNames: counts ? (JSON.parse(counts.failedNames) as string[]).slice(0, MAX_FAILED_NAMES) : [],
     warnings: counts?.warnings ?? 0,
@@ -316,8 +330,8 @@ function toRow(
     mirrored: counts?.mirrored ?? 0,
     heldBack: counts?.heldBack ?? 0,
   };
-  const row: ActivityRow = { ...entry, run, inProgress: entry.inProgress || !!counts?.running };
-  if (total === 1 && !entry.organizationId) {
+  const row: ActivityRow = { ...entry, run, inProgress };
+  if (total === 1 && countsRepositories) {
     row.repositoryId = single?.id ?? counts?.repositoryId ?? undefined;
     row.repositoryName = single?.name ?? counts?.repositoryName ?? undefined;
     row.repositoryFullName = single?.fullName;
@@ -375,6 +389,21 @@ export async function summarizeRows(userId: string, filter: ActivityFilter): Pro
     problems,
     names: names.map((row) => row.name),
   };
+}
+
+/**
+ * Entries that can be deleted: all but the rows of runs still going and what
+ * these have written so far. A job is resumed from its row after a restart
+ * (#756), and without its row a run's later entries would show nowhere.
+ */
+export function notInRunGoingOn(userId: string): SQL {
+  const jobs = db
+    .select({ id: sql<string>`coalesce(${mirrorJobs.batchId}, ${mirrorJobs.id})` })
+    .from(mirrorJobs)
+    .where(and(eq(mirrorJobs.userId, userId), eq(mirrorJobs.inProgress, true)));
+  const run = sql`coalesce(${mirrorJobs.batchId}, ${mirrorJobs.id})`;
+  const active = activeActivityRuns();
+  return and(notInArray(run, jobs), ...(active.length > 0 ? [notInArray(run, active)] : []))!;
 }
 
 /**
