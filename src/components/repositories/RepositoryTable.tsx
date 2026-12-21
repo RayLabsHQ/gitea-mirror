@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { useTranslations } from "use-intl";
 import { SourceIcon, repositorySourceInfo } from "@/components/source/SourceIcon";
 import { getRepositorySource } from "@/lib/source-providers/kinds";
@@ -19,7 +19,7 @@ import {
   type SortingState,
 } from "@tanstack/react-table";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ArrowDown, ArrowUp, ChevronsUpDown, Container, FlipHorizontal, GitFork, MoreVertical, RefreshCw, RotateCcw, Star, Lock, Ban, Check, ChevronDown, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronsUpDown, Container, FlipHorizontal, GitFork, History, MoreVertical, RefreshCw, RotateCcw, Star, Lock, Ban, Check, ChevronDown, SlidersHorizontal, Trash2, X } from "lucide-react";
 import type { MirrorOverrides, Repository } from "@/lib/db/schema";
 import { Button } from "@/components/ui/button";
 import { cn, formatLastSyncTime } from "@/lib/utils";
@@ -51,6 +51,8 @@ import {
 } from "@/lib/repository-status-filter";
 import { MarqueeText, MarqueeTrigger } from "@/components/ui/marquee-text";
 import { MirrorOverridesDialog } from "@/components/config/MirrorOverridesDialog";
+import { SnapshotsDialog } from "@/components/snapshots/SnapshotsDialog";
+import { isPushDestinationKind } from "@/lib/destination-kinds";
 import {
   listContainerImageNames,
   mirrorOptionsToFlags,
@@ -259,10 +261,18 @@ export default function RepositoryTable({
   const tFilter = useTranslations("repositories.filter");
   const tActions = useTranslations("repositories.actions");
   const tCommon = useTranslations("common");
+  const tSnapshots = useTranslations("snapshots");
   const statusLabel = useStatusLabel();
   const lastSelectedIndexRef = useRef<number | null>(null);
   const { giteaConfig, advancedOptions, mirrorOptions } = useGiteaConfig();
+  // Snapshots exist for Gitea and Forgejo mirrors, once there is a mirror.
+  const snapshotsFor = (repo: Repository) =>
+    Boolean(repo.id) &&
+    !isPushDestinationKind(giteaConfig?.provider ?? "gitea") &&
+    (Boolean(repo.mirroredLocation) || repo.status !== "imported");
   const [overridesTarget, setOverridesTarget] = useState<Repository | null>(null);
+  // Whose snapshots the Snapshots dialog shows (#810).
+  const [snapshotsTarget, setSnapshotsTarget] = useState<Repository | null>(null);
   // Organization-tier overrides for the repo being edited, so the dialog's
   // "Inherit" hint reflects global -> org rather than global alone.
   const [orgOverrides, setOrgOverrides] = useState<MirrorOverrides | null>(null);
@@ -681,6 +691,7 @@ export default function RepositoryTable({
     onShiftSelect: handleShiftRangeSelect,
     onUpdateDestination: handleUpdateDestination,
     onEditMirrorOptions: setOverridesTarget,
+    onOpenSnapshots: (repo) => (snapshotsFor(repo) ? () => setSnapshotsTarget(repo) : undefined),
     onMirror,
     onSync,
     onRetry,
@@ -740,6 +751,12 @@ export default function RepositoryTable({
                       <SlidersHorizontal className="h-4 w-4 mr-2" />
                       {t("mirrorOptions")}
                     </DropdownMenuItem>
+                    {snapshotsFor(repo) && (
+                      <DropdownMenuItem onClick={() => setSnapshotsTarget(repo)}>
+                        <History className="h-4 w-4 mr-2" />
+                        {tSnapshots("menuItem")}
+                      </DropdownMenuItem>
+                    )}
                   </DropdownMenuContent>
                 </DropdownMenu>
               </div>
@@ -956,6 +973,33 @@ export default function RepositoryTable({
     const desc = currentSort.field === field ? !currentSort.desc : SORT_FIELDS[field].descFirst;
     setFilter({ ...filter, sort: `${field}-${desc ? "desc" : "asc"}` });
   };
+  // The Actions column has one width for the header and every row, so no
+  // row's buttons push the other columns out of line. It fits the longest
+  // action label in the current language: icon, label and the arrow button.
+  const actionsColumnStyle = useMemo(() => {
+    const labels = [
+      tActions("sync"),
+      tActions("mirror"),
+      tCommon("retry"),
+      tActions("approve"),
+      tActions("include"),
+      tActions("ignore"),
+    ];
+    const longest = Math.max(...labels.map(labelWidthRem));
+    // Status badges may wrap between words, so the Status column only needs
+    // room for the longest word (badge text is smaller than button text). Its
+    // minimum is marked important to win over the rows' [&>*]:min-w-0.
+    const longestWord = Math.max(
+      ...REPOSITORY_FILTER_STATUSES.flatMap((status) => statusLabel(status).split(/\s+/)).map(
+        (word) => labelWidthRem(word) * 0.86
+      )
+    );
+    return {
+      "--actions-column": `${(longest + 7).toFixed(2)}rem`,
+      "--status-column": `${(longestWord + 2.75).toFixed(2)}rem`,
+    } as CSSProperties;
+  }, [tActions, tCommon, statusLabel]);
+
   const headerCells = (
     <>
       <SortHeader field="name" sort={currentSort} onSort={handleSort} className="px-0 flex-[2.3]">
@@ -970,10 +1014,10 @@ export default function RepositoryTable({
       <SortHeader field="mirrored" sort={currentSort} onSort={handleSort} className="flex-[1]">
         {t("columns.lastMirrored")}
       </SortHeader>
-      <SortHeader field="status" sort={currentSort} onSort={handleSort} className="flex-[1]">
+      <SortHeader field="status" sort={currentSort} onSort={handleSort} className="flex-[1.2] min-w-[var(--status-column)]!">
         {t("columns.status")}
       </SortHeader>
-      <div className="h-full p-3 text-sm font-medium flex-[1]">{t("columns.actions")}</div>
+      <div className="h-full p-3 text-sm font-medium hyphens-auto break-words flex-none w-[var(--actions-column)]">{t("columns.actions")}</div>
       <SortHeader
         field="source"
         sort={currentSort}
@@ -1115,8 +1159,8 @@ export default function RepositoryTable({
         </div>
 
         {/* Desktop skeleton */}
-        <div className="hidden lg:block border rounded-md">
-          <div className="min-h-[45px] flex items-center justify-between border-b bg-muted/50">
+        <div className="hidden lg:block border rounded-md" style={actionsColumnStyle}>
+          <div className="min-h-[45px] flex items-center justify-between border-b bg-muted/50 [&>*]:min-w-0">
             <div className="h-full p-3 flex items-center justify-center flex-[0.3]">
               <Skeleton className="h-4 w-4" />
             </div>
@@ -1126,7 +1170,7 @@ export default function RepositoryTable({
           {Array.from({ length: 5 }).map((_, i) => (
             <div
               key={i}
-              className="h-[65px] flex items-center justify-between border-b bg-transparent"
+              className="h-[65px] flex items-center justify-between border-b bg-transparent [&>*]:min-w-0"
             >
               <div className="h-full p-3 flex items-center justify-center flex-[0.3]">
                 <Skeleton className="h-4 w-4" />
@@ -1144,10 +1188,10 @@ export default function RepositoryTable({
               <div className="h-full p-3 flex-[1]">
                 <Skeleton className="h-4 w-24" />
               </div>
-              <div className="h-full p-3 flex-[1]">
+              <div className="h-full p-3 flex-[1.2] min-w-[var(--status-column)]!">
                 <Skeleton className="h-4 w-16" />
               </div>
-              <div className="h-full p-3 flex-[1]">
+              <div className="h-full p-3 flex-none w-[var(--actions-column)]">
                 <Skeleton className="h-8 w-20" />
               </div>
               <div className="h-full p-3 flex-[0.8] flex items-center justify-center gap-1">
@@ -1210,9 +1254,9 @@ export default function RepositoryTable({
 
           {/* Desktop table view */}
           {isDesktop && (
-          <div className="hidden lg:flex min-h-0 flex-1 flex-col border rounded-md">
+          <div className="hidden lg:flex min-h-0 flex-1 flex-col border rounded-md" style={actionsColumnStyle}>
             {/* Table header */}
-            <div className="min-h-[45px] flex items-center justify-between border-b bg-muted/50">
+            <div className="min-h-[45px] flex items-center justify-between border-b bg-muted/50 [&>*]:min-w-0">
               <div className="h-full p-3 flex items-center justify-center flex-[0.3]">
                 <Checkbox
                   checked={isAllSelected}
@@ -1259,6 +1303,14 @@ export default function RepositoryTable({
           }
         }}
       />
+
+      <SnapshotsDialog
+        open={!!snapshotsTarget}
+        onOpenChange={(open) => {
+          if (!open) setSnapshotsTarget(null);
+        }}
+        repository={snapshotsTarget?.id ? { id: snapshotsTarget.id, fullName: snapshotsTarget.fullName } : null}
+      />
     </div>
   );
 }
@@ -1282,7 +1334,7 @@ function SortHeader({
   const active = sort.field === field;
   const Icon = active ? (sort.desc ? ArrowDown : ArrowUp) : ChevronsUpDown;
   return (
-    <div className={cn("h-full p-3 text-sm font-medium", className)}>
+    <div className={cn("h-full p-3 text-sm font-medium hyphens-auto break-words", className)}>
       <button
         type="button"
         onClick={() => onSort(field)}
@@ -1307,6 +1359,19 @@ function SortHeader({
 /** A repository's link to its mirror, and the destination that mirror is on. */
 type DestinationLink = ReturnType<typeof destinationInfo> & { url: string | null };
 
+/** Rough width of a button label in rem at text-sm, for the Actions column. */
+function labelWidthRem(label: string): number {
+  let width = 0;
+  for (const char of label) {
+    const code = char.codePointAt(0) ?? 0;
+    // CJK is about a full em wide; Cyrillic and capitals a bit wider than
+    // Latin lower case.
+    width +=
+      code >= 0x2e80 ? 0.9 : char !== char.toLowerCase() || (code >= 0x400 && code < 0x530) ? 0.6 : 0.5;
+  }
+  return width;
+}
+
 type RepositoryRowContext = {
   giteaConfig: ReturnType<typeof useGiteaConfig>["giteaConfig"];
   destination: ReturnType<typeof destinationInfo>;
@@ -1319,6 +1384,8 @@ type RepositoryRowContext = {
     options?: DestinationUpdateOptions
   ) => Promise<void>;
   onEditMirrorOptions: (repository: Repository) => void;
+  /** Opens a repository's snapshots, when it can have any. */
+  onOpenSnapshots: (repository: Repository) => (() => void) | undefined;
 } & Pick<
   RepositoryTableProps,
   "onMirror" | "onSync" | "onRetry" | "onSkip" | "onDelete" | "onApproveSync" | "onDismissSync"
@@ -1434,7 +1501,7 @@ const RepositoryTableRow = memo(function RepositoryTableRow({
           width: "100%",
         }}
         data-index={index}
-        className="h-[65px] flex items-center justify-between bg-transparent border-b hover:bg-muted/50"
+        className="h-[65px] flex items-center justify-between bg-transparent border-b hover:bg-muted/50 [&>*]:min-w-0"
       >
         {/* Checkbox */}
         <div
@@ -1480,7 +1547,7 @@ const RepositoryTableRow = memo(function RepositoryTableRow({
         </MarqueeTrigger>
         {/* Owner */}
         <div className="h-full p-3 flex items-center flex-[1]">
-          <p className="text-sm">{repo.owner}</p>
+          <p className="text-sm min-w-0 truncate">{repo.owner}</p>
         </div>
 
         {/* Organization */}
@@ -1497,20 +1564,20 @@ const RepositoryTableRow = memo(function RepositoryTableRow({
 
         {/* Last Mirrored */}
         <div className="h-full p-3 flex items-center flex-[1]">
-          <p className="text-sm">
+          <p className="text-sm min-w-0 break-words">
             {formatLastSyncTime(repo.lastMirrored ?? null)}
           </p>
         </div>
 
         {/* Status */}
-        <div className="h-full p-3 flex items-center flex-[1]">
+        <div className="h-full p-3 flex items-center flex-[1.2] min-w-[var(--status-column)]!">
           {shownStatus === "failed" && repo.errorMessage ? (
             <TooltipProvider>
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Badge
                     variant="destructive"
-                    className="cursor-help"
+                    className="cursor-help whitespace-normal text-center leading-tight"
                   >
                     {statusLabel(repo.status)}
                   </Badge>
@@ -1521,13 +1588,13 @@ const RepositoryTableRow = memo(function RepositoryTableRow({
               </Tooltip>
             </TooltipProvider>
           ) : (
-            <Badge className={statusBadgeClass(shownStatus)} variant="secondary">
+            <Badge className={cn(statusBadgeClass(shownStatus), "whitespace-normal text-center leading-tight")} variant="secondary">
               {statusLabel(shownStatus)}
             </Badge>
           )}
         </div>
         {/* Actions */}
-        <div className="h-full p-3 flex items-center justify-start flex-[1]">
+        <div className="h-full p-3 flex items-center justify-start flex-none w-[var(--actions-column)]">
           <RepoActionButton
             repo={{ id: repo.id ?? "", status: repo.status }}
             isLoading={loading}
@@ -1540,6 +1607,7 @@ const RepositoryTableRow = memo(function RepositoryTableRow({
             onApproveSync={context.onApproveSync ? () => context.onApproveSync?.({ repoId: repo.id ?? "" }) : undefined}
             onDismissSync={context.onDismissSync ? () => context.onDismissSync?.({ repoId: repo.id ?? "" }) : undefined}
             onEditMirrorOptions={repo.id ? () => context.onEditMirrorOptions(repo) : undefined}
+            onOpenSnapshots={context.onOpenSnapshots(repo)}
           />
         </div>
         {/* Links */}
@@ -1665,6 +1733,7 @@ function RepoActionButton({
   onApproveSync,
   onDismissSync,
   onEditMirrorOptions,
+  onOpenSnapshots,
 }: {
   repo: { id: string; status: string };
   isLoading: boolean;
@@ -1678,34 +1747,55 @@ function RepoActionButton({
   onApproveSync?: () => void;
   onDismissSync?: () => void;
   onEditMirrorOptions?: () => void;
+  onOpenSnapshots?: () => void;
 }) {
   const t = useTranslations("repositories.table");
+  const tSnapshots = useTranslations("snapshots");
   const tActions = useTranslations("repositories.actions");
   const tCommon = useTranslations("common");
-  // For pending-approval repos, show approve/dismiss actions
+  // For pending-approval repos, Approve with the other choices under the
+  // arrow, the same shape as the other rows.
   if (repo.status === "pending-approval") {
     return (
-      <div className="flex gap-1">
-        <Button
-          variant="default"
-          size="sm"
-          disabled={isLoading}
-          onClick={onApproveSync}
-          className="min-w-[70px]"
-        >
-          <Check className="h-4 w-4 mr-1" />
-          {tActions("approve")}
-        </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={isLoading}
-          onClick={onDismissSync}
-        >
-          <X className="h-4 w-4 mr-1" />
-          {tActions("dismiss")}
-        </Button>
-      </div>
+      <DropdownMenu>
+        <div className="flex w-full">
+          <Button
+            disabled={isLoading}
+            onClick={onApproveSync}
+            className="min-w-0 flex-1 justify-start rounded-r-none"
+          >
+            <Check className="h-4 w-4 mr-1" />
+            {tActions("approve")}
+          </Button>
+          <DropdownMenuTrigger asChild>
+            <Button
+              disabled={isLoading}
+              className="rounded-l-none px-2 border-l border-primary-foreground/20"
+              aria-label={tSnapshots("moreActions")}
+            >
+              <ChevronDown className="h-4 w-4" />
+            </Button>
+          </DropdownMenuTrigger>
+        </div>
+        <DropdownMenuContent align="end">
+          <DropdownMenuItem onClick={onDismissSync}>
+            <X className="h-4 w-4 mr-2" />
+            {tActions("dismiss")}
+          </DropdownMenuItem>
+          {onEditMirrorOptions && (
+            <DropdownMenuItem onClick={onEditMirrorOptions}>
+              <SlidersHorizontal className="h-4 w-4 mr-2" />
+              {t("mirrorOptions")}
+            </DropdownMenuItem>
+          )}
+          {onOpenSnapshots && (
+            <DropdownMenuItem onClick={onOpenSnapshots}>
+              <History className="h-4 w-4 mr-2" />
+              {tSnapshots("menuItem")}
+            </DropdownMenuItem>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
     );
   }
 
@@ -1716,7 +1806,7 @@ function RepoActionButton({
         variant="outline"
         disabled={isLoading}
         onClick={() => onSkip(false)}
-        className="min-w-[80px] justify-start"
+        className="w-full justify-start"
       >
         <Check className="h-4 w-4 mr-1" />
         {tActions("include")}
@@ -1763,7 +1853,7 @@ function RepoActionButton({
         variant="ghost"
         disabled={isLoading}
         onClick={() => onSkip(true)}
-        className="min-w-[80px] justify-start"
+        className="w-full justify-start"
       >
         <Ban className="h-4 w-4 mr-1" />
         {tActions("ignore")}
@@ -1776,7 +1866,7 @@ function RepoActionButton({
       variant="ghost"
       disabled={primaryDisabled}
       onClick={primaryOnClick}
-      className="min-w-[80px] justify-start rounded-r-none"
+      className="min-w-0 flex-1 justify-start rounded-r-none"
     >
       {isLoading ? (
         <>
@@ -1786,7 +1876,7 @@ function RepoActionButton({
       ) : (
         <>
           {primaryIcon}
-          <span className="ml-1">{primaryLabel}</span>
+          <span className="ml-1 truncate">{primaryLabel}</span>
         </>
       )}
     </Button>
@@ -1795,7 +1885,8 @@ function RepoActionButton({
   // Show primary action with dropdown for additional actions
   return (
     <DropdownMenu>
-      <div className="flex">
+      {/* Fills the Actions column, so every row's buttons share their edges. */}
+      <div className="flex w-full">
         {primaryTooltip ? (
           <TooltipProvider>
             <Tooltip>
@@ -1821,6 +1912,12 @@ function RepoActionButton({
           <DropdownMenuItem onClick={onEditMirrorOptions}>
             <SlidersHorizontal className="h-4 w-4 mr-2" />
             {t("mirrorOptions")}
+          </DropdownMenuItem>
+        )}
+        {onOpenSnapshots && (
+          <DropdownMenuItem onClick={onOpenSnapshots}>
+            <History className="h-4 w-4 mr-2" />
+            {tSnapshots("menuItem")}
           </DropdownMenuItem>
         )}
         <DropdownMenuItem onClick={() => onSkip(true)}>

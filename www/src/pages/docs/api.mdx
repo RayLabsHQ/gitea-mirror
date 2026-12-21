@@ -234,6 +234,27 @@ These calls move existing mirrors to where the current strategy, organization de
 
 `GET /api/placement/run` reports the current or last run of the account since the server started, or `null`: `state` (`checking`, `running` or `done`), and `items` with `id`, `fullName`, `from`, `to`, `status` (`waiting`, `moving`, `moved`, `recorded`, `pending`, `failed` or `skipped`) and `message`. `stoppedBecause` is set when the run stopped early.
 
+### Snapshots
+
+`GET /api/snapshots` lists the snapshots [force-push protection](/docs/force-push-protection/#restoring-a-snapshot) took for the account, newest first. Add `?repositoryId=` for one repository's. Each one has `id`, `createdAt`, `size` in bytes, `owner` and `name` (where the mirror was), `reason` (`force-push`, `before-sync`, `approval`, or `null` for older snapshots), `branchCount`, `tagCount`, `defaultBranch`, `defaultBranchChoices` (the branches to pick from when `defaultBranch` is `null`), `readable`, `repository` (`id`, `fullName`, `location`) when it still exists, and `removed` when it is no longer in Gitea Mirror. `destination` next to the list is the server a restore goes to. With a GitHub or GitLab destination the answer is `{ "supported": false, "snapshots": [] }`.
+
+`POST /api/snapshots/restore` restores one into a new private repository:
+
+```json
+{ "snapshotId": "github-mirrors/hello-world/2026-12-18T14-02-00-000Z.bundle", "owner": "github-mirrors", "name": "hello-world-restored" }
+```
+
+Add `defaultBranch` when the snapshot's `defaultBranch` is `null`. The checks run first and the restore then runs in the background: the answer is `202` with `jobId`, the Activity Log entry that follows it, and `url`, the new repository's address. The entry ends as `synced` or `failed`.
+
+| Status | Meaning |
+| --- | --- |
+| `202` | Started. |
+| `400` | Bad owner or name, an owner that is neither the token's account nor an organization (`owner-not-found`), a branch the snapshot doesn't have, a GitHub or GitLab destination (`unsupported`), or `default-branch-needed` with `choices`. |
+| `404` | No such snapshot for this account. |
+| `409` | The repository already exists (`name-taken`). Nothing ran. |
+| `422` | The file is not a git bundle that can be read (`unreadable`), or has no branches (`no-branches`). |
+| `502` | The destination refused the token or a lookup (`destination`). |
+
 ### Storage
 
 `GET /api/storage` returns what the Storage page shows: how much space the account's mirrors take on the destination.
@@ -398,6 +419,8 @@ Every endpoint below takes the key the same way. Ids are the ones the list endpo
 | `GET /api/rate-limit` | GitHub's rate limit as last seen. Add `?refresh=true` to ask GitHub now. |
 | `GET /api/log-level` | The level the server log is written at (`level`), the one picked in the app or `null` (`chosen`), and what `LOG_LEVEL` asked for (`startup`). |
 | `POST /api/log-level` | Body: `{ "level": "debug" }`, or `info`, `warn`, `error`, or `null` to go back to `LOG_LEVEL`. Applies to the whole server until it restarts, see [Logs](/docs/deployment/#logs). |
+| `GET /api/snapshots` | Force-push protection's snapshots, see [above](#snapshots). |
+| `POST /api/snapshots/restore` | Body: `snapshotId`, `owner`, `name`, `defaultBranch`. Restores one into a new repository, see [above](#snapshots). |
 | `GET /api/storage` | Sizes, see [above](#storage). |
 | `POST /api/storage/refresh` | Starts Refresh sizes. |
 | `POST /api/cleanup/trigger` | Runs repository cleanup now. `GET` returns its settings and run times. |

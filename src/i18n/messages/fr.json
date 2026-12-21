@@ -1524,7 +1524,10 @@
       "imported": "Importé",
       "warning": "Avertissement de configuration",
       "mirroringStarted": "Mise en miroir démarrée",
-      "syncingStarted": "Synchronisation démarrée"
+      "syncingStarted": "Synchronisation démarrée",
+      "restoring": "Restauration en cours",
+      "restored": "Restauration terminée",
+      "restoreFailed": "Échec de la restauration"
     },
     "statusShort": {
       "synced": "Synchronisé",
@@ -2000,5 +2003,40 @@
       "allBut": "Tous sauf {status}",
       "someStatuses": "{count, plural, one {# statut} other {# statuts}}"
     }
+  },
+  "snapshots": {
+    "menuItem": "Instantanés",
+    "moreActions": "Plus d’actions",
+    "browse": "Voir les instantanés",
+    "titleFor": "Instantanés de {name}",
+    "titleAll": "Instantanés",
+    "descriptionFor": "Copies de ce miroir prises avant une synchronisation. En restaurer une crée un nouveau dépôt et ne touche pas au miroir.",
+    "descriptionAll": "Tous les instantanés de vos miroirs, y compris ceux de dépôts qui ne sont plus dans gitea-mirror. En restaurer un crée un nouveau dépôt et ne touche pas aux miroirs.",
+    "emptyFor": "Aucun instantané de ce dépôt pour l’instant.",
+    "emptyAll": "Aucun instantané pour l’instant.",
+    "emptyHelp": "La protection contre les mises à jour destructives les prend avant une synchronisation. Son mode se règle sur la page Configuration, sous Automatisation.",
+    "unsupported": "Les instantanés ne sont pris que pour les destinations Gitea et Forgejo.",
+    "removed": "N’est plus dans gitea-mirror",
+    "branches": "{count, plural, one {# branche} other {# branches}}",
+    "tags": "{count, plural, one {# tag} other {# tags}}",
+    "unreadable": "Illisible comme bundle git",
+    "reason": {
+      "force-push": "Avant un force-push",
+      "before-sync": "Avant une synchronisation",
+      "approval": "Avant une synchronisation approuvée"
+    },
+    "restore": "Restaurer",
+    "restoreTitle": "Restaurer dans un nouveau dépôt",
+    "restoreDescription": "L’instantané de {location} pris le {date}.",
+    "owner": "Propriétaire",
+    "name": "Nom du dépôt",
+    "defaultBranch": "Branche par défaut",
+    "pickBranch": "Choisir une branche",
+    "pickBranchHelp": "Cet instantané n’indique pas quelle branche était celle par défaut.",
+    "restoreNote": "Le nouveau dépôt sur {host} est privé, Actions y est désactivé et il ne se synchronise pas. Les instantanés ne contiennent que les branches et les tags : ni fichiers LFS, ni tickets, ni versions.",
+    "restoreAction": "Restaurer",
+    "started": "Restauration dans {location}",
+    "startedHelp": "Elle se fait en arrière-plan. Le journal d’activité indique quand elle est terminée.",
+    "openActivity": "Journal d’activité"
   }
 }

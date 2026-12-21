@@ -37,7 +37,10 @@ type StatusLabelKey =
   | 'imported'
   | 'warning'
   | 'mirroringStarted'
-  | 'syncingStarted';
+  | 'syncingStarted'
+  | 'restoring'
+  | 'restored'
+  | 'restoreFailed';
 
 type StatusShortKey =
   | 'synced'
@@ -145,9 +148,16 @@ const STARTED_LABEL: Record<string, StatusLabelKey> = {
 export function presentationFor(activity: {
   status: string;
   inProgress?: boolean | null;
+  jobType?: string | null;
 }) {
   const base: typeof FALLBACK_PRESENTATION =
     STATUS_PRESENTATION[activity.status] ?? FALLBACK_PRESENTATION;
+  // A snapshot restore (#810) reuses the sync statuses but says what it is.
+  if (activity.jobType === 'restore') {
+    const labelKey: StatusLabelKey =
+      activity.status === 'failed' ? 'restoreFailed' : activity.inProgress ? 'restoring' : 'restored';
+    return { ...base, labelKey, spin: Boolean(base.spin && activity.inProgress) };
+  }
   if (base.spin && !activity.inProgress) {
     return {
       ...base,
@@ -257,13 +267,26 @@ function RowBody({
 
       {isExpanded && activity.details && (
         <pre className='mx-4 mb-3 max-h-64 overflow-auto whitespace-pre-wrap rounded-md bg-muted p-3 text-xs'>
-          {activity.details}
+          {withLinks(activity.details)}
         </pre>
       )}
     </>
   );
 }
 
+
+/** Text with its web addresses as links, like the repository a restore made (#810). */
+function withLinks(text: string) {
+  return text.split(/(https?:\/\/[^\s<>"']*[\w/])/g).map((part, index) =>
+    index % 2 === 1 ? (
+      <a key={index} href={part} target='_blank' rel='noopener noreferrer' className='underline underline-offset-2'>
+        {part}
+      </a>
+    ) : (
+      part
+    )
+  );
+}
 
 /** Rows from the end of the list at which the next page is asked for. */
 const LOAD_MORE_THRESHOLD = 20;

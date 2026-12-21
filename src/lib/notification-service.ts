@@ -190,6 +190,7 @@ export async function triggerJobNotification({
   organizationName,
   message,
   details,
+  title,
 }: {
   userId: string;
   status: string;
@@ -197,6 +198,8 @@ export async function triggerJobNotification({
   organizationName?: string | null;
   message?: string;
   details?: string;
+  /** For a job that is not a mirror or a sync. */
+  title?: string;
 }): Promise<void> {
   try {
     // Only trigger for terminal statuses
@@ -230,9 +233,7 @@ export async function triggerJobNotification({
     const eventType: NotificationEvent["type"] = isError ? "sync_error" : "sync_success";
 
     const event: NotificationEvent = {
-      title: isError
-        ? `Mirror Failed: ${repoLabel}`
-        : `Mirror Success: ${repoLabel}`,
+      title: title ?? (isError ? `Mirror Failed: ${repoLabel}` : `Mirror Success: ${repoLabel}`),
       message: [
         message || `Repository ${repoLabel} ${isError ? "failed to mirror" : "mirrored successfully"}`,
         details ? `\nDetails: ${details}` : "",

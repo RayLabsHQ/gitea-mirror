@@ -1524,7 +1524,10 @@
       "imported": "Imported",
       "warning": "Configuration warning",
       "mirroringStarted": "Mirroring started",
-      "syncingStarted": "Sync started"
+      "syncingStarted": "Sync started",
+      "restoring": "Restoring",
+      "restored": "Restore finished",
+      "restoreFailed": "Restore failed"
     },
     "statusShort": {
       "synced": "synced",
@@ -2000,5 +2003,40 @@
       "allBut": "All but {status}",
       "someStatuses": "{count} statuses"
     }
+  },
+  "snapshots": {
+    "menuItem": "Snapshots",
+    "moreActions": "More actions",
+    "browse": "Browse snapshots",
+    "titleFor": "Snapshots of {name}",
+    "titleAll": "Snapshots",
+    "descriptionFor": "Copies of this mirror taken before a sync. Restoring one creates a new repository and leaves the mirror alone.",
+    "descriptionAll": "Every snapshot of your mirrors, including repositories no longer in gitea-mirror. Restoring one creates a new repository and leaves the mirrors alone.",
+    "emptyFor": "No snapshots of this repository yet.",
+    "emptyAll": "No snapshots yet.",
+    "emptyHelp": "Destructive Update Protection takes them before a sync. Its mode is set on the Configuration page, under Automation.",
+    "unsupported": "Snapshots are taken only for Gitea and Forgejo destinations.",
+    "removed": "No longer in gitea-mirror",
+    "branches": "{count, plural, one {# branch} other {# branches}}",
+    "tags": "{count, plural, one {# tag} other {# tags}}",
+    "unreadable": "Can't be read as a git bundle",
+    "reason": {
+      "force-push": "Before a force-push",
+      "before-sync": "Before a sync",
+      "approval": "Before an approved sync"
+    },
+    "restore": "Restore",
+    "restoreTitle": "Restore to a new repository",
+    "restoreDescription": "The snapshot of {location} taken {date}.",
+    "owner": "Owner",
+    "name": "Repository name",
+    "defaultBranch": "Default branch",
+    "pickBranch": "Pick a branch",
+    "pickBranchHelp": "This snapshot doesn't record which branch was the default.",
+    "restoreNote": "The new repository on {host} is private, has Actions turned off, and does not sync. Snapshots hold branches and tags only: LFS files, issues and releases are not included.",
+    "restoreAction": "Restore",
+    "started": "Restoring into {location}",
+    "startedHelp": "This runs in the background. The Activity Log shows when it is done.",
+    "openActivity": "Activity Log"
   }
 }

@@ -1126,6 +1126,8 @@ export async function syncGiteaRepoEnhanced({
             repoName,
             cloneUrl,
             force: true, // Strategy already decided to backup; skip legacy gate
+            repository,
+            reason: forcePushDetected ? "force-push" : "before-sync",
           });
 
           await createMirrorJob({

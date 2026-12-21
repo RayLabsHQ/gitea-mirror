@@ -43,6 +43,7 @@ import {
 import { DESTINATION_PROVIDER_LABELS, isPushDestinationKind } from "@/lib/destination-kinds";
 import { GitHubMirrorSettings } from "./GitHubMirrorSettings";
 import { HostLockNotice } from "./HostLockNotice";
+import { BrowseSnapshotsButton } from "@/components/snapshots/SnapshotsDialog";
 import { useSourceProviderCopy } from "./SourcesCard";
 import {
   SettingsCard,
@@ -479,16 +480,25 @@ export function GitHubConfigForm({
         title={t("protectionTitle")}
         footer={
           // What the selected mode means for snapshots, including that
-          // approving a held sync takes one.
-          <StatusFooterItem
-            icon={backupStrategy === "disabled" ? ShieldAlert : ShieldCheck}
-            label={
-              (
-                backupStrategies.find((opt) => opt.value === backupStrategy) ??
-                backupStrategies.find((opt) => opt.value === "on-force-push")!
-              ).footer
-            }
-          />
+          // approving a held sync takes one. Snapshots taken before the mode
+          // was turned off stay browsable (#810). On narrow screens the
+          // status line gets its own row above the button.
+          <div className="flex w-full min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+            <StatusFooterItem
+              icon={backupStrategy === "disabled" ? ShieldAlert : ShieldCheck}
+              label={
+                (
+                  backupStrategies.find((opt) => opt.value === backupStrategy) ??
+                  backupStrategies.find((opt) => opt.value === "on-force-push")!
+                ).footer
+              }
+            />
+            {!isPushDestinationKind(giteaConfig.provider ?? "gitea") && (
+              <div className="flex shrink-0 justify-end">
+                <BrowseSnapshotsButton />
+              </div>
+            )}
+          </div>
         }
       >
         <CardSection>

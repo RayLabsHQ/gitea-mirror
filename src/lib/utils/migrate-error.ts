@@ -7,7 +7,8 @@
  * messages on purpose, which left the user with a bare "HTTP 422:
  * Unprocessable Entity" and nothing to act on (#511).
  *
- * This is the one call where the sentence is put back. It stays narrow: only a
+ * Creating a mirror and restoring a snapshot (#810) are the calls where the
+ * sentence is put back. It stays narrow: only a
  * 4xx, only the `message` string of a JSON body, one line, capped, with any
  * credentials in a URL removed.
  */

@@ -36,7 +36,7 @@ export async function createMirrorJob({
   details?: string;
   message: string;
   status: ActivityStatus;
-  jobType?: "mirror" | "sync";
+  jobType?: "mirror" | "sync" | "restore";
   batchId?: string;
   totalItems?: number;
   itemIds?: string[];
@@ -326,6 +326,24 @@ export async function findInterruptedJobs(
  */
 export async function resumeInterruptedJob(job: any) {
   try {
+    // A snapshot restore never resumes (#810): it may have created half a
+    // repository, and pushing into one that exists is what it refuses to do.
+    if (job.jobType === "restore") {
+      console.warn(
+        `A snapshot restore was stopped by a restart and is marked failed (${job.message}). Check that repository on the destination: if it is incomplete, delete it and restore again.`
+      );
+      await updateMirrorJobProgress({
+        jobId: job.id,
+        status: "failed",
+        // Keeps where it was going: several can stop at once.
+        message: `${job.message}: stopped by a restart`,
+        details: `${job.details ? `${job.details} ` : ""}The app restarted before this restore finished. Check the repository on the destination: if it is incomplete, delete it and restore again.`,
+        inProgress: false,
+        isCompleted: true,
+      });
+      return null;
+    }
+
     console.log(`Resuming interrupted job: ${job.id}`);
 
     // Skip if job doesn't have the necessary data to resume

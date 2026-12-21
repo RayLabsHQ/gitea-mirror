@@ -504,7 +504,7 @@ export const mirrorJobSchema = z.object({
     .default("imported"),
   message: z.string(),
   timestamp: z.coerce.date(),
-  jobType: z.enum(["mirror", "sync", "cleanup", "import"]).default("mirror"),
+  jobType: z.enum(["mirror", "sync", "cleanup", "import", "restore"]).default("mirror"),
   batchId: z.string().optional().nullable(),
   totalItems: z.number().optional().nullable(),
   completedItems: z.number().nullable().default(0),
