@@ -490,37 +490,45 @@ export function AutomationSettings({
             <>
               <CardSection>
                 <SectionTitle>{t("dataRetention")}</SectionTitle>
-                <div className="flex items-center gap-3">
-                  <Select
-                    value={cleanupConfig.retentionDays.toString()}
-                    onValueChange={(value) =>
-                      onCleanupChange({
-                        ...cleanupConfig,
-                        retentionDays: parseInt(value, 10),
-                      })
-                    }
-                  >
-                    <SelectTrigger id="retention-period" className="w-40">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {retentionPeriods.map((option) => (
-                        <SelectItem
-                          key={option.value}
-                          value={option.value.toString()}
-                        >
-                          {t("retentionPeriod", { unit: option.unit, count: option.count })}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <p className="text-xs text-muted-foreground">
-                    {t("cleanupRuns", { unit: cleanupRuns.unit, count: cleanupRuns.count })}
-                  </p>
+                {/* The period and how often it is applied, then what it does,
+                    after a line where both fit next to each other. */}
+                <div className="@container">
+                  <div className="flex flex-col gap-3 @min-[24rem]:flex-row @min-[24rem]:gap-5">
+                    <div className="w-44 shrink-0 space-y-2">
+                      <Select
+                        value={cleanupConfig.retentionDays.toString()}
+                        onValueChange={(value) =>
+                          onCleanupChange({
+                            ...cleanupConfig,
+                            retentionDays: parseInt(value, 10),
+                          })
+                        }
+                      >
+                        <SelectTrigger id="retention-period" className="w-full">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {retentionPeriods.map((option) => (
+                            <SelectItem
+                              key={option.value}
+                              value={option.value.toString()}
+                            >
+                              {t("retentionPeriod", { unit: option.unit, count: option.count })}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <p className="text-xs text-muted-foreground">
+                        {t("cleanupRuns", { unit: cleanupRuns.unit, count: cleanupRuns.count })}
+                      </p>
+                    </div>
+                    <div className="flex min-w-0 flex-1 items-center @min-[24rem]:border-l @min-[24rem]:pl-5">
+                      <p className="text-[13px] leading-relaxed text-muted-foreground">
+                        {t("retentionHelp")}
+                      </p>
+                    </div>
+                  </div>
                 </div>
-                <p className="max-w-md text-[13px] leading-relaxed text-muted-foreground">
-                  {t("retentionHelp")}
-                </p>
               </CardSection>
               {/* Sits at the bottom of the card, above the footer, like the rows on
                   the syncing card next to it. */}

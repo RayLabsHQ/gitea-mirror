@@ -1246,7 +1246,7 @@
       "maintenanceOffHint": "Activez la maintenance pour supprimer l’ancienne activité",
       "dataRetention": "Conservation des données",
       "cleanupRuns": "{unit, select, daily {Le nettoyage des journaux s’exécute tous les jours} weekly {Le nettoyage des journaux s’exécute toutes les semaines} days {{count, plural, one {Le nettoyage des journaux s’exécute tous les jours} other {Le nettoyage des journaux s’exécute tous les # jours}}} other {{count, plural, one {Le nettoyage des journaux s’exécute toutes les heures} other {Le nettoyage des journaux s’exécute toutes les # heures}}}}",
-      "retentionHelp": "Les journaux d’activité et les événements plus anciens que la durée de conservation sont supprimés. La fréquence d’exécution s’adapte à la durée choisie. Les dépôts ne sont pas concernés ici, voir Nettoyage des dépôts ci-dessous.",
+      "retentionHelp": "Les journaux d’activité et les événements plus anciens sont supprimés. Vos dépôts ne sont pas concernés.",
       "repositoryCleanup": "Nettoyage des dépôts",
       "whenSourceGone": "Quand le dépôt source a disparu",
       "deleteOnDestination": "Supprimer aussi de la destination",

@@ -1246,7 +1246,7 @@
       "maintenanceOffHint": "Activa el mantenimiento para eliminar la actividad antigua",
       "dataRetention": "Retención de datos",
       "cleanupRuns": "{unit, select, daily {La limpieza de registros se ejecuta a diario} weekly {La limpieza de registros se ejecuta cada semana} days {{count, plural, one {La limpieza de registros se ejecuta a diario} other {La limpieza de registros se ejecuta cada # días}}} other {{count, plural, one {La limpieza de registros se ejecuta cada hora} other {La limpieza de registros se ejecuta cada # horas}}}}",
-      "retentionHelp": "Se eliminan los registros de actividad y los eventos más antiguos que el periodo de retención. La frecuencia de ejecución se adapta al periodo que elijas. Aquí no se tocan los repositorios, consulta Limpieza de repositorios más abajo.",
+      "retentionHelp": "Se eliminan los registros de actividad y los eventos más antiguos. Tus repositorios no se tocan.",
       "repositoryCleanup": "Limpieza de repositorios",
       "whenSourceGone": "Cuando el repositorio de origen ya no existe",
       "deleteOnDestination": "Eliminar también del destino",

@@ -1246,7 +1246,7 @@
       "maintenanceOffHint": "Enable maintenance to remove old activity",
       "dataRetention": "Data retention",
       "cleanupRuns": "{unit, select, daily {Log cleanup runs daily} weekly {Log cleanup runs weekly} days {{count, plural, one {Log cleanup runs every day} other {Log cleanup runs every # days}}} other {{count, plural, one {Log cleanup runs every hour} other {Log cleanup runs every # hours}}}}",
-      "retentionHelp": "Activity logs and events older than the retention period are removed. How often this runs adapts to the period you pick. Repositories are not touched here, see Repository Cleanup below.",
+      "retentionHelp": "Activity logs and events older than this are removed. Your repositories are not touched.",
       "repositoryCleanup": "Repository Cleanup",
       "whenSourceGone": "When the source repository is gone",
       "deleteOnDestination": "Delete from the destination too",

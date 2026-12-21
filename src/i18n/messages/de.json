@@ -1246,7 +1246,7 @@
       "maintenanceOffHint": "Aktiviere die Wartung, um alte Aktivitäten zu entfernen",
       "dataRetention": "Aufbewahrung",
       "cleanupRuns": "{unit, select, daily {Die Protokollbereinigung läuft täglich} weekly {Die Protokollbereinigung läuft wöchentlich} days {{count, plural, one {Die Protokollbereinigung läuft täglich} other {Die Protokollbereinigung läuft alle # Tage}}} other {{count, plural, one {Die Protokollbereinigung läuft stündlich} other {Die Protokollbereinigung läuft alle # Stunden}}}}",
-      "retentionHelp": "Aktivitätsprotokolle und Ereignisse, die älter als die Aufbewahrungsdauer sind, werden entfernt. Wie oft das läuft, richtet sich nach der gewählten Dauer. Repositories werden hier nicht angefasst, siehe Repository-Bereinigung unten.",
+      "retentionHelp": "Aktivitätsprotokolle und Ereignisse, die älter sind, werden entfernt. Deine Repositories bleiben unberührt.",
       "repositoryCleanup": "Repository-Bereinigung",
       "whenSourceGone": "Wenn das Quell-Repository verschwunden ist",
       "deleteOnDestination": "Auch aus dem Ziel löschen",

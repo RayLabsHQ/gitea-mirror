@@ -1246,7 +1246,7 @@
       "maintenanceOffHint": "启用维护以删除旧的活动记录",
       "dataRetention": "数据保留",
       "cleanupRuns": "{unit, select, daily {日志清理每天运行一次} weekly {日志清理每周运行一次} days {{count, plural, =1 {日志清理每天运行一次} other {日志清理每 # 天运行一次}}} other {{count, plural, =1 {日志清理每小时运行一次} other {日志清理每 # 小时运行一次}}}}",
-      "retentionHelp": "早于保留期限的活动日志和事件会被删除，运行频率会随所选期限自动调整。这里不会处理仓库，请参见下方的“仓库清理策略”。",
+      "retentionHelp": "更早的活动日志和事件会被删除，不会影响您的仓库。",
       "repositoryCleanup": "仓库清理策略",
       "whenSourceGone": "源仓库不存在时",
       "deleteOnDestination": "同时从目标平台删除",
