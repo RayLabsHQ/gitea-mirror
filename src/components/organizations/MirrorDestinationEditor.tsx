@@ -44,11 +44,6 @@ interface MirrorDestinationEditorProps {
   destinationLabel?: string;
   isUpdating?: boolean;
   className?: string;
-  /**
-   * Show only the destination and the edit button. The list view (#428)
-   * already names the organization in its first column.
-   */
-  compact?: boolean;
 }
 
 const MAX_LISTED = 8;
@@ -93,7 +88,6 @@ export function MirrorDestinationEditor({
   destinationLabel = "Gitea",
   isUpdating = false,
   className,
-  compact = false,
 }: MirrorDestinationEditorProps) {
   const t = useTranslations("organizations.destinationEditor");
   const tOrg = useTranslations("organizations");
@@ -199,26 +193,9 @@ export function MirrorDestinationEditor({
   const targetLabel = pendingDestination ?? (targetOwners.length === 1 ? targetOwners[0] : t("theirDefaultOwner"));
 
   return (
-    <div className={cn("flex items-center gap-2 w-full", className)}>
-      <div className={cn(
-        "flex items-center gap-1.5 text-muted-foreground min-w-0 flex-1",
-        compact ? "text-sm" : "text-xs"
-      )}>
-        {!compact && (
-          <>
-            <Building2 className="h-3 w-3 flex-shrink-0" />
-            <span className="font-medium truncate">{organizationName}</span>
-            <ArrowRight className="h-3 w-3 flex-shrink-0" />
-          </>
-        )}
-        <span
-          className={cn(
-            "font-medium truncate",
-            compact && "text-foreground",
-            hasOverride && "text-orange-600 dark:text-orange-400"
-          )}
-          title={effectiveDestination}
-        >
+    <div className={cn("group flex items-center gap-1", className)}>
+      <div className="flex min-w-0 items-center gap-1.5 text-sm">
+        <span className={cn("truncate", hasOverride && "text-orange-600 dark:text-orange-400")} title={effectiveDestination}>
           {effectiveDestination}
         </span>
         {hasOverride && (
@@ -233,11 +210,11 @@ export function MirrorDestinationEditor({
           <Button
             size="sm"
             variant="ghost"
-            className="h-10 w-10 sm:h-6 sm:w-6 p-0 opacity-60 hover:opacity-100"
+            className="-my-1 h-7 w-7 shrink-0 p-0 opacity-0 group-hover:opacity-60 hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-60 max-lg:opacity-60 data-[state=open]:opacity-100 lg:h-6 lg:w-6"
             title={t("editTitle")}
             disabled={isUpdating || isLoading}
           >
-            <Edit3 className="h-5 w-5 sm:h-3 sm:w-3" />
+            <Edit3 className="h-3 w-3" />
           </Button>
         </PopoverTrigger>
         <PopoverContent className="w-80" align="end">

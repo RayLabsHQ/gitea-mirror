@@ -8,8 +8,6 @@ import {
   createFilteredRowModel,
   createSortedRowModel,
   filterFn_equalsString,
-  filterFn_includesString,
-  globalFilteringFeature,
   rowSortingFeature,
   tableFeatures,
   useTable,
@@ -19,9 +17,8 @@ import {
   type SortingState,
 } from "@tanstack/react-table";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ArrowDown, ArrowUp, ChevronsUpDown, Container, FlipHorizontal, GitFork, History, MoreVertical, RefreshCw, RotateCcw, Star, Lock, Ban, Check, ChevronDown, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronsUpDown, Container, FlipHorizontal, GitFork, History, Lock, RefreshCw, RotateCcw, Star, Ban, Check, SlidersHorizontal, Trash2, X } from "lucide-react";
 import type { MirrorOverrides, Repository } from "@/lib/db/schema";
-import { Button } from "@/components/ui/button";
 import { cn, formatLastSyncTime } from "@/lib/utils";
 import { repositoryDestinationLink } from "@/lib/gitea-url";
 import type { FilterParams } from "@/types/filter";
@@ -38,8 +35,12 @@ import {
 } from "@/components/ui/tooltip";
 import { toast } from "sonner";
 import { InlineDestinationEditor, type DestinationUpdateOptions } from "./InlineDestinationEditor";
-import { DestinationCombobox } from "./RepositoryComboboxes";
-import { StatusFilter, useStatusLabel } from "./StatusFilter";
+import { useStatusLabel } from "./StatusFilter";
+import { MirrorNewButton } from "@/components/list/ListToolbar";
+import { PhoneRowDetails } from "@/components/list/PhoneRowDetails";
+import { RowActions, linkIconClass } from "@/components/list/RowActions";
+import { actionsColumnWidth, statusColumnWidth } from "@/components/list/column-widths";
+import { BulkActionBar, QueueButton, RepositoryToolbar, type BulkAction } from "./RepositoryToolbar";
 import {
   QUEUED_STATUS,
   REPOSITORY_FILTER_STATUSES,
@@ -49,6 +50,7 @@ import {
   matchesStatusFilter,
   parseStatusFilter,
 } from "@/lib/repository-status-filter";
+import { fuzzySearch } from "@/lib/fuzzy-search";
 import { MarqueeText, MarqueeTrigger } from "@/components/ui/marquee-text";
 import { MirrorOverridesDialog } from "@/components/config/MirrorOverridesDialog";
 import { SnapshotsDialog } from "@/components/snapshots/SnapshotsDialog";
@@ -68,45 +70,14 @@ import {
   normalizeReleaseType,
   type MirrorOverrideKey,
 } from "@/lib/utils/mirror-overrides";
-import { Card, CardContent } from "@/components/ui/card";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
 import { statusBadgeClass } from "@/components/repositories/status-badge";
 import { withBase } from "@/lib/base-path";
 import { normalizeContainerImageLimit, normalizeContainerImageTags } from "@/lib/utils/container-image-settings";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
-  DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-
-/** Sort orders; each label is repositories.filter.sort.<labelKey>. */
-export const REPOSITORY_SORT_OPTIONS = [
-  { value: "imported-desc", labelKey: "importedDesc" },
-  { value: "imported-asc", labelKey: "importedAsc" },
-  { value: "updated-desc", labelKey: "updatedDesc" },
-  { value: "updated-asc", labelKey: "updatedAsc" },
-  { value: "mirrored-desc", labelKey: "mirroredDesc" },
-  { value: "mirrored-asc", labelKey: "mirroredAsc" },
-  { value: "name-asc", labelKey: "nameAsc" },
-  { value: "name-desc", labelKey: "nameDesc" },
-  { value: "owner-asc", labelKey: "ownerAsc" },
-  { value: "owner-desc", labelKey: "ownerDesc" },
-  { value: "organization-asc", labelKey: "organizationAsc" },
-  { value: "organization-desc", labelKey: "organizationDesc" },
-  { value: "status-asc", labelKey: "statusAsc" },
-  { value: "status-desc", labelKey: "statusDesc" },
-  { value: "source-asc", labelKey: "sourceAsc" },
-  { value: "source-desc", labelKey: "sourceDesc" },
-] as const;
 
 /**
  * What each sort orders by: the table column, and whether the first click
@@ -137,11 +108,10 @@ function parseSort(sort: string | undefined): { field: SortField; desc: boolean 
 // The table only filters and sorts the list; the rows are drawn by hand.
 const features = tableFeatures({
   columnFilteringFeature,
-  globalFilteringFeature,
   rowSortingFeature,
   filteredRowModel: createFilteredRowModel(),
   sortedRowModel: createSortedRowModel(),
-  filterFns: { equalsString: filterFn_equalsString, includesString: filterFn_includesString },
+  filterFns: { equalsString: filterFn_equalsString },
 });
 
 /** Text sorts ignore case and read numbers as numbers, so repo2 comes before repo10. */
@@ -172,6 +142,13 @@ interface RepositoryTableProps {
   destinationOwners?: Record<string, string>;
   /** The values of `destinationOwners`, sorted, for the destination filter. */
   destinationOptions?: string[];
+  ownerOptions?: string[];
+  /** What can be done with the selected repositories. */
+  bulkActions: BulkAction[];
+  /** Whether Mirror new takes this repository. */
+  isNew: (repository: Repository) => boolean;
+  onMirrorNew: (repositoryIds: string[]) => void;
+  onAdd: () => void;
   isLoading: boolean;
   filter: FilterParams;
   setFilter: (filter: FilterParams) => void;
@@ -216,6 +193,11 @@ export default function RepositoryTable({
   organizationDestinations,
   destinationOwners,
   destinationOptions = [],
+  ownerOptions = [],
+  bulkActions,
+  isNew,
+  onMirrorNew,
+  onAdd,
   isLoading,
   filter,
   setFilter,
@@ -233,10 +215,9 @@ export default function RepositoryTable({
   queuedIds = NO_QUEUE,
 }: RepositoryTableProps) {
   const t = useTranslations("repositories.table");
-  const tFilter = useTranslations("repositories.filter");
   const tActions = useTranslations("repositories.actions");
+  const tToolbar = useTranslations("repositories.toolbar");
   const tCommon = useTranslations("common");
-  const tSnapshots = useTranslations("snapshots");
   const statusLabel = useStatusLabel();
   const lastSelectedIndexRef = useRef<number | null>(null);
   const { giteaConfig, advancedOptions, mirrorOptions } = useGiteaConfig();
@@ -486,7 +467,6 @@ export default function RepositoryTable({
         id: "name",
         accessorFn: (row) => row.name,
         sortFn: sortText,
-        enableGlobalFilter: false,
         enableColumnFilter: false,
       },
       {
@@ -506,7 +486,6 @@ export default function RepositoryTable({
           row.id ? destinationOwners?.[row.id] ?? "" : "",
         filterFn: "equalsString",
         sortFn: sortText,
-        enableGlobalFilter: false,
       },
       {
         id: "status",
@@ -523,24 +502,20 @@ export default function RepositoryTable({
         accessorFn: (row) =>
           mirrorOverridesKind(row.mirrorOverrides) === "custom" ? "overridden" : "default",
         filterFn: "equalsString",
-        enableGlobalFilter: false,
       },
       {
         id: "importedAt",
         accessorFn: (row) => getTimestamp(row.importedAt),
-        enableGlobalFilter: false,
         enableColumnFilter: false,
       },
       {
         id: "updatedAt",
         accessorFn: (row) => getTimestamp(row.updatedAt),
-        enableGlobalFilter: false,
         enableColumnFilter: false,
       },
       {
         id: "lastMirrored",
         accessorFn: (row) => getTimestamp(row.lastMirrored),
-        enableGlobalFilter: false,
         enableColumnFilter: false,
       },
       {
@@ -549,19 +524,19 @@ export default function RepositoryTable({
         id: "source",
         accessorFn: (row) => sourceHost(row),
         sortFn: sortText,
-        enableGlobalFilter: false,
         enableColumnFilter: false,
       },
     ],
     [destinationOwners, queuedIds]
   );
 
+  const search = useMemo(() => fuzzySearch(repositories, filter.searchTerm, (repo) => repo.fullName), [repositories, filter.searchTerm]);
+
   const table = useTable({
     features,
-    data: repositories,
+    data: search.rows,
     columns,
     state: {
-      globalFilter: filter.searchTerm ?? "",
       columnFilters,
       sorting,
     },
@@ -597,7 +572,7 @@ export default function RepositoryTable({
   );
   const { listRef: cardListRef, virtualizer: cardVirtualizer } = usePageVirtualizer({
     count: isDesktop ? 0 : visibleRepositories.length,
-    estimateSize: () => 280,
+    estimateSize: () => 81,
     getItemKey: getCardKey,
   });
 
@@ -676,268 +651,63 @@ export default function RepositoryTable({
     onDismissSync,
   };
 
-  // Mobile card layout for repository. A render function rather than a
-  // component declared in here, which React would remount on every render.
-  const renderRepositoryCard = (repo: Repository, index: number) => {
-    const isLoading = repo.id ? loadingRepoIds.has(repo.id) : false;
-    // A queued repository is on its way: its Mirror, Sync or Retry would
-    // only queue it twice (#733).
+  // A row on a phone. A render function rather than a component declared in
+  // here, which React would remount on every render.
+  const renderPhoneRow = (repo: Repository, index: number) => {
     const queued = Boolean(repo.id && queuedIds.has(repo.id));
     const shownStatus = displayStatus(repo.status, queued);
-    const isSelected = repo.id ? selectedRepoIds.has(repo.id) : false;
-    const destinationLink = getDestinationLink(repo);
-
     return (
-      <Card>
-        <CardContent className="p-4">
-          <div className="flex flex-col gap-3">
-            {/* Header: checkbox, name, Custom badge and menu share one
-                vertically centered row, so the name sits at the same height
-                whether or not the badge is present. Secondary badges get
-                their own row below, indented to the name. */}
-            <div className="space-y-1.5">
-              <div className="flex items-center gap-3">
-                <div
-                  className="flex shrink-0 items-center"
-                  onClickCapture={(e) => {
-                    if (e.shiftKey && repo.id) {
-                      e.stopPropagation();
-                      handleShiftRangeSelect(index);
-                    }
-                  }}
-                >
-                  <Checkbox
-                    checked={isSelected}
-                    onCheckedChange={(checked) => repo.id && handleSelectRepo(repo.id, checked as boolean, index)}
-                    className="h-5 w-5"
-                    aria-label={t("selectRepo", { name: repo.name })}
-                  />
-                </div>
-                <h3 className="min-w-0 flex-1 truncate text-base font-medium">{repo.name}</h3>
-                <MirrorOptionsBadge overrides={repo.mirrorOverrides} variant="card" />
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" disabled={isLoading}>
-                      <MoreVertical className="h-4 w-4" />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem onClick={() => setOverridesTarget(repo)}>
-                      <SlidersHorizontal className="h-4 w-4 mr-2" />
-                      {t("mirrorOptions")}
-                    </DropdownMenuItem>
-                    {snapshotsFor(repo) && (
-                      <DropdownMenuItem onClick={() => setSnapshotsTarget(repo)}>
-                        <History className="h-4 w-4 mr-2" />
-                        {tSnapshots("menuItem")}
-                      </DropdownMenuItem>
-                    )}
-                  </DropdownMenuContent>
-                </DropdownMenu>
+      <div className="flex items-start gap-3 border-b py-3 pl-3 pr-1">
+        <div
+          className="flex h-6 shrink-0 items-center"
+          onClickCapture={(e) => {
+            if (e.shiftKey && repo.id) {
+              e.stopPropagation();
+              handleShiftRangeSelect(index);
+            }
+          }}
+        >
+          <Checkbox
+            checked={repo.id ? selectedRepoIds.has(repo.id) : false}
+            onCheckedChange={(checked) => repo.id && handleSelectRepo(repo.id, checked as boolean, index)}
+            className="h-5 w-5"
+            aria-label={t("selectRepo", { name: repo.name })}
+          />
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-start">
+            <div className="min-w-0 flex-1">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <h3 className="truncate font-medium">{repo.name}</h3>
+                <RepositoryMarks repo={repo} />
               </div>
-              {(repo.isPrivate || repo.isForked || repo.isStarred) && (
-                <div className="flex flex-wrap items-center gap-2 pl-8">
-                  {repo.isPrivate && <Badge variant="secondary" className="text-xs h-5"><Lock className="h-3 w-3 mr-1" />{tCommon("private")}</Badge>}
-                  {repo.isForked && <Badge variant="secondary" className="text-xs h-5"><GitFork className="h-3 w-3 mr-1" />{tCommon("fork")}</Badge>}
-                  {repo.isStarred && <Badge variant="secondary" className="text-xs h-5"><Star className="h-3 w-3 mr-1" />{tCommon("starred")}</Badge>}
-                </div>
-              )}
+              <p className="truncate text-xs text-muted-foreground">{repo.fullName}</p>
             </div>
-
-            {/* Details: owner/org/destination on the left, status and last
-                sync stacked on the right so the row's width is used. */}
-            <div className="flex items-start justify-between gap-3">
-              <div className="min-w-0 flex-1 space-y-1 text-sm text-muted-foreground">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{t("cardOwner")}</span>
-                  <span className="truncate">{repo.owner}</span>
-                </div>
-                {repo.organization && (
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{t("cardOrg")}</span>
-                    <span className="truncate">{repo.organization}</span>
-                  </div>
-                )}
-                {repo.destinationOrg && (
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-medium uppercase tracking-wider text-muted-foreground">{t("cardDest")}</span>
-                    <span className="truncate">{repo.destinationOrg}</span>
-                  </div>
-                )}
-              </div>
-              <div className="flex shrink-0 flex-col items-end gap-1">
-                <Badge className={statusBadgeClass(shownStatus)} variant="secondary">
-                  {statusLabel(shownStatus)}
-                </Badge>
-                <span className="text-xs text-muted-foreground">
-                  {formatLastSyncTime(repo.lastMirrored ?? null)}
-                </span>
-              </div>
-            </div>
-
-            {/* Actions */}
-            <div className="flex flex-col gap-2">
-              {/* Primary action button */}
-              {(repo.status === "imported" || repo.status === "failed") && (
-                <Button
-                  size="default"
-                  variant="default"
-                  onClick={() => repo.id && onMirror({ repoId: repo.id })}
-                  disabled={isLoading || queued}
-                  className="w-full h-10"
-                >
-                  {isLoading ? (
-                    <>
-                      <FlipHorizontal className="h-4 w-4 mr-2 animate-spin" />
-                      {t("mirroring")}
-                    </>
-                  ) : (
-                    <>
-                      <FlipHorizontal className="h-4 w-4 mr-2" />
-                      {t("mirrorRepository")}
-                    </>
-                  )}
-                </Button>
-              )}
-              {(repo.status === "mirrored" || repo.status === "synced") && (
-                <Button
-                  size="default"
-                  variant="outline"
-                  onClick={() => repo.id && onSync({ repoId: repo.id })}
-                  disabled={isLoading || queued}
-                  className="w-full h-10"
-                >
-                  {isLoading ? (
-                    <>
-                      <RefreshCw className="h-4 w-4 mr-2 animate-spin" />
-                      {t("syncing")}
-                    </>
-                  ) : (
-                    <>
-                      <RefreshCw className="h-4 w-4 mr-2" />
-                      {t("syncRepository")}
-                    </>
-                  )}
-                </Button>
-              )}
-              {repo.status === "failed" && (
-                <Button
-                  size="default"
-                  variant="destructive"
-                  onClick={() => repo.id && onRetry({ repoId: repo.id })}
-                  disabled={isLoading || queued}
-                  className="w-full h-10"
-                >
-                  {isLoading ? (
-                    <>
-                      <RotateCcw className="h-4 w-4 mr-2 animate-spin" />
-                      {t("retrying")}
-                    </>
-                  ) : (
-                    <>
-                      <RotateCcw className="h-4 w-4 mr-2" />
-                      {t("retryMirror")}
-                    </>
-                  )}
-                </Button>
-              )}
-              {repo.status === "pending-approval" && (
-                <div className="flex gap-2 w-full">
-                  <Button
-                    size="default"
-                    variant="default"
-                    onClick={() => repo.id && onApproveSync?.({ repoId: repo.id })}
-                    disabled={isLoading}
-                    className="flex-1 h-10"
-                  >
-                    {isLoading ? (
-                      <>
-                        <Check className="h-4 w-4 mr-2 animate-spin" />
-                        {t("approving")}
-                      </>
-                    ) : (
-                      <>
-                        <Check className="h-4 w-4 mr-2" />
-                        {t("approveSync")}
-                      </>
-                    )}
-                  </Button>
-                  <Button
-                    size="default"
-                    variant="outline"
-                    onClick={() => repo.id && onDismissSync?.({ repoId: repo.id })}
-                    disabled={isLoading}
-                    className="flex-1 h-10"
-                  >
-                    <X className="h-4 w-4 mr-2" />
-                    {tActions("dismiss")}
-                  </Button>
-                </div>
-              )}
-
-              {/* Ignore/Include button */}
-              {repo.status === "ignored" ? (
-                <Button
-                  size="default"
-                  variant="outline"
-                  onClick={() => repo.id && onSkip({ repoId: repo.id, skip: false })}
-                  disabled={isLoading}
-                  className="w-full h-10"
-                >
-                  <Check className="h-4 w-4 mr-2" />
-                  {t("includeRepository")}
-                </Button>
-              ) : (
-                <Button
-                  size="default"
-                  variant="ghost"
-                  onClick={() => repo.id && onSkip({ repoId: repo.id, skip: true })}
-                  disabled={isLoading}
-                  className="w-full h-10"
-                >
-                  <Ban className="h-4 w-4 mr-2" />
-                  {t("ignoreRepository")}
-                </Button>
-              )}
-
-              {/* External links */}
-              <div className="flex gap-2">
-                <Button variant="outline" size="default" className="flex-1 h-10 min-w-0" asChild>
-                  <a
-                    href={repo.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    title={t("viewOn", { platform: repositorySourceInfo(repo).label })}
-                    className="flex items-center justify-center gap-2"
-                  >
-                    <SourceIcon provider={repositorySourceInfo(repo).provider} className="h-4 w-4 flex-shrink-0" />
-                    <span className="text-xs">{repositorySourceInfo(repo).label}</span>
-                  </a>
-                </Button>
-                {destinationLink.url ? (
-                  <Button variant="outline" size="default" className="flex-1 h-10 min-w-0" asChild>
-                    <a
-                      href={destinationLink.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      title={t("viewOn", { platform: destinationLink.label })}
-                      className="flex items-center justify-center gap-2"
-                    >
-                      <DestinationIcon provider={destinationLink.provider} className="h-4 w-4 flex-shrink-0" />
-                      <span className="text-xs">{destinationLink.label}</span>
-                    </a>
-                  </Button>
-                ) : (
-                  <Button variant="outline" size="default" disabled className="flex-1 h-10 min-w-0">
-                    <DestinationIcon provider={destinationLink.provider} className="h-4 w-4" />
-                    <span className="text-xs ml-2">{destinationLink.label}</span>
-                  </Button>
-                )}
-              </div>
-            </div>
+            <RepoActions
+              repo={repo}
+              compact
+              isLoading={repo.id ? loadingRepoIds.has(repo.id) : false}
+              queued={queued}
+              context={rowContext}
+            />
           </div>
-        </CardContent>
-      </Card>
+          <PhoneRowDetails
+            status={<RepositoryStatus repo={repo} shownStatus={shownStatus} />}
+            time={formatLastSyncTime(repo.lastMirrored ?? null)}
+          >
+            <DestinationIcon provider={destination.provider} className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+            <InlineDestinationEditor
+              className="min-w-0"
+              repository={repo}
+              giteaConfig={giteaConfig}
+              organizationDestination={repo.organization ? organizationDestinations?.[repo.organization] : undefined}
+              resolvedDestination={repo.id ? destinationOwners?.[repo.id] : undefined}
+              onUpdate={handleUpdateDestination}
+              isUpdating={repo.id ? loadingRepoIds.has(repo.id) : false}
+            />
+          </PhoneRowDetails>
+        </div>
+      </div>
     );
   };
 
@@ -949,29 +719,13 @@ export default function RepositoryTable({
     setFilter({ ...filter, sort: `${field}-${desc ? "desc" : "asc"}` });
   };
   // The Actions column has one width for the header and every row, so no
-  // row's buttons push the other columns out of line. It fits the longest
-  // action label in the current language: icon, label and the arrow button.
+  // row's buttons push the other columns out of line.
   const actionsColumnStyle = useMemo(() => {
-    const labels = [
-      tActions("sync"),
-      tActions("mirror"),
-      tCommon("retry"),
-      tActions("approve"),
-      tActions("include"),
-      tActions("ignore"),
-    ];
-    const longest = Math.max(...labels.map(labelWidthRem));
-    // Status badges may wrap between words, so the Status column only needs
-    // room for the longest word (badge text is smaller than button text). Its
-    // minimum is marked important to win over the rows' [&>*]:min-w-0.
-    const longestWord = Math.max(
-      ...REPOSITORY_FILTER_STATUSES.flatMap((status) => statusLabel(status).split(/\s+/)).map(
-        (word) => labelWidthRem(word) * 0.86
-      )
-    );
+    const actions = [tActions("sync"), tActions("mirror"), tCommon("retry"), tActions("approve"), tActions("include"), tActions("ignore")];
     return {
-      "--actions-column": `${(longest + 7).toFixed(2)}rem`,
-      "--status-column": `${(longestWord + 2.75).toFixed(2)}rem`,
+      "--actions-column": actionsColumnWidth(actions),
+      // Marked important on the cells to win over the rows' [&>*]:min-w-0.
+      "--status-column": statusColumnWidth(REPOSITORY_FILTER_STATUSES.map(statusLabel)),
     } as CSSProperties;
   }, [tActions, tCommon, statusLabel]);
 
@@ -980,279 +734,138 @@ export default function RepositoryTable({
       <SortHeader field="name" sort={currentSort} onSort={handleSort} className="px-0 flex-[2.3]">
         {t("columns.repository")}
       </SortHeader>
-      <SortHeader field="owner" sort={currentSort} onSort={handleSort} className="flex-[1]">
-        {t("columns.owner")}
+      <SortHeader field="organization" sort={currentSort} onSort={handleSort} className="flex-[1.6]">
+        {t("columns.destination")}
       </SortHeader>
-      <SortHeader field="organization" sort={currentSort} onSort={handleSort} className="flex-[1]">
-        {t("columns.organization")}
-      </SortHeader>
-      <SortHeader field="mirrored" sort={currentSort} onSort={handleSort} className="flex-[1]">
-        {t("columns.lastMirrored")}
-      </SortHeader>
-      <SortHeader field="status" sort={currentSort} onSort={handleSort} className="flex-[1.2] min-w-[var(--status-column)]!">
+      <SortHeader field="status" sort={currentSort} onSort={handleSort} className="flex-[1] min-w-[var(--status-column)]!">
         {t("columns.status")}
       </SortHeader>
-      <div className="h-full p-3 text-sm font-medium hyphens-auto break-words flex-none w-[var(--actions-column)]">{t("columns.actions")}</div>
-      <SortHeader
-        field="source"
-        sort={currentSort}
-        onSort={handleSort}
-        title={t("sortBySource")}
-        className="flex-[0.8] text-center"
-      >
-        {t("columns.links")}
+      <SortHeader field="mirrored" sort={currentSort} onSort={handleSort} className="flex-[1.2]">
+        {t("columns.lastMirrored")}
       </SortHeader>
+      <div className="p-3 text-sm font-medium flex-none w-[var(--actions-column)]">{t("columns.actions")}</div>
     </>
   );
 
-  /* Sits above the table in both the loading and loaded states so the
-     controls do not appear and disappear as data arrives. */
-  const filterRow = (
-    <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-      <div className="flex items-center gap-2">
-        <span className="text-sm text-muted-foreground">
-          {hasAnyFilter
-            ? t("showingCount", { visible: visibleRepositories.length, total: repositories.length })
-            : tCommon("repositories", { count: repositories.length })}
-        </span>
-        {/* What is left of the running batches (#733); a click lists them. */}
-        {(inProgressCount > 0 || queuedCount > 0) && (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-8 px-2 text-sm font-normal text-muted-foreground"
-            title={t("queueShow")}
-            onClick={() => setFilter({ ...filter, status: QUEUE_FILTER as FilterParams["status"] })}
-          >
-            <RefreshCw className={cn("mr-1.5 h-3.5 w-3.5", inProgressCount > 0 && "animate-spin")} />
-            {t("queueSummary", { active: inProgressCount, queued: queuedCount })}
-          </Button>
-        )}
-        {hasAnyFilter && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() =>
-              setFilter({
-                searchTerm: "",
-                status: "",
-                organization: "",
-                destinationOrganization: "",
-                owner: "",
-                hasOverrides: "",
-                sort: filter.sort || "imported-desc",
-              })
-            }
-          >
-            {tCommon("clearFilters")}
-          </Button>
-        )}
-      </div>
-
-      <div className="hidden flex-wrap items-center gap-2 lg:flex">
-        {/* Here rather than beside the owner and organization filters, which
-            leave no room for it at 1280px and below. */}
-        <DestinationCombobox
-          className="h-9"
-          options={destinationOptions}
-          value={filter.destinationOrganization || ""}
-          onChange={(destinationOrganization: string) =>
-            setFilter({ ...filter, destinationOrganization })
-          }
-        />
-
-        <StatusFilter
-          value={filter.status || ""}
-          onChange={(status) => setFilter({ ...filter, status: status as FilterParams["status"] })}
-          counts={statusCounts}
-          statuses={REPOSITORY_FILTER_STATUSES}
-        />
-
-        <Select
-          value={filter.hasOverrides || "all"}
-          onValueChange={(value) =>
-            setFilter({
-              ...filter,
-              hasOverrides:
-                value === "all" ? "" : (value as "overridden" | "default"),
-            })
-          }
-        >
-          <SelectTrigger className="h-10 w-auto min-w-[170px]">
-            <SelectValue placeholder={tFilter("allMirrorOptions")} />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">{tFilter("allMirrorOptions")}</SelectItem>
-            <SelectItem value="overridden">{tFilter("customOptions")}</SelectItem>
-            <SelectItem value="default">{tFilter("usingDefaults")}</SelectItem>
-          </SelectContent>
-        </Select>
-
-        <Select
-          value={filter.sort || "imported-desc"}
-          onValueChange={(value) => setFilter({ ...filter, sort: value })}
-        >
-          <SelectTrigger className="h-10 w-auto min-w-[190px]">
-            <SelectValue placeholder={tFilter("sortPlaceholder")} />
-          </SelectTrigger>
-          <SelectContent>
-            {REPOSITORY_SORT_OPTIONS.map((option) => (
-              <SelectItem key={option.value} value={option.value}>
-                {tFilter(`sort.${option.labelKey}`)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-    </div>
+  const newIds = visibleRepositories.filter(isNew).flatMap((repo) => (repo.id ? [repo.id] : []));
+  const toolbarProps = {
+    filter,
+    setFilter,
+    isDesktop,
+    total: repositories.length,
+    visible: visibleRepositories.length,
+    similar: search.similar,
+    statusCounts,
+    ownerOptions,
+    destinationOptions,
+    running: inProgressCount,
+    queued: queuedCount,
+    onShowQueue: () => setFilter({ ...filter, status: QUEUE_FILTER as FilterParams["status"] }),
+    onAdd,
+  };
+  const mirrorNew = (className?: string) => (
+    <MirrorNewButton
+      count={newIds.length}
+      label={tToolbar("mirrorNew", { count: newIds.length })}
+      onClick={() => onMirrorNew(newIds)}
+      disabled={isLoading || loadingRepoIds.size > 0}
+      className={className}
+    />
   );
 
-  return isLoading ? (
-    <div>
-      {filterRow}
-      <div className="space-y-3 lg:space-y-0">
-        {/* Mobile skeleton */}
-        <div className="lg:hidden">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <Card key={i} className="mb-3">
-              <CardContent className="p-4">
-                <div className="flex items-start gap-3">
-                  <Skeleton className="h-4 w-4 mt-1" />
-                  <div className="flex-1 space-y-3">
-                    <Skeleton className="h-5 w-3/4" />
-                    <Skeleton className="h-4 w-1/2" />
-                    <Skeleton className="h-4 w-1/3" />
-                    <div className="flex gap-2">
-                      <Skeleton className="h-8 w-20" />
-                      <Skeleton className="h-8 w-8" />
-                    </div>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          ))}
-        </div>
+  const selectAll = (
+    <Checkbox
+      checked={isAllSelected}
+      onCheckedChange={handleSelectAll}
+      aria-label={t("selectAllAria")}
+      className={isDesktop ? undefined : "h-5 w-5"}
+    />
+  );
+  const bulkBar = selectedRepoIds.size > 0 && (
+    <BulkActionBar
+      count={selectedRepoIds.size}
+      actions={bulkActions}
+      onClear={() => onSelectionChange(new Set())}
+      disabled={loadingRepoIds.size > 0}
+    />
+  );
 
-        {/* Desktop skeleton */}
-        <div className="hidden lg:block border rounded-md" style={actionsColumnStyle}>
-          <div className="min-h-[45px] flex items-center justify-between border-b bg-muted/50 [&>*]:min-w-0">
-            <div className="h-full p-3 flex items-center justify-center flex-[0.3]">
+  return (
+    <div className="flex h-full min-h-0 flex-col gap-4">
+      <RepositoryToolbar {...toolbarProps} action={isDesktop && mirrorNew()} />
+
+      {isLoading ? (
+        <div className="overflow-hidden rounded-md border" style={actionsColumnStyle}>
+          <div className="hidden h-11 items-center border-b bg-muted/50 lg:flex [&>*]:min-w-0">
+            <div className="flex w-11 flex-none justify-center">
               <Skeleton className="h-4 w-4" />
             </div>
             {headerCells}
           </div>
-
-          {Array.from({ length: 5 }).map((_, i) => (
-            <div
-              key={i}
-              className="h-[65px] flex items-center justify-between border-b bg-transparent [&>*]:min-w-0"
-            >
-              <div className="h-full p-3 flex items-center justify-center flex-[0.3]">
-                <Skeleton className="h-4 w-4" />
+          {Array.from({ length: 8 }, (_, index) => (
+            <div key={index} className="flex h-20 items-center gap-4 border-b px-3.5 last:border-b-0 lg:h-[53px]">
+              <Skeleton className="h-4 w-4" />
+              <div className="flex-1 space-y-1.5">
+                <Skeleton className="h-4 w-44" />
+                <Skeleton className="h-3 w-28" />
               </div>
-              <div className="h-full p-3 flex-[2.3]">
-                <Skeleton className="h-5 w-48" />
-                <Skeleton className="h-3 w-24 mt-1" />
-              </div>
-              <div className="h-full p-3 flex-[1]">
-                <Skeleton className="h-4 w-20" />
-              </div>
-              <div className="h-full p-3 flex-[1]">
-                <Skeleton className="h-4 w-20" />
-              </div>
-              <div className="h-full p-3 flex-[1]">
-                <Skeleton className="h-4 w-24" />
-              </div>
-              <div className="h-full p-3 flex-[1.2] min-w-[var(--status-column)]!">
-                <Skeleton className="h-4 w-16" />
-              </div>
-              <div className="h-full p-3 flex-none w-[var(--actions-column)]">
-                <Skeleton className="h-8 w-20" />
-              </div>
-              <div className="h-full p-3 flex-[0.8] flex items-center justify-center gap-1">
-                <Skeleton className="h-8 w-8" />
-                <Skeleton className="h-8 w-8" />
-              </div>
+              <Skeleton className="h-5 w-20" />
             </div>
           ))}
         </div>
-      </div>
-    </div>
-  ) : (
-    <div className="flex h-full min-h-0 flex-col">
-      {filterRow}
-
-      {visibleRepositories.length === 0 ? (
+      ) : visibleRepositories.length === 0 ? (
         <div className="text-center py-8">
           <p className="text-muted-foreground">
             {hasAnyFilter ? t("noMatches") : t("noRepositories")}
           </p>
         </div>
+      ) : !isDesktop ? (
+        // Flows in the page scroll rather than its own.
+        <div className="rounded-md border">
+          <div className="sticky top-0 z-10 flex h-12 items-center gap-3 rounded-t-md border-b bg-muted pl-3 pr-1">
+            {selectAll}
+            {bulkBar || (
+              <>
+                <span className="min-w-0 flex-1 truncate text-sm font-medium">{tCommon("selectAll")}</span>
+                <QueueButton {...toolbarProps} className="h-9" />
+                {mirrorNew("mr-1.5 h-8")}
+              </>
+            )}
+          </div>
+          {/* Only the rows near the viewport. */}
+          <div ref={cardListRef} className="relative" style={{ height: cardVirtualizer.getTotalSize() }}>
+            {cardVirtualizer.getVirtualItems().map((item) => {
+              const repo = visibleRepositories[item.index];
+              if (!repo) return null;
+              return (
+                <div
+                  key={item.key}
+                  data-index={item.index}
+                  ref={cardVirtualizer.measureElement}
+                  className="absolute left-0 top-0 w-full"
+                  style={{ transform: `translateY(${item.start - cardVirtualizer.options.scrollMargin}px)` }}
+                >
+                  {renderPhoneRow(repo, item.index)}
+                </div>
+              );
+            })}
+          </div>
+        </div>
       ) : (
-        <div className="flex min-h-0 flex-1 flex-col">
-          {/* Mobile card view: flows in the page scroll rather than its own. */}
-          {!isDesktop && (
-          <div className="lg:hidden pb-20">
-            {/* Select all checkbox */}
-            <div className="flex items-center gap-3 mb-3 p-3 bg-muted/50 rounded-md">
-              <Checkbox
-                checked={isAllSelected}
-                onCheckedChange={handleSelectAll}
-                aria-label={t("selectAllAria")}
-                className="h-5 w-5"
-              />
-              <span className="text-sm font-medium">
-                {t("selectAllCount", { count: visibleRepositories.length })}
-              </span>
-            </div>
-
-            {/* Repository cards, only the ones near the viewport */}
-            <div ref={cardListRef} className="relative" style={{ height: cardVirtualizer.getTotalSize() }}>
-              {cardVirtualizer.getVirtualItems().map((item) => {
-                const repo = visibleRepositories[item.index];
-                if (!repo) return null;
-                return (
-                  <div
-                    key={item.key}
-                    data-index={item.index}
-                    ref={cardVirtualizer.measureElement}
-                    className="absolute left-0 top-0 w-full pb-3"
-                    style={{ transform: `translateY(${item.start - cardVirtualizer.options.scrollMargin}px)` }}
-                  >
-                    {renderRepositoryCard(repo, item.index)}
-                  </div>
-                );
-              })}
-            </div>
+        <div className="flex min-h-0 flex-1 flex-col rounded-md border" style={actionsColumnStyle}>
+          <div className="flex h-11 flex-none items-center border-b bg-muted/50 [&>*]:min-w-0">
+            <div className="flex w-11 flex-none justify-center">{selectAll}</div>
+            {bulkBar || headerCells}
           </div>
-          )}
-
-          {/* Desktop table view */}
-          {isDesktop && (
-          <div className="hidden lg:flex min-h-0 flex-1 flex-col border rounded-md" style={actionsColumnStyle}>
-            {/* Table header */}
-            <div className="min-h-[45px] flex items-center justify-between border-b bg-muted/50 [&>*]:min-w-0">
-              <div className="h-full p-3 flex items-center justify-center flex-[0.3]">
-                <Checkbox
-                  checked={isAllSelected}
-                  onCheckedChange={handleSelectAll}
-                  aria-label={t("selectAllAria")}
-                />
-              </div>
-              {headerCells}
-            </div>
-
-            <RepositoryTableRows
-              repositories={visibleRepositories}
-              selectedRepoIds={selectedRepoIds}
-              loadingRepoIds={loadingRepoIds}
-              queuedIds={queuedIds}
-              organizationDestinations={organizationDestinations}
-              destinationOwners={destinationOwners}
-              context={rowContext}
-            />
-          </div>
-          )}
+          <RepositoryTableRows
+            repositories={visibleRepositories}
+            selectedRepoIds={selectedRepoIds}
+            loadingRepoIds={loadingRepoIds}
+            queuedIds={queuedIds}
+            organizationDestinations={organizationDestinations}
+            destinationOwners={destinationOwners}
+            context={rowContext}
+          />
         </div>
       )}
 
@@ -1309,14 +922,14 @@ function SortHeader({
   const active = sort.field === field;
   const Icon = active ? (sort.desc ? ArrowDown : ArrowUp) : ChevronsUpDown;
   return (
-    <div className={cn("h-full p-3 text-sm font-medium hyphens-auto break-words", className)}>
+    <div className={cn("px-3 text-sm font-medium", className)}>
       <button
         type="button"
         onClick={() => onSort(field)}
         title={title}
-        className="group -mx-1 inline-flex cursor-pointer items-center gap-1 rounded-sm px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="group -mx-1 inline-flex max-w-full cursor-pointer items-center gap-1 rounded-sm px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        {children}
+        <span className="truncate">{children}</span>
         <Icon
           aria-hidden
           className={cn(
@@ -1333,19 +946,6 @@ function SortHeader({
 
 /** A repository's link to its mirror, and the destination that mirror is on. */
 type DestinationLink = ReturnType<typeof destinationInfo> & { url: string | null };
-
-/** Rough width of a button label in rem at text-sm, for the Actions column. */
-function labelWidthRem(label: string): number {
-  let width = 0;
-  for (const char of label) {
-    const code = char.codePointAt(0) ?? 0;
-    // CJK is about a full em wide; Cyrillic and capitals a bit wider than
-    // Latin lower case.
-    width +=
-      code >= 0x2e80 ? 0.9 : char !== char.toLowerCase() || (code >= 0x400 && code < 0x530) ? 0.6 : 0.5;
-  }
-  return width;
-}
 
 type RepositoryRowContext = {
   giteaConfig: ReturnType<typeof useGiteaConfig>["giteaConfig"];
@@ -1398,7 +998,7 @@ function RepositoryTableRows({
   const virtualizer = useVirtualizer({
     count: repositories.length,
     getScrollElement: () => scrollRef.current,
-    estimateSize: () => 65,
+    estimateSize: () => 53,
     overscan: 5,
     getItemKey,
   });
@@ -1462,12 +1062,12 @@ const RepositoryTableRow = memo(function RepositoryTableRow({
   context: RepositoryRowContext;
 }) {
   const t = useTranslations("repositories.table");
-  const tCommon = useTranslations("common");
-  const statusLabel = useStatusLabel();
   const shownStatus = displayStatus(repo.status, queued);
+  const link = context.getDestinationLink(repo);
+  const linkTitle = destinationLinkTitle(t, context, repo, link);
   return (
       <div
-              ref={measureRef}
+        ref={measureRef}
         style={{
           position: "absolute",
           top: 0,
@@ -1476,11 +1076,10 @@ const RepositoryTableRow = memo(function RepositoryTableRow({
           width: "100%",
         }}
         data-index={index}
-        className="h-[65px] flex items-center justify-between bg-transparent border-b hover:bg-muted/50 [&>*]:min-w-0"
+        className={cn("flex h-[53px] items-center border-b hover:bg-muted/50 [&>*]:min-w-0", selected && "bg-muted/40")}
       >
-        {/* Checkbox */}
         <div
-          className="h-full p-3 flex items-center justify-center flex-[0.3]"
+          className="flex h-full w-11 flex-none items-center justify-center"
           onClickCapture={(e) => {
             if (e.shiftKey && repo.id) {
               e.stopPropagation();
@@ -1495,39 +1094,39 @@ const RepositoryTableRow = memo(function RepositoryTableRow({
           />
         </div>
 
-        {/* Repository */}
-        <MarqueeTrigger className="h-full py-3 flex items-center gap-2 flex-[2.3] min-w-0">
-          <div className="flex-1 min-w-0">
-            <div className="font-medium flex items-center gap-1 min-w-0">
+        {/* Repository, with the link to its page on the source */}
+        <MarqueeTrigger className="flex flex-[2.3] items-center gap-1.5 min-w-0">
+          <a
+            href={repo.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={t("viewOn", { platform: repositorySourceInfo(repo).label })}
+            className={linkIconClass}
+          >
+            <SourceIcon provider={repositorySourceInfo(repo).provider} className="h-4 w-4" />
+          </a>
+          <div className="min-w-0 flex-1">
+            <div className="flex min-w-0 items-center gap-1.5 text-sm font-medium">
               <MarqueeText>{repo.name}</MarqueeText>
-              {repo.isStarred && (
-                <Star className="h-3 w-3 shrink-0 fill-yellow-500 text-yellow-500" />
-              )}
+              <RepositoryMarks repo={repo} />
             </div>
-            <MarqueeText className="text-xs text-muted-foreground">
-              {repo.fullName}
-            </MarqueeText>
+            <MarqueeText className="text-xs text-muted-foreground">{repo.fullName}</MarqueeText>
           </div>
-          {repo.isPrivate && (
-            <span className="ml-2 shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs">
-              {tCommon("private")}
-            </span>
-          )}
-          {repo.isForked && (
-            <span className="ml-2 shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs">
-              {tCommon("fork")}
-            </span>
-          )}
-          <MirrorOptionsBadge overrides={repo.mirrorOverrides} variant="row" />
         </MarqueeTrigger>
-        {/* Owner */}
-        <div className="h-full p-3 flex items-center flex-[1]">
-          <p className="text-sm min-w-0 truncate">{repo.owner}</p>
-        </div>
 
-        {/* Organization */}
-        <div className="h-full p-3 flex items-center flex-[1]">
+        {/* Destination, with the link to the mirror */}
+        <div className="flex flex-[1.6] items-center gap-1 px-3">
+          {link.url ? (
+            <a href={link.url} target="_blank" rel="noopener noreferrer" title={linkTitle} className={linkIconClass}>
+              <DestinationIcon provider={link.provider} className="h-4 w-4" />
+            </a>
+          ) : (
+            <span title={linkTitle} className={cn(linkIconClass, "opacity-40 hover:bg-transparent hover:text-muted-foreground")}>
+              <DestinationIcon provider={link.provider} className="h-4 w-4" />
+            </span>
+          )}
           <InlineDestinationEditor
+            className="min-w-0 flex-1"
             repository={repo}
             giteaConfig={context.giteaConfig}
             organizationDestination={organizationDestination}
@@ -1537,120 +1136,79 @@ const RepositoryTableRow = memo(function RepositoryTableRow({
           />
         </div>
 
-        {/* Last Mirrored */}
-        <div className="h-full p-3 flex items-center flex-[1]">
-          <p className="text-sm min-w-0 break-words">
-            {formatLastSyncTime(repo.lastMirrored ?? null)}
-          </p>
+        <div className="flex flex-[1] items-center px-3 min-w-[var(--status-column)]!">
+          <RepositoryStatus repo={repo} shownStatus={shownStatus} />
         </div>
 
-        {/* Status */}
-        <div className="h-full p-3 flex items-center flex-[1.2] min-w-[var(--status-column)]!">
-          {shownStatus === "failed" && repo.errorMessage ? (
-            <TooltipProvider>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Badge
-                    variant="destructive"
-                    className="cursor-help whitespace-normal text-center leading-tight"
-                  >
-                    {statusLabel(repo.status)}
-                  </Badge>
-                </TooltipTrigger>
-                <TooltipContent className="max-w-xs">
-                  <p className="text-sm">{repo.errorMessage}</p>
-                </TooltipContent>
-              </Tooltip>
-            </TooltipProvider>
-          ) : (
-            <Badge className={cn(statusBadgeClass(shownStatus), "whitespace-normal text-center leading-tight")} variant="secondary">
-              {statusLabel(shownStatus)}
-            </Badge>
-          )}
-        </div>
-        {/* Actions */}
-        <div className="h-full p-3 flex items-center justify-start flex-none w-[var(--actions-column)]">
-          <RepoActionButton
-            repo={{ id: repo.id ?? "", status: repo.status }}
-            isLoading={loading}
-            queued={queued}
-            onMirror={() => context.onMirror({ repoId: repo.id ?? "" })}
-            onSync={() => context.onSync({ repoId: repo.id ?? "" })}
-            onRetry={() => context.onRetry({ repoId: repo.id ?? "" })}
-            onSkip={(skip) => context.onSkip({ repoId: repo.id ?? "", skip })}
-            onDelete={context.onDelete && repo.id ? () => context.onDelete?.(repo.id as string) : undefined}
-            onApproveSync={context.onApproveSync ? () => context.onApproveSync?.({ repoId: repo.id ?? "" }) : undefined}
-            onDismissSync={context.onDismissSync ? () => context.onDismissSync?.({ repoId: repo.id ?? "" }) : undefined}
-            onEditMirrorOptions={repo.id ? () => context.onEditMirrorOptions(repo) : undefined}
-            onOpenSnapshots={context.onOpenSnapshots(repo)}
-          />
-        </div>
-        {/* Links */}
-        <div className="h-full p-3 flex items-center justify-center gap-x-2 flex-[0.8]">
-          {(() => {
-            const link = context.getDestinationLink(repo);
+        <p className="line-clamp-2 flex-[1.2] px-3 text-sm leading-tight">{formatLastSyncTime(repo.lastMirrored ?? null)}</p>
 
-            // Determine tooltip based on status and configuration
-            let tooltip: string;
-            const destination = link.label;
-            if (!context.giteaConfig?.url) {
-              tooltip = t("destinationNotConfigured", { destination });
-            } else if (repo.status === 'imported') {
-              tooltip = t("notYetMirrored", { destination });
-            } else if (repo.status === 'failed') {
-              tooltip = t("mirroringFailed");
-            } else if (repo.status === 'mirroring') {
-              tooltip = t("beingMirrored", { destination });
-            } else if (link.url) {
-              tooltip = t("viewOn", { platform: destination });
-            } else {
-              tooltip = t("destinationUnavailable", { destination });
-            }
-
-            return link.url ? (
-              <Button variant="ghost" size="icon" asChild>
-                <a
-                  href={link.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  title={tooltip}
-                >
-                  <DestinationIcon provider={link.provider} className="h-4 w-4" />
-                </a>
-              </Button>
-            ) : (
-              <Button variant="ghost" size="icon" disabled title={tooltip}>
-                <DestinationIcon provider={link.provider} className="h-4 w-4" />
-              </Button>
-            );
-          })()}
-          <Button variant="ghost" size="icon" asChild>
-            <a
-              href={repo.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              title={t("viewOn", { platform: repositorySourceInfo(repo).label })}
-            >
-              <SourceIcon provider={repositorySourceInfo(repo).provider} className="h-4 w-4" />
-            </a>
-          </Button>
+        <div className="flex-none w-[var(--actions-column)] px-3">
+          <RepoActions repo={repo} isLoading={loading} queued={queued} context={context} />
         </div>
       </div>
   );
 });
+
+/** Starred, private, fork and mirror options, next to the name. */
+function RepositoryMarks({ repo }: { repo: Repository }) {
+  const tCommon = useTranslations("common");
+  return (
+    <>
+      {repo.isStarred && (
+        <span title={tCommon("starred")} className="shrink-0">
+          <Star className="h-3 w-3 fill-yellow-500 text-yellow-500" />
+          <span className="sr-only">{tCommon("starred")}</span>
+        </span>
+      )}
+      {repo.isPrivate && (
+        <span title={tCommon("private")} className="shrink-0 text-muted-foreground">
+          <Lock className="h-3 w-3" />
+          <span className="sr-only">{tCommon("private")}</span>
+        </span>
+      )}
+      {repo.isForked && (
+        <span title={tCommon("fork")} className="shrink-0 text-muted-foreground">
+          <GitFork className="h-3 w-3" />
+          <span className="sr-only">{tCommon("fork")}</span>
+        </span>
+      )}
+      <MirrorOptionsBadge overrides={repo.mirrorOverrides} />
+    </>
+  );
+}
+
+/** The status badge; a failed one tells why. */
+function RepositoryStatus({ repo, shownStatus }: { repo: Repository; shownStatus: string }) {
+  const statusLabel = useStatusLabel();
+  if (shownStatus !== "failed" || !repo.errorMessage) {
+    return (
+      <Badge className={cn(statusBadgeClass(shownStatus), "whitespace-normal text-center leading-tight")} variant="secondary">
+        {statusLabel(shownStatus)}
+      </Badge>
+    );
+  }
+  return (
+    <TooltipProvider>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Badge variant="destructive" tabIndex={0} className="cursor-help whitespace-normal text-center leading-tight">
+            {statusLabel(repo.status)}
+          </Badge>
+        </TooltipTrigger>
+        <TooltipContent className="max-w-xs">
+          <p className="text-sm">{repo.errorMessage}</p>
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+}
 
 /**
  * What a repository's Mirror options amount to (#693): "Custom" when it
  * changes options it would otherwise inherit, "Images" when all it sets is
  * Image names, which add images to copy and override nothing.
  */
-function MirrorOptionsBadge({
-  overrides,
-  variant,
-}: {
-  overrides: Repository["mirrorOverrides"];
-  variant: "card" | "row";
-}) {
+function MirrorOptionsBadge({ overrides }: { overrides: Repository["mirrorOverrides"] }) {
   const t = useTranslations("repositories.table");
   const kind = mirrorOverridesKind(overrides);
   if (!kind) return null;
@@ -1669,23 +1227,18 @@ function MirrorOptionsBadge({
   const Icon = kind === "custom" ? SlidersHorizontal : Container;
 
   // Focusable, so the tooltip opens from the keyboard too.
-  const trigger =
-    variant === "card" ? (
-      <Badge variant="outline" className="h-6 shrink-0 text-xs" tabIndex={0}>
-        <Icon className="h-3 w-3" />
-        {label}
-      </Badge>
-    ) : (
-      <span
-        tabIndex={0}
-        className={cn(
-          "ml-2 shrink-0 rounded-full px-2 py-0.5 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
-          kind === "custom" ? "bg-amber-500/10 text-amber-600 dark:text-amber-400" : "bg-muted"
-        )}
-      >
-        {label}
-      </span>
-    );
+  const trigger = (
+    <span
+      tabIndex={0}
+      className={cn(
+        "shrink-0 rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+        kind === "custom" ? "text-amber-600 dark:text-amber-400" : "text-muted-foreground"
+      )}
+    >
+      <Icon className="h-3 w-3" />
+      <span className="sr-only">{label}</span>
+    </span>
+  );
   return (
     <TooltipProvider>
       <Tooltip>
@@ -1696,222 +1249,125 @@ function MirrorOptionsBadge({
   );
 }
 
-function RepoActionButton({
+/** Why the mirror's link leads nowhere, or where it leads. */
+function destinationLinkTitle(
+  t: ReturnType<typeof useTranslations<"repositories.table">>,
+  context: RepositoryRowContext,
+  repo: Repository,
+  link: DestinationLink
+): string {
+  const destination = link.label;
+  if (!context.giteaConfig?.url) return t("destinationNotConfigured", { destination });
+  if (repo.status === "imported") return t("notYetMirrored", { destination });
+  if (repo.status === "failed") return t("mirroringFailed");
+  if (repo.status === "mirroring") return t("beingMirrored", { destination });
+  return link.url ? t("viewOn", { platform: destination }) : t("destinationUnavailable", { destination });
+}
+
+/** A row's main action, and a menu with the rest. On a phone the action is its icon, and the links are in the menu. */
+function RepoActions({
   repo,
   isLoading,
-  queued = false,
-  onMirror,
-  onSync,
-  onRetry,
-  onSkip,
-  onDelete,
-  onApproveSync,
-  onDismissSync,
-  onEditMirrorOptions,
-  onOpenSnapshots,
+  queued,
+  compact = false,
+  context,
 }: {
-  repo: { id: string; status: string };
+  repo: Repository;
   isLoading: boolean;
-  /** Waiting in a batch (#733): the primary action is held, like a running one. */
-  queued?: boolean;
-  onMirror: () => void;
-  onSync: () => void;
-  onRetry: () => void;
-  onSkip: (skip: boolean) => void;
-  onDelete?: () => void;
-  onApproveSync?: () => void;
-  onDismissSync?: () => void;
-  onEditMirrorOptions?: () => void;
-  onOpenSnapshots?: () => void;
+  /** Waiting in a batch (#733): its Mirror, Sync or Retry would only queue it twice. */
+  queued: boolean;
+  compact?: boolean;
+  context: RepositoryRowContext;
 }) {
   const t = useTranslations("repositories.table");
   const tSnapshots = useTranslations("snapshots");
   const tActions = useTranslations("repositories.actions");
   const tCommon = useTranslations("common");
-  // For pending-approval repos, Approve with the other choices under the
-  // arrow, the same shape as the other rows.
-  if (repo.status === "pending-approval") {
-    return (
-      <DropdownMenu>
-        <div className="flex w-full">
-          <Button
-            disabled={isLoading}
-            onClick={onApproveSync}
-            className="min-w-0 flex-1 justify-start rounded-r-none"
-          >
-            <Check className="h-4 w-4 mr-1" />
-            {tActions("approve")}
-          </Button>
-          <DropdownMenuTrigger asChild>
-            <Button
-              disabled={isLoading}
-              className="rounded-l-none px-2 border-l border-primary-foreground/20"
-              aria-label={tSnapshots("moreActions")}
-            >
-              <ChevronDown className="h-4 w-4" />
-            </Button>
-          </DropdownMenuTrigger>
-        </div>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem onClick={onDismissSync}>
+  const repoId = repo.id ?? "";
+  const ignored = repo.status === "ignored";
+  const pending = repo.status === "pending-approval";
+
+  const ignore = { label: tActions("ignore"), icon: Ban, run: () => context.onSkip({ repoId, skip: true }), held: false, title: undefined };
+  const action = pending
+    ? { ...ignore, label: tActions("approve"), icon: Check, run: () => context.onApproveSync?.({ repoId }) }
+    : ignored
+      ? { ...ignore, label: tActions("include"), icon: Check, run: () => context.onSkip({ repoId, skip: false }) }
+      : repo.status === "failed"
+        ? { ...ignore, label: tCommon("retry"), icon: RotateCcw, run: () => context.onRetry({ repoId }), held: queued }
+        : ["mirrored", "synced", "syncing", "archived"].includes(repo.status)
+          ? {
+              label: tActions("sync"),
+              icon: RefreshCw,
+              run: () => context.onSync({ repoId }),
+              held: queued || repo.status === "syncing",
+              // Archived mirrors are left out of automatic syncs, so this button is the way to refresh one.
+              title: repo.status === "archived" ? t("archivedSyncTooltip") : undefined,
+            }
+          : ["imported", "mirroring"].includes(repo.status)
+            ? { ...ignore, label: tActions("mirror"), icon: FlipHorizontal, run: () => context.onMirror({ repoId }), held: queued || repo.status === "mirroring" }
+            : ignore;
+  const openSnapshots = context.onOpenSnapshots(repo);
+  const link = compact ? context.getDestinationLink(repo) : null;
+
+  return (
+    <RowActions
+      action={action}
+      disabled={isLoading || action.held}
+      busy={isLoading || (action.held && !queued)}
+      menuDisabled={isLoading}
+      compact={compact}
+      emphasized={pending}
+    >
+        {link && (
+          <>
+            <DropdownMenuItem asChild>
+              <a href={repo.url} target="_blank" rel="noopener noreferrer">
+                <SourceIcon provider={repositorySourceInfo(repo).provider} className="h-4 w-4 mr-2" />
+                {t("viewOn", { platform: repositorySourceInfo(repo).label })}
+              </a>
+            </DropdownMenuItem>
+            {link.url && (
+              <DropdownMenuItem asChild>
+                <a href={link.url} target="_blank" rel="noopener noreferrer">
+                  <DestinationIcon provider={link.provider} className="h-4 w-4 mr-2" />
+                  {t("viewOn", { platform: link.label })}
+                </a>
+              </DropdownMenuItem>
+            )}
+            <DropdownMenuSeparator />
+          </>
+        )}
+        {pending && (
+          <DropdownMenuItem onClick={() => void context.onDismissSync?.({ repoId })}>
             <X className="h-4 w-4 mr-2" />
             {tActions("dismiss")}
           </DropdownMenuItem>
-          {onEditMirrorOptions && (
-            <DropdownMenuItem onClick={onEditMirrorOptions}>
-              <SlidersHorizontal className="h-4 w-4 mr-2" />
-              {t("mirrorOptions")}
-            </DropdownMenuItem>
-          )}
-          {onOpenSnapshots && (
-            <DropdownMenuItem onClick={onOpenSnapshots}>
-              <History className="h-4 w-4 mr-2" />
-              {tSnapshots("menuItem")}
-            </DropdownMenuItem>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
-    );
-  }
-
-  // For ignored repos, show an "Include" action
-  if (repo.status === "ignored") {
-    return (
-      <Button
-        variant="outline"
-        disabled={isLoading}
-        onClick={() => onSkip(false)}
-        className="w-full justify-start"
-      >
-        <Check className="h-4 w-4 mr-1" />
-        {tActions("include")}
-      </Button>
-    );
-  }
-
-  // For actionable statuses, show action + dropdown for skip
-  let primaryLabel = "";
-  let primaryIcon = <></>;
-  let primaryOnClick = () => {};
-  let primaryDisabled = isLoading || queued;
-  let primaryTooltip: string | undefined;
-  let showPrimaryAction = true;
-
-  if (repo.status === "failed") {
-    primaryLabel = tCommon("retry");
-    primaryIcon = <RotateCcw className="h-4 w-4" />;
-    primaryOnClick = onRetry;
-  } else if (["mirrored", "synced", "syncing", "archived"].includes(repo.status)) {
-    primaryLabel = tActions("sync");
-    primaryIcon = <RefreshCw className="h-4 w-4" />;
-    primaryOnClick = onSync;
-    primaryDisabled ||= repo.status === "syncing";
-    // Archived mirrors are left out of automatic syncs, so this button is the
-    // way to refresh one. The Archived badge already marks the row; the label
-    // stays "Sync" so the column lines up with the other rows.
-    if (repo.status === "archived") {
-      primaryTooltip = t("archivedSyncTooltip");
-    }
-  } else if (["imported", "mirroring"].includes(repo.status)) {
-    primaryLabel = tActions("mirror");
-    primaryIcon = <FlipHorizontal className="h-4 w-4" />;
-    primaryOnClick = onMirror;
-    primaryDisabled ||= repo.status === "mirroring";
-  } else {
-    showPrimaryAction = false;
-  }
-
-  // If there's no primary action, just show ignore button
-  if (!showPrimaryAction) {
-    return (
-      <Button
-        variant="ghost"
-        disabled={isLoading}
-        onClick={() => onSkip(true)}
-        className="w-full justify-start"
-      >
-        <Ban className="h-4 w-4 mr-1" />
-        {tActions("ignore")}
-      </Button>
-    );
-  }
-
-  const primaryButton = (
-    <Button
-      variant="ghost"
-      disabled={primaryDisabled}
-      onClick={primaryOnClick}
-      className="min-w-0 flex-1 justify-start rounded-r-none"
-    >
-      {isLoading ? (
-        <>
-          <RefreshCw className="h-4 w-4 animate-spin mr-1" />
-          {primaryLabel}
-        </>
-      ) : (
-        <>
-          {primaryIcon}
-          <span className="ml-1 truncate">{primaryLabel}</span>
-        </>
-      )}
-    </Button>
-  );
-
-  // Show primary action with dropdown for additional actions
-  return (
-    <DropdownMenu>
-      {/* Fills the Actions column, so every row's buttons share their edges. */}
-      <div className="flex w-full">
-        {primaryTooltip ? (
-          <TooltipProvider>
-            <Tooltip>
-              <TooltipTrigger asChild>{primaryButton}</TooltipTrigger>
-              <TooltipContent>{primaryTooltip}</TooltipContent>
-            </Tooltip>
-          </TooltipProvider>
-        ) : (
-          primaryButton
         )}
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            disabled={isLoading}
-            className="rounded-l-none px-2 border-l"
-          >
-            <ChevronDown className="h-4 w-4" />
-          </Button>
-        </DropdownMenuTrigger>
-      </div>
-      <DropdownMenuContent align="end">
-        {onEditMirrorOptions && (
-          <DropdownMenuItem onClick={onEditMirrorOptions}>
-            <SlidersHorizontal className="h-4 w-4 mr-2" />
-            {t("mirrorOptions")}
-          </DropdownMenuItem>
-        )}
-        {onOpenSnapshots && (
-          <DropdownMenuItem onClick={onOpenSnapshots}>
+        <DropdownMenuItem onClick={() => context.onEditMirrorOptions(repo)}>
+          <SlidersHorizontal className="h-4 w-4 mr-2" />
+          {t("mirrorOptions")}
+        </DropdownMenuItem>
+        {openSnapshots && (
+          <DropdownMenuItem onClick={openSnapshots}>
             <History className="h-4 w-4 mr-2" />
             {tSnapshots("menuItem")}
           </DropdownMenuItem>
         )}
-        <DropdownMenuItem onClick={() => onSkip(true)}>
-          <Ban className="h-4 w-4 mr-2" />
-          {t("ignoreRepository")}
-        </DropdownMenuItem>
-        {onDelete && (
+        {!ignored && !pending && action.icon !== Ban && (
+          <DropdownMenuItem onClick={() => void ignore.run()}>
+            <Ban className="h-4 w-4 mr-2" />
+            {t("ignoreRepository")}
+          </DropdownMenuItem>
+        )}
+        {context.onDelete && !pending && (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuItem
-              className="text-destructive focus:text-destructive"
-              onClick={onDelete}
-            >
+            <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => context.onDelete?.(repoId)}>
               <Trash2 className="h-4 w-4 mr-2" />
               {t("deleteFromMirror")}
             </DropdownMenuItem>
           </>
         )}
-      </DropdownMenuContent>
-    </DropdownMenu>
+    </RowActions>
   );
 }

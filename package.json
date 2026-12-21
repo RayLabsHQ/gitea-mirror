@@ -90,7 +90,6 @@
     "clsx": "^2.1.1",
     "cmdk": "^1.1.1",
     "drizzle-orm": "^0.45.4",
-    "fuse.js": "^7.5.0",
     "jsonwebtoken": "^9.0.3",
     "lucide-react": "^1.94.0",
     "nanoid": "^6.0.2",

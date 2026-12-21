@@ -128,7 +128,6 @@ export function InlineDestinationEditor({
   // A stored destination is a pin even when it spells out the default, so the
   // badge follows the stored value rather than comparing against it (#416).
   const hasOverride = Boolean(repository.destinationOrg);
-  const isStarredRepo = repository.isStarred;
 
   const destination = destinationInfo(giteaConfig);
   const mirrorLocation = (repository.mirroredLocation ?? "").trim();
@@ -311,17 +310,9 @@ export function InlineDestinationEditor({
 
   return (
     <>
-      <div className={cn("flex flex-col gap-0.5", className)}>
-        {/* Show GitHub org if exists */}
-        {repository.organization && (
-          <span className="text-xs text-muted-foreground">
-            {repository.organization}
-          </span>
-        )}
-        
-        {/* Show Gitea destination */}
-        <div className="flex items-center gap-1 group">
-          <span className="text-sm">
+      <div className={cn("group flex items-center gap-1", className)}>
+
+          <span className="truncate text-sm" title={currentDestination}>
             {currentDestination || "-"}
           </span>
           {hasOverride && (
@@ -338,16 +329,11 @@ export function InlineDestinationEditor({
               {t("atOwner", { owner: mirrorOwner })}
             </Badge>
           )}
-          {isStarredRepo && (
-            <Badge variant="secondary" className="h-4 px-1 text-[10px] ml-1">
-              {t("starredBadge")}
-            </Badge>
-          )}
           {!hasStarredPlacement && (
             <Button
               size="sm"
               variant="ghost"
-              className="h-4 w-4 p-0 opacity-0 group-hover:opacity-60 hover:opacity-100 ml-1"
+              className="ml-1 h-4 w-4 shrink-0 p-0 opacity-0 group-hover:opacity-60 hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-60 max-lg:opacity-60 max-lg:-my-1 max-lg:h-7 max-lg:w-7"
               onClick={handleStartEdit}
               disabled={isUpdating || isLoading}
               title={t("editTitle")}
@@ -355,7 +341,6 @@ export function InlineDestinationEditor({
               <Edit3 className="h-3 w-3" />
             </Button>
           )}
-        </div>
       </div>
       {confirmDialog}
     </>
