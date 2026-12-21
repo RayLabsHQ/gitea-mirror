@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { usePageInFocus } from "@/hooks/usePageInFocus";
 import { useTranslations } from "use-intl";
 import { Progress } from "@/components/ui/progress";
 import { withBase } from "@/lib/base-path";
@@ -23,14 +24,19 @@ export function useSourceRateLimits(sources: SourceApiRecord[]): Record<string, 
     .join(",");
   const [limits, setLimits] = useState<Record<string, SourceRateLimits>>({});
 
+  const isPageInFocus = usePageInFocus();
+  const loadedFor = useRef("");
+
   useEffect(() => {
     if (!githubIds) {
       setLimits({});
       return;
     }
+    // Opened in the background it reads them once.
+    if (!isPageInFocus && loadedFor.current === githubIds) return;
+    loadedFor.current = githubIds;
     let cancelled = false;
     const load = async () => {
-      if (document.visibilityState === "hidden") return;
       try {
         const response = await fetch(RATE_LIMITS_PATH);
         if (!response.ok) return;
@@ -43,17 +49,12 @@ export function useSourceRateLimits(sources: SourceApiRecord[]): Record<string, 
       }
     };
     void load();
-    const timer = window.setInterval(load, REFRESH_MS);
-    const onVisible = () => {
-      if (document.visibilityState === "visible") void load();
-    };
-    document.addEventListener("visibilitychange", onVisible);
+    const timer = isPageInFocus ? window.setInterval(load, REFRESH_MS) : undefined;
     return () => {
       cancelled = true;
       window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [githubIds]);
+  }, [githubIds, isPageInFocus]);
 
   return limits;
 }

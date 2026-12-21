@@ -60,6 +60,7 @@ import type { ResetMetadataRequest, ResetMetadataResponse } from "@/types/reset-
 import AddRepositoryDialog from "./AddRepositoryDialog";
 
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
+import { usePageInFocus } from "@/hooks/usePageInFocus";
 import { useConfigStatus } from "@/hooks/useConfigStatus";
 import { useNavigation } from "@/components/layout/MainLayout";
 import { withBase } from "@/lib/base-path";
@@ -168,6 +169,7 @@ export default function Repository() {
     onMessage: handleNewMessage,
   });
 
+  const isPageInFocus = usePageInFocus();
   const fetchQueue = useCallback(async () => {
     try {
       const response = await apiRequest<{ success: boolean; queued?: Array<{ id: string }> }>(
@@ -194,7 +196,7 @@ export default function Repository() {
   const queueBusyRef = useRef(queueBusy);
   queueBusyRef.current = queueBusy;
   useEffect(() => {
-    if (!user?.id) return;
+    if (!user?.id || !isPageInFocus) return;
     void fetchQueue();
     if (!queueBusy && Date.now() >= queueWatchUntil) return;
     const timer = setInterval(() => {
@@ -206,7 +208,7 @@ export default function Repository() {
       void fetchQueue();
     }, QUEUE_POLL_MS);
     return () => clearInterval(timer);
-  }, [user?.id, queueBusy, queueWatchUntil, fetchQueue]);
+  }, [user?.id, isPageInFocus, queueBusy, queueWatchUntil, fetchQueue]);
 
   const fetchRepositories = useCallback(async (isLiveRefresh = false) => {
     if (!user?.id) return;

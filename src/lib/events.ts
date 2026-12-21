@@ -1,6 +1,11 @@
 import { v4 as uuidv4 } from "uuid";
 import { db, events } from "./db";
-import { eq, and, gt, lt, inArray } from "drizzle-orm";
+import { eq, and, gt, gte, inArray, sql } from "drizzle-orm";
+
+/** The same event again within this long is not stored twice. */
+const DUPLICATE_WINDOW_MS = 5000;
+/** A stream that opens sends what happened just before, while the page was loading its data. */
+export const EVENT_REPLAY_SECONDS = 15;
 
 /**
  * Publishes an event to a specific channel for a user
@@ -30,10 +35,11 @@ export async function publishEvent({
           and(
             eq(events.userId, userId),
             eq(events.channel, channel),
-            eq(events.read, false)
+            gt(events.createdAt, new Date(Date.now() - DUPLICATE_WINDOW_MS))
           )
         )
-        .limit(10); // Check recent unread events
+        .orderBy(sql`${events}.rowid DESC`)
+        .limit(10);
 
       // Check if any existing event has the same deduplication key in payload
       const isDuplicate = existingEvent.some(event => {
@@ -74,61 +80,50 @@ export async function publishEvent({
 }
 
 /**
- * Gets new events for a specific user and channel
- * This replaces Redis subscribe with SQLite polling
+ * The events of a channel after `after`, a position an earlier call returned,
+ * oldest first. Every stream keeps its own position and reading changes
+ * nothing, so each of them gets every event: marking events read gave each
+ * one to whichever page asked first. Without a position it starts now, or
+ * `replaySeconds` ago.
  */
 export async function getNewEvents({
   userId,
   channel,
-  lastEventTime,
+  after,
+  replaySeconds = 0,
 }: {
   userId: string;
   channel: string;
-  lastEventTime?: Date;
-}): Promise<any[]> {
-  try {
-    // Build the query conditions
-    const conditions = [
-      eq(events.userId, userId),
-      eq(events.channel, channel),
-      eq(events.read, false)
-    ];
+  after?: number;
+  replaySeconds?: number;
+}): Promise<{ events: Array<{ payload: unknown }>; position: number }> {
+  const rowid = sql<number>`${events}.rowid`;
+  const [last] = await db.select({ rowid: sql<number>`coalesce(max(${rowid}), 0)` }).from(events);
+  const newest = last?.rowid ?? 0;
+  if (after === undefined && replaySeconds <= 0) return { events: [], position: newest };
 
-    // Add time filter if provided
-    if (lastEventTime) {
-      conditions.push(gt(events.createdAt, lastEventTime));
-    }
+  const from =
+    after === undefined
+      ? gte(events.createdAt, new Date(Date.now() - replaySeconds * 1000))
+      : // Clearing the log deletes events too, and SQLite starts over with their numbers.
+        gt(rowid, after > newest ? 0 : after);
+  const rows = await db
+    .select({ rowid, payload: events.payload })
+    .from(events)
+    .where(and(eq(events.userId, userId), eq(events.channel, channel), from))
+    .orderBy(rowid);
 
-    // Execute the query
-    const newEvents = await db
-      .select()
-      .from(events)
-      .where(and(...conditions))
-      .orderBy(events.createdAt);
-
-    // Mark events as read
-    if (newEvents.length > 0) {
-      await db
-        .update(events)
-        .set({ read: true })
-        .where(
-          and(
-            eq(events.userId, userId),
-            eq(events.channel, channel),
-            eq(events.read, false)
-          )
-        );
-    }
-
-    // Parse the payloads
-    return newEvents.map(event => ({
-      ...event,
-      payload: JSON.parse(event.payload as string),
-    }));
-  } catch (error) {
-    console.error("Error getting new events:", error);
-    return [];
-  }
+  return {
+    events: rows.flatMap(({ payload }) => {
+      try {
+        return [{ payload: typeof payload === "string" ? JSON.parse(payload) : payload }];
+      } catch {
+        // One that cannot be read must not hold up the rest.
+        return [];
+      }
+    }),
+    position: Math.max(newest, rows.at(-1)?.rowid ?? 0),
+  };
 }
 
 /**
@@ -197,62 +192,5 @@ export async function removeDuplicateEvents(userId?: string): Promise<{ duplicat
   } catch (error) {
     console.error("Error removing duplicate events:", error);
     return { duplicatesRemoved: 0 };
-  }
-}
-
-/**
- * Cleans up old events to prevent the database from growing too large
- * This function is used by the cleanup button in the Activity Log page
- *
- * @param maxAgeInDays Number of days to keep events (default: 7)
- * @param cleanupUnreadAfterDays Number of days after which to clean up unread events (default: 2x maxAgeInDays)
- * @returns Object containing the number of read and unread events deleted
- */
-export async function cleanupOldEvents(
-  maxAgeInDays: number = 7,
-  cleanupUnreadAfterDays?: number
-): Promise<{ readEventsDeleted: number; unreadEventsDeleted: number }> {
-  try {
-    console.log(`Cleaning up events older than ${maxAgeInDays} days...`);
-
-    // Calculate the cutoff date for read events
-    const cutoffDate = new Date();
-    cutoffDate.setDate(cutoffDate.getDate() - maxAgeInDays);
-
-    // Delete read events older than the cutoff date
-    const readResult = await db
-      .delete(events)
-      .where(
-        and(
-          eq(events.read, true),
-          lt(events.createdAt, cutoffDate)
-        )
-      );
-
-    const readEventsDeleted = (readResult as any).changes || 0;
-    console.log(`Deleted ${readEventsDeleted} read events`);
-
-    // Calculate the cutoff date for unread events (default to 2x the retention period)
-    const unreadCutoffDate = new Date();
-    const unreadMaxAge = cleanupUnreadAfterDays || (maxAgeInDays * 2);
-    unreadCutoffDate.setDate(unreadCutoffDate.getDate() - unreadMaxAge);
-
-    // Delete unread events that are significantly older
-    const unreadResult = await db
-      .delete(events)
-      .where(
-        and(
-          eq(events.read, false),
-          lt(events.createdAt, unreadCutoffDate)
-        )
-      );
-
-    const unreadEventsDeleted = (unreadResult as any).changes || 0;
-    console.log(`Deleted ${unreadEventsDeleted} unread events`);
-
-    return { readEventsDeleted, unreadEventsDeleted };
-  } catch (error) {
-    console.error("Error cleaning up old events:", error);
-    return { readEventsDeleted: 0, unreadEventsDeleted: 0 };
   }
 }

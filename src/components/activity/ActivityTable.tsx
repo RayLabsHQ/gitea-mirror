@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/drawer";
 import { useStatusLabel } from "@/components/repositories/StatusFilter";
 import { usePageVirtualizer } from "@/hooks/usePageVirtualizer";
+import { usePageInFocus } from "@/hooks/usePageInFocus";
 import { useTimeFormat } from "@/hooks/useTimeFormat";
 import { cn, formatDate, formatLastSyncTime } from "@/lib/utils";
 import type { ActivityRow } from "@/types/activities";
@@ -66,7 +67,8 @@ function StatusBadge({ row }: { row: ActivityRow }) {
 
 /** How long a run took; one still going counts up. */
 function Duration({ row }: { row: ActivityRow }) {
-  const running = !!row.inProgress && !!row.startedAt;
+  // Out of focus the page does not hear when the run ends, so the clock stops too.
+  const running = usePageInFocus() && !!row.inProgress && !!row.startedAt;
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     if (!running) return;

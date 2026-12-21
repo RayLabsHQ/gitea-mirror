@@ -38,7 +38,7 @@ if (isChild) {
     requireAuthenticatedUserId: async () => ({ userId: "user-1" }),
   }));
   mock.module("@/lib/events", () => ({
-    getNewEvents: async () => [],
+    getNewEvents: async () => ({ events: [], position: 0 }),
   }));
 }
 

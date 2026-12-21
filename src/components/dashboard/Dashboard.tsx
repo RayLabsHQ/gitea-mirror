@@ -18,7 +18,7 @@ import { useEffect as useEffectForToasts } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
-import { usePageVisibility } from "@/hooks/usePageVisibility";
+import { usePageInFocus } from "@/hooks/usePageInFocus";
 import { useConfigStatus } from "@/hooks/useConfigStatus";
 import { useNavigation } from "@/components/layout/MainLayout";
 import { withBase } from "@/lib/base-path";
@@ -55,7 +55,7 @@ export function Dashboard() {
   // True once there is data to show, from the cache or a fetch.
   const hasLoadedRef = useRef(!!cached);
   const { registerRefreshCallback } = useLiveRefresh();
-  const isPageVisible = usePageVisibility();
+  const isPageInFocus = usePageInFocus();
   const { isFullyConfigured } = useConfigStatus();
   const { navigationKey } = useNavigation();
   // Re-render timestamps when the user changes the 12h/24h preference.
@@ -137,7 +137,7 @@ export function Dashboard() {
 
   // Setup rate limit event listener for toast notifications
   useEffectForToasts(() => {
-    if (!user?.id) return;
+    if (!user?.id || !isPageInFocus) return;
 
     const eventSource = new EventSource(`${withBase("/api/events")}?userId=${user.id}`);
     
@@ -178,7 +178,7 @@ export function Dashboard() {
     return () => {
       eventSource.close();
     };
-  }, [user?.id, t]);
+  }, [user?.id, isPageInFocus, t]);
 
   // Extract fetchDashboardData as a stable callback
   const fetchDashboardData = useCallback(async (showToast = false) => {
@@ -257,21 +257,21 @@ export function Dashboard() {
       dashboardTimerRef.current = null;
     }
 
-    // Set up 30-second auto-refresh only when page is visible and configuration is complete
-    if (isPageVisible && isFullyConfigured) {
+    // Set up 30-second auto-refresh only when page is in focus and configuration is complete
+    if (isPageInFocus && isFullyConfigured) {
       dashboardTimerRef.current = setInterval(() => {
         fetchDashboardData();
       }, DASHBOARD_REFRESH_INTERVAL);
     }
 
-    // Cleanup on unmount or when page becomes invisible
+    // Cleanup on unmount or when page loses focus
     return () => {
       if (dashboardTimerRef.current) {
         clearInterval(dashboardTimerRef.current);
         dashboardTimerRef.current = null;
       }
     };
-  }, [isPageVisible, isFullyConfigured, fetchDashboardData]);
+  }, [isPageInFocus, isFullyConfigured, fetchDashboardData]);
 
   // Register with global live refresh system
   useEffect(() => {

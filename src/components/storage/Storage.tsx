@@ -34,6 +34,7 @@ import {
 import { useAuth } from "@/hooks/useAuth";
 import { useGiteaConfig } from "@/hooks/useGiteaConfig";
 import { useLiveRefresh } from "@/hooks/useLiveRefresh";
+import { usePageInFocus } from "@/hooks/usePageInFocus";
 import { useNavigation } from "@/components/layout/MainLayout";
 import { usePageVirtualizer } from "@/hooks/usePageVirtualizer";
 import { readPageCache, writePageCache } from "@/lib/page-cache";
@@ -351,11 +352,13 @@ export function Storage() {
 
   useEffect(() => registerRefreshCallback(() => fetchOverview(true)), [registerRefreshCallback, fetchOverview]);
 
+  const isPageInFocus = usePageInFocus();
+
   useEffect(() => {
-    if (!refresh?.running) return;
+    if (!refresh?.running || !isPageInFocus) return;
     const timer = setInterval(() => fetchOverview(true), REFRESH_POLL_MS);
     return () => clearInterval(timer);
-  }, [refresh?.running, fetchOverview]);
+  }, [refresh?.running, isPageInFocus, fetchOverview]);
 
   const startRefresh = async () => {
     setStartingRefresh(true);

@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { usePageInFocus } from "@/hooks/usePageInFocus";
 import {
   ArrowRight,
   Ban,
@@ -159,8 +160,9 @@ export function MirrorPlacementProvider({
   }, []);
 
   const running = run !== null && run.state !== "done";
+  const isPageInFocus = usePageInFocus();
   useEffect(() => {
-    if (!running) return;
+    if (!running || !isPageInFocus) return;
     const timer = setInterval(async () => {
       try {
         const { run: next } = await call<{ run: PlacementRunState | null }>(RUN_PATH);
@@ -171,7 +173,7 @@ export function MirrorPlacementProvider({
       }
     }, 1200);
     return () => clearInterval(timer);
-  }, [running, refresh]);
+  }, [running, isPageInFocus, refresh]);
 
   // A finished move's message is about the old settings; a new change replaces it.
   useEffect(() => {

@@ -1,23 +1,27 @@
 import * as React from "react";
 import { useState, useEffect, createContext, useContext, useCallback, useRef } from "react";
-import { usePageVisibility } from "./usePageVisibility";
+import { usePageInFocus } from "./usePageInFocus";
 import { useConfigStatus } from "./useConfigStatus";
 
 interface LiveRefreshContextType {
   isLiveEnabled: boolean;
   toggleLive: () => void;
   registerRefreshCallback: (callback: () => void) => () => void;
+  /** Read again what the page shows, without a loading state. */
+  refreshNow: () => void;
 }
 
 const LiveRefreshContext = createContext<LiveRefreshContextType | undefined>(undefined);
 
 const LIVE_REFRESH_INTERVAL = 3000; // 3 seconds
+/** Away for less than this, the event stream sends what was missed (EVENT_REPLAY_SECONDS). */
+const SHORT_ABSENCE_MS = 10_000;
 // Kept in localStorage, so the browser remembers LIVE until it is turned off (#792).
 const STORAGE_KEY = 'gitea-mirror-live-refresh';
 
 export function LiveRefreshProvider({ children }: { children: React.ReactNode }) {
   const [isLiveEnabled, setIsLiveEnabled] = useState<boolean>(false);
-  const isPageVisible = usePageVisibility();
+  const isPageInFocus = usePageInFocus();
   const { isFullyConfigured } = useConfigStatus();
   const refreshCallbacksRef = useRef<Set<() => void>>(new Set());
   const intervalRef = useRef<NodeJS.Timeout | null>(null);
@@ -37,6 +41,17 @@ export function LiveRefreshProvider({ children }: { children: React.ReactNode })
     });
   }, []);
 
+  // A page gone back to missed what happened meanwhile, with LIVE off too.
+  const leftAt = useRef<number | null>(null);
+  useEffect(() => {
+    if (!isPageInFocus) {
+      leftAt.current = Date.now();
+    } else if (leftAt.current !== null) {
+      if (Date.now() - leftAt.current >= SHORT_ABSENCE_MS) executeRefreshCallbacks();
+      leftAt.current = null;
+    }
+  }, [isPageInFocus, executeRefreshCallbacks]);
+
   // Setup/cleanup the refresh interval
   useEffect(() => {
     // Clear existing interval
@@ -45,8 +60,8 @@ export function LiveRefreshProvider({ children }: { children: React.ReactNode })
       intervalRef.current = null;
     }
 
-    // Only set up interval if live is enabled, page is visible, and configuration is complete
-    if (isLiveEnabled && isPageVisible && isFullyConfigured) {
+    // Only set up interval if live is enabled, page is in focus, and configuration is complete
+    if (isLiveEnabled && isPageInFocus && isFullyConfigured) {
       intervalRef.current = setInterval(executeRefreshCallbacks, LIVE_REFRESH_INTERVAL);
     }
 
@@ -57,7 +72,7 @@ export function LiveRefreshProvider({ children }: { children: React.ReactNode })
         intervalRef.current = null;
       }
     };
-  }, [isLiveEnabled, isPageVisible, isFullyConfigured, executeRefreshCallbacks]);
+  }, [isLiveEnabled, isPageInFocus, isFullyConfigured, executeRefreshCallbacks]);
 
   const toggleLive = useCallback(() => {
     setIsLiveEnabled(prev => {
@@ -79,6 +94,7 @@ export function LiveRefreshProvider({ children }: { children: React.ReactNode })
     isLiveEnabled,
     toggleLive,
     registerRefreshCallback,
+    refreshNow: executeRefreshCallbacks,
   };
 
   return React.createElement(

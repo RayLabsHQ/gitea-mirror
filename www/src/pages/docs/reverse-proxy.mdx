@@ -51,6 +51,8 @@ Sign-in requests then go to `https://git.example.com/mirror/api/auth/*`. `BASE_U
 
 The Dashboard, Repositories, Organizations and Activity pages get live updates over server-sent events, long-lived responses from `/api/sse` and `/api/events` (with your `BASE_URL` in front). A proxy that buffers or compresses responses holds them back, so status badges and progress only change when you reload.
 
+Only the page in focus updates live: the tab in front, in the window you are using. Other open tabs and windows keep what they show and catch up when you go back to them.
+
 The app sends `X-Accel-Buffering: no` on both, which nginx honours, and a heartbeat every 30 seconds so idle timeouts do not cut them. nginx needs nothing special. For other proxies and tunnels, turn off response buffering and compression for those two paths.
 
 ## Example: nginx
