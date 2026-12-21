@@ -1,9 +1,11 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ArrowDown, Copy, Download, Pause, Play, Search, ShieldCheck } from "lucide-react";
+import { ArrowDown, Copy, Download, Pause, Play, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "use-intl";
+import { FilterField, ListFilters, ListMenu, ListSearch } from "@/components/list/ListToolbar";
 import { Button } from "@/components/ui/button";
+import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn, formatDate } from "@/lib/utils";
@@ -13,7 +15,7 @@ import { formatLocale } from "@/i18n/format-locale";
 import type { LogLevel } from "@/lib/log-level";
 import type { ServerLogLine } from "@/lib/server-log";
 import { ActivityNameCombobox } from "./ActivityNameCombobox";
-import { LogLevelMenu } from "./LogLevelMenu";
+import { ActivityToolbar } from "./ActivityToolbar";
 import { useServerLog } from "./useServerLog";
 
 /** The least serious level each choice of the level filter shows. */
@@ -171,7 +173,9 @@ export function ServerLog({
   onRepositoryChange: (repository: string) => void;
 }) {
   const t = useTranslations("activity.serverLog");
+  const tActivity = useTranslations("activity");
   const tCommon = useTranslations("common");
+  const tList = useTranslations("list");
   const [paused, setPaused] = useState(false);
   const { lines, startedAt, problem, retry } = useServerLog(paused);
   const [search, setSearch] = useState("");
@@ -182,7 +186,12 @@ export function ServerLog({
     () => [...new Set([...lines.flatMap((line) => line.repository ?? []), ...(repository ? [repository] : [])])],
     [lines, repository],
   );
-  const filtered = visible.length !== lines.length;
+  const filtersOn = search !== "" || repository !== "" || level !== "debug";
+  const clearFilters = () => {
+    setSearch("");
+    onRepositoryChange("");
+    setLevel("debug");
+  };
   const asText = () => `${visible.map(logLineAsText).join("\n")}\n`;
 
   if (problem === "owner") {
@@ -203,80 +212,81 @@ export function ServerLog({
     else toast.error(t("copyFailed"));
   };
   const pauseLabel = paused ? t("resume") : t("pause");
+  const nameFilter = (className: string) => (
+    <ActivityNameCombobox names={names} value={repository} onChange={onRepositoryChange} className={className} />
+  );
+  const levelFilter = (className: string) => (
+    <Select value={level} onValueChange={(value) => setLevel(value as LevelFilter)}>
+      <SelectTrigger className={cn("h-10", className)} aria-label={t("columnLevel")}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        <SelectItem value="debug">{t("allLevels")}</SelectItem>
+        <SelectItem value="warn">{t("warningsAndErrors")}</SelectItem>
+        <SelectItem value="error">{t("errorsOnly")}</SelectItem>
+      </SelectContent>
+    </Select>
+  );
 
   return (
     <>
-      <div className="flex w-full flex-col gap-4 lg:flex-row lg:items-center">
-        {tabs}
-        <div className="flex min-w-0 flex-1 items-center gap-2 lg:gap-4">
-          <div className="relative min-w-0 flex-1">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <input
-              type="text"
-              placeholder={t("searchPlaceholder")}
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              className="h-10 w-full rounded-md border border-input bg-background pl-10 pr-3 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            />
-          </div>
-          <Button
-            variant="outline"
-            className="h-10 shrink-0 max-lg:w-10 max-lg:px-0"
-            aria-pressed={paused}
-            onClick={() => setPaused((before) => !before)}
-            title={pauseLabel}
-          >
-            {paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
-            <span className="max-lg:sr-only">{pauseLabel}</span>
-          </Button>
-          <Button variant="outline" size="icon" className="h-10 w-10 shrink-0" onClick={copy} title={tCommon("copy")} disabled={visible.length === 0}>
-            <Copy className="h-4 w-4" />
-            <span className="sr-only">{tCommon("copy")}</span>
-          </Button>
-          <Button
-            variant="outline"
-            className="h-10 shrink-0 max-lg:w-10 max-lg:px-0"
+      <ActivityToolbar tabs={tabs}>
+        <ListSearch
+          value={search}
+          onChange={setSearch}
+          placeholder={t("searchPlaceholder")}
+          count={startedAt !== null && (filtersOn ? tList("countOf", { visible: visible.length, total: lines.length }) : lines.length)}
+          countHint={
+            startedAt === null
+              ? undefined
+              : (lines[0]?.seq ?? 1) > 1
+                ? t("countNewest", { count: lines.length })
+                : t("countSince", { count: lines.length, date: formatDate(new Date(startedAt)) })
+          }
+          onClear={filtersOn ? clearFilters : undefined}
+        />
+        {isDesktop ? (
+          <>
+            {nameFilter("lg:w-40 xl:w-50")}
+            {levelFilter("w-36 xl:w-44")}
+          </>
+        ) : (
+          <ListFilters isDesktop={false} title={tCommon("filters")} picked={(repository ? 1 : 0) + (level !== "debug" ? 1 : 0)}>
+            <FilterField label={tActivity("columnRepository")}>{nameFilter("w-full")}</FilterField>
+            <FilterField label={t("columnLevel")}>{levelFilter("w-full")}</FilterField>
+          </ListFilters>
+        )}
+        <Button
+          variant={paused ? "default" : "outline"}
+          size="icon"
+          className="h-10 w-10 shrink-0"
+          onClick={() => setPaused((before) => !before)}
+          title={pauseLabel}
+        >
+          {paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
+          <span className="sr-only">{pauseLabel}</span>
+        </Button>
+        <ListMenu>
+          <DropdownMenuItem onClick={copy} disabled={visible.length === 0}>
+            <Copy className="mr-2 h-4 w-4" />
+            {tCommon("copy")}
+          </DropdownMenuItem>
+          <DropdownMenuItem
             onClick={() => downloadText(asText(), "text/plain;charset=utf-8", "gitea_mirror_log", "txt")}
             disabled={visible.length === 0}
-            title={t("download")}
           >
-            <Download className="h-4 w-4" />
-            <span className="max-lg:sr-only">{t("download")}</span>
-          </Button>
-        </div>
-      </div>
+            <Download className="mr-2 h-4 w-4" />
+            {t("download")}
+          </DropdownMenuItem>
+        </ListMenu>
+      </ActivityToolbar>
 
-      <div className="flex min-h-0 flex-1 flex-col">
-        <div className="mb-3 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <p className="text-sm text-muted-foreground max-lg:order-last">
-            {startedAt !== null &&
-              (filtered
-                ? t("countFiltered", { visible: visible.length, count: lines.length })
-                : (lines[0]?.seq ?? 1) > 1
-                  ? t("countNewest", { count: lines.length })
-                  : t("countSince", { count: lines.length, date: formatDate(new Date(startedAt)) }))}
-            {problem === "failed" && ` ${t("connectionLost")}`}
+      <div className="flex min-h-0 flex-1 flex-col gap-3">
+        {startedAt !== null && problem === "failed" && (
+          <p role="status" className="text-sm text-amber-600 dark:text-amber-400">
+            {t("connectionLost")}
           </p>
-          <div className="grid grid-cols-2 gap-2 lg:flex">
-            <ActivityNameCombobox
-              names={names}
-              value={repository}
-              onChange={onRepositoryChange}
-              className="h-9 max-lg:col-span-2 lg:w-[220px]"
-            />
-            <Select value={level} onValueChange={(value) => setLevel(value as LevelFilter)}>
-              <SelectTrigger className="h-9 w-full lg:w-[180px]">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="debug">{t("allLevels")}</SelectItem>
-                <SelectItem value="warn">{t("warningsAndErrors")}</SelectItem>
-                <SelectItem value="error">{t("errorsOnly")}</SelectItem>
-              </SelectContent>
-            </Select>
-            <LogLevelMenu className="h-9 w-full lg:w-[180px]" />
-          </div>
-        </div>
+        )}
         {startedAt === null ? (
           problem === "failed" ? (
             <Notice title={t("failedTitle")} text={t("failedDescription")}>

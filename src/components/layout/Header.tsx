@@ -2,12 +2,14 @@ import { useTranslations } from "use-intl";
 import { useAuth } from "@/hooks/useAuth";
 import { Button } from "@/components/ui/button";
 
+import { LogLevelMenu } from "@/components/layout/LogLevelMenu";
 import { TimeFormatToggle } from "@/components/layout/TimeFormatToggle";
 import { LanguageMenu } from "@/i18n/LanguageMenu";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PanelRightOpen, PanelRightClose } from "lucide-react";
 import { AccountMenu } from "@/components/auth/AccountMenu";
 import { withBase } from "@/lib/base-path";
+import type { LogLevelStatus } from "@/lib/log-level";
 
 interface HeaderProps {
   currentPage?: "dashboard" | "repositories" | "organizations" | "storage" | "configuration" | "activity-log";
@@ -16,9 +18,11 @@ interface HeaderProps {
   onToggleCollapse?: () => void;
   isSidebarCollapsed?: boolean;
   isSidebarOpen?: boolean;
+  /** Null for accounts that may not change it. */
+  logLevel: LogLevelStatus | null;
 }
 
-export function Header({ currentPage, onNavigate, onMenuClick, onToggleCollapse, isSidebarCollapsed, isSidebarOpen }: HeaderProps) {
+export function Header({ currentPage, onNavigate, onMenuClick, onToggleCollapse, isSidebarCollapsed, isSidebarOpen, logLevel }: HeaderProps) {
   const tNav = useTranslations("nav");
   const { isLoading } = useAuth();
 
@@ -87,6 +91,7 @@ export function Header({ currentPage, onNavigate, onMenuClick, onToggleCollapse,
 
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-0.5 rounded-lg bg-muted p-1">
+          {logLevel && <LogLevelMenu initial={logLevel} />}
           <TimeFormatToggle />
 
           <LanguageMenu />

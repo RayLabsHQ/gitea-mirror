@@ -1,5 +1,6 @@
 import { asc, sql } from "drizzle-orm";
 import { db, users } from "@/lib/db";
+import { logLevelStatus, type LogLevelStatus } from "@/lib/log-level";
 
 /**
  * The instance owner is the first account created on this instance. It is
@@ -27,6 +28,11 @@ export async function getInstanceOwnerId(): Promise<string | null> {
 export async function isInstanceOwner(userId: string | null | undefined): Promise<boolean> {
   if (!userId) return false;
   return (await getInstanceOwnerId()) === userId;
+}
+
+/** The log level for the menu in the header, or null for an account that may not change it. */
+export async function ownerLogLevel(userId: string | undefined): Promise<LogLevelStatus | null> {
+  return (await isInstanceOwner(userId)) ? logLevelStatus() : null;
 }
 
 export const OWNER_ONLY_CODE = "OWNER_ONLY";

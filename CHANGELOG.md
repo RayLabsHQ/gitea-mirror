@@ -94,6 +94,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - An SSO sign-in is no longer linked to a local account from another domain. When the identity provider said the email was verified, the sign-in was linked to the local account with that email whatever the provider's Email Domain, so someone who could get that email at the provider could take over the account. Linking now only happens for emails in the provider's domain, as the docs already said
 
 ### Changed
+- **The Activity Log's controls fit on one row**. They took two, and a phone had three. The tabs, the search with the number of results, the repository, **Problems** and **Filters** now share a line, with refresh and export in the menu at its end. The Server log has the same row, with copy and download in its menu.
+- **The log level's bug is back at the top of the page**. It had moved into the Server log tab. It is now on every page, colored by the level, and shows only for the instance owner, who can change it.
 - **Repositories and Organizations pages with room for the list** (#818). The controls above the list took two rows and the first repository started 291 pixels down. They fit on one now: the search with the number of results, the status filter, **Filters** for the rest and the sorting, **Add** and **⋯** with the CSV export. On a laptop screen 12 repositories fit instead of 8, on a phone 7 instead of 2. Refresh is gone because the pages are live, and selecting rows puts the actions in the table's header instead of moving the table down.
 - **Mirror N new replaces Mirror All** on both pages (#818). It says how many it will mirror, and covers only what the search and the filters show. It leaves out failed ones, which have **Retry**.
 - **Organizations are one compact list**, on phones too (#818). The cards, and the switch between cards and list, are gone. **Sync** is a button on each row, the destination can be changed right there, and the source is in the row's menu.
@@ -142,6 +144,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Pages keep what they last showed in this browser tab. Going back to the Dashboard, Repositories, Organizations, Storage or Activity Log shows that data at once and refreshes it in the background, instead of starting from a skeleton and waiting for the whole list again. Nothing is written to browser storage; a reload or a new tab starts fresh
 
 ### Fixed
+- **Some menus were a little lower than the controls beside them**, such as **All owners** on the Storage page and the ones under **Filters**.
 - **"No Source Configured" for a split second on the Repositories page**. It showed on every visit, until the settings were read. No page says that nothing is there anymore before it knows: the Dashboard showed zeros and "No repositories found", and after an import or a cleared search the Dashboard, Organizations and Activity pages briefly said the same.
 - **Adding or removing a repository, or changing its destination**, no longer replaces the whole list with a loading screen for a moment.
 - **The Dashboard for sources without a token**, such as public Git URLs. It stayed at zero, because it was only read once a source with a token was connected.

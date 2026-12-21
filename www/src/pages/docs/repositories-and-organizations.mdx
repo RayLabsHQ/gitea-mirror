@@ -200,9 +200,9 @@ Click a row to open it. A run lists the repositories that failed first, with the
 - **Retry** tries that repository again. It shows while the repository is still failed.
 - **Server log** opens the [Server log](#server-log) with only the lines about that repository. Only the instance owner has this button.
 
-**Problems** shows what failed, finished with a warning or waits for approval. The other filters are the kind of activity, a repository or organization, and the last 24 hours, 7 days or 30 days. Pick a repository to see everything that happened to it, each on its own row, also when it was part of a run. The search finds rows where every word you type appears in the message, the details or a name, inside runs too. Names are searched as on the Repositories page: `apigateway` finds what happened to `api-gateway`, and when nothing in the log has your words, you see the activity of the closest names. Search and filters cover the whole log, not only what is loaded.
+**Problems** shows what failed, finished with a warning or waits for approval, and its number says how many there are. The other filters are a repository or organization, and under **Filters** the kind of activity and the last 24 hours, 7 days or 30 days. Pick a repository to see everything that happened to it, each on its own row, also when it was part of a run. The search finds rows where every word you type appears in the message, the details or a name, inside runs too. Names are searched as on the Repositories page: `apigateway` finds what happened to `api-gateway`, and when nothing in the log has your words, you see the activity of the closest names. Search and filters cover the whole log, not only what is loaded.
 
-**Export** saves the log as CSV or JSON, one line per entry, with the search and filters applied.
+**Export as CSV** and **Export as JSON**, in the menu at the end of the row, save the log with one line per entry and the search and filters applied.
 
 Entries from before v3.90.0 did not record which run they belong to, so they stay on rows of their own.
 
@@ -210,13 +210,13 @@ Warnings show up here too, for example when Gitea has not run a sync it accepted
 
 ### Server log
 
-The **Server log** tab shows what the app itself writes, the same lines as `docker logs` or `journalctl`, as they come in. It works the same in Docker, on Nix and in a plain install. Search it, narrow it to a repository or a level, pause it while you read, and copy or download what is shown to paste into an issue.
+The **Server log** tab shows what the app itself writes, the same lines as `docker logs` or `journalctl`, as they come in. It works the same in Docker, on Nix and in a plain install. Search it, narrow it to a repository or a level, and pause it while you read. The menu at the end of the row copies or downloads what is shown, to paste into an issue.
 
-<img src="/assets/server_log.png" alt="Server log tab with the lines of a sync, filters for repository and level, and the log level control" class="dark:hidden" />
-<img src="/assets/server_log_dark.png" alt="Server log tab with the lines of a sync, filters for repository and level, and the log level control" class="hidden dark:block" />
+<img src="/assets/server_log.png" alt="Server log tab with the lines of a sync, and filters for repository and level" class="dark:hidden" />
+<img src="/assets/server_log_dark.png" alt="Server log tab with the lines of a sync, and filters for repository and level" class="hidden dark:block" />
 
 - It keeps the latest 5,000 lines in memory, fewer if they are long, and starts empty when the app restarts. Older lines are in the log of your container or service, see [Logs](/docs/deployment/#logs).
-- **Log level** sets how much the server writes. Pick **Debug** before you repeat something that failed. It applies until the app restarts.
+- The bug at the top of every page sets how much the server writes, and its color shows the level. Pick **Debug** before you repeat something that failed. It applies until the app restarts.
 - Only the instance owner, the first account created, can open it, because it covers every account on the instance.
 - Tokens and passwords the app knows are replaced with `***`. Repository names and addresses are not, so read it through before you post it anywhere public.
 

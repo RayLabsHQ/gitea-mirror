@@ -4,8 +4,10 @@ import App from '@/components/layout/MainLayout';
 import ThemeScript from '@/components/theme/ThemeScript.astro';
 import { withBase } from '@/lib/base-path';
 import { pageI18n } from '@/i18n/page';
+import { ownerLogLevel } from '@/lib/instance-owner';
 
 const { locale, messages, t } = pageI18n(Astro);
+const logLevel = await ownerLogLevel(Astro.locals.user?.id);
 ---
 
 <html lang={locale}>
@@ -18,6 +20,6 @@ const { locale, messages, t } = pageI18n(Astro);
     <ThemeScript />
   </head>
   <body>
-    <App page="activity-log" locale={locale} messages={messages} client:load />
+    <App page="activity-log" locale={locale} messages={messages} logLevel={logLevel} client:load />
   </body>
 </html>
