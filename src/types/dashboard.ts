@@ -17,6 +17,7 @@ export interface DashboardApiSuccessResponse {
   /** Repositories with a mirror, also while it is syncing. Failed ones are counted on their own. */
   mirroredCount: number;
   failedCount: number;
+  ignoredCount: number;
   /** Where the repositories come from, the most first. */
   sources: { provider: SourceProviderKind; repositories: number }[];
   /** Bytes on the destination, as far as they were measured. */

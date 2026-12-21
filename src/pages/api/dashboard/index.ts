@@ -77,11 +77,13 @@ export const GET: APIRoute = async ({ request, locals }) => {
     let repoCount = 0;
     let mirroredCount = 0;
     let failedCount = 0;
+    let ignoredCount = 0;
     const perSource = new Map<SourceProviderKind, number>();
     for (const { provider, status, value } of repoCounts) {
       repoCount += value;
       if (MIRROR_EXISTS_STATUSES.has(status)) mirroredCount += value;
       if (status === "failed") failedCount += value;
+      if (status === "ignored") ignoredCount += value;
       const kind = normalizeSourceProviderKind(provider);
       perSource.set(kind, (perSource.get(kind) ?? 0) + value);
     }
@@ -100,6 +102,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
       orgCount: orgCount ?? 0,
       mirroredCount,
       failedCount,
+      ignoredCount,
       sources: [...perSource].map(([provider, repositories]) => ({ provider, repositories })).sort((a, b) => b.repositories - a.repositories),
       storage: stored,
       repositories: userRepos,

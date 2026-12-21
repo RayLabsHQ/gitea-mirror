@@ -33,10 +33,13 @@ const listsClass = "grid grid-cols-1 gap-3 sm:gap-4 lg:grid-cols-2 xl:gap-5";
 function StatusCards({ data }: { data: DashboardData }) {
   const t = useTranslations("dashboard");
   const tActivity = useTranslations("activity");
-  const { repoCount, mirroredCount, failedCount, orgCount, sources, storage, lastSync, nextSync } = data;
+  const { repoCount, mirroredCount, failedCount, ignoredCount, orgCount, sources, storage, lastSync, nextSync } = data;
   const number = (value: number) => value.toLocaleString(formatLocale());
   const stored = storage.destinationSize + storage.releaseAssetsSize + storage.containerImagesSize + storage.issueAttachmentsSize;
   const next = formatTimeUntil(nextSync);
+  // Ignored repositories are not meant to have a mirror, so they don't keep the bar from filling up.
+  const toMirror = repoCount - ignoredCount;
+  const notMirrored = toMirror - mirroredCount - failedCount;
 
   return (
     <div className={cardsClass}>
@@ -57,11 +60,11 @@ function StatusCards({ data }: { data: DashboardData }) {
         icon={FlipHorizontal}
         href={failedCount > 0 ? "/repositories?status=failed" : "/repositories"}
       >
-        <span className="flex min-w-0 flex-1 items-center gap-2.5" title={t("mirroredOf", { mirrored: mirroredCount, total: repoCount })}>
+        <span className="flex min-w-0 flex-1 items-center gap-2.5" title={t("mirroredOf", { mirrored: mirroredCount, total: toMirror })}>
           <span className="flex h-1.5 min-w-4 flex-1 gap-0.5 overflow-hidden rounded-full bg-muted" aria-hidden>
             {mirroredCount > 0 && <span className="min-w-0.5 bg-green-500" style={{ flex: `${mirroredCount} 1 0` }} />}
             {failedCount > 0 && <span className="min-w-1 bg-red-500" style={{ flex: `${failedCount} 1 0` }} />}
-            <span style={{ flex: `${Math.max(0, repoCount - mirroredCount - failedCount)} 1 0` }} />
+            {notMirrored > 0 && <span className="min-w-1" style={{ flex: `${notMirrored} 1 0` }} />}
           </span>
           {failedCount > 0 && (
             <span className="whitespace-nowrap text-red-600 dark:text-red-400">
