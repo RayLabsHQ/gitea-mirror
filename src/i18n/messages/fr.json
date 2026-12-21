@@ -1445,12 +1445,12 @@
   },
   "dashboard": {
     "statRepositories": "Dépôts",
-    "statRepositoriesDescription": "Total des dépôts importés",
     "statMirrored": "En miroir",
-    "statMirroredDescription": "Synchronisés avec Gitea",
     "statOrganizations": "Organisations",
-    "statOrganizationsDescription": "Depuis GitHub",
+    "statStored": "Stocké",
     "statLastSync": "Dernière synchronisation",
+    "nextSync": "Prochaine {time}",
+    "mirroredOf": "{mirrored} dépôts sur {total} sont en miroir",
     "rateLimitWarning": "Avertissement de limite de débit de l’API GitHub",
     "rateLimitExceeded": "Limite de débit de l’API GitHub dépassée",
     "rateLimitReset": "Limite de débit réinitialisée",
@@ -1459,13 +1459,11 @@
     "recentActivity": "Activité récente",
     "noActivityTitle": "Aucune activité récente",
     "noActivityDescription": "L’activité apparaîtra ici dès que vous commencerez à mettre des dépôts en miroir.",
-    "viewHistory": "Voir l’historique",
     "repositoriesTitle": "Dépôts",
     "noReposTitle": "Aucun dépôt trouvé",
-    "noReposDescription": "Configurez votre connexion GitHub pour commencer à mettre des dépôts en miroir.",
-    "configureGitHub": "Configurer GitHub",
-    "viewOn": "Voir sur {platform}",
-    "notMirroredYet": "Pas encore en miroir"
+    "noReposDescription": "Connectez une source pour commencer à mettre des dépôts en miroir.",
+    "connectSource": "Connecter une source",
+    "viewOn": "Voir sur {platform}"
   },
   "storage": {
     "measuring": "Mesure : {done} sur {total}",

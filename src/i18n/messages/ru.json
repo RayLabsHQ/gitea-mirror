@@ -1445,12 +1445,12 @@
   },
   "dashboard": {
     "statRepositories": "Репозитории",
-    "statRepositoriesDescription": "Всего импортировано репозиториев",
     "statMirrored": "Зеркалировано",
-    "statMirroredDescription": "Синхронизировано с Gitea",
     "statOrganizations": "Организации",
-    "statOrganizationsDescription": "Из GitHub",
+    "statStored": "Хранится",
     "statLastSync": "Последняя синхронизация",
+    "nextSync": "Следующая {time}",
+    "mirroredOf": "Зеркалировано {mirrored} из {total}",
     "rateLimitWarning": "Предупреждение о лимите запросов GitHub API",
     "rateLimitExceeded": "Лимит запросов GitHub API исчерпан",
     "rateLimitReset": "Лимит запросов сброшен",
@@ -1459,13 +1459,11 @@
     "recentActivity": "Недавняя активность",
     "noActivityTitle": "Недавней активности нет",
     "noActivityDescription": "Активность появится здесь, когда вы начнёте зеркалировать репозитории.",
-    "viewHistory": "Открыть историю",
     "repositoriesTitle": "Репозитории",
     "noReposTitle": "Репозитории не найдены",
-    "noReposDescription": "Настройте подключение к GitHub, чтобы начать зеркалировать репозитории.",
-    "configureGitHub": "Настроить GitHub",
-    "viewOn": "Открыть в {platform}",
-    "notMirroredYet": "Ещё не зеркалирован"
+    "noReposDescription": "Подключите источник, чтобы начать зеркалировать репозитории.",
+    "connectSource": "Подключить источник",
+    "viewOn": "Открыть в {platform}"
   },
   "storage": {
     "measuring": "Измерение: {done} из {total}",

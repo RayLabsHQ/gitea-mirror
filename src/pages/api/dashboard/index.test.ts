@@ -35,7 +35,7 @@ if (isChild) {
   const activity = { id: "job-1", userId: "user-1", status: "synced" };
   const results = [
     [repo], [], [{ scheduleConfig: { lastRun: null } }],
-    [{ value: 1 }], [{ value: 0 }], [{ value: 1 }], [{ lastMirrored: mirroredAt }],
+    [{ provider: "github", status: "synced", value: 1 }], [{ value: 0 }], [{ lastMirrored: mirroredAt }], [{ destinationSize: 0 }],
   ];
   let queryIndex = 0;
 
@@ -47,6 +47,7 @@ if (isChild) {
           from: () => query,
           where: () => query,
           orderBy: () => query,
+          groupBy: () => query,
           limit: async () => rows,
           then: (resolve: (value: unknown) => void) => resolve(rows),
         };
