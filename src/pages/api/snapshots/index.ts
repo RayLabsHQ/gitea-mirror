@@ -7,7 +7,8 @@ import { jsonResponse, createSecureErrorResponse } from "@/lib/utils";
 import { isPushDestinationKind } from "@/lib/destination-kinds";
 import { splitLocation } from "@/lib/destination-transfer";
 import { snapshotTarget } from "@/lib/repo-backup";
-import { listSnapshots, snapshotBelongsTo } from "@/lib/snapshots";
+import { withoutUserInfo } from "@/lib/settings-export";
+import { listSnapshots, SnapshotFolderError, snapshotOwnerLookup, type SnapshotListItem } from "@/lib/snapshots";
 
 /**
  * The snapshots force-push protection took for this account (#810), newest
@@ -55,36 +56,51 @@ export const GET: APIRoute = async ({ request, locals, url }) => {
 
     // Where each mirror is now. Older snapshots without an info file belong
     // to the repository whose mirror their folder is named after.
-    let located = scope.map((row) => ({ row, location: splitLocation(row.mirroredLocation) }));
+    const located = scope.map((row) => ({
+      id: row.id,
+      fullName: row.fullName,
+      location: splitLocation(row.mirroredLocation),
+    }));
     if (repositoryId && !located[0].location) {
       const { getGiteaRepoOwnerAsync } = await import("@/lib/gitea");
       const strategyOwner = await getGiteaRepoOwnerAsync({
         config: config as unknown as Partial<Config>,
-        repository: located[0].row as never,
+        repository: scope[0] as never,
       });
-      located = [{ row: located[0].row, location: snapshotTarget(located[0].row, strategyOwner) }];
+      located[0].location = snapshotTarget(scope[0], strategyOwner);
     }
     const known = new Set(rows.map((row) => row.id));
+    const ownerOf = snapshotOwnerLookup(located);
 
-    const snapshots = (await listSnapshots(config as unknown as Partial<Config>))
-      .map((snapshot) => {
-        const match = located.find(({ row, location }) => snapshotBelongsTo(snapshot, { id: row.id, location }));
-        return {
-          ...snapshot,
-          repository: match
-            ? {
-                id: match.row.id,
-                fullName: match.row.fullName,
-                location: match.location ? `${match.location.owner}/${match.location.name}` : null,
-              }
-            : null,
-          removed: Boolean(snapshot.repositoryId && !known.has(snapshot.repositoryId)),
-        };
-      })
-      .filter((snapshot) => !repositoryId || snapshot.repository !== null);
+    const found = await listSnapshots(
+      config as unknown as Partial<Config>,
+      repositoryId ? (snapshot) => ownerOf(snapshot) !== undefined : undefined
+    );
+    const snapshots = found.map((snapshot): SnapshotListItem => {
+      const owner = ownerOf(snapshot);
+      return {
+        ...snapshot,
+        repository: owner
+          ? {
+              id: owner.id,
+              fullName: owner.fullName,
+              location: owner.location ? `${owner.location.owner}/${owner.location.name}` : null,
+            }
+          : null,
+        removed: Boolean(snapshot.repositoryId && !known.has(snapshot.repositoryId)),
+      };
+    });
 
-    return jsonResponse({ data: { success: true, supported: true, snapshots } });
+    // Where a restore goes, which can be another server than the one a
+    // snapshot was taken from.
+    const destination = withoutUserInfo(config.giteaConfig?.url?.trim() ?? "")
+      .replace(/^https?:\/\//i, "")
+      .replace(/\/+$/, "");
+    return jsonResponse({ data: { success: true, supported: true, destination, snapshots } });
   } catch (error) {
+    if (error instanceof SnapshotFolderError) {
+      return jsonResponse({ data: { success: false, error: error.message }, status: 500 });
+    }
     return createSecureErrorResponse(error, "List snapshots", 500);
   }
 };

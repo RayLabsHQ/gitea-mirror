@@ -17,6 +17,7 @@ import {
   type SnapshotInfo,
   type SnapshotReason,
 } from "./repo-backup";
+import { processInParallel } from "./utils/concurrency";
 
 export interface BundleRef {
   oid: string;
@@ -46,11 +47,30 @@ export interface SnapshotSummary {
   readable: boolean;
 }
 
+/** One entry of GET /api/snapshots. */
+export interface SnapshotListItem extends SnapshotSummary {
+  /** The repository it belongs to, when that is still in gitea-mirror. */
+  repository: { id: string; fullName: string; location: string | null } | null;
+  /** The snapshot names a repository that is no longer in gitea-mirror. */
+  removed: boolean;
+}
+
+/** A snapshot looked up by id: its file, and the branches in it. */
+export interface FoundSnapshot extends SnapshotSummary {
+  path: string;
+  branches: string[];
+}
+
+/** The snapshot folder exists but could not be read. */
+export class SnapshotFolderError extends Error {}
+
 const BUNDLE_SIGNATURES = ["# v2 git bundle", "# v3 git bundle"];
 // The header lists every ref. 32 MB is far above any real repository's.
 const MAX_HEADER_BYTES = 32 * 1024 * 1024;
 const READ_CHUNK = 64 * 1024;
 const SEGMENT = /^[A-Za-z0-9._-]+$/;
+// An account can have thousands of snapshots, each up to a header in memory.
+const READ_AT_ONCE = 32;
 
 /**
  * The refs a bundle holds, read from its header: the lines before the first
@@ -119,7 +139,12 @@ export function summarizeRefs(refs: BundleRef[], recordedDefault: string | null)
     if (atHead.length === 1) defaultBranch = atHead[0].name;
     else defaultBranchChoices = (atHead.length > 0 ? atHead : branches).map((branch) => branch.name);
   }
-  return { branchCount: branches.length, tagCount, defaultBranch, defaultBranchChoices };
+  return {
+    branches: branches.map((branch) => branch.name),
+    tagCount,
+    defaultBranch,
+    defaultBranchChoices,
+  };
 }
 
 /** "2026-02-25T18-34-22-123Z.bundle" back to a date, for snapshots without an info file. */
@@ -143,23 +168,37 @@ function text(value: unknown): string | null {
   return typeof value === "string" && value ? value : null;
 }
 
+/** A recorded time as an ISO date, or null when it is not one. */
+function recordedTime(value: unknown): string | null {
+  const date = new Date(text(value) ?? Number.NaN);
+  return Number.isNaN(date.getTime()) ? null : date.toISOString();
+}
+
 const REASONS: SnapshotReason[] = ["force-push", "before-sync", "approval"];
 
-async function summarize(root: string, id: string): Promise<SnapshotSummary | null> {
+/** `keep` sees the info file first, so a snapshot nobody asked for is never opened. */
+async function inspect(
+  root: string,
+  id: string,
+  keep: (snapshot: Pick<SnapshotSummary, "id" | "repositoryId">) => boolean = () => true
+): Promise<FoundSnapshot | null> {
   const [ownerDir, repoDir, file] = id.split("/");
   const bundlePath = path.join(root, ownerDir, repoDir, file);
+  const info = await readInfo(bundlePath);
+  const repositoryId = text(info?.repositoryId);
+  if (!keep({ id, repositoryId })) return null;
+
   let size: number;
   let mtime: Date;
   try {
-    const info = await stat(bundlePath);
-    if (!info.isFile()) return null;
-    size = info.size;
-    mtime = info.mtime;
+    const stats = await stat(bundlePath);
+    if (!stats.isFile()) return null;
+    size = stats.size;
+    mtime = stats.mtime;
   } catch {
     return null;
   }
 
-  const info = await readInfo(bundlePath);
   let refs: BundleRef[] | null = null;
   try {
     refs = await readBundleRefs(bundlePath);
@@ -167,7 +206,7 @@ async function summarize(root: string, id: string): Promise<SnapshotSummary | nu
     refs = null;
   }
   const summary = summarizeRefs(refs ?? [], text(info?.defaultBranch));
-  const createdAt = text(info?.createdAt) ?? (timeFromFileName(file) ?? mtime).toISOString();
+  const createdAt = recordedTime(info?.createdAt) ?? (timeFromFileName(file) ?? mtime).toISOString();
   const reason = REASONS.find((value) => value === info?.reason) ?? null;
 
   return {
@@ -176,43 +215,71 @@ async function summarize(root: string, id: string): Promise<SnapshotSummary | nu
     size,
     owner: text(info?.owner) ?? ownerDir,
     name: text(info?.name) ?? repoDir,
-    repositoryId: text(info?.repositoryId),
+    repositoryId,
     repositoryName: text(info?.repositoryName),
     reason,
     ...summary,
-    readable: refs !== null && summary.branchCount > 0,
+    branchCount: summary.branches.length,
+    readable: refs !== null,
+    path: bundlePath,
   };
 }
 
-async function directories(dir: string): Promise<string[]> {
+/** The names in a folder, none when it does not exist. */
+async function namesIn(dir: string, kind: "folders" | "files"): Promise<string[]> {
   try {
     const entries = await readdir(dir, { withFileTypes: true });
-    return entries.filter((entry) => entry.isDirectory() && SEGMENT.test(entry.name)).map((entry) => entry.name);
-  } catch {
-    return [];
+    return entries
+      .filter((entry) => SEGMENT.test(entry.name) && (kind === "files" || entry.isDirectory()))
+      .map((entry) => entry.name);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
+    throw error;
   }
 }
 
-/** Every snapshot of one account, newest first. */
-export async function listSnapshots(config: Partial<Config>): Promise<SnapshotSummary[]> {
+/**
+ * The snapshots of one account, newest first; `keep` narrows them down by id
+ * and recorded repository. Throws SnapshotFolderError when the account's
+ * folder cannot be read, which must not look like having no snapshots.
+ */
+export async function listSnapshots(
+  config: Partial<Config>,
+  keep?: (snapshot: Pick<SnapshotSummary, "id" | "repositoryId">) => boolean
+): Promise<SnapshotSummary[]> {
   const root = snapshotUserRoot(config);
+  let ownerDirs: string[];
+  try {
+    ownerDirs = await namesIn(root, "folders");
+  } catch (error) {
+    console.error(`Could not read the snapshot folder ${root}:`, error);
+    throw new SnapshotFolderError(
+      `The snapshot folder could not be read (${(error as NodeJS.ErrnoException).code ?? "unknown error"}). Check that the app has access to its backup directory.`
+    );
+  }
+
   const ids: string[] = [];
-  for (const ownerDir of await directories(root)) {
-    for (const repoDir of await directories(path.join(root, ownerDir))) {
-      let files: string[] = [];
-      try {
-        files = await readdir(path.join(root, ownerDir, repoDir));
-      } catch {
-        continue;
-      }
-      for (const file of files) {
-        if (file.endsWith(".bundle") && SEGMENT.test(file)) ids.push(`${ownerDir}/${repoDir}/${file}`);
+  const skipped: string[] = [];
+  const inside = (dir: string, kind: "folders" | "files") =>
+    namesIn(path.join(root, dir), kind).catch(() => {
+      skipped.push(dir);
+      return [];
+    });
+  for (const ownerDir of ownerDirs) {
+    for (const repoDir of await inside(ownerDir, "folders")) {
+      for (const file of await inside(`${ownerDir}/${repoDir}`, "files")) {
+        if (file.endsWith(".bundle")) ids.push(`${ownerDir}/${repoDir}/${file}`);
       }
     }
   }
-  const summaries = await Promise.all(ids.map((id) => summarize(root, id)));
-  return summaries
-    .filter((summary): summary is SnapshotSummary => summary !== null)
+  if (skipped.length > 0) {
+    console.warn(`Could not read ${skipped.length} snapshot folder(s) under ${root}, first ${skipped[0]}: their snapshots are not listed`);
+  }
+
+  const found = await processInParallel(ids, (id) => inspect(root, id, keep), READ_AT_ONCE);
+  return found
+    .filter((snapshot) => snapshot !== null)
+    .map(({ path: _path, branches: _branches, ...summary }) => summary)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
@@ -221,10 +288,7 @@ export async function listSnapshots(config: Partial<Config>): Promise<SnapshotSu
  * of its three parts is a plain file or folder name, so it cannot point
  * outside the account's folder.
  */
-export async function findSnapshot(
-  config: Partial<Config>,
-  id: string
-): Promise<(SnapshotSummary & { path: string }) | null> {
+export async function findSnapshot(config: Partial<Config>, id: string): Promise<FoundSnapshot | null> {
   const parts = id.split("/");
   if (
     parts.length !== 3 ||
@@ -233,27 +297,29 @@ export async function findSnapshot(
   ) {
     return null;
   }
-  const root = snapshotUserRoot(config);
-  const summary = await summarize(root, id);
-  return summary ? { ...summary, path: path.join(root, ...parts) } : null;
+  return inspect(snapshotUserRoot(config), id);
 }
 
 /** The folder name a location's snapshots go in, as repo-backup writes it. */
-export function snapshotFolder(owner: string, name: string): string {
+function snapshotFolder(owner: string, name: string): string {
   return `${sanitizePathSegment(owner)}/${sanitizePathSegment(name)}`;
 }
 
 /**
- * Whether a snapshot belongs to a repository: by the id its info file
+ * Finds the repository a snapshot belongs to: by the id its info file
  * recorded, or for an older snapshot without one, by the folder of the
  * mirror's current location.
  */
-export function snapshotBelongsTo(
-  snapshot: Pick<SnapshotSummary, "id" | "repositoryId">,
-  repository: { id: string; location: { owner: string; name: string } | null }
-): boolean {
-  if (snapshot.repositoryId) return snapshot.repositoryId === repository.id;
-  if (!repository.location) return false;
-  const folder = snapshot.id.split("/").slice(0, 2).join("/");
-  return folder === snapshotFolder(repository.location.owner, repository.location.name);
+export function snapshotOwnerLookup<T extends { id: string; location: { owner: string; name: string } | null }>(
+  repositories: T[]
+): (snapshot: Pick<SnapshotSummary, "id" | "repositoryId">) => T | undefined {
+  const byId = new Map(repositories.map((repository) => [repository.id, repository]));
+  const byFolder = new Map<string, T>();
+  for (const repository of repositories) {
+    if (!repository.location) continue;
+    const folder = snapshotFolder(repository.location.owner, repository.location.name);
+    if (!byFolder.has(folder)) byFolder.set(folder, repository);
+  }
+  return ({ id, repositoryId }) =>
+    repositoryId ? byId.get(repositoryId) : byFolder.get(id.slice(0, id.lastIndexOf("/")));
 }

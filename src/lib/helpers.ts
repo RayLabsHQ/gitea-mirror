@@ -330,14 +330,14 @@ export async function resumeInterruptedJob(job: any) {
     // repository, and pushing into one that exists is what it refuses to do.
     if (job.jobType === "restore") {
       console.warn(
-        `A snapshot restore was stopped by a restart and is marked failed (${job.message}). Delete what it created on the destination, then restore again.`
+        `A snapshot restore was stopped by a restart and is marked failed (${job.message}). Check that repository on the destination: if it is incomplete, delete it and restore again.`
       );
       await updateMirrorJobProgress({
         jobId: job.id,
         status: "failed",
-        message: "Restore stopped by a restart",
-        details:
-          "The app restarted while restoring this snapshot. A repository it had created may be incomplete: delete it on the destination, then restore again.",
+        // Keeps where it was going: several can stop at once.
+        message: `${job.message}: stopped by a restart`,
+        details: `${job.details ? `${job.details} ` : ""}The app restarted before this restore finished. Check the repository on the destination: if it is incomplete, delete it and restore again.`,
         inProgress: false,
         isCompleted: true,
       });

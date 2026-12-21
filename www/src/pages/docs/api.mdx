@@ -236,7 +236,7 @@ These calls move existing mirrors to where the current strategy, organization de
 
 ### Snapshots
 
-`GET /api/snapshots` lists the snapshots [force-push protection](/docs/force-push-protection/#restoring-a-snapshot) took for the account, newest first. Add `?repositoryId=` for one repository's. Each one has `id`, `createdAt`, `size` in bytes, `owner` and `name` (where the mirror was), `reason` (`force-push`, `before-sync`, `approval`, or `null` for older snapshots), `branchCount`, `tagCount`, `defaultBranch`, `defaultBranchChoices` (the branches to pick from when `defaultBranch` is `null`), `readable`, `repository` (`id`, `fullName`, `location`) when it still exists, and `removed` when it is no longer in Gitea Mirror. With a GitHub or GitLab destination the answer is `{ "supported": false, "snapshots": [] }`.
+`GET /api/snapshots` lists the snapshots [force-push protection](/docs/force-push-protection/#restoring-a-snapshot) took for the account, newest first. Add `?repositoryId=` for one repository's. Each one has `id`, `createdAt`, `size` in bytes, `owner` and `name` (where the mirror was), `reason` (`force-push`, `before-sync`, `approval`, or `null` for older snapshots), `branchCount`, `tagCount`, `defaultBranch`, `defaultBranchChoices` (the branches to pick from when `defaultBranch` is `null`), `readable`, `repository` (`id`, `fullName`, `location`) when it still exists, and `removed` when it is no longer in Gitea Mirror. `destination` next to the list is the server a restore goes to. With a GitHub or GitLab destination the answer is `{ "supported": false, "snapshots": [] }`.
 
 `POST /api/snapshots/restore` restores one into a new private repository:
 
@@ -252,7 +252,7 @@ Add `defaultBranch` when the snapshot's `defaultBranch` is `null`. The checks ru
 | `400` | Bad owner or name, an owner that is neither the token's account nor an organization (`owner-not-found`), a branch the snapshot doesn't have, a GitHub or GitLab destination (`unsupported`), or `default-branch-needed` with `choices`. |
 | `404` | No such snapshot for this account. |
 | `409` | The repository already exists (`name-taken`). Nothing ran. |
-| `422` | The file is not a git bundle that can be read (`unreadable`). |
+| `422` | The file is not a git bundle that can be read (`unreadable`), or has no branches (`no-branches`). |
 | `502` | The destination refused the token or a lookup (`destination`). |
 
 ### Storage

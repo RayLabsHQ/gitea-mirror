@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ArchiveRestore, History, LoaderCircle } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "use-intl";
@@ -23,28 +23,10 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { withBase } from "@/lib/base-path";
+import type { SnapshotListItem } from "@/lib/snapshots";
 import { apiRequest } from "@/lib/utils";
 import { formatBytes } from "@/lib/utils/format-bytes";
 import { formatDateTime } from "@/lib/utils/time-format";
-
-/** One snapshot, as GET /api/snapshots returns it. */
-interface SnapshotRow {
-  id: string;
-  createdAt: string;
-  size: number;
-  owner: string;
-  name: string;
-  repositoryId: string | null;
-  repositoryName: string | null;
-  reason: "force-push" | "before-sync" | "approval" | null;
-  branchCount: number;
-  tagCount: number;
-  defaultBranch: string | null;
-  defaultBranchChoices: string[];
-  readable: boolean;
-  repository: { id: string; fullName: string; location: string | null } | null;
-  removed: boolean;
-}
 
 /** The repository whose snapshots to show; null shows every snapshot. */
 export interface SnapshotsFor {
@@ -55,7 +37,7 @@ export interface SnapshotsFor {
 type ListState =
   | { kind: "loading" }
   | { kind: "error"; message: string }
-  | { kind: "ready"; supported: boolean; snapshots: SnapshotRow[] };
+  | { kind: "ready"; supported: boolean; destination: string; snapshots: SnapshotListItem[] };
 
 /** The error text an API answer carries, from apiRequest's message (the body). */
 function errorText(error: unknown): string {
@@ -89,17 +71,31 @@ export function SnapshotsDialog({
   const tCommon = useTranslations("common");
   const wide = useMediaQuery("(min-width: 640px)");
   const [list, setList] = useState<ListState>({ kind: "loading" });
-  const [restoring, setRestoring] = useState<SnapshotRow | null>(null);
+  const [restoring, setRestoring] = useState<SnapshotListItem | null>(null);
   const repositoryId = repository?.id ?? null;
 
+  // Only the newest request may fill the list: a slow answer for the repository
+  // opened before would show its snapshots under this one's name.
+  const latestLoad = useRef(0);
   const load = useCallback(async () => {
-    setList({ kind: "loading" });
+    const thisLoad = ++latestLoad.current;
+    const show = (state: ListState) => {
+      if (thisLoad === latestLoad.current) setList(state);
+    };
+    show({ kind: "loading" });
     try {
       const query = repositoryId ? `?repositoryId=${encodeURIComponent(repositoryId)}` : "";
-      const result = await apiRequest<{ supported: boolean; snapshots: SnapshotRow[] }>(`/snapshots${query}`);
-      setList({ kind: "ready", supported: result.supported, snapshots: result.snapshots ?? [] });
+      const result = await apiRequest<{ supported: boolean; destination?: string; snapshots: SnapshotListItem[] }>(
+        `/snapshots${query}`
+      );
+      show({
+        kind: "ready",
+        supported: result.supported,
+        destination: result.destination ?? "",
+        snapshots: result.snapshots ?? [],
+      });
     } catch (error) {
-      setList({ kind: "error", message: errorText(error) });
+      show({ kind: "error", message: errorText(error) });
     }
   }, [repositoryId]);
 
@@ -127,6 +123,7 @@ export function SnapshotsDialog({
   const body = restoring ? (
     <RestoreForm
       snapshot={restoring}
+      destination={list.kind === "ready" ? list.destination : ""}
       large={!wide}
       onBack={() => setRestoring(null)}
       onStarted={() => onOpenChange(false)}
@@ -138,15 +135,16 @@ export function SnapshotsDialog({
   if (wide) {
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="sm:max-w-[600px]">
+        {/* The header stays in view; the rest scrolls when the window is short. */}
+        <DialogContent className="flex max-h-[min(90vh,52rem)] flex-col sm:max-w-[600px]">
           <DialogHeader className="min-w-0">
-            <DialogTitle className="flex min-w-0 items-center gap-2">
+            <DialogTitle className="flex min-w-0 items-center gap-2 pr-6">
               <History className="h-4 w-4 shrink-0 text-muted-foreground" />
               <span className="truncate">{title}</span>
             </DialogTitle>
             <DialogDescription>{description}</DialogDescription>
           </DialogHeader>
-          <div className="min-w-0">{body}</div>
+          <div className="-mx-6 min-h-0 min-w-0 flex-1 overflow-y-auto px-6 py-1">{body}</div>
         </DialogContent>
       </Dialog>
     );
@@ -186,7 +184,7 @@ function SnapshotList({
   state: ListState;
   grouped: boolean;
   large: boolean;
-  onRestore: (snapshot: SnapshotRow) => void;
+  onRestore: (snapshot: SnapshotListItem) => void;
   onRetry: () => void;
 }) {
   const t = useTranslations("snapshots");
@@ -195,7 +193,7 @@ function SnapshotList({
   // Newest first within each repository, repositories by their newest.
   const groups = useMemo(() => {
     if (state.kind !== "ready") return [];
-    const byKey = new Map<string, { title: string; removed: boolean; snapshots: SnapshotRow[] }>();
+    const byKey = new Map<string, { title: string; removed: boolean; snapshots: SnapshotListItem[] }>();
     for (const snapshot of state.snapshots) {
       const key = snapshot.repository?.id ?? snapshot.repositoryId ?? `${snapshot.owner}/${snapshot.name}`;
       const group = byKey.get(key) ?? {
@@ -239,7 +237,7 @@ function SnapshotList({
     );
   }
 
-  const items = (snapshots: SnapshotRow[]) => (
+  const items = (snapshots: SnapshotListItem[]) => (
     <ul className="divide-y rounded-md border">
       {snapshots.map((snapshot) => (
         <SnapshotItem key={snapshot.id} snapshot={snapshot} large={large} onRestore={onRestore} />
@@ -248,7 +246,7 @@ function SnapshotList({
   );
 
   return (
-    <div className={large ? "space-y-4" : "max-h-[60vh] space-y-4 overflow-y-auto pr-1"}>
+    <div className="space-y-4">
       {grouped
         ? groups.map((group) => (
             <section key={`${group.title}-${group.snapshots[0].id}`} className="space-y-1.5">
@@ -273,9 +271,9 @@ function SnapshotItem({
   large,
   onRestore,
 }: {
-  snapshot: SnapshotRow;
+  snapshot: SnapshotListItem;
   large: boolean;
-  onRestore: (snapshot: SnapshotRow) => void;
+  onRestore: (snapshot: SnapshotListItem) => void;
 }) {
   const t = useTranslations("snapshots");
   const facts = snapshot.readable
@@ -298,7 +296,7 @@ function SnapshotItem({
         variant="outline"
         size="sm"
         className={large ? "h-10 shrink-0" : "h-8 shrink-0"}
-        disabled={!snapshot.readable}
+        disabled={!snapshot.readable || snapshot.branchCount === 0}
         onClick={() => onRestore(snapshot)}
       >
         <ArchiveRestore className="mr-1.5 h-3.5 w-3.5" />
@@ -308,13 +306,22 @@ function SnapshotItem({
   );
 }
 
+/** "<name>-restored-<date>", within the 100 characters a repository name can have. */
+function suggestedName(snapshot: SnapshotListItem): string {
+  const suffix = `-restored-${snapshot.createdAt.slice(0, 10)}`;
+  return `${snapshot.name.slice(0, 100 - suffix.length)}${suffix}`;
+}
+
 function RestoreForm({
   snapshot,
+  destination,
   large,
   onBack,
   onStarted,
 }: {
-  snapshot: SnapshotRow;
+  snapshot: SnapshotListItem;
+  /** The server the new repository goes to. */
+  destination: string;
   large: boolean;
   onBack: () => void;
   onStarted: () => void;
@@ -323,7 +330,7 @@ function RestoreForm({
   const tCommon = useTranslations("common");
   const location = snapshot.repository?.location ?? `${snapshot.owner}/${snapshot.name}`;
   const [owner, setOwner] = useState(location.split("/")[0] ?? snapshot.owner);
-  const [name, setName] = useState(`${snapshot.name}-restored-${snapshot.createdAt.slice(0, 10)}`);
+  const [name, setName] = useState(() => suggestedName(snapshot));
   const [branch, setBranch] = useState(snapshot.defaultBranch ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -377,12 +384,12 @@ function RestoreForm({
         {field(
           "restore-owner",
           t("owner"),
-          <Input id="restore-owner" value={owner} onChange={(e) => setOwner(e.target.value)} className={inputClass} autoComplete="off" />
+          <Input id="restore-owner" value={owner} onChange={(e) => setOwner(e.target.value)} disabled={busy} className={inputClass} autoComplete="off" />
         )}
         {field(
           "restore-name",
           t("name"),
-          <Input id="restore-name" value={name} onChange={(e) => setName(e.target.value)} className={inputClass} autoComplete="off" />
+          <Input id="restore-name" value={name} onChange={(e) => setName(e.target.value)} disabled={busy} className={inputClass} autoComplete="off" />
         )}
       </div>
       {needsBranch &&
@@ -390,7 +397,7 @@ function RestoreForm({
           "restore-branch",
           t("defaultBranch"),
           <>
-            <Select value={branch} onValueChange={setBranch}>
+            <Select value={branch} onValueChange={setBranch} disabled={busy}>
               <SelectTrigger id="restore-branch" className={large ? "h-11 w-full" : "w-full"}>
                 <SelectValue placeholder={t("pickBranch")} />
               </SelectTrigger>
@@ -405,7 +412,7 @@ function RestoreForm({
             <p className="text-[11px] text-muted-foreground/80">{t("pickBranchHelp")}</p>
           </>
         )}
-      <p className="rounded-md bg-muted/50 px-3 py-2 text-xs leading-relaxed text-muted-foreground">{t("restoreNote")}</p>
+      <p className="rounded-md bg-muted/50 px-3 py-2 text-xs leading-relaxed text-muted-foreground">{t("restoreNote", { host: destination })}</p>
       {error && <p className="text-sm text-destructive">{error}</p>}
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <Button type="button" variant="ghost" className={large ? "h-11" : undefined} onClick={onBack} disabled={busy}>

@@ -10,8 +10,9 @@ import { findSnapshot } from "@/lib/snapshots";
 
 const bodySchema = z.object({
   snapshotId: z.string().trim().min(1).max(400),
-  owner: z.string().trim().min(1).max(100),
-  name: z.string().trim().min(1).max(100),
+  // startSnapshotRestore says what is wrong with a name, length included.
+  owner: z.string().trim().min(1),
+  name: z.string().trim().min(1),
   defaultBranch: z.string().trim().max(255).nullable().optional(),
 });
 
@@ -53,7 +54,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
     let repositoryId: string | null = null;
     let repositoryName: string | null = null;
     const snapshot = await findSnapshot(config as unknown as Partial<Config>, parsed.data.snapshotId);
-    if (snapshot?.repositoryId) {
+    if (!snapshot) {
+      return jsonResponse({ data: { success: false, error: "Snapshot not found", code: "not-found" }, status: 404 });
+    }
+    if (snapshot.repositoryId) {
       const [row] = await db
         .select({ id: repositories.id, name: repositories.name })
         .from(repositories)
@@ -66,7 +70,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     const started = await startSnapshotRestore({
       userId,
       config: config as unknown as Partial<Config>,
-      snapshotId: parsed.data.snapshotId,
+      snapshot,
       owner: parsed.data.owner,
       name: parsed.data.name,
       defaultBranch: parsed.data.defaultBranch ?? null,

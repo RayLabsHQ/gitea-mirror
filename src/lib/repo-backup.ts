@@ -244,7 +244,6 @@ export interface SnapshotInfo {
   /** Where the mirror was on the destination. */
   owner: string;
   name: string;
-  destinationUrl: string | null;
   defaultBranch: string | null;
   reason: SnapshotReason | null;
   createdAt: string;
@@ -330,16 +329,15 @@ export async function createPreSyncBundleBackup({
     // The info file is a convenience: a snapshot without one can still be
     // restored, so a failure here never fails the snapshot.
     try {
-      const defaultBranch = (
-        await runGit(["-C", mirrorClonePath, "symbolic-ref", "--short", "HEAD"], giteaToken).catch(() => "")
-      ).trim();
+      // The full ref: --short answers "heads/main" when a tag is also called main.
+      const head = await runGit(["-C", mirrorClonePath, "symbolic-ref", "HEAD"], giteaToken).catch(() => "");
+      const defaultBranch = head.trim().replace(/^refs\/heads\//, "");
       const info: SnapshotInfo = {
         version: 1,
         repositoryId: repository?.id ?? null,
         repositoryName: repository?.fullName ?? null,
         owner,
         name: repoName,
-        destinationUrl: config.giteaConfig?.url ?? null,
         defaultBranch: defaultBranch || null,
         reason: reason ?? null,
         createdAt: new Date().toISOString(),

@@ -12,13 +12,12 @@
  *   - nothing is ever pushed into a repository that already existed, and
  *     nothing is forced.
  */
-import { mkdtemp, rm } from "node:fs/promises";
-import os from "node:os";
+import { rm } from "node:fs/promises";
 import path from "node:path";
 import type { Config } from "@/types/config";
 import { getDecryptedGiteaToken } from "./utils/config-encryption";
 import { HttpError, httpGet, httpPatch, httpPost } from "./http-client";
-import { GitCommandError, runGit } from "./push-engine/git";
+import { GitCommandError, maskSecret, runGit } from "./push-engine/git";
 import { OWNER_NAME_PATTERN } from "./destination-owner-name";
 import {
   DESTINATION_PROVIDER_LABELS,
@@ -28,8 +27,11 @@ import {
 import { createMirrorJob, touchMirrorJobCheckpoint, updateMirrorJobProgress } from "./helpers";
 import { triggerJobNotification } from "./notification-service";
 import { runInBackground } from "./utils/background-task";
+import { createReleaseAssetDir } from "./utils/release-asset-files";
+import { migrateRejectionReason } from "./utils/migrate-error";
+import { withoutUserInfo } from "./settings-export";
 import { JOB_HEARTBEAT_INTERVAL_MS } from "./interrupted-job-detection";
-import { findSnapshot, readBundleRefs, type SnapshotSummary } from "./snapshots";
+import type { FoundSnapshot } from "./snapshots";
 
 export class SnapshotRestoreError extends Error {
   constructor(
@@ -59,18 +61,11 @@ export function repositoryNameProblem(name: string): string | null {
   return null;
 }
 
-/** The message a Gitea or Forgejo error carries, else the status. */
-function destinationMessage(error: unknown): string {
-  if (error instanceof HttpError) {
-    try {
-      const body = JSON.parse(error.response ?? "");
-      if (body && typeof body.message === "string" && body.message) return body.message;
-    } catch {
-      // Not JSON: the status says enough.
-    }
-    return error.status ? `HTTP ${error.status}` : error.message;
-  }
-  return error instanceof Error ? error.message : String(error);
+/** Gitea's or Forgejo's own reason for a refusal when it is safe to show, else the status. */
+function destinationMessage(error: unknown, token: string): string {
+  const status = error instanceof HttpError && error.status ? `HTTP ${error.status}` : null;
+  const message = migrateRejectionReason(error) ?? status ?? (error instanceof Error ? error.message : String(error));
+  return maskSecret(message, token);
 }
 
 function isNotFound(error: unknown): boolean {
@@ -80,7 +75,7 @@ function isNotFound(error: unknown): boolean {
 export interface RestoreRequest {
   userId: string;
   config: Partial<Config>;
-  snapshotId: string;
+  snapshot: FoundSnapshot;
   owner: string;
   name: string;
   /** Needed only when the snapshot does not say which branch was the default. */
@@ -100,19 +95,21 @@ export interface RestoreStarted {
 }
 
 /**
- * Checks what can be checked at once (the names, the snapshot, the owner
+ * Checks what can be checked at once (the names, the branch, the owner
  * exists, the name is free), records the restore in the activity log, and
  * runs it in the background. Throws SnapshotRestoreError for anything the
  * person restoring has to change.
  */
 export async function startSnapshotRestore(request: RestoreRequest): Promise<RestoreStarted> {
-  const { config, owner, name } = request;
+  const { config, owner, name, snapshot } = request;
   const provider = normalizeDestinationProviderKind(config.giteaConfig?.provider);
   if (isPushDestinationKind(provider)) {
     throw new SnapshotRestoreError("Snapshots exist only for Gitea and Forgejo destinations", 400, "unsupported");
   }
   const label = DESTINATION_PROVIDER_LABELS[provider];
-  const baseUrl = config.giteaConfig?.url?.trim().replace(/\/+$/, "");
+  // Without a user:password part: the address goes into the activity log and
+  // notifications, and the token is what signs in.
+  const baseUrl = withoutUserInfo(config.giteaConfig?.url?.trim() ?? "").replace(/\/+$/, "");
   const token = config.giteaConfig?.token ? getDecryptedGiteaToken(config as Config) : "";
   if (!baseUrl || !token) {
     throw new SnapshotRestoreError(`Set the ${label} URL and token before restoring`, 400, "not-configured");
@@ -123,8 +120,6 @@ export async function startSnapshotRestore(request: RestoreRequest): Promise<Res
   const nameProblem = repositoryNameProblem(name);
   if (nameProblem) throw new SnapshotRestoreError(nameProblem, 400, "invalid-name");
 
-  const snapshot = await findSnapshot(config, request.snapshotId);
-  if (!snapshot) throw new SnapshotRestoreError("Snapshot not found", 404, "not-found");
   if (!snapshot.readable) {
     throw new SnapshotRestoreError(
       "This snapshot cannot be read as a git bundle, so it cannot be restored",
@@ -133,11 +128,12 @@ export async function startSnapshotRestore(request: RestoreRequest): Promise<Res
     );
   }
 
-  const branches = (await readBundleRefs(snapshot.path))
-    .filter((ref) => ref.name.startsWith("refs/heads/"))
-    .map((ref) => ref.name.slice("refs/heads/".length));
+  if (snapshot.branches.length === 0) {
+    throw new SnapshotRestoreError("This snapshot has no branches, so there is nothing to restore as the default", 422, "no-branches");
+  }
+
   const chosen = request.defaultBranch?.trim() || null;
-  if (chosen && !branches.includes(chosen)) {
+  if (chosen && !snapshot.branches.includes(chosen)) {
     throw new SnapshotRestoreError(`The snapshot has no branch named ${chosen}`, 400, "unknown-branch");
   }
   const defaultBranch = chosen ?? snapshot.defaultBranch;
@@ -155,7 +151,7 @@ export async function startSnapshotRestore(request: RestoreRequest): Promise<Res
   try {
     login = (await httpGet<{ login?: string }>(`${baseUrl}/api/v1/user`, auth)).data.login ?? "";
   } catch (error) {
-    throw new SnapshotRestoreError(`${label} did not accept the token: ${destinationMessage(error)}`, 502, "destination");
+    throw new SnapshotRestoreError(`${label} did not accept the token: ${destinationMessage(error, token)}`, 502, "destination");
   }
   const forAccount = owner.toLowerCase() === login.toLowerCase();
   if (!forAccount) {
@@ -169,7 +165,7 @@ export async function startSnapshotRestore(request: RestoreRequest): Promise<Res
           "owner-not-found"
         );
       }
-      throw new SnapshotRestoreError(`Could not look up ${owner} on ${label}: ${destinationMessage(error)}`, 502, "destination");
+      throw new SnapshotRestoreError(`Could not look up ${owner} on ${label}: ${destinationMessage(error, token)}`, 502, "destination");
     }
   }
   try {
@@ -178,7 +174,7 @@ export async function startSnapshotRestore(request: RestoreRequest): Promise<Res
   } catch (error) {
     if (error instanceof SnapshotRestoreError) throw error;
     if (!isNotFound(error)) {
-      throw new SnapshotRestoreError(`Could not check ${owner}/${name} on ${label}: ${destinationMessage(error)}`, 502, "destination");
+      throw new SnapshotRestoreError(`Could not check ${owner}/${name} on ${label}: ${destinationMessage(error, token)}`, 502, "destination");
     }
   }
 
@@ -233,7 +229,7 @@ async function runRestore({
 }: {
   userId: string;
   jobId: string;
-  snapshot: SnapshotSummary & { path: string };
+  snapshot: FoundSnapshot;
   owner: string;
   name: string;
   defaultBranch: string;
@@ -253,10 +249,13 @@ async function runRestore({
     touchMirrorJobCheckpoint(jobId).catch(() => {});
   }, JOB_HEARTBEAT_INTERVAL_MS);
   heartbeat.unref?.();
-  const tmpDir = await mkdtemp(path.join(os.tmpdir(), "gitea-mirror-restore-"));
+  let tmpDir: string | null = null;
   let created = false;
 
   try {
+    // In the data directory, which also clears what a crash left behind.
+    tmpDir = await createReleaseAssetDir("snapshot-restore-");
+
     // Unpack first: a damaged snapshot stops here, before anything exists
     // on the destination.
     const clonePath = path.join(tmpDir, "repo.git");
@@ -268,8 +267,9 @@ async function runRestore({
       );
     }
 
+    let createdId: number;
     try {
-      await httpPost(
+      const response = await httpPost<{ id: number }>(
         `${baseUrl}/api/v1/${forAccount ? "user/repos" : `orgs/${owner}/repos`}`,
         {
           name,
@@ -279,11 +279,12 @@ async function runRestore({
         },
         auth
       );
+      createdId = response.data.id;
     } catch (error) {
       if (error instanceof HttpError && error.status === 409) {
         throw new RestoreStepError(`${location} was created on ${label} in the meantime. Nothing was pushed into it.`);
       }
-      throw new RestoreStepError(`${label} did not create ${location}: ${destinationMessage(error)}`);
+      throw new RestoreStepError(`${label} did not create ${location}: ${destinationMessage(error, token)}`);
     }
     created = true;
 
@@ -291,13 +292,29 @@ async function runRestore({
       await httpPatch(repoApi, { has_actions: false }, auth);
     } catch (error) {
       throw new RestoreStepError(
-        `Could not turn off Actions for ${location}, so nothing was pushed (its workflows would run): ${destinationMessage(error)}`
+        `Could not turn off Actions for ${location}, so nothing was pushed (its workflows would run): ${destinationMessage(error, token)}`
       );
     }
-    const settings = await httpGet<{ has_actions?: boolean }>(repoApi, auth);
-    if (settings.data.has_actions === true) {
+    // Read back before the first push. Anything but a clear yes stops here:
+    // servers before 1.20 do not report Actions at all.
+    let settings: { id?: number; private?: boolean; has_actions?: boolean };
+    try {
+      settings = (await httpGet<typeof settings>(repoApi, auth)).data;
+    } catch (error) {
+      throw new RestoreStepError(`Could not check ${location}, so nothing was pushed: ${destinationMessage(error, token)}`);
+    }
+    if (settings.id !== createdId) {
+      created = false;
       throw new RestoreStepError(
-        `${label} kept Actions on for ${location}, so nothing was pushed: the snapshot's workflows would run on your runners.`
+        `${location} is not the repository this restore created: it was moved or replaced on ${label} in the meantime. Nothing was pushed.`
+      );
+    }
+    if (settings.private !== true) {
+      throw new RestoreStepError(`${label} did not make ${location} private, so nothing was pushed.`);
+    }
+    if (settings.has_actions !== false) {
+      throw new RestoreStepError(
+        `${label} did not confirm that Actions are off for ${location}, so nothing was pushed: the snapshot's workflows would run on your runners. This needs Gitea or Forgejo 1.20 or later.`
       );
     }
 
@@ -325,37 +342,56 @@ async function runRestore({
     }
 
     // Belt and braces: the order above sets it, but say so if it did not.
+    let defaultIsSet = false;
     try {
-      const repo = await httpGet<{ default_branch?: string }>(repoApi, auth);
+      let repo = await httpGet<{ default_branch?: string }>(repoApi, auth);
       if (repo.data.default_branch !== defaultBranch) {
-        await httpPatch(repoApi, { default_branch: defaultBranch }, auth);
+        repo = await httpPatch<{ default_branch?: string }>(repoApi, { default_branch: defaultBranch }, auth);
       }
+      defaultIsSet = repo.data.default_branch === defaultBranch;
     } catch (error) {
-      console.warn(`Restored ${location}, but could not check its default branch: ${destinationMessage(error)}`);
+      console.warn(`Restored ${location}, but could not check its default branch: ${destinationMessage(error, token)}`);
     }
 
     const message = `Restored ${location} from a snapshot of ${from}`;
     const details =
       `${baseUrl}/${location}\n` +
-      `${snapshot.branchCount} ${snapshot.branchCount === 1 ? "branch" : "branches"} and ${snapshot.tagCount} ${snapshot.tagCount === 1 ? "tag" : "tags"} from the snapshot taken ${snapshot.createdAt}, with ${defaultBranch} as the default branch. ` +
+      `${snapshot.branchCount} ${snapshot.branchCount === 1 ? "branch" : "branches"} and ${snapshot.tagCount} ${snapshot.tagCount === 1 ? "tag" : "tags"} from the snapshot taken ${snapshot.createdAt}` +
+      (defaultIsSet
+        ? `, with ${defaultBranch} as the default branch. `
+        : `. ${label} did not confirm ${defaultBranch} as the default branch: check it in the repository's settings. `) +
       "The repository is private, its Actions are off, and it does not sync. LFS files are not in snapshots.";
     await updateMirrorJobProgress({ jobId, status: "synced", message, details, isCompleted: true });
     console.log(`Restored a snapshot of ${from} into ${location}`);
-    triggerJobNotification({ userId, status: "synced", repositoryName, message, details }).catch(() => {});
+    triggerJobNotification({
+      userId,
+      status: "synced",
+      repositoryName,
+      message,
+      details,
+      title: `Restore finished: ${repositoryName}`,
+    }).catch(() => {});
   } catch (error) {
     const reason = error instanceof RestoreStepError ? error.message : error instanceof Error ? error.message : String(error);
     const leftover = created
       ? ` ${location} was created on ${label} and may be incomplete: delete it there before restoring into the same name again.`
       : "";
     const message = `Restoring ${location} failed`;
-    const details = `${reason}${leftover}`;
+    const details = `${reason}${leftover && !/[.!?]$/.test(reason) ? "." : ""}${leftover}`;
     console.warn(`${message}: ${details}`);
     await updateMirrorJobProgress({ jobId, status: "failed", message, details, isCompleted: true }).catch((updateError) => {
       console.error(`Could not record the failed restore of ${location}:`, updateError);
     });
-    triggerJobNotification({ userId, status: "failed", repositoryName, message, details }).catch(() => {});
+    triggerJobNotification({
+      userId,
+      status: "failed",
+      repositoryName,
+      message,
+      details,
+      title: `Restore failed: ${repositoryName}`,
+    }).catch(() => {});
   } finally {
     clearInterval(heartbeat);
-    await rm(tmpDir, { recursive: true, force: true });
+    if (tmpDir) await rm(tmpDir, { recursive: true, force: true });
   }
 }

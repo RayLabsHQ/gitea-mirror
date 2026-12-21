@@ -102,7 +102,7 @@ The new repository:
 - gets the branch that was the default when the snapshot was taken. Older snapshots don't record it; when more than one branch was at the same commit, the dialog asks which one;
 - is an ordinary repository, not a mirror: it doesn't sync, and Gitea Mirror doesn't track it.
 
-A restore never pushes into a repository that already exists, never touches the mirror and never forces anything. A name that is taken is refused before anything starts. If the app restarts during a restore, its Activity Log entry ends as failed: delete the half-made repository and restore again.
+A restore never pushes into a repository that already exists, never touches the mirror and never forces anything. A name that is taken is refused before anything starts. If the app restarts during a restore, its Activity Log entry ends as failed and names the repository: if it is incomplete, delete it and restore again. Restoring needs Gitea or Forgejo 1.20 or later, since older versions do not report whether Actions are off.
 
 Snapshots hold the git repository only. LFS files are not in them (the restored repository has the small pointer files instead), and neither are issues, pull requests, releases, the wiki or the settings.
 

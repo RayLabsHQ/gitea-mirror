@@ -267,13 +267,26 @@ function RowBody({
 
       {isExpanded && activity.details && (
         <pre className='mx-4 mb-3 max-h-64 overflow-auto whitespace-pre-wrap rounded-md bg-muted p-3 text-xs'>
-          {activity.details}
+          {withLinks(activity.details)}
         </pre>
       )}
     </>
   );
 }
 
+
+/** Text with its web addresses as links, like the repository a restore made (#810). */
+function withLinks(text: string) {
+  return text.split(/(https?:\/\/[^\s<>"']*[\w/])/g).map((part, index) =>
+    index % 2 === 1 ? (
+      <a key={index} href={part} target='_blank' rel='noopener noreferrer' className='underline underline-offset-2'>
+        {part}
+      </a>
+    ) : (
+      part
+    )
+  );
+}
 
 /** Rows from the end of the list at which the next page is asked for. */
 const LOAD_MORE_THRESHOLD = 20;

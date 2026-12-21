@@ -84,7 +84,8 @@ async function activitySummary(
 
   // The chips show each repository's or organization's current state, which
   // is decided by its events of the newest second (see activity-status.ts).
-  // Only those reach JavaScript.
+  // Only those reach JavaScript. Restoring a snapshot (#810) says nothing about
+  // the mirror it came from, so it does not count as its state.
   const subject = sql`coalesce(
     nullif(${mirrorJobs.repositoryId}, ''), nullif(${mirrorJobs.organizationId}, ''),
     nullif(${mirrorJobs.repositoryName}, ''), nullif(${mirrorJobs.organizationName}, '')
@@ -103,7 +104,7 @@ async function activitySummary(
         ${mirrorJobs.repositoryName} AS repositoryName, ${mirrorJobs.organizationName} AS organizationName,
         max(${mirrorJobs.timestamp}) OVER (PARTITION BY ${subject}) AS newest
       FROM ${mirrorJobs}
-      WHERE ${mirrorJobs.userId} = ${userId}
+      WHERE ${mirrorJobs.userId} = ${userId} AND ${mirrorJobs.jobType} <> 'restore'
     )
     WHERE ts = newest
     ORDER BY ts DESC, rid DESC
