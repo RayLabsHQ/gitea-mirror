@@ -21,7 +21,7 @@ const en = {
       'Scheduled mirroring into Gitea or Forgejo',
       'GitHub, GitLab, Gitea, Forgejo, Gitee (beta) and Git URL sources',
       'Issues, pull requests, releases, wikis and LFS',
-      'Force-push detection with snapshots or approval',
+      'Force-push detection with approval, or snapshots you can restore',
       'Notifications to ntfy, Apprise, Gotify or a webhook',
       'Push mirrors to GitHub and GitLab (beta)',
       'REST API, API keys and an MCP server',
@@ -160,11 +160,18 @@ const en = {
       always: { name: 'Always Backup', note: '', body: 'Takes a snapshot before every sync, rewrite or not. Uses the most disk.' },
     },
     scope:
-      "It covers GitHub sources and the syncs Gitea Mirror runs. Gitea and Forgejo also pull each mirror on their own schedule, which Gitea Mirror can't pause, so a rewrite they pull first is not caught.",
+      'It covers GitHub sources and the syncs Gitea Mirror runs. Gitea and Forgejo also pull each mirror on their own schedule, and a rewrite they pull first is not caught. One setting [turns that schedule off](/docs/force-push-protection/#turning-off-giteas-own-schedule).',
     unchecked:
       "If the check can't complete, because of a rate limit or a network error, the sync goes ahead. [How detection works](/docs/force-push-protection/)",
     alt: 'The Destructive Update Protection card in the app, with four choices for force pushes on GitHub: Disabled, Always Backup, Smart and Block & Approve. Smart is selected.',
     caption: 'The setting in the app, under Configuration, Automation.',
+    restore: {
+      title: 'Get the old history back',
+      body: 'Restore a snapshot from the app, and its branches and tags go into a new private repository next to the mirror. The mirror stays as it is, and Actions are off in the new repository, so nothing in the old code runs by itself.',
+      link: '[Restoring a snapshot](/docs/force-push-protection/#restoring-a-snapshot)',
+      alt: 'The Snapshots dialog in the app for one repository, with four snapshots. Each shows its date, size, branches and tags, why it was taken, and a Restore button.',
+      caption: "A repository's snapshots, opened from its menu.",
+    },
   },
 
   automation: {

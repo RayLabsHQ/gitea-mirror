@@ -39,7 +39,7 @@ const modes = [t.modes.smart, t.modes.block, t.modes.always];
         <ul class="mt-5 space-y-2.5 text-[0.9375rem] leading-relaxed text-muted-foreground">
           <li class="flex gap-3">
             <Info className="mt-1 h-4 w-4 shrink-0 text-warn" aria-hidden="true" />
-            <span>{t.scope}</span>
+            <span set:html={inlineHtml(t.scope, { link: 'text-link' })} />
           </li>
           <li class="flex gap-3">
             <Info className="mt-1 h-4 w-4 shrink-0 text-warn" aria-hidden="true" />
@@ -61,5 +61,24 @@ const modes = [t.modes.smart, t.modes.block, t.modes.always];
       </div>
       <figcaption class="mt-3 text-sm text-muted-foreground">{t.caption}</figcaption>
     </figure>
+
+    <div class="mt-14 grid gap-x-12 gap-y-8 lg:mt-20 lg:grid-cols-12">
+      <div class="min-w-0 lg:col-span-5">
+        <h3 class="text-xl font-semibold tracking-[-0.02em]">{t.restore.title}</h3>
+        <p class="section-lede mt-3">{t.restore.body}</p>
+        <p class="mt-4 text-[0.9375rem]" set:html={inlineHtml(t.restore.link, { link: 'text-link' })} />
+      </div>
+      <figure class="min-w-0 lg:col-span-7">
+        <div class="panel max-w-[24rem] overflow-hidden sm:hidden">
+          <img src="/assets/site/snapshots-phone-light.webp" width="1170" height="1674" alt={t.restore.alt} class="h-auto w-full only-light" loading="lazy" decoding="async" />
+          <img src="/assets/site/snapshots-phone-dark.webp" width="1170" height="1674" alt={t.restore.alt} class="h-auto w-full only-dark" loading="lazy" decoding="async" />
+        </div>
+        <div class="panel hidden overflow-hidden sm:block">
+          <img src="/assets/site/snapshots-light.webp" width="1200" height="752" alt={t.restore.alt} class="h-auto w-full only-light" loading="lazy" decoding="async" />
+          <img src="/assets/site/snapshots-dark.webp" width="1200" height="752" alt={t.restore.alt} class="h-auto w-full only-dark" loading="lazy" decoding="async" />
+        </div>
+        <figcaption class="mt-3 text-sm text-muted-foreground">{t.restore.caption}</figcaption>
+      </figure>
+    </div>
   </div>
 </section>

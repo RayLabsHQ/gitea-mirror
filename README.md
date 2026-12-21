@@ -47,7 +47,7 @@ Open http://localhost:4321 and create an account; the first one becomes the admi
 - Issues, pull requests (as issues), labels, milestones, releases with assets, wiki and Git LFS, with filters and limits per organization and repository
 - Mirror strategies to keep the source's structure, use one organization, or put everything under your user, plus a destination per organization or repository
 - Scheduled syncs, discovery of new repositories, and cleanup that archives mirrors whose source is gone ([Cleanup and reconcile](https://gitea-mirror.raylabs.io/docs/cleanup-and-reconcile/))
-- [Force-push protection](https://gitea-mirror.raylabs.io/docs/force-push-protection/): a snapshot, or your approval, before a sync rewrites history
+- [Force-push protection](https://gitea-mirror.raylabs.io/docs/force-push-protection/): a snapshot, or your approval, before a sync rewrites history, and snapshots you can restore from the app
 - [Notifications](https://gitea-mirror.raylabs.io/docs/notifications/) through ntfy, Apprise, Gotify or a signed webhook
 - Sign in with email and password, OIDC single sign-on, or a header from your reverse proxy ([Authentication](https://gitea-mirror.raylabs.io/docs/authentication/))
 - A REST [API](https://gitea-mirror.raylabs.io/docs/api/) with API keys, and an [MCP server](https://gitea-mirror.raylabs.io/docs/mcp/) for AI assistants

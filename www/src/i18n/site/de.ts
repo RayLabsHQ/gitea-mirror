@@ -13,7 +13,7 @@ const de: SiteText = {
       'Zeitgesteuertes Spiegeln in Gitea oder Forgejo',
       'Quellen: GitHub, GitLab, Gitea, Forgejo, Gitee (Beta) und Git-URL',
       'Issues, Pull Requests, Releases, Wikis und LFS',
-      'Force-Push-Erkennung mit Snapshots oder Freigabe',
+      'Force-Push-Erkennung mit Freigabe oder wiederherstellbaren Snapshots',
       'Benachrichtigungen an ntfy, Apprise, Gotify oder einen Webhook',
       'Push-Mirrors zu GitHub und GitLab (Beta)',
       'REST-API, API-Schlüssel und ein MCP-Server',
@@ -153,11 +153,18 @@ const de: SiteText = {
       },
     },
     scope:
-      'Das gilt für GitHub-Quellen und für die Synchronisierungen, die Gitea Mirror ausführt. Gitea und Forgejo ziehen jeden Mirror außerdem nach ihrem eigenen Zeitplan, den Gitea Mirror nicht anhalten kann; eine Umschreibung, die sie zuerst ziehen, wird daher nicht erkannt.',
+      'Das gilt für GitHub-Quellen und für die Synchronisierungen, die Gitea Mirror ausführt. Gitea und Forgejo ziehen jeden Mirror außerdem nach ihrem eigenen Zeitplan, und eine Umschreibung, die sie zuerst ziehen, wird nicht erkannt. Eine Einstellung [schaltet diesen Zeitplan ab](/docs/force-push-protection/#turning-off-giteas-own-schedule).',
     unchecked:
       'Kann die Prüfung wegen eines Ratenlimits oder eines Netzwerkfehlers nicht abgeschlossen werden, läuft die Synchronisierung trotzdem. [So funktioniert die Erkennung](/docs/force-push-protection/)',
     alt: 'Die Karte Schutz vor destruktiven Updates in der App, mit vier Optionen für Force-Pushes auf GitHub: Deaktiviert, Immer sichern, Smart und Blockieren & freigeben. Smart ist ausgewählt.',
     caption: 'Die Einstellung in der App, unter Konfiguration, Automatisierung.',
+    restore: {
+      title: 'Die alte Historie zurückholen',
+      body: 'Stelle einen Snapshot in der App wieder her, und seine Branches und Tags kommen in ein neues privates Repository neben dem Mirror. Der Mirror bleibt, wie er ist, und Actions sind im neuen Repository abgeschaltet, sodass aus dem alten Code nichts von selbst läuft.',
+      link: '[Einen Snapshot wiederherstellen](/docs/force-push-protection/#restoring-a-snapshot)',
+      alt: 'Der Snapshots-Dialog in der App für ein Repository mit vier Snapshots. Jeder zeigt Datum, Größe, Branches und Tags, den Grund und eine Schaltfläche zum Wiederherstellen.',
+      caption: 'Die Snapshots eines Repositorys, geöffnet über sein Menü.',
+    },
   },
 
   automation: {

@@ -13,7 +13,7 @@ const ptBR: SiteText = {
       'Espelhamento agendado para Gitea ou Forgejo',
       'Origens GitHub, GitLab, Gitea, Forgejo, Gitee (beta) e Git URL',
       'Issues, pull requests, releases, wikis e LFS',
-      'Detecção de force push com snapshots ou aprovação',
+      'Detecção de force push com aprovação, ou snapshots que você pode restaurar',
       'Notificações para ntfy, Apprise, Gotify ou um webhook',
       'Espelhos push para GitHub e GitLab (beta)',
       'API REST, chaves de API e um servidor MCP',
@@ -153,11 +153,18 @@ const ptBR: SiteText = {
       },
     },
     scope:
-      'Cobre origens do GitHub e as sincronizações que o Gitea Mirror executa. O Gitea e o Forgejo também puxam cada espelho no próprio agendamento, que o Gitea Mirror não consegue pausar, então uma reescrita que eles puxarem primeiro não é detectada.',
+      'Cobre origens do GitHub e as sincronizações que o Gitea Mirror executa. O Gitea e o Forgejo também puxam cada espelho no próprio agendamento, e uma reescrita que eles puxarem primeiro não é detectada. Uma opção [desativa esse agendamento](/docs/force-push-protection/#turning-off-giteas-own-schedule).',
     unchecked:
       'Se a verificação não puder ser concluída, por causa de um limite de requisições ou de um erro de rede, a sincronização acontece mesmo assim. [Como a detecção funciona](/docs/force-push-protection/)',
     alt: 'O cartão Proteção contra atualizações destrutivas no aplicativo, com quatro opções para force pushes no GitHub: Desativado, Sempre fazer backup, Inteligente e Bloquear e aprovar. A opção Inteligente está selecionada.',
     caption: 'A opção no aplicativo, em Configuração, Automação.',
+    restore: {
+      title: 'Traga o histórico antigo de volta',
+      body: 'Restaure um snapshot pelo aplicativo, e os branches e as tags dele vão para um novo repositório privado ao lado do espelho. O espelho fica como está, e o Actions vem desativado no novo repositório, então nada do código antigo roda sozinho.',
+      link: '[Restaurar um snapshot](/docs/force-push-protection/#restoring-a-snapshot)',
+      alt: 'A janela Snapshots do aplicativo para um repositório, com quatro snapshots. Cada um mostra a data, o tamanho, os branches e as tags, o motivo e um botão Restaurar.',
+      caption: 'Os snapshots de um repositório, abertos pelo menu dele.',
+    },
   },
 
   automation: {

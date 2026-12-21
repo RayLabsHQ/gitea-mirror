@@ -13,7 +13,7 @@ const zhCN: SiteText = {
       '定时镜像到 Gitea 或 Forgejo',
       '支持 GitHub、GitLab、Gitea、Forgejo、Gitee（测试版）和 Git URL 源平台',
       'Issue、Pull Request、Release、Wiki 和 LFS',
-      '强制推送检测，可先做快照或等待批准',
+      '强制推送检测，支持审批，或可恢复的快照',
       '通知发送到 ntfy、Apprise、Gotify 或 webhook',
       '推送镜像到 GitHub 和 GitLab（测试版）',
       'REST API、API 密钥和 MCP 服务器',
@@ -149,10 +149,17 @@ const zhCN: SiteText = {
       always: { name: '始终备份', note: '', body: '每次同步前都做快照，无论历史是否被改写。占用磁盘最多。' },
     },
     scope:
-      '它适用于 GitHub 源平台和 Gitea Mirror 自己运行的同步。Gitea 和 Forgejo 还会按各自的定时计划拉取每个镜像，Gitea Mirror 无法暂停这些拉取，所以如果它们先拉到了改写后的历史，就不会被发现。',
+      '它适用于 GitHub 源平台和 Gitea Mirror 自己运行的同步。Gitea 和 Forgejo 还会按各自的定时计划拉取每个镜像，如果它们先拉到了改写后的历史，就不会被发现。有一项设置可以[关闭这个定时计划](/docs/force-push-protection/#turning-off-giteas-own-schedule)。',
     unchecked: '如果因为速率限制或网络错误而无法完成检查，同步会照常进行。[检测原理](/docs/force-push-protection/)',
     alt: '应用中的“强制推送与破坏性更新保护”卡片，针对 GitHub 上的强制推送有四个选项：“关闭”“始终备份”“智能”和“阻止并审批”。当前选中“智能”。',
     caption: '应用中的这项设置，位于“配置”的“自动化”标签页。',
+    restore: {
+      title: '找回旧的历史',
+      body: '在应用中恢复快照，它的分支和标签会放进镜像旁边的一个新私有仓库。镜像保持不变，新仓库的 Actions 是关闭的，所以旧代码中的任何内容都不会自行运行。',
+      link: '[恢复快照](/docs/force-push-protection/#restoring-a-snapshot)',
+      alt: '应用中某个仓库的“快照”对话框，列出四个快照。每个快照都显示时间、大小、分支和标签数量、创建原因，以及“恢复”按钮。',
+      caption: '从仓库菜单打开的快照列表。',
+    },
   },
 
   automation: {

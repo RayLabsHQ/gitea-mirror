@@ -125,6 +125,10 @@ Source, destination and notification tokens are encrypted at rest with AES-256-G
 
 Your mirrors keep the history, branches and tags they had at the last sync, and the issues, pull requests and releases you chose to mirror. Clone from your Gitea server with `git clone https://your-gitea-server/owner/repo.git`, and read the issues and releases in Gitea's web interface. Changes made on GitHub after the last sync are not there.
 
+### Someone force-pushed over my history. Can I get it back?
+
+Yes, if the app took a snapshot before that sync. By default it takes one when it finds rewritten history on a GitHub source. Open the repository's menu, pick **Snapshots** and click **Restore**: the old branches and tags go into a new private repository, and the mirror stays as it is. See [Restoring a snapshot](/docs/force-push-protection/#restoring-a-snapshot).
+
 ### Can I work in a mirror?
 
 Not directly. Pull mirrors refuse pushes so they cannot drift from the source. To get a copy you can push to, clone the mirror, push it to a new regular repository, and stop mirroring the original. See [Troubleshooting](/docs/troubleshooting/).

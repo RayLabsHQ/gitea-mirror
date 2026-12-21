@@ -1,12 +1,12 @@
 ---
 layout: '../../layouts/DocsLayout.astro'
 title: Force-Push Protection
-description: Detect rewritten history on GitHub before it overwrites your mirror, and snapshot or block the sync when it happens.
+description: Detect rewritten history on GitHub before it overwrites your mirror, snapshot or block the sync when it happens, and restore a snapshot from the app.
 ---
 
 # Force-Push Protection
 
-A GitHub repository can be force-pushed at any time, rewriting history, dropping commits, or deleting branches. When Gitea Mirror syncs a repository after that happens, the old history in Gitea is replaced with no way to get it back. Force-push protection notices the rewrite before the sync runs and either snapshots the current mirror or stops the sync entirely.
+A GitHub repository can be force-pushed at any time, rewriting history, dropping commits, or deleting branches. When Gitea Mirror syncs a repository after that happens, the old history in Gitea is replaced with no way to get it back. Force-push protection notices the rewrite before the sync runs and either snapshots the current mirror or stops the sync entirely. A snapshot can be [restored from the app](#restoring-a-snapshot) into a new repository.
 
 > **Warning:** Protection only covers the syncs Gitea Mirror runs. Gitea and Forgejo also pull each mirror on their own schedule, set to your mirror interval (8h by default). If Gitea pulls a rewrite before Gitea Mirror checks the repository, both sides already match, so nothing is detected and no snapshot is taken. With automatic syncing on, you can [turn that schedule off](#turning-off-giteas-own-schedule).
 
@@ -93,7 +93,13 @@ A mirror on Gitea or Forgejo is read-only, so a snapshot never goes back into it
 
 Open a repository's snapshots from its menu on the Repositories page (**Snapshots**), or every snapshot with **Browse snapshots** at the bottom of the Destructive Update Protection card, on the Automation tab of the Configuration page. That second list also has the snapshots of repositories no longer in Gitea Mirror. Each snapshot shows when it was taken, its size, how many branches and tags it holds, and why it was taken.
 
+<img src="/assets/snapshots.png" alt="The Snapshots dialog for one repository, with the date, size, branches and tags of each snapshot and a Restore button" class="dark:hidden" />
+<img src="/assets/snapshots_dark.png" alt="The Snapshots dialog for one repository, with the date, size, branches and tags of each snapshot and a Restore button" class="hidden dark:block" />
+
 Click **Restore**, check the owner and the name (the mirror's owner and `<name>-restored-<date>` to start with), and click **Restore** again. The restore runs in the background and appears in the Activity Log, which ends with a link to the new repository or the step that failed.
+
+<img src="/assets/restore-snapshot.png" alt="The Restore to a new repository form, with the owner and repository name filled in" class="dark:hidden" />
+<img src="/assets/restore-snapshot_dark.png" alt="The Restore to a new repository form, with the owner and repository name filled in" class="hidden dark:block" />
 
 The new repository:
 

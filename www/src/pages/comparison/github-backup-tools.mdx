@@ -43,7 +43,7 @@ A self-hosted web app. It creates pull mirrors on a Gitea or Forgejo server you 
 
 - The copies are ordinary repositories on your own server, readable without Gitea Mirror.
 - New repositories in your accounts, organizations and starred lists are picked up on each sync.
-- Rewritten history on GitHub is detected before each sync Gitea Mirror runs, with a snapshot first or a hold until you approve. Gitea's own scheduled pulls are not covered, and a check that can't complete lets the sync go ahead. See [Force-push protection](/docs/force-push-protection/).
+- Rewritten history on GitHub is detected before each sync Gitea Mirror runs, with a snapshot first or a hold until you approve. A snapshot can be restored from the app into a new repository. Gitea's own scheduled pulls are not covered unless you turn them off, and a check that can't complete lets the sync go ahead. See [Force-push protection](/docs/force-push-protection/).
 - Failed syncs can alert ntfy, Apprise, Gotify or a webhook.
 - A REST API, API keys and an MCP server for automation.
 

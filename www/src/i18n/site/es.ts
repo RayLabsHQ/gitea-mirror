@@ -13,7 +13,7 @@ const es: SiteText = {
       'Replicación programada en Gitea o Forgejo',
       'Orígenes GitHub, GitLab, Gitea, Forgejo, Gitee (beta) y URL de Git',
       'Incidencias, pull requests, lanzamientos, wikis y LFS',
-      'Detección de force push con instantáneas o aprobación',
+      'Detección de force push con aprobación, o con instantáneas que puedes restaurar',
       'Notificaciones a ntfy, Apprise, Gotify o un webhook',
       'Réplicas push a GitHub y GitLab (beta)',
       'API REST, claves de API y un servidor MCP',
@@ -149,11 +149,18 @@ const es: SiteText = {
       always: { name: 'Respaldar siempre', note: '', body: 'Toma una instantánea antes de cada sincronización, haya reescritura o no. Es la que más disco usa.' },
     },
     scope:
-      'Cubre los orígenes de GitHub y las sincronizaciones que ejecuta Gitea Mirror. Gitea y Forgejo también actualizan cada réplica según su propia programación, que Gitea Mirror no puede pausar, así que una reescritura que ellos traigan primero no se detecta.',
+      'Cubre los orígenes de GitHub y las sincronizaciones que ejecuta Gitea Mirror. Gitea y Forgejo también actualizan cada réplica según su propia programación, y una reescritura que ellos traigan primero no se detecta. Un ajuste [desactiva esa programación](/docs/force-push-protection/#turning-off-giteas-own-schedule).',
     unchecked:
       'Si la comprobación no puede completarse, por un límite de solicitudes o un error de red, la sincronización sigue adelante. [Cómo funciona la detección](/docs/force-push-protection/)',
     alt: 'La tarjeta Protección contra actualizaciones destructivas en la app, con cuatro opciones para los force push en GitHub: Desactivado, Respaldar siempre, Inteligente y Bloquear y aprobar. Inteligente está seleccionada.',
     caption: 'El ajuste en la app, en Configuración, Automatización.',
+    restore: {
+      title: 'Recupera el historial anterior',
+      body: 'Restaura una instantánea desde la app y sus ramas y etiquetas pasan a un repositorio privado nuevo, junto a la réplica. La réplica se queda como está, y el repositorio nuevo tiene Actions desactivado, así que nada del código antiguo se ejecuta por sí solo.',
+      link: '[Restaurar una instantánea](/docs/force-push-protection/#restoring-a-snapshot)',
+      alt: 'El diálogo Instantáneas de la app para un repositorio, con cuatro instantáneas. Cada una muestra la fecha, el tamaño, las ramas y etiquetas, el motivo y un botón Restaurar.',
+      caption: 'Las instantáneas de un repositorio, abiertas desde su menú.',
+    },
   },
 
   automation: {

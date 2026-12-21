@@ -13,7 +13,7 @@ const fr: SiteText = {
       'Mise en miroir planifiée dans Gitea ou Forgejo',
       'Sources GitHub, GitLab, Gitea, Forgejo, Gitee (bêta) et Git URL',
       'Tickets, pull requests, publications, wikis et LFS',
-      'Détection des force-push avec instantanés ou approbation',
+      'Détection des force-push avec approbation, ou instantanés restaurables',
       'Notifications vers ntfy, Apprise, Gotify ou un webhook',
       'Miroirs push vers GitHub et GitLab (bêta)',
       'API REST, clés d’API et serveur MCP',
@@ -149,11 +149,18 @@ const fr: SiteText = {
       always: { name: 'Toujours sauvegarder', note: '', body: 'Prend un instantané avant chaque synchronisation, réécriture ou non. Utilise le plus d’espace disque.' },
     },
     scope:
-      'Cela couvre les sources GitHub et les synchronisations lancées par Gitea Mirror. Gitea et Forgejo récupèrent aussi chaque miroir selon leur propre planification, que Gitea Mirror ne peut pas suspendre : une réécriture qu’ils récupèrent en premier n’est donc pas détectée.',
+      'Cela couvre les sources GitHub et les synchronisations lancées par Gitea Mirror. Gitea et Forgejo récupèrent aussi chaque miroir selon leur propre planification, et une réécriture qu’ils récupèrent en premier n’est pas détectée. Un réglage [désactive cette planification](/docs/force-push-protection/#turning-off-giteas-own-schedule).',
     unchecked:
       'Si la vérification ne peut pas aboutir, à cause d’une limite de débit ou d’une erreur réseau, la synchronisation a quand même lieu. [Fonctionnement de la détection](/docs/force-push-protection/)',
     alt: 'La carte Protection contre les mises à jour destructives de l’application, avec quatre choix pour les force-push sur GitHub : Désactivé, Toujours sauvegarder, Intelligent et Bloquer et approuver. Intelligent est sélectionné.',
     caption: 'Le réglage dans l’application, sous Configuration, Automatisation.',
+    restore: {
+      title: 'Retrouver l’ancien historique',
+      body: 'Restaurez un instantané depuis l’application : ses branches et ses tags vont dans un nouveau dépôt privé, à côté du miroir. Le miroir reste tel quel, et Actions est désactivé dans le nouveau dépôt : rien de l’ancien code ne s’exécute tout seul.',
+      link: '[Restaurer un instantané](/docs/force-push-protection/#restoring-a-snapshot)',
+      alt: 'La fenêtre Instantanés de l’application pour un dépôt, avec quatre instantanés. Chacun indique sa date, sa taille, ses branches et tags, sa raison, et un bouton Restaurer.',
+      caption: 'Les instantanés d’un dépôt, ouverts depuis son menu.',
+    },
   },
 
   automation: {
