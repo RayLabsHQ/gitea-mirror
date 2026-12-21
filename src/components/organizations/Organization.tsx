@@ -36,13 +36,12 @@ export function Organization() {
   const tCommon = useTranslations("common");
   const { user } = useAuth();
   // What this page showed last time in this tab, shown again while it refreshes.
-  const [cached] = useState(() => readPageCache<Organization[]>(user?.id, "organizations"));
+  const [cached] = useState(() => readPageCache<Organization[]>(user?.id, "organizations", (last) => last.length > 0));
   const [organizations, setOrganizations] = useState<Organization[]>(cached ?? []);
-  const [isLoading, setIsLoading] = useState<boolean>(!cached);
   // True once there are organizations to show, from the cache or a fetch.
   const hasLoadedRef = useRef(!!cached);
   const [isDialogOpen, setIsDialogOpen] = useState<boolean>(false);
-  const { sourceProvider, sourceUrl, sources } = useConfigStatus();
+  const { isLoading: isConfigLoading, sourceProvider, sourceUrl, sources } = useConfigStatus();
   const { navigationKey } = useNavigation();
   const { filter, setFilter } = useFilterParams({
     searchTerm: "",
@@ -86,10 +85,6 @@ export function Organization() {
     }
 
     try {
-      if (!isLiveRefresh) {
-        setIsLoading(true);
-      }
-
       const response = await apiRequest<OrganizationsApiResponse>(
         `/github/organizations?userId=${user.id}`,
         {
@@ -114,26 +109,19 @@ export function Organization() {
         );
       }
       return false;
-    } finally {
-      if (!isLiveRefresh) {
-        setIsLoading(false);
-      }
     }
   }, [user?.id]); // Only depend on user.id, not entire user object
 
   useEffect(() => {
-    // With organizations from the last visit on screen, refresh them in the
-    // background instead of going back to the skeleton.
-    const showingRows = hasLoadedRef.current;
-    if (!showingRows) setIsLoading(true);
-    fetchOrganizations(showingRows);
+    // Organizations from the last visit stay on screen while they are read again.
+    fetchOrganizations(hasLoadedRef.current);
   }, [fetchOrganizations, navigationKey]); // Include navigationKey to trigger on navigation
 
   useEffect(() => {
     if (hasLoadedRef.current) writePageCache(user?.id, "organizations", organizations);
   }, [user?.id, organizations]);
 
-  const { connected } = useLiveUpdates({
+  useLiveUpdates({
     userId: user?.id,
     refresh: () => fetchOrganizations(true),
     onEvent: handleNewMessage,
@@ -472,7 +460,8 @@ export function Organization() {
     <div className="flex flex-col gap-4">
       <OrganizationList
         organizations={organizations}
-        isLoading={isLoading || (!connected && !hasLoadedRef.current)}
+        // Their rows name the source, so both have to be read.
+        isLoading={!hasLoadedRef.current || isConfigLoading}
         filter={filter}
         setFilter={setFilter}
         loadingOrgIds={loadingOrgIds}

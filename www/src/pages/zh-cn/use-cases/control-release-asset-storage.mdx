@@ -106,6 +106,26 @@ RELEASE_EXCLUDE_TAGS=*-rc.*
 
 再乘以发布二进制文件的仓库数量，和 Gitea 主机的剩余空间比较一下。Gitea 把 Release 附件存放在它自己的附件存储中，与 Git 对象和 LFS 分开，所以规划容量时要检查那个路径。
 
+Gitea Mirror 的 **存储** 页面会显示 Release 附件目前占用的空间，包括总量和每个仓库的用量。点击 **Release** 列标题，占用最多的就排在最前。如果 Release 附件至少占仓库的一半，且不少于 50 MB，旁边会有一个橙色标记。
+
+<figure class="mt-8 flex flex-col items-center">
+  <img
+    src="/assets/storage.png"
+    alt="Gitea Mirror 的存储页面，显示每个仓库占用的空间以及其中 Release 附件的部分。"
+    class="w-full max-w-5xl rounded-xl border border-muted shadow-sm dark:hidden"
+    loading="lazy"
+  />
+  <img
+    src="/assets/storage_dark.png"
+    alt="Gitea Mirror 的存储页面，显示每个仓库占用的空间以及其中 Release 附件的部分。"
+    class="w-full max-w-5xl rounded-xl border border-muted shadow-sm hidden dark:block"
+    loading="lazy"
+  />
+  <figcaption class="mt-3 text-sm text-muted-foreground text-center">
+    每个条形图的橙色部分就是 Release 附件，哪些仓库值得设置上限一目了然。
+  </figcaption>
+</figure>
+
 ## Release 适用于哪些情况
 
 Release 是从源平台的 API 读取的，所以可以从 GitHub，以及 Gitea、Forgejo 和 Codeberg 源平台镜像。对 GitLab 源平台，“Release 与标签”开关是禁用的；对 GitHub 或 GitLab 目标平台，根本不会创建 Release，因为推送引擎只推送分支和标签。因此这两个上限只对 Gitea 和 Forgejo 目标平台有意义，在其他情况下会被忽略。

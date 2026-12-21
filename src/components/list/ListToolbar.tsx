@@ -47,7 +47,113 @@ export function ListToolbar(props: ListToolbarProps) {
   const tCommon = useTranslations("common");
   const picked = props.filtersSet + (!isDesktop && props.statusActive ? 1 : 0);
 
-  const filtersButton = (
+  return (
+    <div className="flex items-center gap-2">
+      <ListSearch
+        value={props.searchTerm}
+        onChange={props.onSearch}
+        placeholder={props.searchPlaceholder}
+        count={similar ? t("similar", { count: visible }) : filtered ? t("countOf", { visible, total }) : total}
+        countHint={similar ? t("similarHint") : undefined}
+        onClear={filtered ? props.onClear : undefined}
+      />
+
+      {isDesktop && props.progress}
+      {isDesktop && props.statusFilter("lg:min-w-[9.5rem]")}
+      <ListFilters isDesktop={isDesktop} title={props.filtersTitle} picked={picked}>
+        {!isDesktop && <FilterField label={tCommon("status")}>{props.statusFilter("w-full")}</FilterField>}
+        {props.filters}
+      </ListFilters>
+
+      {isDesktop && (
+        <Button variant="outline" className="h-10 shrink-0 px-3" onClick={props.onAdd} title={props.addLabel}>
+          <Plus className="h-4 w-4" />
+          <span className="max-xl:sr-only">{tCommon("add")}</span>
+        </Button>
+      )}
+
+      <ListMenu>
+        {!isDesktop && (
+          <DropdownMenuItem onClick={props.onAdd}>
+            <Plus className="h-4 w-4 mr-2" />
+            {props.addLabel}
+          </DropdownMenuItem>
+        )}
+        <DropdownMenuItem asChild>
+          <a href={withBase(props.exportPath)} download>
+            <Download className="h-4 w-4 mr-2" />
+            {t("exportAll")}
+          </a>
+        </DropdownMenuItem>
+      </ListMenu>
+
+      {props.action}
+    </div>
+  );
+}
+
+/** The search above a list, with how many rows it shows where the eye is while typing. */
+export function ListSearch({
+  value,
+  onChange,
+  placeholder,
+  count,
+  countHint,
+  onClear,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  placeholder: string;
+  count: ReactNode;
+  countHint?: string;
+  /** Stops the search and every filter. Missing when nothing is searched or filtered. */
+  onClear?: () => void;
+}) {
+  const tCommon = useTranslations("common");
+  return (
+    <div className="relative min-w-0 flex-1">
+      <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+      <input
+        type="text"
+        placeholder={placeholder}
+        aria-label={placeholder}
+        className={cn(
+          "h-10 w-full text-ellipsis rounded-md border border-input bg-background pl-10 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          onClear ? "pr-28" : "pr-14"
+        )}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      />
+      <div className="absolute right-1.5 top-1/2 flex -translate-y-1/2 items-center gap-0.5 text-sm tabular-nums text-muted-foreground">
+        <span className={cn("bg-background pl-1", !onClear && "pr-1.5")} role="status" title={countHint}>
+          {count}
+        </span>
+        {onClear && (
+          <Button variant="ghost" size="icon" className="h-7 w-7" title={tCommon("clearFilters")} onClick={onClear}>
+            <X className="h-4 w-4" />
+            <span className="sr-only">{tCommon("clearFilters")}</span>
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** The filters that have no room in the row: a panel on a desktop, a sheet on a phone. */
+export function ListFilters({
+  isDesktop,
+  title,
+  picked,
+  children,
+}: {
+  isDesktop: boolean;
+  title: string;
+  /** How many of them are set. */
+  picked: number;
+  children: ReactNode;
+}) {
+  const tCommon = useTranslations("common");
+  const button = (
     <Button variant="outline" className="h-10 shrink-0 px-3" title={isDesktop ? undefined : tCommon("filters")}>
       <SlidersHorizontal className="h-4 w-4" />
       <span className="max-lg:sr-only">{tCommon("filters")}</span>
@@ -58,93 +164,43 @@ export function ListToolbar(props: ListToolbarProps) {
       )}
     </Button>
   );
-
+  if (isDesktop) {
+    return (
+      <Popover>
+        <PopoverTrigger asChild>{button}</PopoverTrigger>
+        <PopoverContent align="end" className="w-72 space-y-3">
+          {children}
+        </PopoverContent>
+      </Popover>
+    );
+  }
   return (
-    <div className="flex items-center gap-2">
-      <div className="relative min-w-0 flex-1">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-        <input
-          type="text"
-          placeholder={props.searchPlaceholder}
-          aria-label={props.searchPlaceholder}
-          className={cn(
-            "h-10 w-full text-ellipsis rounded-md border border-input bg-background pl-10 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-            filtered ? "pr-28" : "pr-14"
-          )}
-          value={props.searchTerm}
-          onChange={(event) => props.onSearch(event.target.value)}
-        />
-        {/* How many the list shows, where the eye is while typing. */}
-        <div className="absolute right-1.5 top-1/2 flex -translate-y-1/2 items-center gap-0.5 text-sm tabular-nums text-muted-foreground">
-          <span className={cn("bg-background pl-1", !filtered && "pr-1.5")} role="status" title={similar ? t("similarHint") : undefined}>
-            {similar ? t("similar", { count: visible }) : filtered ? t("countOf", { visible, total }) : total}
-          </span>
-          {filtered && (
-            <Button variant="ghost" size="icon" className="h-7 w-7" title={tCommon("clearFilters")} onClick={props.onClear}>
-              <X className="h-4 w-4" />
-              <span className="sr-only">{tCommon("clearFilters")}</span>
-            </Button>
-          )}
-        </div>
-      </div>
+    <Drawer>
+      <DrawerTrigger asChild>{button}</DrawerTrigger>
+      <DrawerContent className="max-h-[85vh]">
+        <DrawerHeader className="text-left">
+          <DrawerTitle>{title}</DrawerTitle>
+          <DrawerDescription className="sr-only">{title}</DrawerDescription>
+        </DrawerHeader>
+        <div className="space-y-4 overflow-y-auto px-4 pb-8">{children}</div>
+      </DrawerContent>
+    </Drawer>
+  );
+}
 
-      {isDesktop && props.progress}
-      {isDesktop && props.statusFilter("lg:min-w-[9.5rem]")}
-      {isDesktop ? (
-        <Popover>
-          <PopoverTrigger asChild>{filtersButton}</PopoverTrigger>
-          <PopoverContent align="end" className="w-72 space-y-3">
-            {props.filters}
-          </PopoverContent>
-        </Popover>
-      ) : (
-        <Drawer>
-          <DrawerTrigger asChild>{filtersButton}</DrawerTrigger>
-          <DrawerContent className="max-h-[85vh]">
-            <DrawerHeader className="text-left">
-              <DrawerTitle>{props.filtersTitle}</DrawerTitle>
-              <DrawerDescription className="sr-only">{props.filtersTitle}</DrawerDescription>
-            </DrawerHeader>
-            <div className="space-y-4 overflow-y-auto px-4 pb-8">
-              <FilterField label={tCommon("status")}>{props.statusFilter("w-full")}</FilterField>
-              {props.filters}
-            </div>
-          </DrawerContent>
-        </Drawer>
-      )}
-
-      {isDesktop && (
-        <Button variant="outline" className="h-10 shrink-0 px-3" onClick={props.onAdd} title={props.addLabel}>
-          <Plus className="h-4 w-4" />
-          <span className="max-xl:sr-only">{tCommon("add")}</span>
+/** The menu at the end of the row, for what is needed now and then. */
+export function ListMenu({ children }: { children: ReactNode }) {
+  const t = useTranslations("list");
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button variant="outline" size="icon" className="h-10 w-10 shrink-0" title={t("moreActions")}>
+          <MoreHorizontal className="h-4 w-4" />
+          <span className="sr-only">{t("moreActions")}</span>
         </Button>
-      )}
-
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="outline" size="icon" className="h-10 w-10 shrink-0" title={t("moreActions")}>
-            <MoreHorizontal className="h-4 w-4" />
-            <span className="sr-only">{t("moreActions")}</span>
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          {!isDesktop && (
-            <DropdownMenuItem onClick={props.onAdd}>
-              <Plus className="h-4 w-4 mr-2" />
-              {props.addLabel}
-            </DropdownMenuItem>
-          )}
-          <DropdownMenuItem asChild>
-            <a href={withBase(props.exportPath)} download>
-              <Download className="h-4 w-4 mr-2" />
-              {t("exportAll")}
-            </a>
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
-
-      {props.action}
-    </div>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">{children}</DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 

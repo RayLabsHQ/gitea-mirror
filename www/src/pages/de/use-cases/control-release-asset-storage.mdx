@@ -106,6 +106,26 @@ Mit **Alte Release-Assets entfernen** sieht es anders aus: Fällt ein Release au
 
 Multipliziere das mit der Zahl der Repositories, die Binärdateien veröffentlichen, und vergleiche es mit dem freien Platz auf dem Gitea-Host. Gitea speichert Release-Anhänge in einem eigenen Speicher für Anhänge, getrennt von den Git-Objekten und von LFS. Prüf also diesen Pfad, wenn du die Kapazität planst.
 
+Die Seite **Speicher** in Gitea Mirror zeigt, was Release-Assets jetzt belegen, insgesamt und pro Repository. Ein Klick auf **Releases** bringt die größten nach oben. Machen die Release-Assets mindestens die Hälfte eines Repositorys und mindestens 50 MB aus, steht ein orangefarbenes Zeichen daneben.
+
+<figure class="mt-8 flex flex-col items-center">
+  <img
+    src="/assets/storage.png"
+    alt="Die Seite Speicher in Gitea Mirror mit dem Platz, den jedes Repository belegt, und dem Anteil der Release-Assets daran."
+    class="w-full max-w-5xl rounded-xl border border-muted shadow-sm dark:hidden"
+    loading="lazy"
+  />
+  <img
+    src="/assets/storage_dark.png"
+    alt="Die Seite Speicher in Gitea Mirror mit dem Platz, den jedes Repository belegt, und dem Anteil der Release-Assets daran."
+    class="w-full max-w-5xl rounded-xl border border-muted shadow-sm hidden dark:block"
+    loading="lazy"
+  />
+  <figcaption class="mt-3 text-sm text-muted-foreground text-center">
+    Release-Assets sind der orange Teil jedes Balkens. So fallen die Repositories auf, bei denen sich ein Limit lohnt.
+  </figcaption>
+</figure>
+
 ## Wo Releases gespiegelt werden
 
 Releases werden über die API der Quelle gelesen. Sie werden also von GitHub und von Quellen auf Gitea, Forgejo und Codeberg gespiegelt. Bei GitLab-Quellen ist der Schalter für Releases deaktiviert, und bei GitHub oder GitLab als Ziel werden gar keine Releases angelegt, weil die Push-Engine nur Branches und Tags überträgt. Beide Limits zählen also bei Gitea und Forgejo als Ziel und werden sonst ignoriert.

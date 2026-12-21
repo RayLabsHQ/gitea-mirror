@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useTranslations } from "use-intl";
 import { SourceIcon, repositorySourceInfo } from "@/components/source/SourceIcon";
 import { getRepositorySource } from "@/lib/source-providers/kinds";
@@ -17,7 +17,7 @@ import {
   type SortingState,
 } from "@tanstack/react-table";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ArrowDown, ArrowUp, ChevronsUpDown, Container, FlipHorizontal, GitFork, History, Lock, RefreshCw, RotateCcw, Star, Ban, Check, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { Container, FlipHorizontal, GitFork, History, Lock, RefreshCw, RotateCcw, Star, Ban, Check, SlidersHorizontal, Trash2, X } from "lucide-react";
 import type { MirrorOverrides, Repository } from "@/lib/db/schema";
 import { cn, formatLastSyncTime } from "@/lib/utils";
 import { repositoryDestinationLink } from "@/lib/gitea-url";
@@ -39,6 +39,7 @@ import { useStatusLabel } from "./StatusFilter";
 import { MirrorNewButton } from "@/components/list/ListToolbar";
 import { PhoneRowDetails } from "@/components/list/PhoneRowDetails";
 import { RowActions, linkIconClass } from "@/components/list/RowActions";
+import { SortHeader } from "@/components/list/SortHeader";
 import { actionsColumnWidth, statusColumnWidth } from "@/components/list/column-widths";
 import { BulkActionBar, QueueButton, RepositoryToolbar, type BulkAction } from "./RepositoryToolbar";
 import {
@@ -899,47 +900,6 @@ export default function RepositoryTable({
         }}
         repository={snapshotsTarget?.id ? { id: snapshotsTarget.id, fullName: snapshotsTarget.fullName } : null}
       />
-    </div>
-  );
-}
-
-/** A column header that sorts the table by its field; a second click reverses it (#773). */
-function SortHeader({
-  field,
-  sort,
-  onSort,
-  title,
-  className,
-  children,
-}: {
-  field: SortField;
-  sort: { field: SortField; desc: boolean };
-  onSort: (field: SortField) => void;
-  title?: string;
-  className?: string;
-  children: ReactNode;
-}) {
-  const active = sort.field === field;
-  const Icon = active ? (sort.desc ? ArrowDown : ArrowUp) : ChevronsUpDown;
-  return (
-    <div className={cn("px-3 text-sm font-medium", className)}>
-      <button
-        type="button"
-        onClick={() => onSort(field)}
-        title={title}
-        className="group -mx-1 inline-flex max-w-full cursor-pointer items-center gap-1 rounded-sm px-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <span className="truncate">{children}</span>
-        <Icon
-          aria-hidden
-          className={cn(
-            "h-3.5 w-3.5 shrink-0",
-            active
-              ? "text-foreground"
-              : "text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"
-          )}
-        />
-      </button>
     </div>
   );
 }

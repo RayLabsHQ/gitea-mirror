@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import type { MirrorJob } from "@/lib/db/schema";
 import { withBase } from "@/lib/base-path";
 import { usePageInFocus } from "./usePageInFocus";
@@ -30,9 +30,8 @@ export function useLiveUpdates({
   /** Reads the data without a loading state or an error message. */
   refresh: () => Promise<unknown> | void;
   onEvent?: (data: MirrorJob) => void;
-}): { connected: boolean } {
+}): void {
   const inFocus = usePageInFocus();
-  const [connected, setConnected] = useState(false);
   const latest = useRef({ refresh, onEvent });
   useEffect(() => {
     latest.current = { refresh, onEvent };
@@ -92,13 +91,11 @@ export function useLiveUpdates({
         }
       };
       source.onopen = () => {
-        setConnected(true);
         // What happened while the connection was down is read from the server.
         if (attempts > 0) refreshSoon();
         attempts = 0;
       };
       source.onerror = () => {
-        setConnected(false);
         source?.close();
         const delay = Math.min(RECONNECT_DELAY_MS * Math.pow(1.5, attempts), MAX_RECONNECT_DELAY_MS);
         attempts++;
@@ -120,7 +117,4 @@ export function useLiveUpdates({
       clearInterval(idleTimer);
     };
   }, [userId, inFocus]);
-
-  // Out of focus there is no connection to wait for.
-  return { connected: connected || !inFocus };
 }

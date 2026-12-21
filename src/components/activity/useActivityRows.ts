@@ -68,7 +68,7 @@ export function useActivityRows(params: ActivityFilterParams) {
   keyRef.current = key;
 
   const [cached] = useState(() => {
-    const entry = readPageCache<ActivityPageCache>(user?.id, CACHE_PAGE);
+    const entry = readPageCache<ActivityPageCache>(user?.id, CACHE_PAGE, (last) => last.rows.length > 0);
     return entry?.key === key ? entry : undefined;
   });
   const [list, setList] = useState<ActivityPageCache | null>(cached ?? null);
@@ -78,7 +78,6 @@ export function useActivityRows(params: ActivityFilterParams) {
     setList(next);
   }, []);
 
-  const [failed, setFailed] = useState(false);
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const [loadMoreFailed, setLoadMoreFailed] = useState(false);
   // Only the newest request for the first page counts, and it wins over a next page.
@@ -113,11 +112,9 @@ export function useActivityRows(params: ActivityFilterParams) {
           nextCursor: hasBelow ? current!.nextCursor : res.nextCursor,
           summary: res.summary ?? current?.summary ?? null,
         });
-        setFailed(false);
         setLoadMoreFailed(false);
       } catch (error) {
         if (seq !== firstPageSeq.current) return;
-        setFailed(true);
         if (!quiet) showErrorToast(error instanceof Error ? error : t("fetchFailed"), toast);
       }
     },
@@ -162,7 +159,8 @@ export function useActivityRows(params: ActivityFilterParams) {
   return {
     rows: list?.rows ?? [],
     summary: list?.summary ?? null,
-    isLoading: !list && !failed,
+    /** Nothing to show yet; an empty list for other filters says nothing about these. */
+    isLoading: !list || (list.key !== key && list.rows.length === 0),
     /** The rows are for filters that have since changed. */
     isStale: !!list && list.key !== key,
     hasMore: !!list?.nextCursor,

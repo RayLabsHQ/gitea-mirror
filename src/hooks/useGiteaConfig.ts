@@ -1,8 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from './useAuth';
-import { apiRequest } from '@/lib/utils';
 import type { AdvancedOptions, ConfigApiResponse, GiteaConfig, MirrorOptions } from '@/types/config';
-import { getCachedConfig } from './useConfigStatus';
+import { fetchConfigOnce, getCachedConfig, getLastConfig } from './useConfigStatus';
 
 interface GiteaConfigHook {
   giteaConfig: GiteaConfig | null;
@@ -20,68 +19,40 @@ interface GiteaConfigHook {
   error: string | null;
 }
 
+function configOf(config: ConfigApiResponse | null): GiteaConfigHook {
+  return {
+    giteaConfig: config?.giteaConfig || null,
+    advancedOptions: config?.advancedOptions || null,
+    mirrorOptions: config?.mirrorOptions || null,
+    isLoading: false,
+    error: null,
+  };
+}
+
 /**
- * Hook to get Gitea configuration data
- * Uses the same cache as useConfigStatus to prevent duplicate API calls
+ * The destination's settings, from the same cache and request as useConfigStatus.
  */
 export function useGiteaConfig(): GiteaConfigHook {
   const { user } = useAuth();
-  const [giteaConfigState, setGiteaConfigState] = useState<GiteaConfigHook>({
-    giteaConfig: null,
-    advancedOptions: null,
-    mirrorOptions: null,
-    isLoading: true,
-    error: null,
+  const [giteaConfigState, setGiteaConfigState] = useState<GiteaConfigHook>(() => {
+    const known = getLastConfig(user?.id);
+    return known ? configOf(known) : { ...configOf(null), isLoading: true };
   });
 
   const fetchGiteaConfig = useCallback(async () => {
     if (!user?.id) {
-      setGiteaConfigState({
-        giteaConfig: null,
-        advancedOptions: null,
-        mirrorOptions: null,
-        isLoading: false,
-        error: 'User not authenticated',
-      });
+      setGiteaConfigState({ ...configOf(null), error: 'User not authenticated' });
       return;
     }
-
-    // Try to get from cache first
-    const cachedConfig = getCachedConfig();
-    if (cachedConfig) {
-      setGiteaConfigState({
-        giteaConfig: cachedConfig.giteaConfig || null,
-        advancedOptions: cachedConfig.advancedOptions || null,
-        mirrorOptions: cachedConfig.mirrorOptions || null,
-        isLoading: false,
-        error: null,
-      });
-      return;
-    }
-
     try {
-      setGiteaConfigState(prev => ({ ...prev, isLoading: true, error: null }));
-
-      const configResponse = await apiRequest<ConfigApiResponse>(
-        `/config?userId=${user.id}`,
-        { method: 'GET' }
-      );
-
-      setGiteaConfigState({
-        giteaConfig: configResponse?.giteaConfig || null,
-        advancedOptions: configResponse?.advancedOptions || null,
-        mirrorOptions: configResponse?.mirrorOptions || null,
-        isLoading: false,
-        error: null,
-      });
+      setGiteaConfigState(configOf(getCachedConfig() ?? (await fetchConfigOnce(user.id))));
     } catch (error) {
-      setGiteaConfigState({
-        giteaConfig: null,
-        advancedOptions: null,
-        mirrorOptions: null,
+      // What was known stays.
+      setGiteaConfigState((prev) => ({
+        ...prev,
         isLoading: false,
         error: error instanceof Error ? error.message : 'Failed to fetch Gitea configuration',
-      });
+      }));
     }
   }, [user?.id]);
 

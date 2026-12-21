@@ -99,6 +99,11 @@ const zhCN: SiteText = {
         short: '组织',
         alt: '组织页面：每个组织及其角色、源平台、目标位置、仓库数量和镜像状态',
       },
+      storage: {
+        label: '存储',
+        short: '存储',
+        alt: '存储页面：镜像占用的空间及其构成，以及每个仓库的大小和条形图',
+      },
       configuration: {
         label: '配置',
         short: '配置',

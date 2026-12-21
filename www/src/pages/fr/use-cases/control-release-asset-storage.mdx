@@ -106,6 +106,26 @@ Avec la case **Supprimer les anciens fichiers de publication** cochée, le table
 
 Multipliez par le nombre de dépôts qui publient des binaires et comparez avec l’espace libre sur la machine Gitea. Gitea stocke les fichiers joints des publications dans son propre stockage de pièces jointes, séparé des objets git et de LFS : vérifiez ce chemin quand vous planifiez la capacité.
 
+La page **Stockage** de Gitea Mirror montre ce que les fichiers de publication occupent maintenant, au total et pour chaque dépôt. Cliquez sur **Publications** pour voir les plus gros en premier. Quand ces fichiers font au moins la moitié d’un dépôt, et au moins 50 Mo, un signe orange apparaît à côté.
+
+<figure class="mt-8 flex flex-col items-center">
+  <img
+    src="/assets/storage.png"
+    alt="Page Stockage de Gitea Mirror avec l’espace occupé par chaque dépôt et la part des fichiers de publication."
+    class="w-full max-w-5xl rounded-xl border border-muted shadow-sm dark:hidden"
+    loading="lazy"
+  />
+  <img
+    src="/assets/storage_dark.png"
+    alt="Page Stockage de Gitea Mirror avec l’espace occupé par chaque dépôt et la part des fichiers de publication."
+    class="w-full max-w-5xl rounded-xl border border-muted shadow-sm hidden dark:block"
+    loading="lazy"
+  />
+  <figcaption class="mt-3 text-sm text-muted-foreground text-center">
+    Les fichiers de publication sont la partie orange de chaque barre : on voit tout de suite les dépôts qui méritent une limite.
+  </figcaption>
+</figure>
+
 ## Où les publications s’appliquent
 
 Les publications sont lues depuis l’API de la source : elles sont donc mises en miroir depuis GitHub et depuis les sources Gitea, Forgejo et Codeberg. Pour les sources GitLab, l’option Publications et tags est désactivée, et pour les destinations GitHub ou GitLab, aucune publication n’est créée car le moteur de push ne déplace que les branches et les tags. Les deux limites comptent donc pour les destinations Gitea et Forgejo et sont ignorées ailleurs.

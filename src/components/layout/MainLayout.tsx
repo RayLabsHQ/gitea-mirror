@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils";
 import { I18nProvider } from "@/i18n/I18nProvider";
 import type { Locale } from "@/i18n/config";
 import type { Messages } from "@/i18n/messages";
+import type { LogLevelStatus } from "@/lib/log-level";
 
 // Navigation context to signal when navigation happens. It also carries the
 // section the pages scroll in, for lists virtualized against the page scroll.
@@ -38,6 +39,8 @@ interface AppProps {
     | "activity-log";
   locale: Locale;
   messages: Messages;
+  /** What the server log is written at, for the instance owner. */
+  logLevel: LogLevelStatus | null;
   "client:load"?: boolean;
   "client:idle"?: boolean;
   "client:visible"?: boolean;
@@ -45,17 +48,17 @@ interface AppProps {
   "client:only"?: boolean | string;
 }
 
-export default function App({ page, locale, messages }: AppProps) {
+export default function App({ page, locale, messages, logLevel }: AppProps) {
   return (
     <I18nProvider locale={locale} messages={messages}>
       <Providers>
-        <AppWithProviders page={page} />
+        <AppWithProviders page={page} logLevel={logLevel} />
       </Providers>
     </I18nProvider>
   );
 }
 
-function AppWithProviders({ page: initialPage }: { page: AppProps["page"] }) {
+function AppWithProviders({ page: initialPage, logLevel }: Pick<AppProps, "page" | "logLevel">) {
   const t = useTranslations("common");
   const { user, isLoading: authLoading } = useAuth();
   const { isLoading: configLoading } = useConfigStatus();
@@ -151,6 +154,7 @@ function AppWithProviders({ page: initialPage }: { page: AppProps["page"] }) {
           onToggleCollapse={() => setSidebarCollapsed(!sidebarCollapsed)}
           isSidebarCollapsed={sidebarCollapsed}
           isSidebarOpen={sidebarOpen}
+          logLevel={logLevel}
         />
         <div className="flex flex-1 min-h-0 relative">
           <Sidebar 
@@ -168,8 +172,9 @@ function AppWithProviders({ page: initialPage }: { page: AppProps["page"] }) {
                 "mx-auto w-full",
                 // Settings rows read best narrower; tables get more room.
                 currentPage === "configuration" ? "max-w-7xl" : "max-w-[100rem]",
-                // These two size their tables to the window.
-                (currentPage === "repositories" || currentPage === "activity-log") && "h-full"
+                // These size their tables to the window.
+                (currentPage === "repositories" || currentPage === "activity-log") && "h-full",
+                currentPage === "storage" && "lg:h-full"
               )}
             >
               {currentPage === "dashboard" && <Dashboard />}
