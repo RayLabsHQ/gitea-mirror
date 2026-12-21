@@ -17,7 +17,6 @@ import { useEffect as useEffectForToasts } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { usePageInFocus } from "@/hooks/usePageInFocus";
-import { useConfigStatus } from "@/hooks/useConfigStatus";
 import { useNavigation } from "@/components/layout/MainLayout";
 import { withBase } from "@/lib/base-path";
 import { formatShortDateTime } from "@/lib/utils/time-format";
@@ -46,11 +45,10 @@ export function Dashboard() {
   const t = useTranslations("dashboard");
   const { user } = useAuth();
   // What this page showed last time in this tab, shown again while it refreshes.
-  const [cached] = useState(() => readPageCache<DashboardPageCache>(user?.id, "dashboard"));
+  const [cached] = useState(() => readPageCache<DashboardPageCache>(user?.id, "dashboard", (last) => last.repoCount > 0));
   // True once there is data to show, from the cache or a fetch.
   const hasLoadedRef = useRef(!!cached);
   const isPageInFocus = usePageInFocus();
-  const { isFullyConfigured } = useConfigStatus();
   const { navigationKey } = useNavigation();
   // Re-render timestamps when the user changes the 12h/24h preference.
   useTimeFormat();
@@ -58,7 +56,6 @@ export function Dashboard() {
   const [repositories, setRepositories] = useState<Repository[]>(cached?.repositories ?? []);
   const [organizations, setOrganizations] = useState<Organization[]>(cached?.organizations ?? []);
   const [activities, setActivities] = useState<ActivityRow[]>(cached?.activities ?? []);
-  const [isLoading, setIsLoading] = useState(!cached);
   const [repoCount, setRepoCount] = useState<number>(cached?.repoCount ?? 0);
   const [orgCount, setOrgCount] = useState<number>(cached?.orgCount ?? 0);
   const [mirroredCount, setMirroredCount] = useState<number>(cached?.mirroredCount ?? 0);
@@ -150,11 +147,6 @@ export function Dashboard() {
         return false;
       }
 
-      // Don't fetch data if configuration is not complete
-      if (!isFullyConfigured) {
-        return false;
-      }
-
       const response = await apiRequest<DashboardApiResponse>(
         `/dashboard?userId=${user.id}`,
         {
@@ -180,16 +172,11 @@ export function Dashboard() {
     } catch (error) {
       if (!isLiveRefresh) showErrorToast(error, toast);
       return false;
-    } finally {
-      setIsLoading(false);
     }
-  }, [user?.id, isFullyConfigured, t]); // Only depend on user.id, not entire user object
+  }, [user?.id, t]); // Only depend on user.id, not entire user object
 
-  // Initial data fetch and reset loading state when component becomes active
+  // Data from the last visit stays on screen while it is read again.
   useEffect(() => {
-    // With data from the last visit on screen, refresh it in the background
-    // instead of going back to the skeleton.
-    if (!hasLoadedRef.current) setIsLoading(true);
     fetchDashboardData();
   }, [fetchDashboardData, navigationKey]); // Include navigationKey to trigger on navigation
 
@@ -206,7 +193,7 @@ export function Dashboard() {
     });
   }, [user?.id, repositories, organizations, activities, repoCount, orgCount, mirroredCount, lastSync]);
 
-  const { connected } = useLiveUpdates({
+  useLiveUpdates({
     userId: user?.id,
     refresh: () => fetchDashboardData(true),
     onEvent: handleNewMessage,
@@ -230,7 +217,8 @@ export function Dashboard() {
     );
   }
 
-  return isLoading || (!connected && !hasLoadedRef.current) ? (
+  // Never zeros or empty lists before the data was read.
+  return !hasLoadedRef.current ? (
     <div className="flex flex-col gap-y-6">
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 md:gap-6">
         <StatusCardSkeleton />

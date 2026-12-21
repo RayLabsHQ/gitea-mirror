@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, useRef } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from './useAuth';
 import { apiRequest } from '@/lib/utils';
 import type { ConfigApiResponse, SourceApiRecord } from '@/types/config';
@@ -12,8 +12,6 @@ import { normalizeStarredMaxSizeMb } from '@/lib/utils/starred-size-limit';
 
 interface ConfigStatus {
   isGitHubConfigured: boolean;
-  isGiteaConfigured: boolean;
-  isFullyConfigured: boolean;
   isLoading: boolean;
   error: string | null;
   autoMirrorStarred: boolean;
@@ -28,7 +26,7 @@ interface ConfigStatus {
   sourceUrl: string;
 }
 
-// Cache to prevent duplicate API calls across components
+// The settings as last read, shared by every component.
 let configCache: { data: ConfigApiResponse | null; timestamp: number; userId: string | null } = {
   data: null,
   timestamp: 0,
@@ -53,168 +51,96 @@ export function hasConfiguredSource(configResponse: ConfigApiResponse | null): b
   );
 }
 
-function fetchConfigOnce(userId: string): Promise<ConfigApiResponse> {
+export function fetchConfigOnce(userId: string): Promise<ConfigApiResponse> {
   if (inFlightRequest && inFlightRequest.userId === userId) {
     return inFlightRequest.promise;
   }
-  const promise = apiRequest<ConfigApiResponse>(`/config?userId=${userId}`, { method: 'GET' });
-  const tracked = promise.finally(() => {
-    if (inFlightRequest?.promise === tracked) {
-      inFlightRequest = null;
-    }
-  });
-  inFlightRequest = { userId, promise: tracked };
-  return tracked;
+  const request = {
+    userId,
+    promise: apiRequest<ConfigApiResponse>(`/config?userId=${userId}`, { method: 'GET' })
+      .then((data) => {
+        // Not when the cache was invalidated meanwhile: this answer may be older than that.
+        if (inFlightRequest === request) configCache = { data, timestamp: Date.now(), userId };
+        return data;
+      })
+      .finally(() => {
+        if (inFlightRequest === request) inFlightRequest = null;
+      }),
+  };
+  inFlightRequest = request;
+  return request.promise;
 }
 
 /**
- * Hook to check if GitHub and Gitea are properly configured
- * Returns configuration status and prevents unnecessary API calls when not configured
- * Uses caching to prevent duplicate API calls across components
+ * The settings as last read for this user, however old, for the first render
+ * of a page. Reading them again takes a moment, and a page that starts without
+ * them would say for that moment that nothing is set up.
+ */
+export function getLastConfig(userId: string | undefined): ConfigApiResponse | null {
+  return userId && configCache.userId === userId ? configCache.data : null;
+}
+
+/** Before the settings were read. `isLoading` tells it from having no source. */
+const UNKNOWN: ConfigStatus = {
+  isGitHubConfigured: false,
+  isLoading: true,
+  error: null,
+  autoMirrorStarred: false,
+  starredMaxSizeMb: null,
+  githubOwner: '',
+  sources: [],
+  hasAnySource: false,
+  sourceProvider: DEFAULT_SOURCE_PROVIDER,
+  sourceUrl: normalizeSourceUrl(undefined, DEFAULT_SOURCE_PROVIDER),
+};
+
+function statusOf(config: ConfigApiResponse): ConfigStatus {
+  const sources = config?.sources ?? [];
+  const sourceProvider = normalizeSourceProviderKind(config?.githubConfig?.provider);
+  return {
+    // Tokens are never returned, only hasToken, and App sources have none,
+    // so connected App sources count alongside a saved token.
+    isGitHubConfigured: hasConfiguredSource(config),
+    isLoading: false,
+    error: null,
+    autoMirrorStarred: config?.advancedOptions?.autoMirrorStarred ?? false,
+    starredMaxSizeMb: normalizeStarredMaxSizeMb(config?.githubConfig?.starredMaxSizeMb),
+    githubOwner: config?.githubConfig?.username ?? '',
+    sources,
+    hasAnySource: sources.length > 0,
+    sourceProvider,
+    sourceUrl: normalizeSourceUrl(config?.githubConfig?.url, sourceProvider),
+  };
+}
+
+/**
+ * What the settings say about the sources. It starts from the settings as last
+ * read and reads them again behind that. Until they were read once,
+ * `isLoading` is true and the other values mean nothing.
  */
 export function useConfigStatus(): ConfigStatus {
   const { user } = useAuth();
-  const [configStatus, setConfigStatus] = useState<ConfigStatus>({
-    isGitHubConfigured: false,
-    isGiteaConfigured: false,
-    isFullyConfigured: false,
-    isLoading: true,
-    error: null,
-    autoMirrorStarred: false,
-    starredMaxSizeMb: null,
-    githubOwner: '',
-    sources: [],
-    hasAnySource: false,
-    sourceProvider: DEFAULT_SOURCE_PROVIDER,
-    sourceUrl: normalizeSourceUrl(undefined, DEFAULT_SOURCE_PROVIDER),
+  const [configStatus, setConfigStatus] = useState<ConfigStatus>(() => {
+    const known = getLastConfig(user?.id);
+    const status = known ? statusOf(known) : UNKNOWN;
+    // Having no source is only said once it was just read: one may have been added since.
+    return status.isGitHubConfigured || status.hasAnySource ? status : UNKNOWN;
   });
-
-  // Track if this hook has already checked config to prevent multiple calls
-  const hasCheckedRef = useRef(false);
 
   const checkConfiguration = useCallback(async () => {
     if (!user?.id) {
-      setConfigStatus({
-        isGitHubConfigured: false,
-        isGiteaConfigured: false,
-        isFullyConfigured: false,
-        isLoading: false,
-        error: 'No user found',
-        autoMirrorStarred: false,
-        starredMaxSizeMb: null,
-        githubOwner: '',
-        sources: [],
-        hasAnySource: false,
-        sourceProvider: DEFAULT_SOURCE_PROVIDER,
-    sourceUrl: normalizeSourceUrl(undefined, DEFAULT_SOURCE_PROVIDER),
-      });
+      setConfigStatus({ ...UNKNOWN, isLoading: false, error: 'No user found' });
       return;
     }
-
-    // Check cache first
-    const now = Date.now();
-    const isCacheValid = configCache.data &&
-                        configCache.userId === user.id &&
-                        (now - configCache.timestamp) < CACHE_DURATION;
-
-    if (isCacheValid && hasCheckedRef.current) {
-      const configResponse = configCache.data!;
-
-      // Tokens are never returned, only hasToken, and App sources have none,
-      // so connected App sources count alongside a saved token.
-      const isGitHubConfigured = hasConfiguredSource(configResponse);
-
-      const isGiteaConfigured = !!(
-        configResponse?.giteaConfig?.url &&
-        (configResponse?.giteaConfig?.token || configResponse?.giteaConfig?.hasToken)
-      );
-
-      const isFullyConfigured = isGitHubConfigured && isGiteaConfigured;
-
-      const sources = configResponse?.sources ?? [];
-
-      setConfigStatus({
-        isGitHubConfigured,
-        isGiteaConfigured,
-        isFullyConfigured,
-        isLoading: false,
-        error: null,
-        autoMirrorStarred: configResponse?.advancedOptions?.autoMirrorStarred ?? false,
-        starredMaxSizeMb: normalizeStarredMaxSizeMb(configResponse?.githubConfig?.starredMaxSizeMb),
-        githubOwner: configResponse?.githubConfig?.username ?? '',
-        sources,
-        hasAnySource: sources.length > 0,
-        sourceProvider: normalizeSourceProviderKind(configResponse?.githubConfig?.provider),
-        sourceUrl: normalizeSourceUrl(
-          configResponse?.githubConfig?.url,
-          normalizeSourceProviderKind(configResponse?.githubConfig?.provider)
-        ),
-      });
-      return;
-    }
-
     try {
-      // Only show loading if we haven't checked before or cache is invalid
-      if (!hasCheckedRef.current) {
-        setConfigStatus(prev => ({ ...prev, isLoading: true, error: null }));
-      }
-
-      const configResponse = await fetchConfigOnce(user.id);
-
-      // Update cache
-      configCache = {
-        data: configResponse,
-        timestamp: now,
-        userId: user.id
-      };
-
-      // Match the cached path: a redacted App source is still configured.
-      const isGitHubConfigured = hasConfiguredSource(configResponse);
-
-      const isGiteaConfigured = !!(
-        configResponse?.giteaConfig?.url &&
-        (configResponse?.giteaConfig?.token || configResponse?.giteaConfig?.hasToken)
-      );
-
-      const isFullyConfigured = isGitHubConfigured && isGiteaConfigured;
-
-      const sources = configResponse?.sources ?? [];
-
-      setConfigStatus({
-        isGitHubConfigured,
-        isGiteaConfigured,
-        isFullyConfigured,
-        isLoading: false,
-        error: null,
-        autoMirrorStarred: configResponse?.advancedOptions?.autoMirrorStarred ?? false,
-        starredMaxSizeMb: normalizeStarredMaxSizeMb(configResponse?.githubConfig?.starredMaxSizeMb),
-        githubOwner: configResponse?.githubConfig?.username ?? '',
-        sources,
-        hasAnySource: sources.length > 0,
-        sourceProvider: normalizeSourceProviderKind(configResponse?.githubConfig?.provider),
-        sourceUrl: normalizeSourceUrl(
-          configResponse?.githubConfig?.url,
-          normalizeSourceProviderKind(configResponse?.githubConfig?.provider)
-        ),
-      });
-
-      hasCheckedRef.current = true;
+      setConfigStatus(statusOf(await fetchConfigOnce(user.id)));
     } catch (error) {
-      setConfigStatus({
-        isGitHubConfigured: false,
-        isGiteaConfigured: false,
-        isFullyConfigured: false,
+      // What was known stays.
+      setConfigStatus((prev) => ({
+        ...prev,
         isLoading: false,
         error: error instanceof Error ? error.message : 'Failed to check configuration',
-        autoMirrorStarred: false,
-        starredMaxSizeMb: null,
-        githubOwner: '',
-        sources: [],
-        hasAnySource: false,
-        sourceProvider: DEFAULT_SOURCE_PROVIDER,
-    sourceUrl: normalizeSourceUrl(undefined, DEFAULT_SOURCE_PROVIDER),
-      });
-      hasCheckedRef.current = true;
+      }));
     }
   }, [user?.id]);
 

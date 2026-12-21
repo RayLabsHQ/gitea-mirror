@@ -57,7 +57,7 @@ export default function Repository() {
   const tCommon = useTranslations("common");
   const { user } = useAuth();
   // What this page showed last time in this tab, shown again while it refreshes.
-  const [cached] = useState(() => readPageCache<RepositoriesPageCache>(user?.id, "repositories"));
+  const [cached] = useState(() => readPageCache<RepositoriesPageCache>(user?.id, "repositories", (last) => last.repositories.length > 0));
   const [repositories, setRepositories] = useState<Repository[]>(cached?.repositories ?? []);
   // Repositories waiting in a batch (#733), and until when to ask for them
   // after starting one: the batch fills the queue just after answering.
@@ -73,10 +73,20 @@ export default function Repository() {
   const [destinationOwners, setDestinationOwners] = useState<
     Record<string, string>
   >(cached?.destinationOwners ?? {});
-  const [isInitialLoading, setIsInitialLoading] = useState(!cached);
   // True once there are rows to show, from the cache or a fetch.
   const hasLoadedRef = useRef(!!cached);
-  const { isGitHubConfigured, hasAnySource, autoMirrorStarred, starredMaxSizeMb, githubOwner, sources } = useConfigStatus();
+  const {
+    isGitHubConfigured,
+    hasAnySource,
+    isLoading: isConfigLoading,
+    error: configError,
+    autoMirrorStarred,
+    starredMaxSizeMb,
+    githubOwner,
+    sources,
+  } = useConfigStatus();
+  // Only once the settings were read: not knowing yet is not having none.
+  const hasNoSource = !isConfigLoading && !configError && !isGitHubConfigured && !hasAnySource;
   const { navigationKey } = useNavigation();
   const { filter, setFilter } = useFilterParams({
     searchTerm: "",
@@ -174,17 +184,9 @@ export default function Repository() {
 
     // Don't fetch repositories if no source exists at all (public-only
     // sources count) or while the config is still loading.
-    if (!isGitHubConfigured && !hasAnySource) {
-      setIsInitialLoading(false);
-      return false;
-    }
+    if (isConfigLoading || hasNoSource) return false;
 
     try {
-      // Set appropriate loading state based on refresh type
-      if (!isLiveRefresh) {
-        setIsInitialLoading(true);
-      }
-
       const response = await apiRequest<RepositoryApiResponse>(
         `/github/repositories?userId=${user.id}`,
         {
@@ -211,19 +213,12 @@ export default function Repository() {
         showErrorToast(error, toast);
       }
       return false;
-    } finally {
-      if (!isLiveRefresh) {
-        setIsInitialLoading(false);
-      }
     }
-  }, [user?.id, isGitHubConfigured, hasAnySource, t]); // Only depend on user.id, not entire user object
+  }, [user?.id, isConfigLoading, hasNoSource, t]); // Only depend on user.id, not entire user object
 
   useEffect(() => {
-    // With rows from the last visit on screen, refresh them in the background
-    // instead of going back to the skeleton.
-    const showingRows = hasLoadedRef.current;
-    if (!showingRows) setIsInitialLoading(true);
-    fetchRepositories(showingRows);
+    // Rows from the last visit stay on screen while they are read again.
+    fetchRepositories(hasLoadedRef.current);
   }, [fetchRepositories, navigationKey]); // Include navigationKey to trigger on navigation
 
   useEffect(() => {
@@ -235,7 +230,7 @@ export default function Repository() {
     });
   }, [user?.id, repositories, organizationDestinations, destinationOwners]);
 
-  const { connected } = useLiveUpdates({
+  useLiveUpdates({
     userId: user?.id,
     refresh: () => fetchRepositories(true),
     onEvent: handleNewMessage,
@@ -1064,7 +1059,7 @@ export default function Repository() {
 
   return (
     <div className="flex h-full min-h-0 flex-col">
-      {!isGitHubConfigured && !hasAnySource ? (
+      {hasNoSource ? (
         <div className="flex flex-col items-center justify-center p-8 border border-dashed rounded-md">
           <h3 className="text-xl font-semibold mb-2">{t("noSourceTitle")}</h3>
           <p className="text-muted-foreground text-center mb-4">
@@ -1098,7 +1093,7 @@ export default function Repository() {
           isNew={isNewRepository}
           onMirrorNew={handleMirrorNew}
           onAdd={() => setIsDialogOpen(true)}
-          isLoading={isInitialLoading || (!connected && !hasLoadedRef.current)}
+          isLoading={!hasLoadedRef.current}
           filter={filter}
           setFilter={setFilter}
           onMirror={handleMirrorRepo}

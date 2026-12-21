@@ -294,7 +294,7 @@ export function Storage() {
   const { giteaConfig } = useGiteaConfig();
 
   // What this page showed last time in this tab, shown again while it refreshes.
-  const [cached] = useState(() => readPageCache<StoragePageCache>(user?.id, "storage"));
+  const [cached] = useState(() => readPageCache<StoragePageCache>(user?.id, "storage", (last) => last.overview.totals.measured > 0));
   const [overview, setOverview] = useState<StorageOverview | null>(cached?.overview ?? null);
   const [refresh, setRefresh] = useState<StorageRefreshProgress | null>(cached?.refresh ?? null);
   // True once there are numbers to show, from the cache or a fetch.
