@@ -57,7 +57,7 @@ const METADATA_ON = {
   mirrorMetadata: true,
   issueComments: true,
   pullRequestComments: true,
-  metadataComponents: { issues: true, pullRequests: true, labels: true, milestones: true },
+  metadataComponents: { issues: true, pullRequests: true, labels: true, milestones: true, wiki: true },
 };
 
 interface Snapshot {

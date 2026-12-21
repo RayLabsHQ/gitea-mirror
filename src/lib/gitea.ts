@@ -5384,13 +5384,14 @@ async function mirrorSourceReleasesToGiteaLocked({
 
   // Verify the repository exists in Gitea before attempting to mirror releases
   console.debug(`[Releases] Verifying repository ${repoName} exists at ${repoOwner}`);
-  const repoExists = await isRepoPresentInGitea({
-    config,
-    owner: repoOwner,
-    repoName: repoName,
-  });
+  const destinationUrl = `${config.giteaConfig.url}/api/v1/repos/${repoOwner}/${repoName}`;
+  const destinationAuth = { Authorization: `token ${decryptedConfig.giteaConfig.token}` };
+  const destinationRepo = await httpGet<{ has_releases?: boolean }>(destinationUrl, destinationAuth).then(
+    (response) => response.data,
+    () => null
+  );
 
-  if (!repoExists) {
+  if (!destinationRepo) {
     console.error(`[Releases] Repository ${repository.name} not found at ${repoOwner}. Cannot mirror releases.`);
     throw new Error(`Repository ${repository.name} does not exist in Gitea at ${repoOwner}. Please ensure the repository is mirrored first.`);
   }
@@ -5547,6 +5548,26 @@ async function mirrorSourceReleasesToGiteaLocked({
     // excludes, and the retention pass below is what removes them, so only the
     // unfiltered case keeps its historical early exit.
     if (!hasReleaseFilter) return;
+  }
+
+  // Forgejo turns releases off on every mirror it creates together with the
+  // wiki, and then answers each release with a 404 (#813).
+  if (destinationRepo.has_releases === false && limitedReleases.length > 0) {
+    let reason = "releases may be turned off for the whole server";
+    const turnedOn = await httpPatch<{ has_releases?: boolean }>(destinationUrl, { has_releases: true }, destinationAuth).then(
+      (response) => response.data?.has_releases !== false,
+      (error) => {
+        reason = error instanceof Error ? error.message : String(error);
+        return false;
+      }
+    );
+    if (!turnedOn) {
+      console.warn(
+        `[Releases] Not mirrored: releases are turned off for ${repoOwner}/${repoName} and could not be turned on (${reason}). Turn them on in the repository's settings on the destination.`
+      );
+      return;
+    }
+    console.log(`[Releases] Turned releases on for ${repoOwner}/${repoName}; the destination had them off`);
   }
 
   let mirroredCount = 0;
