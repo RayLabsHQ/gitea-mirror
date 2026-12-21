@@ -149,6 +149,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Some menus were a little lower than the controls beside them**, such as **All owners** on the Storage page and the ones under **Filters**.
 - **"No Source Configured" for a split second on the Repositories page**. It showed on every visit, until the settings were read. No page says that nothing is there anymore before it knows: the Dashboard showed zeros and "No repositories found", and after an import or a cleared search the Dashboard, Organizations and Activity pages briefly said the same.
 - **Adding or removing a repository, or changing its destination**, no longer replaces the whole list with a loading screen for a moment.
+- **A repository showed as synced while its sync was still running**, on the Dashboard and the Repositories page, when a snapshot was taken before the sync.
 - **The Dashboard for sources without a token**, such as public Git URLs. It stayed at zero, because it was only read once a source with a token was connected.
 - **Ignoring an organization pinned to one source also ignored repositories of another source** (#818). When two sources have an organization of the same name, **Ignore** and **Include** now change only the repositories of the source it is pinned to, like mirroring, syncing and deleting it.
 - **The status filter on the Organizations page** (#818) offered Syncing and Synced, which organizations never have, and left out Ignored.
