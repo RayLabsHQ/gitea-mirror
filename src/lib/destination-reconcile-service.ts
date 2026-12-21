@@ -477,6 +477,7 @@ export async function reconcileDestination(
 
   if (adopted > 0 || reset > 0 || relocated > 0) {
     await createMirrorJob({
+      kind: "move",
       userId,
       status: "synced",
       jobType: "sync",

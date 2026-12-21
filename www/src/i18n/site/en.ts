@@ -117,7 +117,7 @@ const en = {
       activity: {
         label: 'Activity Log',
         short: 'Activity',
-        alt: 'The Activity Log: one entry for each sync or mirror with its result and time',
+        alt: 'The Activity Log: one row per run, and an opened run with the repository that failed, its error and a Retry button',
       },
     },
   },

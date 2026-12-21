@@ -4,8 +4,8 @@ import { db, users } from "@/lib/db";
 /**
  * The instance owner is the first account created on this instance. It is
  * the only account that can manage settings that apply to every account:
- * the SSO providers people sign in with, and the OAuth applications this
- * instance signs people in to. No other account can become owner.
+ * the SSO providers people sign in with, the OAuth applications this
+ * instance signs people in to, and the server log. No other account can become owner.
  *
  * SSO providers used to belong to whoever created them, but sign-in looks
  * providers up across the whole instance. Any signed-in user could register
@@ -34,8 +34,11 @@ export const OWNER_ONLY_CODE = "OWNER_ONLY";
 export const OWNER_ONLY_MESSAGE =
   "Only the instance owner (the first account created on this instance) can manage SSO providers and OAuth applications.";
 
-export function ownerOnlyResponse(): Response {
-  return new Response(JSON.stringify({ error: OWNER_ONLY_MESSAGE, code: OWNER_ONLY_CODE }), {
+export const SERVER_LOG_OWNER_MESSAGE =
+  "Only the instance owner (the first account created on this instance) can read the server log and change its level.";
+
+export function ownerOnlyResponse(message = OWNER_ONLY_MESSAGE): Response {
+  return new Response(JSON.stringify({ error: message, code: OWNER_ONLY_CODE }), {
     status: 403,
     headers: { "Content-Type": "application/json" },
   });

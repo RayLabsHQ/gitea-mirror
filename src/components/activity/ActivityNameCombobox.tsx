@@ -62,7 +62,7 @@ export function ActivityNameCombobox({
           <ChevronDown className="size-4 shrink-0 opacity-50" />
         </button>
       </PopoverTrigger>
-      <PopoverContent className="w-50 p-0">
+      <PopoverContent align="end" className="w-72 p-0">
         <Command>
           <CommandInput placeholder={t("searchName")} />
           <CommandList>

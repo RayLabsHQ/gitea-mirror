@@ -489,6 +489,7 @@ export async function getOrCreateGiteaOrgEnhanced({
         console.log(`[Org Creation] Successfully created organization ${orgName} with ID: ${createResponse.data.id}`);
         
         await createMirrorJob({
+          kind: "organization",
           userId: config.userId,
           organizationId: orgId,
           organizationName: orgName,
@@ -542,6 +543,7 @@ export async function getOrCreateGiteaOrgEnhanced({
         console.error(`[Org Creation] Failed to get or create organization ${orgName} after ${maxRetries} attempts: ${errorMessage}`);
 
         await createMirrorJob({
+          kind: "organization",
           userId: config.userId,
           organizationId: orgId,
           organizationName: orgName,
@@ -868,6 +870,7 @@ export async function syncGiteaRepoEnhanced({
           .where(eq(repositories.id, repository.id!));
 
         await createMirrorJob({
+          kind: "sync",
           userId: config.userId,
           repositoryId: repository.id,
           repositoryName: repository.name,
@@ -902,6 +905,7 @@ export async function syncGiteaRepoEnhanced({
         .where(eq(repositories.id, repository.id!));
 
       await createMirrorJob({
+        kind: "sync",
         userId: config.userId,
         repositoryId: repository.id,
         repositoryName: repository.name,
@@ -1098,6 +1102,7 @@ export async function syncGiteaRepoEnhanced({
           .where(eq(repositories.id, repository.id!));
 
         await createMirrorJob({
+          kind: "force-push",
           userId: config.userId,
           repositoryId: repository.id,
           repositoryName: repository.name,
@@ -1131,6 +1136,7 @@ export async function syncGiteaRepoEnhanced({
           });
 
           await createMirrorJob({
+            kind: "snapshot",
             userId: config.userId,
             repositoryId: repository.id,
             repositoryName: repository.name,
@@ -1152,6 +1158,7 @@ export async function syncGiteaRepoEnhanced({
             backupError instanceof Error ? backupError.message : String(backupError);
 
           await createMirrorJob({
+            kind: "snapshot",
             userId: config.userId,
             repositoryId: repository.id,
             repositoryName: repository.name,
@@ -1298,6 +1305,7 @@ export async function syncGiteaRepoEnhanced({
         // trigger above sends its own) and out of the event stream so it does
         // not swallow the completion event.
         await createMirrorJob({
+          kind: "sync",
           userId: config.userId,
           repositoryId: repository.id,
           repositoryName: repository.name,
@@ -1367,6 +1375,7 @@ export async function syncGiteaRepoEnhanced({
           if (!metadataState.wikiMissingNoticedAt) {
             metadataState.wikiMissingNoticedAt = new Date().toISOString();
             await createMirrorJob({
+              kind: "sync",
               userId: config.userId,
               repositoryId: repository.id,
               repositoryName: repository.name,
@@ -2015,11 +2024,13 @@ export async function syncGiteaRepoEnhanced({
         repositoryName: repository.name,
         ...(response
           ? {
+              kind: "sync" as const,
               message: `Sync requested for repository: ${repository.name}`,
               details: `Mirror sync was requested for ${repoOwner}/${repoName}.`,
             }
           : {
               // A scheduled sync of what changed, without a push (#740).
+              kind: "sync-no-push" as const,
               message: `Synced ${describeSyncSteps(ranSteps)} for repository: ${repository.name}`,
               details: `No push since the last sync, so ${repoOwner}/${repoName} was not asked to pull.`,
             }),
@@ -2044,6 +2055,7 @@ export async function syncGiteaRepoEnhanced({
             .where(eq(repositories.id, repository.id!));
 
           await createMirrorJob({
+            kind: "sync",
             userId: config.userId,
             repositoryId: repository.id,
             repositoryName: repository.name,
@@ -2067,6 +2079,7 @@ export async function syncGiteaRepoEnhanced({
           .where(eq(repositories.id, repository.id!));
 
         await createMirrorJob({
+          kind: "sync",
           userId: config.userId,
           repositoryId: repository.id,
           repositoryName: repository.name,
@@ -2099,6 +2112,7 @@ export async function syncGiteaRepoEnhanced({
 
     if (config.userId && repository.id && repository.name) {
       await createMirrorJob({
+        kind: "sync",
         userId: config.userId,
         repositoryId: repository.id,
         repositoryName: repository.name,

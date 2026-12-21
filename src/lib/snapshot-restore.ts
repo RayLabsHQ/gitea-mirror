@@ -184,6 +184,7 @@ export async function startSnapshotRestore(request: RestoreRequest): Promise<Res
   const repositoryName =
     request.repositoryName ?? snapshot.repositoryName?.split("/").pop() ?? snapshot.name;
   const jobId = await createMirrorJob({
+    kind: "restore",
     userId: request.userId,
     repositoryId: request.repositoryId ?? undefined,
     repositoryName,

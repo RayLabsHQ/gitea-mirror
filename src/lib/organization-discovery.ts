@@ -397,6 +397,7 @@ async function renameOrganizationRow(
 
   console.log(`${logPrefix} Organization ${oldName} was renamed to ${account.name} on the source; its row follows`);
   await createMirrorJob({
+    kind: "source-change",
     userId,
     organizationId: organization.id,
     organizationName: account.name,
@@ -437,6 +438,7 @@ async function blockOrganization(
   }
   console.warn(`${logPrefix} Organization ${organization.name}: ${reason}`);
   await createMirrorJob({
+    kind: "import",
     userId,
     organizationId: organization.id,
     organizationName: organization.name,

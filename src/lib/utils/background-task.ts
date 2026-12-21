@@ -1,3 +1,5 @@
+import { withActivityTrigger } from "@/lib/activity-run";
+import type { ActivityTrigger } from "@/lib/activity-kinds";
 import { isRateLimitError } from "@/lib/rate-limit-gate";
 
 /**
@@ -33,9 +35,16 @@ export async function runBackgroundTask(
   }
 }
 
-/** Starts `task` after the current request returns, via runBackgroundTask. */
-export function runInBackground(label: string, task: () => Promise<unknown>): void {
+/**
+ * Starts `task` after the current request returns, via runBackgroundTask.
+ * The Activity Log says a person started it unless `trigger` says otherwise.
+ */
+export function runInBackground(
+  label: string,
+  task: () => Promise<unknown>,
+  trigger: ActivityTrigger = "user"
+): void {
   setTimeout(() => {
-    void runBackgroundTask(label, task);
+    void withActivityTrigger(trigger, () => runBackgroundTask(label, task));
   }, 0);
 }

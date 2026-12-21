@@ -26,6 +26,7 @@ import {
   assertRepositoryMatchesConfiguredDestination,
   usesPushEngine,
 } from "@/lib/destination-connection";
+import { closeActivityRun, withActivityRun } from "@/lib/activity-run";
 import { createMirrorJob } from "@/lib/helpers";
 import { processInParallel } from "@/lib/utils/concurrency";
 import { normalizeStarredReposMode } from "@/lib/utils/starred-destination";
@@ -328,6 +329,7 @@ export async function moveMirror({
       const location = `${ownerLogin(atTarget) || target}/${atTarget.name || current.name}`;
       await recordLocation({ userId, repository, location });
       await createMirrorJob({
+        kind: "move",
         userId,
         repositoryId: repository.id,
         repositoryName: repository.name,
@@ -370,6 +372,7 @@ export async function moveMirror({
     // using the recorded location, and follows the move once it happens.
     await recordLocation({ userId, repository, location: currentLocation });
     await createMirrorJob({
+      kind: "move",
       userId,
       repositoryId: repository.id,
       repositoryName: repository.name,
@@ -389,6 +392,7 @@ export async function moveMirror({
   const landed = `${ownerLogin(result.repo) || target}/${result.repo?.name || current.name}`;
   await recordLocation({ userId, repository, location: landed });
   await createMirrorJob({
+    kind: "move",
     userId,
     repositoryId: repository.id,
     repositoryName: repository.name,
@@ -477,6 +481,18 @@ export async function moveOrganizationMirrors({
   };
   if (dryRun || plan.moves.length === 0) return result;
 
+  const targetLabel = override || "the strategy's owner";
+  // One row in the Activity Log, with a row per mirror inside it.
+  const runId = await createMirrorJob({
+    kind: "move",
+    userId,
+    organizationId: organization.id,
+    organizationName: organization.name,
+    message: `Moving the mirrors of ${organization.name} to ${targetLabel}`,
+    status: "mirroring",
+    skipNotification: true,
+  });
+
   const rowsById = new Map(rows.map((row) => [row.id, row]));
   await processInParallel(
     plan.moves,
@@ -488,7 +504,9 @@ export async function moveOrganizationMirrors({
         return;
       }
       try {
-        const moved = await moveMirror({ userId, config, repository: row, newOwner: target, deps });
+        const moved = await withActivityRun(runId, () =>
+          moveMirror({ userId, config, repository: row, newOwner: target, deps })
+        );
         const summary = { fullName: entry.fullName, from: moved.from, to: moved.to };
         if (moved.outcome === "moved") result.moved.push(summary);
         else if (moved.outcome === "pending") result.pending.push(summary);
@@ -506,15 +524,10 @@ export async function moveOrganizationMirrors({
   result.recorded.sort(sortByName);
   result.failed.sort(sortByName);
 
-  const targetLabel = override || "the strategy's owner";
-  await createMirrorJob({
-    userId,
-    organizationId: organization.id,
-    organizationName: organization.name,
+  await closeActivityRun(runId, {
     message: `Moved the mirrors of ${organization.name} to ${targetLabel}`,
     details: `Moved ${result.moved.length}, waiting for acceptance ${result.pending.length}, recorded ${result.recorded.length}, failed ${result.failed.length}, skipped ${plan.skipped.length}.`,
     status: result.failed.length > 0 && result.moved.length === 0 ? "failed" : "mirrored",
-    skipNotification: true,
   });
 
   return result;

@@ -296,6 +296,7 @@ export async function recordMirrorMadePrivate({
   recordedAt.set(key, Date.now());
   try {
     await createMirrorJob({
+      kind: "source-change",
       userId,
       repositoryId: repository.id ?? undefined,
       repositoryName: repository.name,

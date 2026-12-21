@@ -7,6 +7,8 @@ import type { MirrorJob, Organization, Repository } from "@/lib/db/schema";
 import { readPageCache, writePageCache } from "@/lib/page-cache";
 import { useAuth } from "@/hooks/useAuth";
 import { apiRequest, formatLastSyncTime, showErrorToast } from "@/lib/utils";
+import { activityQueryString } from "@/lib/activity-filter";
+import type { ActivityRow, ActivityRowsResponse } from "@/types/activities";
 import { DASHBOARD_LIST_LIMIT, type DashboardApiResponse } from "@/types/dashboard";
 import { useFittingRowCount } from "@/hooks/useFittingRowCount";
 import { useSSE } from "@/hooks/useSEE";
@@ -24,6 +26,9 @@ import { formatShortDateTime } from "@/lib/utils/time-format";
 import { useTimeFormat } from "@/hooks/useTimeFormat";
 import { formatLocale } from "@/i18n/format-locale";
 
+/** Events come in bursts while a run goes on; the card is read once per this long. */
+const ACTIVITY_REFRESH_MS = 2000;
+
 // Helper function to format full timestamp
 // Locale-aware and respects the user's 12h/24h time format preference.
 function formatFullTimestamp(date: Date | null): string {
@@ -35,7 +40,7 @@ function formatFullTimestamp(date: Date | null): string {
 type DashboardPageCache = {
   repositories: Repository[];
   organizations: Organization[];
-  activities: MirrorJob[];
+  activities: ActivityRow[];
   repoCount: number;
   orgCount: number;
   mirroredCount: number;
@@ -58,7 +63,8 @@ export function Dashboard() {
 
   const [repositories, setRepositories] = useState<Repository[]>(cached?.repositories ?? []);
   const [organizations, setOrganizations] = useState<Organization[]>(cached?.organizations ?? []);
-  const [activities, setActivities] = useState<MirrorJob[]>(cached?.activities ?? []);
+  const activityTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [activities, setActivities] = useState<ActivityRow[]>(cached?.activities ?? []);
   const [isLoading, setIsLoading] = useState(!cached);
   const [repoCount, setRepoCount] = useState<number>(cached?.repoCount ?? 0);
   const [orgCount, setOrgCount] = useState<number>(cached?.orgCount ?? 0);
@@ -102,8 +108,26 @@ export function Dashboard() {
       );
     }
 
-    setActivities((prevActivities) => [data, ...prevActivities]);
+    // What the event means for the card's rows, such as a run's counts, is
+    // read from the server once a burst of them settles.
+    activityTimerRef.current ??= setTimeout(() => {
+      activityTimerRef.current = null;
+      apiRequest<ActivityRowsResponse>(
+        `/activities?${activityQueryString({}, { view: "runs", summary: "0", limit: String(DASHBOARD_LIST_LIMIT) })}`
+      )
+        .then((response) => response.success && setActivities(response.activities))
+        .catch(() => {
+          // The dashboard's own refresh reads them again.
+        });
+    }, ACTIVITY_REFRESH_MS);
   }, []);
+
+  useEffect(
+    () => () => {
+      if (activityTimerRef.current) clearTimeout(activityTimerRef.current);
+    },
+    []
+  );
 
   // Use the SSE hook
   const { connected } = useSSE({

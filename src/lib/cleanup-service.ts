@@ -6,6 +6,7 @@
 
 import { db, configs, events, mirrorJobs } from "@/lib/db";
 import { eq, lt, and } from "drizzle-orm";
+import { deleteEntriesOfDeletedRuns } from "@/lib/activity-log";
 import { cleanupIntervalHours } from "@/lib/utils/cleanup-schedule";
 import { formatLogTime } from "@/lib/log-time";
 import { removeOrphanedIssueNumbers } from "@/lib/destination-issue-index";
@@ -62,7 +63,9 @@ async function cleanupForUser(userId: string, retentionSeconds: number): Promise
           lt(mirrorJobs.timestamp, cutoffDate)
         )
       );
-    mirrorJobsDeleted = Number(deletedJobs?.changes ?? 0);
+    // A run is dated when it starts, so it can go before the entries its
+    // repositories wrote later.
+    mirrorJobsDeleted = Number(deletedJobs?.changes ?? 0) + (await deleteEntriesOfDeletedRuns(userId));
 
     console.log(`Cleanup completed for user ${userId}: ${eventsDeleted} events, ${mirrorJobsDeleted} jobs deleted`);
 

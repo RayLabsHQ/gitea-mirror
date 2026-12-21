@@ -288,6 +288,13 @@
       "when": 1797532643952,
       "tag": "0040_activity_log_page_index",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "6",
+      "when": 1797831267651,
+      "tag": "0041_activity_kinds",
+      "breakpoints": true
     }
   ]
 }

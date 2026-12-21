@@ -107,7 +107,7 @@ const de: SiteText = {
       activity: {
         label: 'Aktivitätsprotokoll',
         short: 'Aktivität',
-        alt: 'Das Aktivitätsprotokoll: ein Eintrag für jede Synchronisierung oder Spiegelung mit Ergebnis und Zeit',
+        alt: 'Das Aktivitätsprotokoll: eine Zeile pro Durchlauf und ein geöffneter Durchlauf mit dem fehlgeschlagenen Repository, dem Fehler und einer Schaltfläche zum Wiederholen',
       },
     },
   },

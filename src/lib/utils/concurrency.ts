@@ -2,6 +2,8 @@ import {
   JOB_HEARTBEAT_INTERVAL_MS,
   SHUTDOWN_INTERRUPTED_MESSAGE,
 } from "@/lib/interrupted-job-detection";
+import { closeActivityRun, runOutcome, withActivityRun } from "@/lib/activity-run";
+import type { ActivityKind } from "@/lib/activity-kinds";
 import { isRateLimitError } from "@/lib/rate-limit-gate";
 import { inQueuedBatch, leaveRepositoryQueue, queueRepositories } from "@/lib/repository-queue";
 
@@ -285,6 +287,10 @@ export async function processWithResilience<T, R>(
     onRetry?: (item: T, error: Error, attempt: number) => void;
     userId: string; // Required for creating mirror jobs
     jobType: "mirror" | "sync";
+    /** What the Activity Log calls the run. The job type when left out. */
+    kind?: ActivityKind;
+    /** The organization the run is for, when it is one. */
+    organization?: { id: string; name: string };
     getItemId: (item: T) => string; // Required function to get a unique ID for each item
     getItemName: (item: T) => string; // Required function to get a display name for each item
     checkpointInterval?: number;
@@ -299,6 +305,8 @@ export async function processWithResilience<T, R>(
   const {
     userId,
     jobType,
+    kind = jobType,
+    organization,
     getItemId,
     getItemName,
     resumeFromJobId,
@@ -330,6 +338,8 @@ export async function processWithResilience<T, R>(
 
   // Create or resume a job
   let jobId: string;
+  // The run the entries belong to: this job, or the one it was started in.
+  let runId: string;
   let completedItemIds: string[] = [];
   let itemsToProcess = [...items];
 
@@ -344,6 +354,8 @@ export async function processWithResilience<T, R>(
       .select()
       .from(mirrorJobs)
       .where(eq(mirrorJobs.id, resumeFromJobId));
+
+    runId = job?.batchId ?? jobId;
 
     if (job && job.completedItemIds) {
       completedItemIds = job.completedItemIds;
@@ -364,7 +376,10 @@ export async function processWithResilience<T, R>(
   } else {
     // Create a new job
     jobId = await createMirrorJob({
+      kind,
       userId,
+      organizationId: organization?.id,
+      organizationName: organization?.name,
       message: `Started ${jobType} job with ${items.length} items`,
       details: `Processing ${items.length} items in parallel with checkpointing`,
       status: "mirroring",
@@ -374,6 +389,7 @@ export async function processWithResilience<T, R>(
       inProgress: true,
     });
 
+    runId = jobId;
     console.debug(`Created new job ${jobId} with ${items.length} items`);
   }
 
@@ -414,6 +430,15 @@ export async function processWithResilience<T, R>(
     });
   };
 
+  // A restart ended the run this job was part of, such as an organization
+  // sync, so nothing else says how that one ended.
+  const closeOuterRun = async () => {
+    if (!resumeFromJobId || runId === jobId) return;
+    await closeActivityRun(runId, {
+      status: await runOutcome(runId, jobType === "sync" ? "synced" : "mirrored"),
+    });
+  };
+
   try {
     // Check if shutdown is in progress before starting
     if (isShuttingDown()) {
@@ -426,7 +451,7 @@ export async function processWithResilience<T, R>(
       itemsToProcess,
       (item) => {
         leaveRepositoryQueue(userId, getItemId(item));
-        return inQueuedBatch(queuedAt, () => processItem(item));
+        return withActivityRun(runId, () => inQueuedBatch(queuedAt, () => processItem(item)));
       },
       {
         ...otherOptions,
@@ -437,14 +462,20 @@ export async function processWithResilience<T, R>(
       }
     );
 
-    // Mark the job as completed
+    // Mark the job as completed. An item that gave up without an entry of its
+    // own still makes it a failed run.
+    const ended =
+      results.length < itemsToProcess.length
+        ? "failed"
+        : await runOutcome(jobId, jobType === "sync" ? "synced" : "mirrored");
     await updateMirrorJobProgress({
       jobId,
-      status: "mirrored",
+      status: ended,
       message: `Completed ${jobType} job with ${items.length} items`,
       inProgress: false,
       isCompleted: true,
     });
+    await closeOuterRun();
 
     // Unregister the job from shutdown manager
     unregisterActiveJob(jobId);
@@ -478,6 +509,7 @@ export async function processWithResilience<T, R>(
       // Rows a restart left for this job to resume now wait for the next run.
       const { retireResumeNotes } = await import("@/lib/stuck-status-recovery");
       await retireResumeNotes(jobId);
+      await closeOuterRun();
     } else {
       await updateMirrorJobProgress({
         jobId,
@@ -486,6 +518,7 @@ export async function processWithResilience<T, R>(
         inProgress: false,
         isCompleted: true,
       });
+      await closeOuterRun();
     }
 
     // Unregister the job from shutdown manager

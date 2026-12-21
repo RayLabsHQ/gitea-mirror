@@ -21,6 +21,8 @@ import { AsyncLocalStorage } from "node:async_hooks";
 
 interface LogContext {
   repository: string;
+  /** When the work on it started. */
+  startedAt: Date;
 }
 
 // The server entry, the middleware and the startup scripts can each carry a
@@ -36,7 +38,7 @@ function store(): AsyncLocalStorage<LogContext> {
 export function withRepositoryLog<T>(repository: string | null | undefined, work: () => T): T {
   const name = repository?.trim();
   if (!name) return work();
-  return store().run({ repository: name }, work);
+  return store().run({ repository: name, startedAt: new Date() }, work);
 }
 
 /** Run `work` with no repository on its log lines. */
@@ -47,6 +49,11 @@ export function outsideRepositoryLog<T>(work: () => T): T {
 /** The repository the current log lines are about, if any. */
 export function currentLogRepository(): string | undefined {
   return store().getStore()?.repository;
+}
+
+/** When the work on the current repository started, for how long it took. */
+export function currentRepositoryWorkStart(): Date | undefined {
+  return store().getStore()?.startedAt;
 }
 
 /**

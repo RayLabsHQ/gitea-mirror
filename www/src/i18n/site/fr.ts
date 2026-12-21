@@ -107,7 +107,7 @@ const fr: SiteText = {
       activity: {
         label: 'Journal d’activité',
         short: 'Journal',
-        alt: 'Le journal d’activité : une entrée par synchronisation ou mise en miroir, avec son résultat et son heure',
+        alt: 'Le journal d’activité : une ligne par exécution, et une exécution ouverte avec le dépôt en échec, son erreur et un bouton pour réessayer',
       },
     },
   },

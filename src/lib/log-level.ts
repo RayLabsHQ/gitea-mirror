@@ -16,13 +16,14 @@
  * The time is UTC, or local to TZ when it is set (see log-time.ts).
  *
  * LOG_LEVEL is read from the environment when the process starts and never
- * stored, so environment seeding does not apply to it. The account menu can
+ * stored, so environment seeding does not apply to it. The Server log tab can
  * pick another level while the server runs (#717); that is not stored either,
  * so the next start goes by LOG_LEVEL again.
  */
 
 import { formatLogTime, logTimeZoneProblem } from "./log-time";
 import { repositoryTag } from "./log-context";
+import { recordServerLog } from "./server-log";
 
 export type LogLevel = "debug" | "info" | "warn" | "error";
 export type LogMode = LogLevel | "auto";
@@ -108,19 +109,22 @@ export function writesAt(method: ConsoleMethod, level: LogLevel): boolean {
  * `prefix`, every line written starts with it, followed by the repository
  * the line is about when it is written during a repository's work (#652). A
  * line that comes with its own UTC stamp keeps it, rewritten by `restamp`
- * when given, so one log does not mix two time zones.
+ * when given, so one log does not mix two time zones. `record` gets every
+ * line that is written, without prefix.
  */
 export function filterConsole(
   target: Pick<Console, ConsoleMethod>,
   currentLevel: () => LogLevel,
   prefix?: (level: LogLevel) => string,
-  restamp?: (stamp: string) => string
+  restamp?: (stamp: string) => string,
+  record?: (level: LogLevel, args: unknown[]) => void
 ): void {
   for (const method of Object.keys(METHOD_LEVEL) as ConsoleMethod[]) {
     const original = target[method].bind(target);
     const level = METHOD_LEVEL[method];
     target[method] = (...args: unknown[]) => {
       if (!writesAt(method, currentLevel())) return;
+      record?.(level, args);
       if (!prefix || args.length === 0) return original(...args);
 
       const [first, ...rest] = args;
@@ -198,7 +202,8 @@ export function installLogLevel(rawLevel: string | undefined = process.env.LOG_L
     console,
     () => state().level,
     (level) => linePrefix(level, new Date(), color),
-    (stamp) => formatLogTime(new Date(stamp))
+    (stamp) => formatLogTime(new Date(stamp)),
+    recordServerLog
   );
 
   if (invalid !== undefined) {

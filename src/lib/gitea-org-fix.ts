@@ -57,6 +57,7 @@ export async function getOrCreateGiteaOrgWithRetry({
         console.log(`Organization ${orgName} already exists with ID: ${org.id}`);
         
         await createMirrorJob({
+          kind: "organization",
           userId: config.userId,
           organizationId: orgId,
           organizationName: orgName,
@@ -109,6 +110,7 @@ export async function getOrCreateGiteaOrgWithRetry({
         console.log(`Successfully created organization ${orgName} with ID: ${newOrg.id}`);
 
         await createMirrorJob({
+          kind: "organization",
           userId: config.userId,
           organizationId: orgId,
           organizationName: orgName,
@@ -158,6 +160,7 @@ export async function getOrCreateGiteaOrgWithRetry({
         );
 
         await createMirrorJob({
+          kind: "organization",
           userId: config.userId,
           organizationId: orgId,
           organizationName: orgName,

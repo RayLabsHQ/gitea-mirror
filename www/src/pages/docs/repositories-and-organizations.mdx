@@ -1,7 +1,7 @@
 ---
 layout: '../../layouts/DocsLayout.astro'
 title: Repositories and organizations
-description: Day to day use of the Repositories, Organizations, Storage and Activity Log pages, including moving mirrors, per repository options and CSV export.
+description: Day to day use of the Repositories, Organizations, Storage and Activity Log pages, including moving mirrors, per repository options, the server log and CSV export.
 ---
 
 # Repositories and organizations
@@ -186,13 +186,35 @@ Only the mirrors Gitea Mirror manages are counted, at the size the destination r
 
 ## Activity Log
 
-Every mirror, sync and cleanup step lands in the Activity Log. It shows the newest 100 entries and loads more as you scroll. Search it, or filter by status, by type (repository or organization) and by name; the search and filters cover the whole log, not only what is loaded. The search finds entries whose message, details or name contain every word you type. The status filter works like the one on the Repositories page: tick any number of statuses, or click **Select all** and untick one to see everything except it. The chips at the top count how many repositories and organizations are currently in each state; click one to add it to the status filter, and again to take it out.
+Everything Gitea Mirror does is written down here, newest first. A run is one row, however many repositories it covers: a scheduled sync of 24 repositories says how many were updated and how many had no new pushes, and names the ones that failed. Syncs held back by [force-push protection](/docs/force-push-protection/) have a row of their own, because they wait for you.
 
-- **Export** saves the list as CSV or JSON. It uses the filters but not the search text.
-- **Stop pending mirrors** (the amber button) sets every `imported` and `failed` repository to `ignored`. Repositories that are mirroring right now are not affected.
-- **Clear activity history** (the red button) deletes the history. It does not stop anything that is running, and jobs still running stay in the log until they finish.
+<img src="/assets/activity.png" alt="Activity Log with a scheduled sync opened: the repository that failed comes first, with its error and the Server log and Retry buttons" class="dark:hidden" />
+<img src="/assets/activity_dark.png" alt="Activity Log with a scheduled sync opened: the repository that failed comes first, with its error and the Server log and Retry buttons" class="hidden dark:block" />
 
-Warnings show up here too, for example when Gitea has not run a sync it accepted an hour earlier (see [Troubleshooting](/docs/troubleshooting/#a-mirror-stays-on-syncing-or-new-commits-never-arrive)). Old entries are removed after the retention period set under **Database Maintenance** on the Automation tab.
+Click a row to open it. A run lists the repositories that failed first, with the error and two buttons, and the rest below them:
+
+- **Retry** tries that repository again.
+- **Server log** opens the [Server log](#server-log) with only the lines about that repository. Only the instance owner has this button.
+
+**Problems** shows what failed, finished with a warning or waits for approval. The other filters are the kind of activity, a repository or organization, and the last 24 hours, 7 days or 30 days. Pick a repository to see everything that happened to it, each on its own row, also when it was part of a run. The search finds rows where every word you type appears in the message, the details or a name, inside runs too. Search and filters cover the whole log, not only what is loaded.
+
+**Export** saves the log as CSV or JSON, one line per entry, with the search and filters applied.
+
+Entries from before v3.90.0 did not record which run they belong to, so they stay on rows of their own.
+
+Warnings show up here too, for example when Gitea has not run a sync it accepted an hour earlier (see [Troubleshooting](/docs/troubleshooting/#a-mirror-stays-on-syncing-or-new-commits-never-arrive)). Old entries are removed after the retention period set under **Database Maintenance** on the Automation tab of the Configuration page. **Clear history** in the same card empties the log now, except for work still running.
+
+### Server log
+
+The **Server log** tab shows what the app itself writes, the same lines as `docker logs` or `journalctl`, as they come in. It works the same in Docker, on Nix and in a plain install. Search it, narrow it to a repository or a level, pause it while you read, and copy or download what is shown to paste into an issue.
+
+<img src="/assets/server_log.png" alt="Server log tab with the lines of a sync, filters for repository and level, and the log level control" class="dark:hidden" />
+<img src="/assets/server_log_dark.png" alt="Server log tab with the lines of a sync, filters for repository and level, and the log level control" class="hidden dark:block" />
+
+- It keeps the latest 5,000 lines in memory, fewer if they are long, and starts empty when the app restarts. Older lines are in the log of your container or service, see [Logs](/docs/deployment/#logs).
+- **Log level** sets how much the server writes. Pick **Debug** before you repeat something that failed. It applies until the app restarts.
+- Only the instance owner, the first account created, can open it, because it covers every account on the instance.
+- Tokens and passwords the app knows are replaced with `***`. Repository names and addresses are not, so read it through before you post it anywhere public.
 
 ## Dashboard
 

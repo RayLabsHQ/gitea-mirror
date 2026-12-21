@@ -60,6 +60,8 @@ The website in `www/` uses pnpm, not Bun. See `www/CLAUDE.md`.
   - `container-images.ts`: GitHub container images into the destination's registry, through the registry client in `container-registry.ts`.
   - `push-engine/`: GitHub and GitLab destinations, which keep a bare clone and push it.
   - `scheduler-service.ts`, `repository-cleanup-service.ts`, `cleanup-service.ts`: background work.
+  - `activity-log.ts`: the queries behind the Activity Log. `activity-run.ts` ties entries to the run they are part of, `activity-kinds.ts` lists the kinds.
+  - `server-log.ts`: the latest console lines, kept in memory for the Server log tab, with secrets taken out.
   - `env-config-loader.ts`: copies environment variables into the stored config on the first start, then only the ones whose value changed (`configs.env_applied` keeps an HMAC-SHA256 of each value applied, keyed with the encryption secret), so the database stays the source of truth.
   - `auth.ts`: Better Auth setup (email and password, SSO, header auth, API keys, OAuth provider).
   - `db/`: `schema.ts` (Drizzle tables and Zod schemas) and `index.ts` (connection and migrations). `adapter.ts` is not imported anywhere.
@@ -71,7 +73,7 @@ The website in `www/` uses pnpm, not Bun. See `www/CLAUDE.md`.
 
 ### Data
 
-Main tables: `configs` (per user settings, tokens encrypted), `sources`, `repositories`, `organizations`, `mirror_jobs` (job history, which is also the activity log), `events` (feeds the SSE stream), `sso_providers`, `api_keys`, `oauth_*`, and Better Auth's `users`, `sessions` and `accounts`.
+Main tables: `configs` (per user settings, tokens encrypted), `sources`, `repositories`, `organizations`, `mirror_jobs` (job history, which is also the activity log; an entry's `batch_id` is the row of the run it belongs to), `events` (feeds the SSE stream), `sso_providers`, `api_keys`, `oauth_*`, and Better Auth's `users`, `sessions` and `accounts`.
 
 Tokens are encrypted at rest with AES-256-GCM. Use the helpers in `src/lib/utils/config-encryption.ts` to read them. The SQLite journal mode is the default (delete), not WAL.
 

@@ -148,6 +148,7 @@ async function followRenames(
       // cannot change it.
       const pushes = (PUSH_DESTINATION_KINDS as readonly string[]).includes(row.destinationProvider ?? "");
       await createMirrorJob({
+        kind: "source-change",
         userId,
         repositoryId: row.id,
         repositoryName: candidate.fullName,

@@ -26,6 +26,7 @@ import { ensureDestinationOwner } from "@/lib/destination-transfer-service";
 import { ownerLogin, splitLocation } from "@/lib/destination-transfer";
 import { pointLinksAtMirror } from "@/lib/mirror-links";
 import { parseRepositoryMetadataState, serializeRepositoryMetadataState } from "@/lib/metadata-state";
+import { closeActivityRun, withActivityRun } from "@/lib/activity-run";
 import { withRepositoryLog } from "@/lib/log-context";
 import {
   giteaPlacementDeps,
@@ -119,6 +120,17 @@ function failureText(error: unknown, step: "transfer" | "rename", target: string
 export function giteaRunDeps(userId: string, config: Partial<Config>): PlacementRunDeps {
   const base = `${config.giteaConfig?.url ?? ""}/api/v1`;
   const token = decryptConfigTokens(config as Config).giteaConfig?.token ?? "";
+  // The run's row in the Activity Log, with a row per mirror inside it. It is
+  // made with the first of them.
+  let runRow: Promise<string> | null = null;
+  const startRunRow = () =>
+    createMirrorJob({
+      kind: "move",
+      userId,
+      message: "Moving mirrors to match the settings",
+      status: "mirroring",
+      skipNotification: true,
+    });
   return {
     ensureOwner: (owner) => ensureDestinationOwner({ config, owner }),
     transfer: (owner, name, newOwner) => transferGiteaRepo({ config, owner, repoName: name, newOwner }),
@@ -190,18 +202,23 @@ export function giteaRunDeps(userId: string, config: Partial<Config>): Placement
       return row?.status ?? null;
     },
     log: async ({ id, fullName, message, details, failed }) => {
-      await createMirrorJob({
-        userId,
-        repositoryId: id,
-        repositoryName: fullName.split("/").pop() ?? fullName,
-        message,
-        details,
-        status: failed ? "failed" : "mirrored",
-        skipNotification: true,
-      });
+      await withActivityRun(await (runRow ??= startRunRow()), () =>
+        createMirrorJob({
+          kind: "move",
+          userId,
+          repositoryId: id,
+          repositoryName: fullName.split("/").pop() ?? fullName,
+          message,
+          details,
+          status: failed ? "failed" : "mirrored",
+          skipNotification: true,
+        })
+      );
     },
     logRun: async ({ message, details, failed }) => {
-      await createMirrorJob({ userId, message, details, status: failed ? "failed" : "mirrored", skipNotification: true });
+      const status = failed ? "failed" : "mirrored";
+      if (runRow) await closeActivityRun(await runRow, { status, message, details });
+      else await createMirrorJob({ kind: "move", userId, message, details, status, skipNotification: true });
     },
     replan: async (rename) =>
       previewPlacement({

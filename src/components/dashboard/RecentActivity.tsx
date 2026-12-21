@@ -1,5 +1,7 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import type { MirrorJob } from "@/lib/db/schema";
+import { activityBadge, activitySubject, activityTitle } from "@/components/activity/activity-text";
+import { useStatusLabel } from "@/components/repositories/StatusFilter";
+import type { ActivityRow } from "@/types/activities";
 import { formatDate } from "@/lib/utils";
 import { Button } from "../ui/button";
 import {
@@ -15,10 +17,11 @@ import { useTimeFormat } from "@/hooks/useTimeFormat";
 import { useTranslations } from "use-intl";
 
 interface RecentActivityProps {
-  activities: MirrorJob[];
+  activities: ActivityRow[];
 }
 
-function activityIcon(status: MirrorJob["status"]) {
+function activityIcon({ status, inProgress }: ActivityRow) {
+  if (inProgress) return { Icon: RefreshCw, color: "text-indigo-600 dark:text-indigo-400" };
   switch (status) {
     case "mirrored":
     case "synced":
@@ -31,6 +34,7 @@ function activityIcon(status: MirrorJob["status"]) {
     case "failed":
       return { Icon: TriangleAlert, color: "text-red-500" };
     case "warning":
+    case "pending-approval":
       return { Icon: TriangleAlert, color: "text-amber-500" };
     default:
       return { Icon: Activity, color: "text-muted-foreground" };
@@ -40,6 +44,8 @@ function activityIcon(status: MirrorJob["status"]) {
 export function RecentActivity({ activities }: RecentActivityProps) {
   const t = useTranslations("dashboard");
   const tCommon = useTranslations("common");
+  const tActivity = useTranslations("activity");
+  const statusLabel = useStatusLabel();
   // Re-render timestamps when the user changes the 12h/24h preference.
   useTimeFormat();
 
@@ -73,19 +79,20 @@ export function RecentActivity({ activities }: RecentActivityProps) {
           </div>
         ) : (
           <div data-fit-rows className="flex flex-col divide-y divide-border">
-            {activities.map((activity, index) => {
-              const { Icon, color } = activityIcon(activity.status);
+            {activities.map((activity) => {
+              const { Icon, color } = activityIcon(activity);
+              const subject = activitySubject(activity, tActivity);
               return (
-                <div key={index} className="flex items-center gap-x-3 py-3.5">
+                <div key={activity.id} className="flex items-center gap-x-3 py-3.5">
                   <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full bg-muted">
                     <Icon className={`h-4 w-4 ${color}`} />
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="truncate text-sm font-medium">
-                      {activity.message}
+                      {[activityTitle(activity, tActivity), subject].filter(Boolean).join(", ")}
                     </div>
-                    <div className="text-xs text-muted-foreground mt-1">
-                      {formatDate(activity.timestamp)}
+                    <div className="mt-1 truncate text-xs text-muted-foreground">
+                      {[activityBadge(activity, tActivity, statusLabel).label, formatDate(activity.timestamp)].join(", ")}
                     </div>
                   </div>
                 </div>

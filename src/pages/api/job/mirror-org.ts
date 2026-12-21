@@ -165,6 +165,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
         {
           userId: config.userId || "",
           jobType: "mirror",
+          // Asked for one organization, the log names it.
+          organization: mirrorableOrgs.length === 1 ? mirrorableOrgs[0] : undefined,
           getItemId: (org) => org.id,
           getItemName: (org) => org.name,
           concurrencyLimit: CONCURRENCY_LIMIT,

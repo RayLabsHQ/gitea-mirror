@@ -107,7 +107,7 @@ const es: SiteText = {
       activity: {
         label: 'Registro de actividad',
         short: 'Actividad',
-        alt: 'El registro de actividad: una entrada por cada sincronización o réplica, con su resultado y su hora',
+        alt: 'El registro de actividad: una fila por ejecución, y una ejecución abierta con el repositorio que falló, su error y un botón para reintentar',
       },
     },
   },

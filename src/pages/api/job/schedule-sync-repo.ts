@@ -10,6 +10,8 @@ import type {
   ScheduleSyncRepoResponse,
 } from "@/types/sync";
 import { createSecureErrorResponse } from "@/lib/utils";
+import { closeActivityRun, runOutcome, withActivityRun } from "@/lib/activity-run";
+import { createMirrorJob } from "@/lib/helpers";
 import { runInBackground } from "@/lib/utils/background-task";
 import { enforceMinimumSchedule, getNextScheduledRun, normalizeTimezone } from "@/lib/utils/schedule-utils";
 import { requireAuthenticatedUserId } from "@/lib/auth-guards";
@@ -106,7 +108,24 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
     // Start async sync in background
     runInBackground("Schedule sync", async () => {
-      for (const repo of repos) {
+      // One row in the Activity Log, like the scheduler's own runs.
+      const runId = await createMirrorJob({
+        kind: "sync",
+        userId,
+        message: `Started sync of ${repos.length} repositories`,
+        status: "syncing",
+        jobType: "sync",
+        totalItems: repos.length,
+      });
+      await withActivityRun(runId, syncAll);
+      await closeActivityRun(runId, {
+        status: await runOutcome(runId, "synced"),
+        message: `Sync of ${repos.length} repositories finished`,
+      });
+    });
+
+    async function syncAll() {
+      for (const repo of repos as Exclude<typeof repos, Response>) {
         try {
           // Only check Gitea presence if the repo failed previously
           if (repo.status === "failed" && !usesPushEngine(config)) {
@@ -138,7 +157,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
           console.error(`Sync failed for repo ${repo.name}:`, error);
         }
       }
-    });
+    }
 
     const resPayload: ScheduleSyncRepoResponse = {
       success: true,

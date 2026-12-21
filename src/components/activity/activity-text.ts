@@ -1,0 +1,246 @@
+/**
+ * What the Activity Log says about an entry or a run: its name, the line
+ * below it, whom it is about and its badge. Entries keep their message in
+ * English as it was written; everything the kind and the counts can say is
+ * said in the reader's language instead.
+ */
+import type { useTranslations } from "use-intl";
+import { statusBadgeClass } from "@/components/repositories/status-badge";
+import { STARTED_STATUSES, type ActivityKind } from "@/lib/activity-kinds";
+import { formatLocale } from "@/i18n/format-locale";
+import type { ActivityEntry, ActivityRow, ActivityRunSummary } from "@/types/activities";
+
+type Translate = ReturnType<typeof useTranslations<"activity">>;
+
+type TitleKey =
+  | "syncScheduled"
+  | "syncPush"
+  | "sync"
+  | "mirrorScheduled"
+  | "mirror"
+  | "retry"
+  | "import"
+  | "snapshot"
+  | "snapshotFailed"
+  | "restore"
+  | "restored"
+  | "heldBack"
+  | "heldBackAnswered"
+  | "move"
+  | "sourceChange"
+  | "organization"
+  | "reset";
+
+const isStarted = (status: string) => (STARTED_STATUSES as readonly string[]).includes(status);
+
+function titleKey({ kind, trigger, status }: Pick<ActivityEntry, "kind" | "trigger" | "status">): TitleKey | null {
+  switch (kind) {
+    case "sync":
+    case "sync-no-push":
+      return trigger === "schedule" ? "syncScheduled" : trigger === "webhook" ? "syncPush" : "sync";
+    case "mirror":
+      return trigger === "schedule" ? "mirrorScheduled" : "mirror";
+    case "snapshot":
+      return status === "failed" ? "snapshotFailed" : "snapshot";
+    case "restore":
+      return status === "synced" ? "restored" : "restore";
+    case "force-push":
+      return status === "pending-approval" ? "heldBack" : "heldBackAnswered";
+    case "source-change":
+      return "sourceChange";
+    case "retry":
+    case "import":
+    case "move":
+    case "organization":
+    case "reset":
+      return kind;
+    default:
+      return null;
+  }
+}
+
+/** What happened. An entry from before kinds were kept has only its message. */
+export function activityTitle(entry: Pick<ActivityEntry, "kind" | "trigger" | "status" | "message">, t: Translate): string {
+  const key = titleKey(entry);
+  return key ? t(`title.${key}`) : entry.message;
+}
+
+/** Why it failed: the part of the details after "Error:", or all of them, on one line. */
+export function problemReason({ details, message }: Pick<ActivityEntry, "details" | "message">): string {
+  const text = details?.trim() || message;
+  return text.replace(/^[\s\S]*?\bError: /, "").replace(/\s+/g, " ").trim();
+}
+
+const isProblem = (status: string) => status === "failed" || status === "warning";
+
+/** One line about a single entry, for its row and for its place in a run. */
+export function entryLine(
+  entry: Pick<ActivityEntry, "status" | "kind" | "message" | "details">,
+  t: Translate,
+): string {
+  const { status, kind, message, details } = entry;
+  if (isProblem(status)) return problemReason(entry);
+  if (status === "pending-approval") return t("line.heldBack");
+  if (kind === "sync" && status === "synced") return t("line.updated");
+  if (kind === "sync-no-push" && status === "synced") return t("line.noPush");
+  if ((kind === "sync" || kind === "mirror") && isStarted(status)) return t("line.started");
+  if (kind === "mirror" || !kind) return details?.trim().replace(/\s+/g, " ") ?? "";
+  return message;
+}
+
+/** "backup-scripts failed. 6 updated, 17 had no new pushes." */
+function runLine(row: ActivityRow, run: ActivityRunSummary, t: Translate): string {
+  if (run.only && !row.inProgress) return entryLine(run.only, t);
+
+  const parts: string[] = [];
+  if (row.inProgress) {
+    if (run.total > 0) parts.push(t("line.progress", { done: run.done, total: run.total }));
+    if (run.failed > 0) parts.push(t("line.failedSoFar", { count: run.failed }));
+    if (row.trigger === "user") parts.push(t("line.byYou"));
+    return parts.join(", ");
+  }
+
+  if (run.failed > 0) {
+    const names = run.failedNames.join(", ");
+    const more = run.failed - run.failedNames.length;
+    parts.push(more > 0 ? t("line.failedMore", { names, count: more }) : t("line.failedNames", { names }));
+  }
+  const counts: string[] = [];
+  if (run.mirrored > 0) counts.push(t("line.mirroredCount", { count: run.mirrored }));
+  if (run.pulled > 0) counts.push(t("line.updatedCount", { count: run.pulled }));
+  if (run.unchanged > 0) counts.push(t("line.noPushCount", { count: run.unchanged }));
+  if (run.warnings > 0) counts.push(t("line.warningCount", { count: run.warnings }));
+  if (run.heldBack > 0) counts.push(t("line.heldBackCount", { count: run.heldBack }));
+  if (counts.length > 0) parts.push(t("line.sentence", { text: counts.join(", ") }));
+  if (parts.length > 0) return parts.join(" ");
+
+  // Nothing its repositories wrote: a run from before they were counted, or
+  // one that found every repository already done.
+  if (row.kind === "import" || row.kind === "move") return row.message;
+  // A batch's details only say how it was going to work.
+  if (isProblem(row.status)) return row.organizationId ? problemReason(row) : row.message;
+  return run.total > 0 ? t("line.progress", { done: run.done, total: run.total }) : "";
+}
+
+export function activityLine(row: ActivityRow, t: Translate): string {
+  return row.run ? runLine(row, row.run, t) : entryLine(row, t);
+}
+
+/** The repository or organization it is about, or how many there are. */
+export function activitySubject(row: ActivityRow, t: Translate): string {
+  const name = row.repositoryFullName || row.repositoryName || row.organizationName;
+  if (name) return name;
+  return row.run && row.run.total > 0 ? t("subjectCount", { count: row.run.total }) : "";
+}
+
+export interface ActivityBadge {
+  label: string;
+  variant: "destructive" | "secondary";
+  className?: string;
+}
+
+/** Kinds whose good ending is not "Synced" or "Mirrored". */
+const DONE_KINDS: ReadonlySet<ActivityKind> = new Set([
+  "snapshot",
+  "restore",
+  "force-push",
+  "move",
+  "source-change",
+  "organization",
+  "reset",
+]);
+
+export function activityBadge(
+  row: Pick<ActivityRow, "status" | "kind" | "inProgress" | "run">,
+  t: Translate,
+  statusLabel: (status: string) => string,
+): ActivityBadge {
+  const { status, kind, run } = row;
+  const secondary = (label: string, colorOf: string): ActivityBadge => ({
+    label,
+    variant: "secondary",
+    className: statusBadgeClass(colorOf),
+  });
+
+  if (row.inProgress) {
+    if (kind === "restore") return secondary(t("badge.restoring"), "syncing");
+    return secondary(statusLabel(kind === "mirror" || kind === "retry" ? "mirroring" : isStarted(status) ? status : "syncing"), "syncing");
+  }
+  if (run && run.failed > 0 && run.total > 1) {
+    return { label: t("badge.failedCount", { count: run.failed }), variant: "destructive" };
+  }
+  if (status === "failed") return { label: statusLabel(status), variant: "destructive" };
+  if (status === "warning") return secondary(statusLabel(status), "pending-approval");
+  // A "started" entry is never updated after it is written (#610), so it does
+  // not say the work is still going on.
+  if (isStarted(status)) return secondary(t("badge.started"), "default");
+  if (kind && DONE_KINDS.has(kind) && (status === "synced" || status === "mirrored")) {
+    return secondary(t("badge.done"), "synced");
+  }
+  return secondary(statusLabel(status), status);
+}
+
+/** How long it took, or null when that was not kept. A run going on counts up to `now`. */
+export function activityDuration(
+  { startedAt, completedAt, inProgress }: Pick<ActivityEntry, "startedAt" | "completedAt" | "inProgress">,
+  now: number,
+): number | null {
+  if (!startedAt) return null;
+  const end = inProgress ? now : completedAt ? new Date(completedAt).getTime() : null;
+  if (end === null) return null;
+  return Math.max(0, end - new Date(startedAt).getTime());
+}
+
+/** "38s", "3m 26s", "1h 4m", in the reader's language. */
+export function formatElapsed(ms: number, locale: string | undefined = formatLocale()): string {
+  const unit = (value: number, name: "hour" | "minute" | "second") =>
+    new Intl.NumberFormat(locale, { style: "unit", unit: name, unitDisplay: "narrow" }).format(value);
+  const seconds = Math.max(1, Math.round(ms / 1000));
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  if (hours > 0) return minutes > 0 ? `${unit(hours, "hour")} ${unit(minutes, "minute")}` : unit(hours, "hour");
+  if (minutes > 0) return seconds % 60 > 0 ? `${unit(minutes, "minute")} ${unit(seconds % 60, "second")}` : unit(minutes, "minute");
+  return unit(seconds, "second");
+}
+
+/** One repository of an opened run. */
+export interface RunRepository {
+  key: string;
+  /** The entry that says how it ended, or that it started. */
+  entry: ActivityEntry;
+  /** Other things that happened to it on the way, such as a snapshot that failed. */
+  also: ActivityEntry[];
+}
+
+/**
+ * The repositories of a run from its entries, newest first: what failed comes
+ * first, then warnings, then the rest by name. Entries about no repository,
+ * like the headings of the batches inside an organization's sync, are left out.
+ */
+export function runRepositories(entries: ActivityEntry[]): RunRepository[] {
+  const byRepository = new Map<string, RunRepository>();
+  for (const entry of entries) {
+    const key = entry.repositoryId || entry.repositoryName;
+    if (!key) continue;
+    const known = byRepository.get(key);
+    if (!known) byRepository.set(key, { key, entry, also: [] });
+    else if (!isStarted(entry.status)) known.also.push(entry);
+  }
+  const rank = ({ entry, also }: RunRepository) =>
+    entry.status === "failed" ? 0
+    : isProblem(entry.status) || entry.status === "pending-approval" ? 1
+    : also.some((other) => isProblem(other.status)) ? 2
+    : isStarted(entry.status) ? 3
+    : 4;
+  const name = ({ entry }: RunRepository) => entry.repositoryFullName ?? entry.repositoryName ?? "";
+  return [...byRepository.values()].sort((a, b) => rank(a) - rank(b) || name(a).localeCompare(name(b)));
+}
+
+/** Kinds the Retry button can do again. */
+export function canRetry(entry: Pick<ActivityEntry, "status" | "kind" | "repositoryId">): boolean {
+  return (
+    entry.status === "failed" &&
+    !!entry.repositoryId &&
+    (entry.kind === "sync" || entry.kind === "sync-no-push" || entry.kind === "mirror" || entry.kind === "retry")
+  );
+}

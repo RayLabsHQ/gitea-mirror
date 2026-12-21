@@ -44,6 +44,7 @@ import {
 import { ReconcileDestinationButton } from "./ReconcileDialog";
 import { PushSyncPill } from "./PushSyncPill";
 import {
+  ClearHistoryRow,
   DatabaseMaintenanceRunRow,
   RepositoryCleanupFooterStatus,
   RunRepositoryCleanupButton,
@@ -531,9 +532,16 @@ export function AutomationSettings({
                     retentionAge={retentionAge}
                     onRun={() => maintenanceRun.run(retentionAge)}
                   />
+                  <ClearHistoryRow />
                 </CardSection>
               </div>
             </>
+          )}
+          {/* Clearing by hand does not need the automatic cleanup. */}
+          {!cleanupConfig.enabled && (
+            <CardSection>
+              <ClearHistoryRow />
+            </CardSection>
           )}
         </SettingsCard>
       </div>
