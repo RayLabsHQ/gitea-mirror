@@ -84,6 +84,9 @@ const SECRET_SHAPES: ReadonlyArray<[RegExp, string]> = [
   [/-----BEGIN [^-\n]{0,40}PRIVATE KEY-----[\s\S]*?(?:-----END [^-\n]{0,40}PRIVATE KEY-----|$)/g, "***"],
   // https://user:password@host
   [/(:\/\/)[^\s/@"'<>]+@/g, "$1***@"],
+  // The link that sets a new password, which only the console may show in full:
+  // an API key that can read this log must not be enough to take over an account.
+  [/(\/reset-password\/)[^\s/?#"'<>]+/gi, "$1***"],
   // GitHub, GitLab, this app's API keys, and signed tokens
   [/\b(?:gh[oprsu]_\w{16,}|github_pat_\w{16,}|gl[a-z]{2,6}-[\w-]{16,}|gm_\w{16,}|eyJ[\w-]{8,}\.[\w-]{8,}\.[\w-]*)/g, "***"],
   [/\b(Bearer|Basic|token)(\s+)[\w.~+/=-]{20,}/gi, "$1$2***"],

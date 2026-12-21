@@ -25,6 +25,10 @@ describe("withoutSecrets", () => {
     ["Authorization: token 0123456789abcdef", "Authorization: token ***"],
     ["Cookie: theme=dark; better-auth.session=abc.def", "Cookie: ***"],
     ["psql password=hunter2 host=db", "psql password=*** host=db"],
+    [
+      "Reset URL: https://mirror.example.com/api/auth/reset-password/aB3dE5fG7hJ9kL1mN3pQ5rS7?callbackURL=%2Freset",
+      "Reset URL: https://mirror.example.com/api/auth/reset-password/***?callbackURL=%2Freset",
+    ],
     ["GET /download?sig=abc123&page=2", "GET /download?sig=***&page=2"],
     ["key -----BEGIN RSA PRIVATE KEY-----\nMIIE\n-----END RSA PRIVATE KEY----- end", "key *** end"],
   ])("%s", (line, expected) => {
