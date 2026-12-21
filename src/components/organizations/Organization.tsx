@@ -25,12 +25,11 @@ import {
 import type { MirrorOrgRequest, MirrorOrgResponse } from "@/types/mirror";
 import type { SyncOrgRequest, SyncOrgResponse } from "@/types/sync";
 import type { SourceProviderKind } from "@/lib/source-providers/kinds";
-import { useSSE } from "@/hooks/useSEE";
+import { useLiveUpdates } from "@/hooks/useLiveUpdates";
 import { useFilterParams } from "@/hooks/useFilterParams";
 import { toast } from "sonner";
 import { invalidateConfigCache, useConfigStatus } from "@/hooks/useConfigStatus";
 import { useNavigation } from "@/components/layout/MainLayout";
-import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { withBase } from "@/lib/base-path";
 import { useOrganizationsView } from "@/hooks/useOrganizationsView";
 import type { OrganizationsViewMode } from "@/lib/utils/organizations-view";
@@ -100,7 +99,6 @@ export function Organization() {
   const { view, setView } = useOrganizationsView();
   const { sourceProvider, sourceUrl, sources } = useConfigStatus();
   const { navigationKey } = useNavigation();
-  const { registerRefreshCallback } = useLiveRefresh();
   const { filter, setFilter } = useFilterParams({
     searchTerm: "",
     membershipRole: "",
@@ -135,12 +133,6 @@ export function Organization() {
       );
     }
   }, []);
-
-  // Use the SSE hook
-  const { connected } = useSSE({
-    userId: user?.id,
-    onMessage: handleNewMessage,
-  });
 
   const fetchOrganizations = useCallback(async (isLiveRefresh = false) => {
     if (!user?.id) {
@@ -195,14 +187,11 @@ export function Organization() {
     if (hasLoadedRef.current) writePageCache(user?.id, "organizations", organizations);
   }, [user?.id, organizations]);
 
-  // Register with global live refresh system
-  useEffect(() => {
-    const unregister = registerRefreshCallback(() => {
-      fetchOrganizations(true); // Live refresh
-    });
-
-    return unregister;
-  }, [registerRefreshCallback, fetchOrganizations]);
+  const { connected } = useLiveUpdates({
+    userId: user?.id,
+    refresh: () => fetchOrganizations(true),
+    onEvent: handleNewMessage,
+  });
 
   const handleRefresh = async () => {
     const success = await fetchOrganizations(false);

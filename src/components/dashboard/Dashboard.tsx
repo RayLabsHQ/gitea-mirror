@@ -7,17 +7,15 @@ import type { MirrorJob, Organization, Repository } from "@/lib/db/schema";
 import { readPageCache, writePageCache } from "@/lib/page-cache";
 import { useAuth } from "@/hooks/useAuth";
 import { apiRequest, formatLastSyncTime, showErrorToast } from "@/lib/utils";
-import { activityQueryString } from "@/lib/activity-filter";
-import type { ActivityRow, ActivityRowsResponse } from "@/types/activities";
+import type { ActivityRow } from "@/types/activities";
 import { DASHBOARD_LIST_LIMIT, type DashboardApiResponse } from "@/types/dashboard";
 import { useFittingRowCount } from "@/hooks/useFittingRowCount";
-import { useSSE } from "@/hooks/useSEE";
+import { useLiveUpdates } from "@/hooks/useLiveUpdates";
 import { toast } from "sonner";
 import { useTranslations } from "use-intl";
 import { useEffect as useEffectForToasts } from "react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { usePageInFocus } from "@/hooks/usePageInFocus";
 import { useConfigStatus } from "@/hooks/useConfigStatus";
 import { useNavigation } from "@/components/layout/MainLayout";
@@ -25,9 +23,6 @@ import { withBase } from "@/lib/base-path";
 import { formatShortDateTime } from "@/lib/utils/time-format";
 import { useTimeFormat } from "@/hooks/useTimeFormat";
 import { formatLocale } from "@/i18n/format-locale";
-
-/** Events come in bursts while a run goes on; the card is read once per this long. */
-const ACTIVITY_REFRESH_MS = 2000;
 
 // Helper function to format full timestamp
 // Locale-aware and respects the user's 12h/24h time format preference.
@@ -54,7 +49,6 @@ export function Dashboard() {
   const [cached] = useState(() => readPageCache<DashboardPageCache>(user?.id, "dashboard"));
   // True once there is data to show, from the cache or a fetch.
   const hasLoadedRef = useRef(!!cached);
-  const { registerRefreshCallback } = useLiveRefresh();
   const isPageInFocus = usePageInFocus();
   const { isFullyConfigured } = useConfigStatus();
   const { navigationKey } = useNavigation();
@@ -63,7 +57,6 @@ export function Dashboard() {
 
   const [repositories, setRepositories] = useState<Repository[]>(cached?.repositories ?? []);
   const [organizations, setOrganizations] = useState<Organization[]>(cached?.organizations ?? []);
-  const activityTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [activities, setActivities] = useState<ActivityRow[]>(cached?.activities ?? []);
   const [isLoading, setIsLoading] = useState(!cached);
   const [repoCount, setRepoCount] = useState<number>(cached?.repoCount ?? 0);
@@ -79,10 +72,6 @@ export function Dashboard() {
     max: DASHBOARD_LIST_LIMIT,
     fallback: 8,
   });
-
-  // Dashboard auto-refresh timer (30 seconds)
-  const dashboardTimerRef = useRef<NodeJS.Timeout | null>(null);
-  const DASHBOARD_REFRESH_INTERVAL = 30000; // 30 seconds
 
   // Create a stable callback using useCallback
   const handleNewMessage = useCallback((data: MirrorJob) => {
@@ -107,33 +96,7 @@ export function Dashboard() {
         )
       );
     }
-
-    // What the event means for the card's rows, such as a run's counts, is
-    // read from the server once a burst of them settles.
-    activityTimerRef.current ??= setTimeout(() => {
-      activityTimerRef.current = null;
-      apiRequest<ActivityRowsResponse>(
-        `/activities?${activityQueryString({}, { view: "runs", summary: "0", limit: String(DASHBOARD_LIST_LIMIT) })}`
-      )
-        .then((response) => response.success && setActivities(response.activities))
-        .catch(() => {
-          // The dashboard's own refresh reads them again.
-        });
-    }, ACTIVITY_REFRESH_MS);
   }, []);
-
-  useEffect(
-    () => () => {
-      if (activityTimerRef.current) clearTimeout(activityTimerRef.current);
-    },
-    []
-  );
-
-  // Use the SSE hook
-  const { connected } = useSSE({
-    userId: user?.id,
-    onMessage: handleNewMessage,
-  });
 
   // Setup rate limit event listener for toast notifications
   useEffectForToasts(() => {
@@ -181,7 +144,7 @@ export function Dashboard() {
   }, [user?.id, isPageInFocus, t]);
 
   // Extract fetchDashboardData as a stable callback
-  const fetchDashboardData = useCallback(async (showToast = false) => {
+  const fetchDashboardData = useCallback(async (isLiveRefresh = false) => {
     try {
       if (!user?.id) {
         return false;
@@ -189,9 +152,6 @@ export function Dashboard() {
 
       // Don't fetch data if configuration is not complete
       if (!isFullyConfigured) {
-        if (showToast) {
-          toast.info(t("configureFirst"));
-        }
         return false;
       }
 
@@ -211,17 +171,14 @@ export function Dashboard() {
         setOrgCount(response.orgCount);
         setMirroredCount(response.mirroredCount);
         setLastSync(response.lastSync);
-
-        if (showToast) {
-          toast.success(t("refreshed"));
-        }
         return true;
       } else {
-        showErrorToast(response.error || t("fetchFailed"), toast);
+        // An error message only for what someone asked for, not for live refreshes.
+        if (!isLiveRefresh) showErrorToast(response.error || t("fetchFailed"), toast);
         return false;
       }
     } catch (error) {
-      showErrorToast(error, toast);
+      if (!isLiveRefresh) showErrorToast(error, toast);
       return false;
     } finally {
       setIsLoading(false);
@@ -249,43 +206,11 @@ export function Dashboard() {
     });
   }, [user?.id, repositories, organizations, activities, repoCount, orgCount, mirroredCount, lastSync]);
 
-  // Setup dashboard auto-refresh (30 seconds) and register with live refresh
-  useEffect(() => {
-    // Clear any existing timer
-    if (dashboardTimerRef.current) {
-      clearInterval(dashboardTimerRef.current);
-      dashboardTimerRef.current = null;
-    }
-
-    // Set up 30-second auto-refresh only when page is in focus and configuration is complete
-    if (isPageInFocus && isFullyConfigured) {
-      dashboardTimerRef.current = setInterval(() => {
-        fetchDashboardData();
-      }, DASHBOARD_REFRESH_INTERVAL);
-    }
-
-    // Cleanup on unmount or when page loses focus
-    return () => {
-      if (dashboardTimerRef.current) {
-        clearInterval(dashboardTimerRef.current);
-        dashboardTimerRef.current = null;
-      }
-    };
-  }, [isPageInFocus, isFullyConfigured, fetchDashboardData]);
-
-  // Register with global live refresh system
-  useEffect(() => {
-    // Only register if configuration is complete
-    if (!isFullyConfigured) {
-      return;
-    }
-
-    const unregister = registerRefreshCallback(() => {
-      fetchDashboardData();
-    });
-
-    return unregister;
-  }, [registerRefreshCallback, fetchDashboardData, isFullyConfigured]);
+  const { connected } = useLiveUpdates({
+    userId: user?.id,
+    refresh: () => fetchDashboardData(true),
+    onEvent: handleNewMessage,
+  });
 
   // Status Card Skeleton component
   function StatusCardSkeleton() {

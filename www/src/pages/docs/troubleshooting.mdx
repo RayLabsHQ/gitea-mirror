@@ -92,11 +92,11 @@ The auth layer only accepts requests from the origins it knows. Set `BETTER_AUTH
 
 If you built the app from source with `PUBLIC_BETTER_AUTH_URL` set, for example in a `.env` file copied from an older `.env.example`, that address is fixed into the build and sign-in only works there. Remove it and build again.
 
-## Status badges and progress never update
+## Status badges and progress update late
 
 Only the page in focus updates live. A tab or window you are not using catches up when you go back to it.
 
-If the page in focus does not update either, look at the proxy. The dashboard gets live updates over a long-lived server-sent events stream (`/api/sse` and `/api/events`). A proxy that buffers or compresses responses holds the stream back, so pages show stale state until you reload. The app already sends `X-Accel-Buffering: no`, which nginx honours; for other proxies, turn buffering and compression off for those two paths. See [Reverse proxy and URLs](/docs/reverse-proxy/#live-updates).
+If the page in focus takes about a minute to show a change, look at the proxy. The pages get live updates over a long-lived server-sent events stream (`/api/sse` and `/api/events`). A proxy that buffers or compresses responses holds the stream back, so only the refresh once a minute is left. The app already sends `X-Accel-Buffering: no`, which nginx honours; for other proxies, turn buffering and compression off for those two paths. See [Reverse proxy and URLs](/docs/reverse-proxy/#live-updates).
 
 ## The container uses a lot of memory, or gets killed
 

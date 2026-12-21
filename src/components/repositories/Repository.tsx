@@ -45,7 +45,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { useSSE } from "@/hooks/useSEE";
+import { useLiveUpdates } from "@/hooks/useLiveUpdates";
 import { useFilterParams } from "@/hooks/useFilterParams";
 import { toast } from "sonner";
 import type { SyncRepoRequest, SyncRepoResponse } from "@/types/sync";
@@ -59,7 +59,6 @@ import type { RetryRepoRequest, RetryRepoResponse } from "@/types/retry";
 import type { ResetMetadataRequest, ResetMetadataResponse } from "@/types/reset-metadata";
 import AddRepositoryDialog from "./AddRepositoryDialog";
 
-import { useLiveRefresh } from "@/hooks/useLiveRefresh";
 import { usePageInFocus } from "@/hooks/usePageInFocus";
 import { useConfigStatus } from "@/hooks/useConfigStatus";
 import { useNavigation } from "@/components/layout/MainLayout";
@@ -110,7 +109,6 @@ export default function Repository() {
   const [isInitialLoading, setIsInitialLoading] = useState(!cached);
   // True once there are rows to show, from the cache or a fetch.
   const hasLoadedRef = useRef(!!cached);
-  const { registerRefreshCallback } = useLiveRefresh();
   const { isGitHubConfigured, hasAnySource, autoMirrorStarred, starredMaxSizeMb, githubOwner, sources } = useConfigStatus();
   const { navigationKey } = useNavigation();
   const { filter, setFilter } = useFilterParams({
@@ -162,12 +160,6 @@ export default function Repository() {
       );
     }
   }, []);
-
-  // Use the SSE hook
-  const { connected } = useSSE({
-    userId: user?.id,
-    onMessage: handleNewMessage,
-  });
 
   const isPageInFocus = usePageInFocus();
   const fetchQueue = useCallback(async () => {
@@ -276,19 +268,11 @@ export default function Repository() {
     });
   }, [user?.id, repositories, organizationDestinations, destinationOwners]);
 
-  // Register with global live refresh system
-  useEffect(() => {
-    // Only register for live refresh when a source can own repositories
-    if (!isGitHubConfigured && !hasAnySource) {
-      return;
-    }
-
-    const unregister = registerRefreshCallback(() => {
-      fetchRepositories(true); // Live refresh
-    });
-
-    return unregister;
-  }, [registerRefreshCallback, fetchRepositories, isGitHubConfigured, hasAnySource]);
+  const { connected } = useLiveUpdates({
+    userId: user?.id,
+    refresh: () => fetchRepositories(true),
+    onEvent: handleNewMessage,
+  });
 
   const handleRefresh = async () => {
     const success = await fetchRepositories(false); // Manual refresh, show loading skeleton

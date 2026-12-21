@@ -33,7 +33,7 @@ import {
 } from "@/components/ui/tooltip";
 import { useAuth } from "@/hooks/useAuth";
 import { useGiteaConfig } from "@/hooks/useGiteaConfig";
-import { useLiveRefresh } from "@/hooks/useLiveRefresh";
+import { useLiveUpdates } from "@/hooks/useLiveUpdates";
 import { usePageInFocus } from "@/hooks/usePageInFocus";
 import { useNavigation } from "@/components/layout/MainLayout";
 import { usePageVirtualizer } from "@/hooks/usePageVirtualizer";
@@ -290,7 +290,6 @@ export function Storage() {
   const t = useTranslations("storage");
   const tCommon = useTranslations("common");
   const { user } = useAuth();
-  const { registerRefreshCallback } = useLiveRefresh();
   const { navigationKey } = useNavigation();
   const { giteaConfig } = useGiteaConfig();
 
@@ -350,7 +349,7 @@ export function Storage() {
     if (overview) writePageCache<StoragePageCache>(user?.id, "storage", { overview, refresh });
   }, [user?.id, overview, refresh]);
 
-  useEffect(() => registerRefreshCallback(() => fetchOverview(true)), [registerRefreshCallback, fetchOverview]);
+  useLiveUpdates({ userId: user?.id, refresh: () => fetchOverview(true) });
 
   const isPageInFocus = usePageInFocus();
 

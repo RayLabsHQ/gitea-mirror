@@ -59,7 +59,7 @@ const KEEP = new Set(
     "SSO", "OIDC", "OAuth", "MCP", "CSV", "JSON", "YAML", "URL", "URLs", "HTTP", "HTTPS", "SSH", "Docker",
     "Helm", "Nix", "SQLite", "2FA", "TOTP", "PAT", "ID", "IDs", "GHCR", "GHES", "README", "Markdown",
     "Webhook", "Ntfy", "Apprise", "PR", "PRs", "UTC", "AM", "PM", "SHA", "ETag", "TLS", "CA", "DNS", "IP",
-    "OK", "BETA", "LIVE", "v", "Bun", "Astro", "Better", "Auth", "Gotify", "Discord", "Slack", "Telegram",
+    "OK", "BETA", "v", "Bun", "Astro", "Better", "Auth", "Gotify", "Discord", "Slack", "Telegram",
   ].map((word) => word.toLowerCase())
 );
 

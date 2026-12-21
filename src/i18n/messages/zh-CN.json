@@ -127,14 +127,6 @@
     "collapseSidebar": "收起侧边栏",
     "logoAlt": "Gitea Mirror 标志"
   },
-  "header": {
-    "live": "实时",
-    "liveLoading": "正在加载配置...",
-    "liveNeedsConfigOn": "已启用实时刷新，但需先完成源平台与目标平台配置后生效",
-    "liveNeedsConfigOff": "启用实时刷新（需先完成源平台与目标平台配置）",
-    "liveDisable": "关闭实时刷新",
-    "liveEnable": "开启实时刷新"
-  },
   "theme": {
     "label": "主题",
     "light": "浅色",
@@ -1463,8 +1455,6 @@
     "rateLimitExceeded": "GitHub API 速率限制已耗尽",
     "rateLimitReset": "API 速率限制已重置",
     "rateLimitResumed": "API 请求已恢复正常。",
-    "configureFirst": "请先完成 GitHub 和 Gitea 配置",
-    "refreshed": "仪表盘数据已刷新",
     "fetchFailed": "获取仪表盘数据出错",
     "recentActivity": "最近活动",
     "noActivityTitle": "暂无最近活动",

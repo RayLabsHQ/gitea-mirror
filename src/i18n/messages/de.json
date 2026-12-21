@@ -127,14 +127,6 @@
     "collapseSidebar": "Seitenleiste einklappen",
     "logoAlt": "Gitea Mirror Logo"
   },
-  "header": {
-    "live": "LIVE",
-    "liveLoading": "Konfiguration wird geladen...",
-    "liveNeedsConfigOn": "Live-Aktualisierung ist an, braucht aber die GitHub- und Gitea-Konfiguration, um zu funktionieren",
-    "liveNeedsConfigOff": "Live-Aktualisierung einschalten (braucht die GitHub- und Gitea-Konfiguration)",
-    "liveDisable": "Live-Aktualisierung ausschalten",
-    "liveEnable": "Live-Aktualisierung einschalten"
-  },
   "theme": {
     "label": "Design",
     "light": "Hell",
@@ -1463,8 +1455,6 @@
     "rateLimitExceeded": "GitHub-API-Ratenlimit überschritten",
     "rateLimitReset": "Ratenlimit zurückgesetzt",
     "rateLimitResumed": "API-Vorgänge laufen wieder.",
-    "configureFirst": "Bitte konfiguriere zuerst GitHub und Gitea",
-    "refreshed": "Dashboard-Daten aktualisiert",
     "fetchFailed": "Fehler beim Laden der Dashboard-Daten",
     "recentActivity": "Letzte Aktivitäten",
     "noActivityTitle": "Keine aktuellen Aktivitäten",
