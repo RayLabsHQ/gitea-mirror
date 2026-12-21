@@ -170,6 +170,8 @@ interface DestinationOptions {
   failAssetDeleteIds?: number[];
   /** Release ids whose attachment listing answers with an error. */
   failAssetListingFor?: number[];
+  /** The destination has releases turned off; "locked" keeps them off. */
+  releasesOff?: true | "locked";
 }
 
 function fakeWorld(options: DestinationOptions) {
@@ -219,7 +221,10 @@ function fakeWorld(options: DestinationOptions) {
 
     // The destination repository exists.
     if (method === "GET" && url === DEST_API) {
-      return json({ id: 1, name: DEST_REPO });
+      return json({ id: 1, name: DEST_REPO, has_releases: !options.releasesOff });
+    }
+    if (method === "PATCH" && url === DEST_API) {
+      return json({ id: 1, name: DEST_REPO, has_releases: options.releasesOff !== "locked" });
     }
 
     // Does the release already exist for this tag?
@@ -387,6 +392,25 @@ describe.skipIf(!isChild)("mirrorGiteaSourceReleasesToGitea", () => {
     );
     // The destination is always addressed with the destination token.
     expect(create.authorization).toBe("token gitea-token");
+  });
+
+  it("turns releases on first when the destination has them off (#813)", async () => {
+    const world = fakeWorld({ sourceReleases: [giteaRelease("v1.0.0")], releasesOff: true });
+
+    await mirrorFromGitea(giteaConnection("source-token"));
+
+    const [patch] = world.patches();
+    expect(patch.url).toBe(DEST_API);
+    expect(JSON.parse(patch.body!)).toEqual({ has_releases: true });
+    expect(world.createdTags()).toEqual(["v1.0.0"]);
+  });
+
+  it("sends no releases when the destination keeps them off (#813)", async () => {
+    const world = fakeWorld({ sourceReleases: [giteaRelease("v1.0.0")], releasesOff: "locked" });
+
+    await mirrorFromGitea(giteaConnection("source-token"));
+
+    expect(world.creates()).toEqual([]);
   });
 
   it("updates an existing release whose body drifted", async () => {
