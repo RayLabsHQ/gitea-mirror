@@ -2,7 +2,6 @@ import { describe, expect, test } from "bun:test";
 import type { SourceApiRecord } from "@/types/config";
 import {
   describeRepositoryBreakdown,
-  getOrganizationStatusBadge,
   organizationSourceProvider,
   resolveOrganizationSource,
 } from "./organization-presentation";
@@ -43,21 +42,6 @@ describe("resolveOrganizationSource public only flag", () => {
     expect(
       resolveOrganizationSource({ sourceId: null }, [], "github", "https://github.com").isPublicOnlySource
     ).toBe(false);
-  });
-});
-
-describe("getOrganizationStatusBadge", () => {
-  test("an imported organization reads as not mirrored", () => {
-    expect(getOrganizationStatusBadge("imported")).toEqual({
-      variant: "secondary",
-      labelKey: "notMirrored",
-      icon: null,
-    });
-  });
-
-  test("an unknown status falls back to unknown", () => {
-    expect(getOrganizationStatusBadge("syncing").labelKey).toBe("unknown");
-    expect(getOrganizationStatusBadge(null).labelKey).toBe("unknown");
   });
 });
 

@@ -7,7 +7,7 @@
  * when it is opened.
  */
 import { and, eq, inArray, notInArray, or, sql, type SQL } from "drizzle-orm";
-import { db, mirrorJobs, repositories } from "@/lib/db";
+import { db, mirrorJobs, organizations, repositories } from "@/lib/db";
 import {
   ACTIVITY_KIND_GROUPS,
   PROBLEM_STATUSES,
@@ -17,6 +17,7 @@ import {
 } from "@/lib/activity-kinds";
 import { ACTIVITY_PERIOD_SECONDS, type ActivityFilter } from "@/lib/activity-filter";
 import { activeActivityRuns, isActivityRunActive } from "@/lib/activity-run";
+import { nameFinder } from "@/lib/fuzzy-search";
 import { activityStatusEnum } from "@/types/Repository";
 import type { ActivityEntry, ActivityRow, ActivityRowsSummary, ActivityRunSummary } from "@/types/activities";
 
@@ -26,17 +27,46 @@ function escapeLike(text: string): string {
   return text.replace(/[\\%_]/g, (char) => `\\${char}`);
 }
 
-/** The words of the search, each somewhere in the entry. LIKE ignores case for ASCII. */
-function textConditions(terms: string[]): SQL[] {
-  return terms.map((term) => {
-    const pattern = `%${escapeLike(term)}%`;
-    return sql`(
-      ${mirrorJobs.message} LIKE ${pattern} ESCAPE '\\'
-      OR ${mirrorJobs.details} LIKE ${pattern} ESCAPE '\\'
-      OR ${mirrorJobs.repositoryName} LIKE ${pattern} ESCAPE '\\'
-      OR ${mirrorJobs.organizationName} LIKE ${pattern} ESCAPE '\\'
-    )`;
-  });
+/**
+ * The words of the search, each somewhere in the entry or in the name of the
+ * repository or organization it is about. Names are searched as on the other
+ * pages, so "apigateway" finds api-gateway, and one that only comes close
+ * counts when nothing in the whole log has the words. That looks past the
+ * other filters: they must not change what a search means.
+ */
+export function searchLog(userId: string, terms: string[]): { conditions: SQL[]; similar: boolean } {
+  if (terms.length === 0) return { conditions: [], similar: false };
+  const findRepositories = nameFinder(
+    db.select({ id: repositories.id, name: repositories.fullName }).from(repositories).where(eq(repositories.userId, userId)).all(),
+    ({ name }) => name,
+  );
+  const findOrganizations = nameFinder(
+    db.select({ id: organizations.id, name: organizations.name }).from(organizations).where(eq(organizations.userId, userId)).all(),
+    ({ name }) => name,
+  );
+  const conditions = (similar: boolean) =>
+    terms.map((term) => {
+      // LIKE ignores case for ASCII.
+      const pattern = `%${escapeLike(term)}%`;
+      const ids = (found: { id: string }[]) => sql`(SELECT value FROM json_each(${JSON.stringify(found.map(({ id }) => id))}))`;
+      return sql`(
+        ${mirrorJobs.message} LIKE ${pattern} ESCAPE '\\'
+        OR ${mirrorJobs.details} LIKE ${pattern} ESCAPE '\\'
+        OR ${mirrorJobs.repositoryName} LIKE ${pattern} ESCAPE '\\'
+        OR ${mirrorJobs.organizationName} LIKE ${pattern} ESCAPE '\\'
+        OR ${mirrorJobs.repositoryId} IN ${ids(findRepositories([term], similar))}
+        OR ${mirrorJobs.organizationId} IN ${ids(findOrganizations([term], similar))}
+      )`;
+    });
+
+  const exact = conditions(false);
+  const found = db
+    .select({ id: mirrorJobs.id })
+    .from(mirrorJobs)
+    .where(and(eq(mirrorJobs.userId, userId), ...exact))
+    .limit(1)
+    .all();
+  return found.length > 0 ? { conditions: exact, similar: false } : { conditions: conditions(true), similar: true };
 }
 
 /** Entries about the repository or organization called `name`, short or with its owner. */
@@ -81,7 +111,7 @@ export function entryConditions(
   if (filter.name) conditions.push(nameCondition(userId, filter.name));
   if (filter.kind) conditions.push(kindCondition(filter.kind));
   if (filter.problems) conditions.push(statusCondition(PROBLEM_STATUSES));
-  conditions.push(...periodCondition(filter), ...textConditions(filter.terms));
+  conditions.push(...periodCondition(filter), ...searchLog(userId, filter.terms).conditions);
   if (only.repositoryId) conditions.push(eq(mirrorJobs.repositoryId, only.repositoryId));
   if (only.runId) conditions.push(eq(mirrorJobs.batchId, only.runId));
   return conditions;
@@ -98,7 +128,7 @@ const startedInRun = sql`(${mirrorJobs.batchId} IS NOT NULL AND ${statusConditio
  * came across it. Asked for one repository, or for something runs do along
  * the way such as snapshots, the entries themselves are the answer.
  */
-function rowConditions(userId: string, filter: ActivityFilter): SQL[] {
+function rowConditions(userId: string, filter: ActivityFilter, search: SQL[]): SQL[] {
   const conditions: SQL[] = [eq(mirrorJobs.userId, userId), ...periodCondition(filter)];
   const inRuns = !!filter.name || (!!filter.kind && filter.kind !== "sync" && filter.kind !== "mirror");
   if (filter.kind) conditions.push(kindCondition(filter.kind));
@@ -113,15 +143,15 @@ function rowConditions(userId: string, filter: ActivityFilter): SQL[] {
         WHERE run.id = ${mirrorJobs.batchId} AND run.organization_id = ${mirrorJobs.organizationId}
       ))`);
     }
-    conditions.push(...textConditions(filter.terms));
+    conditions.push(...search);
     return conditions;
   }
 
   // Written out for idx_mirror_jobs_user_rows, which a bound value would miss.
   conditions.push(sql`(${mirrorJobs.batchId} IS NULL OR ${mirrorJobs.status} = 'pending-approval')`);
-  if (filter.terms.length > 0) {
+  if (search.length > 0) {
     // A run matches with its own words or those of a repository in it.
-    const text = and(...textConditions(filter.terms))!;
+    const text = and(...search)!;
     const runs = db
       .select({ id: mirrorJobs.batchId })
       .from(mirrorJobs)
@@ -353,7 +383,7 @@ export async function listRows(
   filter: ActivityFilter,
   page: { limit: number; before?: string },
 ): Promise<Page<ActivityRow>> {
-  const conditions = rowConditions(userId, filter);
+  const conditions = rowConditions(userId, filter, searchLog(userId, filter.terms).conditions);
   if (filter.problems) conditions.push(problemCondition);
   const { activities, nextCursor } = await listEntries(conditions, page);
 
@@ -368,13 +398,14 @@ export async function listRows(
 
 /** The numbers above the list, and the names its repository filter offers. */
 export async function summarizeRows(userId: string, filter: ActivityFilter): Promise<Omit<ActivityRowsSummary, "canReadServerLog">> {
+  const search = searchLog(userId, filter.terms);
   const [counts] = await db
     .select({
       all: sql<number>`count(*)`,
       problems: sql<number>`coalesce(sum(${problemCondition}), 0)`,
     })
     .from(mirrorJobs)
-    .where(and(...rowConditions(userId, filter)));
+    .where(and(...rowConditions(userId, filter, search.conditions)));
 
   const names = db.all<{ name: string }>(sql`
     SELECT full_name AS name FROM repositories WHERE user_id = ${userId}
@@ -384,8 +415,10 @@ export async function summarizeRows(userId: string, filter: ActivityFilter): Pro
   `);
 
   const problems = counts?.problems ?? 0;
+  const matching = filter.problems ? problems : (counts?.all ?? 0);
   return {
-    matching: filter.problems ? problems : (counts?.all ?? 0),
+    matching,
+    similar: search.similar && matching > 0,
     problems,
     names: names.map((row) => row.name),
   };

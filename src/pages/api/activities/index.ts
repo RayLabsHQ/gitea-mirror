@@ -13,7 +13,7 @@ import {
   type ActivityPeriod,
 } from "@/lib/activity-filter";
 import { ACTIVITY_KIND_GROUPS, type ActivityKindGroup } from "@/lib/activity-kinds";
-import { entryConditions, listEntries, listRows, summarizeRows } from "@/lib/activity-log";
+import { entryConditions, listEntries, listRows, searchLog, summarizeRows } from "@/lib/activity-log";
 import { countLatestStatuses } from "@/lib/utils/activity-status";
 import type { ActivityApiResponse, ActivityRowsResponse, ActivitySummary } from "@/types/activities";
 
@@ -46,6 +46,7 @@ const querySchema = z.object({
 async function activitySummary(
   userId: string,
   conditions: SQL[],
+  terms: string[],
 ): Promise<ActivitySummary> {
   const statusRows = await db
     .select({ status: mirrorJobs.status, count: sql<number>`count(*)` })
@@ -109,6 +110,7 @@ async function activitySummary(
   return {
     total,
     matching,
+    similar: matching > 0 && searchLog(userId, terms).similar,
     statusCounts,
     latestStatusCounts,
     names: nameRows.map((row) => row.name),
@@ -148,7 +150,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
       const conditions = entryConditions(userId, filter, { repositoryId: query.repositoryId, runId: query.run });
       body = {
         ...(await listEntries(conditions, page)),
-        ...(withSummary ? { summary: await activitySummary(userId, conditions) } : {}),
+        ...(withSummary ? { summary: await activitySummary(userId, conditions, filter.terms) } : {}),
       };
     }
 

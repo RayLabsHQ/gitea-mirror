@@ -3,6 +3,7 @@ import { db, organizations, repositories } from "@/lib/db";
 import { eq, and, notInArray, sql } from "drizzle-orm";
 import { createSecureErrorResponse } from "@/lib/utils";
 import { requireAuthenticatedUserId } from "@/lib/auth-guards";
+import { findSourceForOrganization, listSources } from "@/lib/sources";
 import { IN_FLIGHT_REPO_STATUSES } from "@/lib/stuck-status-recovery";
 import type { RepoStatus } from "@/types/Repository";
 
@@ -22,21 +23,30 @@ const IGNORE_CASCADE_EXCLUDED_STATUSES: RepoStatus[] = [...IN_FLIGHT_REPO_STATUS
  * stops syncing them (#429). Including it again restores the ones the ignore
  * touched: a repository that has been mirrored goes back to mirrored, one
  * that never was goes back to imported.
+ *
+ * An organization pinned to one source only covers that source's repositories
+ * of the name, like mirroring, syncing and deleting it.
  */
 async function cascadeOrganizationStatus(
   userId: string,
-  organizationName: string,
+  organization: { name: string; sourceId: string | null },
   status: OrganizationStatus,
   now: Date
 ): Promise<number> {
+  const pinnedSource = findSourceForOrganization(organization, await listSources(userId));
+  const inOrganization = and(
+    eq(repositories.userId, userId),
+    eq(repositories.organization, organization.name),
+    pinnedSource ? eq(repositories.sourceId, pinnedSource.id) : undefined
+  );
+
   if (status === "ignored") {
     const changed = await db
       .update(repositories)
       .set({ status: "ignored", updatedAt: now })
       .where(
         and(
-          eq(repositories.userId, userId),
-          eq(repositories.organization, organizationName),
+          inOrganization,
           notInArray(repositories.status, IGNORE_CASCADE_EXCLUDED_STATUSES)
         )
       )
@@ -53,8 +63,7 @@ async function cascadeOrganizationStatus(
       })
       .where(
         and(
-          eq(repositories.userId, userId),
-          eq(repositories.organization, organizationName),
+          inOrganization,
           eq(repositories.status, "ignored")
         )
       )
@@ -134,7 +143,7 @@ export async function PATCH({ params, request, locals }: APIContext) {
     }
 
     const repositoriesChanged = cascade
-      ? await cascadeOrganizationStatus(userId, updatedOrg.name, status, now)
+      ? await cascadeOrganizationStatus(userId, updatedOrg, status, now)
       : 0;
 
     return new Response(

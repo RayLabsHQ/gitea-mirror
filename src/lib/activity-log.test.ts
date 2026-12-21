@@ -121,6 +121,16 @@ describe.skipIf(!isolated)("runs in the Activity Log", async () => {
     expect(await names({ q: "100%" })).toEqual([]);
   });
 
+  test("a name is found without its separators, with a typing error only when nothing has the words", async () => {
+    const similar = async (q: string) => (await summarizeRows("u", parseActivityFilter({ q }))).similar;
+    expect(await names({ q: "acmecharlie failed" })).toEqual(["run of 4"]);
+    expect(await similar("acmecharlie failed")).toBe(false);
+    expect(await names({ q: "chalrie" })).toEqual(["run of 4"]);
+    expect(await similar("chalrie")).toBe(true);
+    expect(await names({ q: "kubernetes" })).toEqual([]);
+    expect(await similar("kubernetes")).toBe(false);
+  });
+
   test("the second try decides", async () => {
     await processWithResilience(
       [repos[2]!, repos[1]!],

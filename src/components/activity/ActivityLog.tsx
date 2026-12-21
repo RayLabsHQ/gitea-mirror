@@ -94,6 +94,7 @@ function ProblemsSwitch({ on, problems, onChange }: { on: boolean; problems: num
 export function ActivityLog() {
   const t = useTranslations("activity");
   const tCommon = useTranslations("common");
+  const tList = useTranslations("list");
   const { user } = useAuth();
   const isDesktop = useMediaQuery("(min-width: 1024px)");
   const { filter, setFilter } = useFilterParams({ ...NO_FILTERS, tab: "" });
@@ -311,7 +312,9 @@ export function ActivityLog() {
               problems={summary?.problems ?? 0}
               onChange={(on) => setFilter((before) => ({ ...before, problems: on ? "1" : "" }))}
             />
-            <p className="text-sm text-muted-foreground">{summary && t("count", { count: summary.matching })}</p>
+            <p className="text-sm text-muted-foreground" title={summary?.similar ? tList("similarHint") : undefined}>
+              {summary && (summary.similar ? tList("similar", { count: summary.matching }) : t("count", { count: summary.matching }))}
+            </p>
             {isDesktop && filtersOn && (
               <Button variant="ghost" size="sm" onClick={clearFilters}>
                 {tCommon("clearFilters")}

@@ -24,12 +24,13 @@ export function useStatusLabel(): (status: string) => string {
  * @/lib/repository-status-filter. None or every status selected shows
  * everything.
  */
-export function useStatusFilterSummary(): (
+export function useStatusFilterSummary(labelOf?: (status: string) => string): (
   value: string | null | undefined,
   statuses?: readonly string[]
 ) => string {
   const t = useTranslations("repositories.statusFilter");
-  const statusLabel = useStatusLabel();
+  const sharedLabel = useStatusLabel();
+  const statusLabel = labelOf ?? sharedLabel;
   return React.useCallback(
     (value: string | null | undefined, statuses: readonly string[] = REPOSITORY_STATUSES) => {
       const selected = parseStatusFilter(value, statuses);
@@ -57,6 +58,7 @@ export function StatusFilter({
   onChange,
   counts,
   statuses = REPOSITORY_STATUSES,
+  labelOf,
   className,
 }: {
   /** Comma separated statuses, empty for all. */
@@ -66,12 +68,15 @@ export function StatusFilter({
   counts?: Record<string, number>;
   /** The statuses to offer, in order; the repository statuses by default. */
   statuses?: readonly string[];
+  /** What to call a status, when the page has its own word for one. */
+  labelOf?: (status: string) => string;
   className?: string;
 }) {
   const t = useTranslations("repositories.statusFilter");
   const tCommon = useTranslations("common");
-  const statusLabel = useStatusLabel();
-  const statusFilterSummary = useStatusFilterSummary();
+  const sharedLabel = useStatusLabel();
+  const statusLabel = labelOf ?? sharedLabel;
+  const statusFilterSummary = useStatusFilterSummary(labelOf);
   const [open, setOpen] = React.useState(false);
   const selected = parseStatusFilter(value, statuses);
   const selectedSet = new Set<string>(selected);

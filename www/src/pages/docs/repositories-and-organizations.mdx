@@ -42,6 +42,9 @@ Repositories added before Gitea Mirror kept these ids get theirs the next time a
 
 ## The Repositories page
 
+<img src="/assets/repositories.png" alt="Repositories page: the search, the status filter, Filters, Add and Mirror new on one line, and below them the repositories with their destination, status, last mirror and a Sync button" class="dark:hidden" />
+<img src="/assets/repositories_dark.png" alt="Repositories page: the search, the status filter, Filters, Add and Mirror new on one line, and below them the repositories with their destination, status, last mirror and a Sync button" class="hidden dark:block" />
+
 ### Actions on one repository
 
 Each row has one main button, chosen by its status:
@@ -58,17 +61,19 @@ The arrow next to the main button opens **Mirror Options**, **Snapshots**, **Ign
 
 ### Working on many at once
 
-Tick the rows you want (shift-click selects a range) and a bar appears with **Mirror**, **Sync**, **Re-run Metadata**, **Retry**, **Ignore**, **Include** and **Delete**. Each button acts only on the selected rows it applies to.
+Tick the rows you want (shift-click selects a range) and the top of the table offers **Mirror**, **Sync** and **Retry**, with **Re-run metadata**, **Ignore**, **Include** and **Delete** under **⋯**. Each one shows how many of the selected rows it applies to, and acts only on those.
 
-**Re-run Metadata** clears what Gitea Mirror remembers about each repository's issues, pull requests, releases and other metadata, then starts a sync, so the next pass starts from the beginning instead of picking up where the last one stopped. Use it after turning a metadata option on for repositories that were already mirrored.
+**Re-run metadata** clears what Gitea Mirror remembers about each repository's issues, pull requests, releases and other metadata, then starts a sync, so the next pass starts from the beginning instead of picking up where the last one stopped. Use it after turning a metadata option on for repositories that were already mirrored.
 
-**Mirror All** in the toolbar starts a mirror for every repository that is not mirroring, mirrored or ignored. Starred repositories of other owners are left out unless **Auto-mirror new starred repositories** is on.
+**Mirror N new** in the toolbar mirrors the repositories that are still `imported`, and says how many those are. It covers what the search and the filters show, so filter first to mirror only some of them. Starred repositories of other owners are left out unless **Auto-mirror new starred repositories** is on. The button is not there when nothing is new; failed ones have **Retry**.
 
 ### Search, filters and sort
 
-The search box matches names, owners, organizations and statuses. The filters narrow by **owner**, by source **organization**, by **destination** owner, by **status**, and by **mirror options** (custom or defaults). Sort by import date, last update, last mirror, name, owner, destination organization, status or source. On a wide screen, clicking a column header sorts by it and clicking it again reverses the order; **Links** sorts by source, so the repositories from each host sit together.
+The search box looks through owners and names. Case, accents, separators and word order make no difference: `apigateway`, `api gateway` and `gateway acme` all find `acme-labs/api-gateway`. When nothing contains what you typed, you get the closest names instead, so a typing error such as `gatway` still finds it, and an abbreviation such as `hinfra` finds `homelab-infra`. The number in the box then says **similar**.
 
-While a run is going, the line beside the repository count says how many repositories are in progress and how many are queued, for example **2 in progress, 7 queued**. Click it to list just those. It goes away when the run has nothing left, which is a good moment to restart or update. A queued repository's **Mirror**, **Sync** or **Retry** button stays off until its turn comes.
+The status filter sits next to the search. **Filters** holds the rest: **owner**, **destination** owner, **mirror options** (custom or defaults), and the order of the list by import date, last update, last mirror, name, owner, destination, status or source. On a wide screen, clicking a column header sorts by it and clicking it again reverses the order.
+
+While a run is going, a button next to the search shows how many repositories are in progress and queued. Click it to list just those. It goes away when the run has nothing left, which is a good moment to restart or update. A queued repository's **Mirror**, **Sync** or **Retry** button stays off until its turn comes.
 
 The status filter takes any number of statuses: tick the ones to show, such as Mirrored, Syncing and Synced. To show everything except one status, click **Select all** and untick it. Each status shows how many repositories have it, and nothing ticked shows every repository.
 
@@ -76,7 +81,7 @@ Search, filters and sort are kept in the page address, so a filtered view can be
 
 ### Moving a mirror to another owner
 
-On a wide screen, hover the **Organization** column and click the pencil (**Edit destination**). Type the destination owner and press Enter; leave it empty to go back to what your [mirror strategy](/docs/configuration/#mirror-strategies) picks.
+Click the pencil next to the **Destination** (**Edit destination**); with a mouse it appears when you point at the row. Type the destination owner and press Enter; leave it empty to go back to what your [mirror strategy](/docs/configuration/#mirror-strategies) picks.
 
 When the mirror already exists on Gitea or Forgejo, a dialog asks what to do:
 
@@ -99,7 +104,7 @@ An amber **at** badge with an owner name means the mirror is not where its label
 - Container images, with **Keep latest**, **Always copy** and **Skip tags**, the same settings as on the Configuration page, for a project whose tags are named differently. Leave a box empty to inherit; `0` in **Keep latest** copies only the **Always copy** tags. Then **Image names**: more images to copy, by name. For `ghcr.io/linuxserver/mods`, published by `linuxserver/docker-mods`, enter `mods`; separate several with commas. Only names under the repository's owner work. With a classic token that has `read:packages`, the images GitHub links to the repository are found on their own, so you only need the names GitHub does not link; see [Container images](/docs/configuration/#mirroring) for which images are found without a list. For a GitLab project, every image of the project is copied without a list, and the names are its images under the project's name, such as `send` and `send/master`, for **Only these images**. Set **Only these images** to **On** to copy the listed images and nothing else; it needs at least one name. The images it leaves out keep what was already copied, unless **Remove old tags** is on in the settings
 - Releases (all, stable only or off), **Releases to keep**, **Releases with assets**, **Pre-releases to keep**, **Pre-releases with assets** and **Custom tag rules** for which tags count as releases
 
-Inherit uses the organization's options, then the global ones on the Configuration page. A repository with overrides shows a **Custom** badge, and the **Custom options** filter finds them. Image names override nothing, so a repository whose only options are **Image names** and **Only these images** shows an **Images** badge instead, which lists the names when you point at it. Changes apply from the next sync. Rows that cannot apply are greyed out with the reason, for example everything but code on GitHub and GitLab destinations, or container images, discussions and security advisories for a repository that does not come from GitHub. [Control release asset storage](/use-cases/control-release-asset-storage/) walks through the release limits.
+Inherit uses the organization's options, then the global ones on the Configuration page. A repository with overrides has an amber sliders icon after its name, and the **Custom options** filter finds them. Image names override nothing, so a repository whose only options are **Image names** and **Only these images** has a grey container icon instead, which lists the names when you point at it. Changes apply from the next sync. Rows that cannot apply are greyed out with the reason, for example everything but code on GitHub and GitLab destinations, or container images, discussions and security advisories for a repository that does not come from GitHub. [Control release asset storage](/use-cases/control-release-asset-storage/) walks through the release limits.
 
 ### Mirroring only open or closed issues
 
@@ -111,46 +116,47 @@ With force-push protection set to **Hold sync until you approve**, a sync that w
 
 ### Exporting to CSV
 
-**Export CSV** downloads every repository the account tracks, whatever the page filters show, as `gitea-mirror-repositories-YYYY-MM-DD.csv`. The columns are name, fullName, url, cloneUrl, owner, organization, sourceProvider, sourceUrl, destinationProvider, destinationUrl, destinationOrg, mirroredLocation, visibility, isPrivate, isForked, forkedFrom, isStarred, isArchived, hasLFS, hasSubmodules, hasIssues, language, description, defaultBranch, size, status, lastMirrored, errorMessage, importedAt, createdAt and updatedAt.
+**Export all as CSV** in the **⋯** menu of the toolbar downloads every repository the account tracks, whatever the page filters show, as `gitea-mirror-repositories-YYYY-MM-DD.csv`. The columns are name, fullName, url, cloneUrl, owner, organization, sourceProvider, sourceUrl, destinationProvider, destinationUrl, destinationOrg, mirroredLocation, visibility, isPrivate, isForked, forkedFrom, isStarred, isArchived, hasLFS, hasSubmodules, hasIssues, language, description, defaultBranch, size, status, lastMirrored, errorMessage, importedAt, createdAt and updatedAt.
 
 Text that starts with `=`, `+`, `-` or `@` gets a leading `'`, so spreadsheet apps show it instead of running it as a formula.
 
 ## Organizations
 
+<img src="/assets/organisation.png" alt="Organizations page: every organization with its role and source, destination, repository counts, status, last mirror and a Sync or Mirror button" class="dark:hidden" />
+<img src="/assets/organisation_dark.png" alt="Organizations page: every organization with its role and source, destination, repository counts, status, last mirror and a Sync or Mirror button" class="hidden dark:block" />
+
+The page works like the Repositories page: the same search, a status filter, and **Filters** for the role and mirror options. **Export all as CSV** in the **⋯** menu downloads the organizations with name, kind (`organization` or `user`), membershipRole, isIncluded, destinationOrg, status, repositoryCount, publicRepositoryCount, privateRepositoryCount, forkRepositoryCount, lastMirrored, errorMessage, createdAt and updatedAt.
+
 ### Adding an organization
 
-Click the round **+** button on the Organizations page (GitLab calls them groups). **Add from** offers two modes:
+Click **Add** on the Organizations page (GitLab calls them groups); on a phone it is in the **⋯** menu. **Add from** offers two modes:
 
-- **Connected source.** Paste the organization's URL or type its name. With more than one source, pick which one. **Membership Role** is only a label on the card; Gitea Mirror does not check it.
-- **Public only.** Mirror a public organization without connecting an account. Pick the provider (GitHub, GitLab or Gitea / Forgejo) and, for a self-hosted instance, its URL. Only public repositories are imported. The card shows a **Public only** badge.
+- **Connected source.** Paste the organization's URL or type its name. With more than one source, pick which one. **Membership Role** is only a label in the list; Gitea Mirror does not check it.
+- **Public only.** Mirror a public organization without connecting an account. Pick the provider (GitHub, GitLab or Gitea / Forgejo) and, for a self-hosted instance, its URL. Only public repositories are imported. The list says **Public only** under the name.
 
 Every repository the source lists in the organization is added as `imported`. GitLab subgroups cannot be added on their own: add the top level group.
 
 ### Adding a GitHub user
 
-On GitHub the same dialog takes a user: paste the profile URL or type the name. The repositories the user owns are added, without the ones they only contribute to, and the card shows a **User** badge instead of a role. From there it works like an organization, with the buttons saying User instead (**Mirror User**, **Sync User**): mirror options, Skip forks, destination, source pin, ignore and delete, and new repositories the user creates are found the same way. Only public repositories are added, since GitHub lists only those for another account. The account a source connects with cannot be added, since its repositories are imported already.
+On GitHub the same dialog takes a user: paste the profile URL or type the name. The repositories the user owns are added, without the ones they only contribute to, and the list says **User** instead of a role. From there it works like an organization: mirror options, Skip forks, destination, source pin, ignore and delete, and new repositories the user creates are found the same way. Only public repositories are added, since GitHub lists only those for another account. The account a source connects with cannot be added, since its repositories are imported already.
 
 Under the **Preserve** and **Mixed** strategies the repositories go to an organization named after the user on the destination, as an organization's would. Users cannot be added on GitLab or Gitea / Forgejo sources yet.
 
 ### Renamed organizations and users
 
-GitHub gives every organization and user an id that stays the same when it is renamed. When a scheduled run or **Sync Organization** finds that the name now belongs to a different account, or to none, Gitea Mirror looks the id up and the organization takes the new name. The Activity Log says what changed.
+GitHub gives every organization and user an id that stays the same when it is renamed. When a scheduled run or **Sync** finds that the name now belongs to a different account, or to none, Gitea Mirror looks the id up and the organization takes the new name. The Activity Log says what changed.
 
 New repositories land under the new name. Existing mirrors stay under the old one and keep syncing there until you move them with **Review and move** on the Configuration page; see [Moving existing mirrors after a change](/docs/configuration/#moving-existing-mirrors-after-a-change).
 
-When the account was deleted and someone else took the name, nothing is imported, and the organization shows Failed with the reason. Its repositories are left out of scheduled runs and of **Sync Organization**, **Mirror**, **Sync**, **Retry** and **Approve sync**, for the organization or one repository at a time, until the block clears, since their clone URLs would now reach the other account's repositories. Remove it, or add the new account if you want it. The same happens when the new name is already added as another organization: remove one of them.
+When the account was deleted and someone else took the name, nothing is imported, and the organization shows Failed with the reason. Its repositories are left out of scheduled runs and of **Mirror**, **Sync**, **Retry** and **Approve**, for the organization or one repository at a time, until the block clears, since their clone URLs would now reach the other account's repositories. Remove it, or add the new account if you want it. The same happens when the new name is already added as another organization: remove one of them.
 
 Only organizations [pinned](#pinning-an-organization-to-one-source) to a GitHub source are followed. An organization gets its id the first time it is listed, so a rename before that is not followed.
 
-### Cards or list
-
-The toggle above the organizations switches between cards and a compact list. The choice is remembered in your browser.
-
 ### Mirroring and syncing an organization
 
-**Mirror Organization** creates the destination organization your strategy calls for and mirrors every repository in it. **Mirror All** in the toolbar does that for every organization that is not mirrored, mirroring or ignored.
+**Mirror** creates the destination organization your strategy calls for and mirrors every repository in it. **Mirror N new** in the toolbar does that for every organization in the list that is not mirrored yet.
 
-**Sync Organization** (in the **⋮** menu once the organization is mirrored or failed, or **Sync** in the list view) checks the source for new repositories, mirrors the new ones, and syncs the ones already mirrored, including failed ones. In the card view, a failed organization also shows **Retry Mirror**, which runs the whole mirror again.
+**Sync**, the button once the organization is mirrored, checks the source for new repositories, mirrors the new ones, and syncs the ones already mirrored, including failed ones. A failed organization has **Retry**, which runs the whole mirror again, and **Sync Organization** in the menu next to it.
 
 ### Choosing the destination for an organization
 
@@ -160,19 +166,17 @@ To move the mirrors that already exist as well, tick **Also move the mirrored re
 
 ### Pinning an organization to one source
 
-With more than one source connected, an organization card has a **Source** setting. **Every source** (the default) includes the organization's repositories from any source that has an organization of that name. Picking one source makes the organization mirror, sync and delete only that source's repositories.
+With more than one source connected, the menu of an organization has a **Source** setting. **Every source** (the default) includes the organization's repositories from any source that has an organization of that name. Picking one source makes the organization mirror, sync, ignore and delete only that source's repositories.
 
 ### Mirror options and forks per organization
 
-**Mirror Options** in the **⋮** menu works like the repository dialog, and the organization's repositories inherit from it. It has one extra row, **Skip forks**: with it on, **Mirror Organization** leaves forks out, and **Sync Organization** does not mirror forks for the first time but keeps updating forks that were mirrored earlier. It has no **Image names**, which are set per repository.
+**Mirror Options** in the organization's menu works like the repository dialog, and the organization's repositories inherit from it. It has one extra row, **Skip forks**: with it on, **Mirror** leaves forks out, and **Sync** does not mirror forks for the first time but keeps updating forks that were mirrored earlier. It has no **Image names**, which are set per repository.
 
 ### Ignoring, including and removing
 
 - **Ignore Organization** ignores the organization and its repositories, except ones with a run in progress.
 - **Include Organization** brings them back: repositories that were mirrored before go back to `mirrored`, the rest to `imported`.
 - **Delete from Mirror** removes the organization and its repositories from Gitea Mirror. Nothing is removed from the destination.
-
-**Export CSV** on this page downloads the organizations with name, kind (`organization` or `user`), membershipRole, isIncluded, destinationOrg, status, repositoryCount, publicRepositoryCount, privateRepositoryCount, forkRepositoryCount, lastMirrored, errorMessage, createdAt and updatedAt.
 
 ## Storage
 
@@ -196,7 +200,7 @@ Click a row to open it. A run lists the repositories that failed first, with the
 - **Retry** tries that repository again. It shows while the repository is still failed.
 - **Server log** opens the [Server log](#server-log) with only the lines about that repository. Only the instance owner has this button.
 
-**Problems** shows what failed, finished with a warning or waits for approval. The other filters are the kind of activity, a repository or organization, and the last 24 hours, 7 days or 30 days. Pick a repository to see everything that happened to it, each on its own row, also when it was part of a run. The search finds rows where every word you type appears in the message, the details or a name, inside runs too. Search and filters cover the whole log, not only what is loaded.
+**Problems** shows what failed, finished with a warning or waits for approval. The other filters are the kind of activity, a repository or organization, and the last 24 hours, 7 days or 30 days. Pick a repository to see everything that happened to it, each on its own row, also when it was part of a run. The search finds rows where every word you type appears in the message, the details or a name, inside runs too. Names are searched as on the Repositories page: `apigateway` finds what happened to `api-gateway`, and when nothing in the log has your words, you see the activity of the closest names. Search and filters cover the whole log, not only what is loaded.
 
 **Export** saves the log as CSV or JSON, one line per entry, with the search and filters applied.
 

@@ -155,7 +155,7 @@ To add a public organization without an account, the way **Public only** does in
 
 Then `POST /api/job/mirror-org` with `{ "organizationIds": ["..."] }` mirrors its repositories. It takes ids, not names, and answers `404` when none of them belong to this account.
 
-`POST /api/job/sync-org` with `{ "orgId": "..." }` does what **Sync Organization** does: it checks the source for new repositories, mirrors the new ones and syncs the rest. The answer's `queued` counts what it started (`mirror`, `sync`, `skipped`). It answers `409` when the organization is ignored or already running.
+`POST /api/job/sync-org` with `{ "orgId": "..." }` does what **Sync** on an organization does: it checks the source for new repositories, mirrors the new ones and syncs the rest. The answer's `queued` counts what it started (`mirror`, `sync`, `skipped`). It answers `409` when the organization is ignored or already running.
 
 `GET /api/github/organizations` lists every tracked organization with its `id`, `name`, `status` and repository counts. `GET /api/organizations/{id}` returns one as `{ "success": true, "organization": { ... } }`, with the stored public, private and fork counts, which can be missing or older than the list's, or `404` when the id is not this account's. An organization's `status` turns `mirrored` once every repository in it has been processed; each repository keeps its own `status`.
 
@@ -286,7 +286,7 @@ With the body `{ "removeCopiesOverLimit": true }` the run also does what **Remov
 
 ### Export as CSV
 
-`GET /api/repositories/export` and `GET /api/organizations/export` return the same CSV files as the **Export CSV** buttons, with every repository or organization the account tracks. The columns are listed in [Repositories and organizations](/docs/repositories-and-organizations/#exporting-to-csv).
+`GET /api/repositories/export` and `GET /api/organizations/export` return the same CSV files as **Export all as CSV** on the two pages, with every repository or organization the account tracks. The columns are listed in [Repositories and organizations](/docs/repositories-and-organizations/#exporting-to-csv).
 
 ### Export the settings
 
@@ -414,7 +414,7 @@ Every endpoint below takes the key the same way. Ids are the ones the list endpo
 | --- | --- |
 | `GET /api/health` | Status, version and database check. Needs no key. |
 | `GET /api/dashboard` | The Dashboard's counts and recent lists. |
-| `GET /api/activities` | The activity log, newest first, 100 entries at a time. `limit` asks for up to 1000. For the next page, pass the response's `nextCursor` as `before`. Filters: `status` (comma separated), `type` (`repository` or `organization`), `name`, `repositoryId`, `kind` (`sync`, `mirror`, `import`, `snapshot`, `force-push` or `change`), `period` (`24h`, `7d` or `30d`), `problems=1`, and `q` for words that must all appear in the message, details or name. The first page also has `summary`: the number of entries, how many match, counts per status and the names in the log. Add `summary=0` to leave it out. An entry that belongs to a run has the run's id as `batchId`. |
+| `GET /api/activities` | The activity log, newest first, 100 entries at a time. `limit` asks for up to 1000. For the next page, pass the response's `nextCursor` as `before`. Filters: `status` (comma separated), `type` (`repository` or `organization`), `name`, `repositoryId`, `kind` (`sync`, `mirror`, `import`, `snapshot`, `force-push` or `change`), `period` (`24h`, `7d` or `30d`), `problems=1`, and `q` for words that must all appear in the message, details or name. Names match whatever the case, accents and separators; when nothing in the log has the words, the entries of the closest names come back and `summary.similar` is `true`. The first page also has `summary`: the number of entries, how many match, counts per status and the names in the log. Add `summary=0` to leave it out. An entry that belongs to a run has the run's id as `batchId`. |
 | `GET /api/activities?view=runs` | The same log as the Activity Log page shows it, with one entry per run. `run` counts its repositories: `total`, `done`, `failed` and `failedNames`, `warnings`, `pulled`, `unchanged`, `mirrored` and `heldBack`, and `organizations` when an import added some. Takes `kind`, `name`, `period`, `problems` and `q`. |
 | `GET /api/activities?run=<id>` | The entries of one run. |
 | `POST /api/activities/cleanup` | Clears the activity log, except work still running. Stops nothing. |

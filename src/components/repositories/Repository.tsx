@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
-import RepositoryTable, { REPOSITORY_SORT_OPTIONS } from "./RepositoryTable";
+import RepositoryTable from "./RepositoryTable";
+import type { BulkAction } from "./RepositoryToolbar";
+import { DEFAULT_REPOSITORY_SORT } from "./repository-sort";
 import type { MirrorJob, Repository } from "@/lib/db/schema";
 import { useAuth } from "@/hooks/useAuth";
 import {
@@ -8,35 +10,11 @@ import {
   type AddRepositoriesApiResponse,
   type RepositoryApiResponse,
 } from "@/types/Repository";
-import type { FilterParams } from "@/types/filter";
 import { apiRequest, showErrorToast } from "@/lib/utils";
-import {
-  REPOSITORY_FILTER_STATUSES,
-  countStatuses,
-  displayStatus,
-  isStatusFilterActive,
-} from "@/lib/repository-status-filter";
 import { readPageCache, writePageCache } from "@/lib/page-cache";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "../ui/select";
 import { Button } from "@/components/ui/button";
-import { Search, RefreshCw, FlipHorizontal, RotateCcw, X, Filter, Ban, Check, LoaderCircle, Trash2, Download } from "lucide-react";
+import { Ban, Check, FlipHorizontal, LoaderCircle, Plus, RefreshCw, RotateCcw, Tags, Trash2 } from "lucide-react";
 import type { MirrorRepoRequest, MirrorRepoResponse } from "@/types/mirror";
-import {
-  Drawer,
-  DrawerClose,
-  DrawerContent,
-  DrawerDescription,
-  DrawerFooter,
-  DrawerHeader,
-  DrawerTitle,
-  DrawerTrigger,
-} from "@/components/ui/drawer";
 import {
   Dialog,
   DialogContent,
@@ -49,12 +27,6 @@ import { useLiveUpdates } from "@/hooks/useLiveUpdates";
 import { useFilterParams } from "@/hooks/useFilterParams";
 import { toast } from "sonner";
 import type { SyncRepoRequest, SyncRepoResponse } from "@/types/sync";
-import {
-  OwnerCombobox,
-  OrganizationCombobox,
-  DestinationCombobox,
-} from "./RepositoryComboboxes";
-import { StatusFilter, useStatusFilterSummary } from "./StatusFilter";
 import type { RetryRepoRequest, RetryRepoResponse } from "@/types/retry";
 import type { ResetMetadataRequest, ResetMetadataResponse } from "@/types/reset-metadata";
 import AddRepositoryDialog from "./AddRepositoryDialog";
@@ -66,9 +38,6 @@ import { withBase } from "@/lib/base-path";
 import { getRepositorySource, normalizeSourceUrl } from "@/lib/source-providers/kinds";
 import { compareNames } from "@/lib/utils/compare-names";
 import { exceedsStarredSizeLimit } from "@/lib/utils/starred-size-limit";
-
-/** The dimmed "By" in the filter drawer's labels. */
-const muted = (chunks: ReactNode) => <span className="text-muted-foreground">{chunks}</span>;
 
 const NO_QUEUE: ReadonlySet<string> = new Set();
 /** How often the queue is read while repositories wait or run (#733). */
@@ -84,10 +53,8 @@ type RepositoriesPageCache = {
 
 export default function Repository() {
   const t = useTranslations("repositories.page");
-  const tFilter = useTranslations("repositories.filter");
-  const tActions = useTranslations("repositories.actions");
+  const tToolbar = useTranslations("repositories.toolbar");
   const tCommon = useTranslations("common");
-  const statusFilterSummary = useStatusFilterSummary();
   const { user } = useAuth();
   // What this page showed last time in this tab, shown again while it refreshes.
   const [cached] = useState(() => readPageCache<RepositoriesPageCache>(user?.id, "repositories"));
@@ -117,7 +84,7 @@ export default function Repository() {
     organization: "",
     destinationOrganization: "",
     owner: "",
-    sort: "imported-desc",
+    sort: DEFAULT_REPOSITORY_SORT,
   });
   const [isDialogOpen, setIsDialogOpen] = useState<boolean>(false);
   const [selectedRepoIds, setSelectedRepoIds] = useState<Set<string>>(new Set());
@@ -274,13 +241,6 @@ export default function Repository() {
     onEvent: handleNewMessage,
   });
 
-  const handleRefresh = async () => {
-    const success = await fetchRepositories(false); // Manual refresh, show loading skeleton
-    if (success) {
-      toast.success(t("refreshed"));
-    }
-  };
-
   const handleMirrorRepo = async ({ repoId }: { repoId: string }) => {
     try {
       if (!user || !user.id) {
@@ -348,35 +308,23 @@ export default function Repository() {
     [usernameBySourceId, sources, githubOwner]
   );
 
-  const handleMirrorAllRepos = async () => {
+  // Imported and without a mirror yet. Starred repositories of other owners
+  // count only when they are mirrored automatically and are not above the
+  // starred size limit (#637).
+  const isNewRepository = (repo: Repository) =>
+    repo.status === "imported" &&
+    !queuedIds.has(repo.id ?? "") &&
+    !(
+      repo.isStarred &&
+      repo.owner.toLowerCase() !== sourceOwnerOf(repo) &&
+      (!autoMirrorStarred || exceedsStarredSizeLimit(repo, starredMaxSizeMb))
+    );
+
+  const handleMirrorNew = async (repoIds: string[]) => {
     try {
-      if (!user || !user.id || repositories.length === 0) {
+      if (!user || !user.id || repoIds.length === 0) {
         return;
       }
-
-      // Filter out repositories that are already mirroring, mirrored, or ignored
-      const eligibleRepos = repositories.filter(
-        (repo) =>
-          repo.status !== "mirroring" &&
-          repo.status !== "mirrored" &&
-          repo.status !== "ignored" && // Skip ignored repositories
-          repo.id &&
-          // Skip starred repos from other owners when autoMirrorStarred is
-          // disabled, or when they are above the starred size limit (#637)
-          !(
-            repo.isStarred &&
-            repo.owner.toLowerCase() !== sourceOwnerOf(repo) &&
-            (!autoMirrorStarred || exceedsStarredSizeLimit(repo, starredMaxSizeMb))
-          )
-      );
-
-      if (eligibleRepos.length === 0) {
-        toast.info(t("noEligibleMirror"));
-        return;
-      }
-
-      // Get all repository IDs
-      const repoIds = eligibleRepos.map((repo) => repo.id as string);
 
       // Set loading state for all repositories being mirrored
       setLoadingRepoIds((prev) => {
@@ -1003,22 +951,6 @@ export default function Repository() {
       repositories.map((repo) => repo.owner).filter((v): v is string => !!v)
     )
   ).sort(compareNames);
-  const orgOptions = Array.from(
-    new Set(
-      repositories
-        .map((repo) => repo.organization)
-        .filter((v): v is string => !!v)
-    )
-  ).sort(compareNames);
-  // The destination owner each row resolves to, not the source organization.
-  const statusCounts = useMemo(
-    () =>
-      countStatuses(
-        repositories.map((repo) => ({ status: displayStatus(repo.status, Boolean(repo.id && queuedIds.has(repo.id))) }))
-      ),
-    [repositories, queuedIds]
-  );
-
   const destinationOptions = Array.from(
     new Set(
       repositories
@@ -1114,630 +1046,31 @@ export default function Repository() {
     }
   };
 
-  // Determine what actions are available for selected repositories
-  const getAvailableActions = () => {
-    if (selectedRepoIds.size === 0) return [];
-    
-    const selectedRepos = repositories.filter(repo => repo.id && selectedRepoIds.has(repo.id));
-    
-    const actions = [];
-    
-    // Check if any selected repos can be mirrored
-    if (selectedRepos.some(repo => repo.status === "imported" || repo.status === "failed" || repo.status === "pending-approval")) {
-      actions.push('mirror');
-    }
-    
-    // Check if any selected repos can be synced
-    if (selectedRepos.some(repo => repo.status === "mirrored" || repo.status === "synced")) {
-      actions.push('sync');
-    }
-
-    if (selectedRepos.some(repo => ["mirrored", "synced", "archived"].includes(repo.status))) {
-      actions.push('rerun-metadata');
-    }
-    
-    // Check if any selected repos are failed
-    if (selectedRepos.some(repo => repo.status === "failed")) {
-      actions.push('retry');
-    }
-    
-    // Check if any selected repos can be ignored
-    if (selectedRepos.some(repo => repo.status !== "ignored")) {
-      actions.push('ignore');
-    }
-    
-    // Check if any selected repos can be included (unignored)
-    if (selectedRepos.some(repo => repo.status === "ignored")) {
-      actions.push('include');
-    }
-
-    actions.push('delete');
-
-    return actions;
-  };
-  
-  const availableActions = getAvailableActions();
-  
-  // Get counts for eligible repositories for each action
-  const getActionCounts = () => {
-    const selectedRepos = repositories.filter(repo => repo.id && selectedRepoIds.has(repo.id));
-    
-    return {
-      mirror: selectedRepos.filter(repo => repo.status === "imported" || repo.status === "failed" || repo.status === "pending-approval").length,
-      sync: selectedRepos.filter(repo => repo.status === "mirrored" || repo.status === "synced").length,
-      rerunMetadata: selectedRepos.filter(repo => ["mirrored", "synced", "archived"].includes(repo.status)).length,
-      retry: selectedRepos.filter(repo => repo.status === "failed").length,
-      ignore: selectedRepos.filter(repo => repo.status !== "ignored").length,
-      include: selectedRepos.filter(repo => repo.status === "ignored").length,
-      delete: selectedRepos.length,
-    };
-  };
-  
-  const actionCounts = getActionCounts();
-
-  // Check if any filters are active
-  const hasActiveFilters = !!(
-    filter.owner ||
-    filter.organization ||
-    filter.destinationOrganization ||
-    isStatusFilterActive(filter.status, REPOSITORY_FILTER_STATUSES)
-  );
-  const activeFilterCount = [
-    filter.owner,
-    filter.organization,
-    filter.destinationOrganization,
-    isStatusFilterActive(filter.status, REPOSITORY_FILTER_STATUSES),
-    filter.hasOverrides,
-  ].filter(Boolean).length;
-
-  // Clear all filters
-  const clearFilters = () => {
-    setFilter({
-      searchTerm: filter.searchTerm,
-      status: "",
-      organization: "",
-      destinationOrganization: "",
-      owner: "",
-      hasOverrides: "",
-      sort: filter.sort || "imported-desc",
-    });
-  };
+  // What the selected repositories can do, each with how many it applies to.
+  const selectedRepos = repositories.filter((repo) => repo.id && selectedRepoIds.has(repo.id));
+  const countOf = (...statuses: string[]) => selectedRepos.filter((repo) => statuses.includes(repo.status)).length;
+  const ignored = countOf("ignored");
+  const bulkActions: BulkAction[] = [
+    { key: "mirror", count: countOf("imported", "failed", "pending-approval"), icon: <FlipHorizontal className="h-4 w-4" />, run: handleBulkMirror, primary: true },
+    { key: "sync", count: countOf("mirrored", "synced", "archived"), icon: <RefreshCw className="h-4 w-4" />, run: handleBulkSync, primary: true },
+    { key: "retry", count: countOf("failed"), icon: <RotateCcw className="h-4 w-4" />, run: handleBulkRetry, primary: true },
+    { key: "metadata", count: countOf("mirrored", "synced", "archived"), icon: <Tags className="h-4 w-4" />, run: handleBulkRerunMetadata },
+    { key: "ignore", count: selectedRepos.length - ignored, icon: <Ban className="h-4 w-4" />, run: () => handleBulkSkip(true) },
+    { key: "include", count: ignored, icon: <Check className="h-4 w-4" />, run: () => handleBulkSkip(false) },
+    { key: "delete", count: selectedRepos.length, icon: <Trash2 className="h-4 w-4" />, run: () => setIsBulkDeleteDialogOpen(true), destructive: true },
+  ]
+    .filter((action) => action.count > 0)
+    .map(({ count, ...action }) => ({ ...action, label: t(`bulk.${action.key as "mirror"}`, { count }) }));
 
   return (
-    <div className="flex h-full min-h-0 flex-col gap-y-4 sm:gap-y-8">
-      {/* Search and filters */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center gap-2 sm:gap-4 w-full">
-        {/* Mobile: Search bar with filter button */}
-        <div className="flex items-center gap-2 w-full lg:hidden">
-          <div className="relative flex-grow min-w-0">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <input
-              type="text"
-              placeholder={t("searchPlaceholder")}
-              className="pl-10 pr-3 h-10 w-full rounded-md border border-input bg-background text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              value={filter.searchTerm}
-              onChange={(e) =>
-                setFilter((prev) => ({ ...prev, searchTerm: e.target.value }))
-              }
-            />
-          </div>
-          
-          {/* Mobile Filter Drawer */}
-          <Drawer>
-            <DrawerTrigger asChild>
-              <Button 
-                variant="outline" 
-                size="icon" 
-                className="relative h-10 w-10 shrink-0"
-              >
-                <Filter className="h-4 w-4" />
-                {activeFilterCount > 0 && (
-                  <span className="absolute -top-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full bg-primary text-[10px] font-medium text-primary-foreground">
-                    {activeFilterCount}
-                  </span>
-                )}
-              </Button>
-            </DrawerTrigger>
-            <DrawerContent className="max-h-[85vh]">
-              <DrawerHeader className="text-left">
-                <DrawerTitle className="text-lg font-semibold">{t("filterTitle")}</DrawerTitle>
-                <DrawerDescription className="text-sm text-muted-foreground">
-                  {t("filterDescription")}
-                </DrawerDescription>
-              </DrawerHeader>
-              
-              <div className="px-4 py-6 space-y-6 overflow-y-auto">
-                {/* Active filters summary */}
-                {hasActiveFilters && (
-                  <div className="flex items-center justify-between p-3 bg-muted/50 rounded-lg">
-                    <span className="text-sm font-medium">
-                      {t("activeFilters", { count: activeFilterCount })}
-                    </span>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={clearFilters}
-                      className="h-7 px-2 text-xs"
-                    >
-                      {t("clearAll")}
-                    </Button>
-                  </div>
-                )}
-
-                {/* Owner Filter */}
-                <div className="space-y-2">
-                  <label className="text-sm font-medium flex items-center gap-2">
-                    {t.rich("byOwner", { muted })}
-                    {filter.owner && (
-                      <span className="ml-auto text-xs text-muted-foreground">
-                        {t("selected")}
-                      </span>
-                    )}
-                  </label>
-                  <OwnerCombobox
-                    options={ownerOptions}
-                    value={filter.owner || ""}
-                    onChange={(owner: string) =>
-                      setFilter((prev) => ({ ...prev, owner }))
-                    }
-                  />
-                </div>
-
-                {/* Organization Filter */}
-                <div className="space-y-2">
-                  <label className="text-sm font-medium flex items-center gap-2">
-                    {t.rich("byOrganization", { muted })}
-                    {filter.organization && (
-                      <span className="ml-auto text-xs text-muted-foreground">
-                        {t("selected")}
-                      </span>
-                    )}
-                  </label>
-                  <OrganizationCombobox
-                    options={orgOptions}
-                    value={filter.organization || ""}
-                    onChange={(organization: string) =>
-                      setFilter((prev) => ({ ...prev, organization }))
-                    }
-                  />
-                </div>
-
-                {/* Destination Filter */}
-                <div className="space-y-2">
-                  <label className="text-sm font-medium flex items-center gap-2">
-                    {t.rich("byDestination", { muted })}
-                    {filter.destinationOrganization && (
-                      <span className="ml-auto text-xs text-muted-foreground">
-                        {t("selected")}
-                      </span>
-                    )}
-                  </label>
-                  <DestinationCombobox
-                    options={destinationOptions}
-                    value={filter.destinationOrganization || ""}
-                    onChange={(destinationOrganization: string) =>
-                      setFilter((prev) => ({ ...prev, destinationOrganization }))
-                    }
-                  />
-                </div>
-
-                {/* Status Filter */}
-                <div className="space-y-2">
-                  <label className="text-sm font-medium flex items-center gap-2">
-                    {t.rich("byStatus", { muted })}
-                    {isStatusFilterActive(filter.status, REPOSITORY_FILTER_STATUSES) && (
-                      <span className="ml-auto text-xs text-muted-foreground">
-                        {statusFilterSummary(filter.status, REPOSITORY_FILTER_STATUSES)}
-                      </span>
-                    )}
-                  </label>
-                  <StatusFilter
-                    value={filter.status || ""}
-                    onChange={(status) =>
-                      setFilter((prev) => ({ ...prev, status: status as FilterParams["status"] }))
-                    }
-                    counts={statusCounts}
-                    statuses={REPOSITORY_FILTER_STATUSES}
-                  />
-                </div>
-
-                {/* Mirror Options Filter */}
-                <div className="space-y-2">
-                  <label className="text-sm font-medium flex items-center gap-2">
-                    {t.rich("byMirrorOptions", { muted })}
-                    {filter.hasOverrides && (
-                      <span className="ml-auto text-xs text-muted-foreground">
-                        {filter.hasOverrides === "overridden" ? t("custom") : tCommon("default")}
-                      </span>
-                    )}
-                  </label>
-                  <Select
-                    value={filter.hasOverrides || "all"}
-                    onValueChange={(value) =>
-                      setFilter((prev) => ({
-                        ...prev,
-                        hasOverrides:
-                          value === "all"
-                            ? ""
-                            : (value as "overridden" | "default"),
-                      }))
-                    }
-                  >
-                    <SelectTrigger className="w-full h-10">
-                      <SelectValue placeholder={tFilter("allRepositories")} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">{tFilter("allRepositories")}</SelectItem>
-                      <SelectItem value="overridden">{tFilter("customOptions")}</SelectItem>
-                      <SelectItem value="default">{tFilter("usingDefaults")}</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-
-                {/* Sort Filter */}
-                <div className="space-y-2">
-                  <label className="text-sm font-medium flex items-center gap-2">
-                    <span className="text-muted-foreground">{tFilter("sortLabel")}</span>
-                  </label>
-                  <Select
-                    value={filter.sort || "imported-desc"}
-                    onValueChange={(value) =>
-                      setFilter((prev) => ({
-                        ...prev,
-                        sort: value,
-                      }))
-                    }
-                  >
-                    <SelectTrigger className="w-full h-10">
-                      <SelectValue placeholder={tFilter("sortPlaceholder")} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {REPOSITORY_SORT_OPTIONS.map((option) => (
-                        <SelectItem key={option.value} value={option.value}>
-                          {tFilter(`sort.${option.labelKey}`)}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-              
-              <DrawerFooter className="gap-2 px-4 pt-2 pb-4 border-t">
-                <DrawerClose asChild>
-                  <Button className="w-full" size="sm">
-                    {t("applyFilters")}
-                  </Button>
-                </DrawerClose>
-                <DrawerClose asChild>
-                  <Button variant="outline" className="w-full" size="sm">
-                    {tCommon("cancel")}
-                  </Button>
-                </DrawerClose>
-              </DrawerFooter>
-            </DrawerContent>
-          </Drawer>
-          
-          <Button
-            variant="outline"
-            size="icon"
-            onClick={handleRefresh}
-            title={t("refreshTitle")}
-            className="h-10 w-10 shrink-0"
-          >
-            <RefreshCw className="h-4 w-4" />
-          </Button>
-
-          <Button
-            asChild
-            variant="outline"
-            size="icon"
-            title={t("exportTitle")}
-            className="h-10 w-10 shrink-0"
-          >
-            <a href={withBase("/api/repositories/export")} download>
-              <Download className="h-4 w-4" />
-            </a>
-          </Button>
-
-          <Button
-            variant="default"
-            size="icon"
-            onClick={handleMirrorAllRepos}
-            disabled={isInitialLoading || loadingRepoIds.size > 0}
-            title={t("mirrorAllTitle")}
-            className="h-10 w-10 shrink-0"
-          >
-            <FlipHorizontal className="h-4 w-4" />
-          </Button>
-        </div>
-
-        {/* Desktop: Original layout */}
-        <div className="hidden lg:flex lg:flex-row lg:items-center lg:gap-4 lg:w-full">
-          <div className="relative flex-grow min-w-[180px]">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-            <input
-              type="text"
-              placeholder={t("searchPlaceholder")}
-              className="pl-10 pr-3 h-10 w-full rounded-md border border-input bg-background text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              value={filter.searchTerm}
-              onChange={(e) =>
-                setFilter((prev) => ({ ...prev, searchTerm: e.target.value }))
-              }
-            />
-          </div>
-
-          {/* Owner Combobox */}
-          <OwnerCombobox
-            options={ownerOptions}
-            value={filter.owner || ""}
-            onChange={(owner: string) =>
-              setFilter((prev) => ({ ...prev, owner }))
-            }
-          />
-
-          {/* Organization Combobox */}
-          <OrganizationCombobox
-            options={orgOptions}
-            value={filter.organization || ""}
-            onChange={(organization: string) =>
-              setFilter((prev) => ({ ...prev, organization }))
-            }
-          />
-
-          <Button
-            variant="outline"
-            size="icon"
-            onClick={handleRefresh}
-            title={t("refreshTitle")}
-            className="h-10 w-10 shrink-0"
-          >
-            <RefreshCw className="h-4 w-4" />
-          </Button>
-
-          {/* CSV export of every tracked repository */}
-          <Button
-            asChild
-            variant="outline"
-            title={t("exportTitle")}
-            className="h-10 shrink-0 whitespace-nowrap"
-          >
-            <a href={withBase("/api/repositories/export")} download>
-              <Download className="h-4 w-4 xl:mr-2" />
-              <span className="hidden xl:inline">{t("exportCsv")}</span>
-            </a>
-          </Button>
-
-          {/* Mirror All action */}
-          <div className="flex items-center gap-2 border-l pl-4">
-            <Button
-              variant="default"
-              onClick={handleMirrorAllRepos}
-              disabled={isInitialLoading || loadingRepoIds.size > 0}
-              className="whitespace-nowrap"
-            >
-              <FlipHorizontal className="h-4 w-4 mr-2" />
-              {t("mirrorAll")}
-            </Button>
-          </div>
-        </div>
-      </div>
-
-      {/* Desktop: Bulk actions row - shown when repos are selected */}
-      {selectedRepoIds.size > 0 && (
-        <div className="hidden lg:flex items-center gap-2 flex-wrap">
-          <div className="flex items-center gap-2 px-3 py-1 bg-muted/50 rounded-md">
-            <span className="text-sm font-medium">
-              {tCommon("selected", { count: selectedRepoIds.size })}
-            </span>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="h-5 w-5"
-              onClick={() => setSelectedRepoIds(new Set())}
-            >
-              <X className="h-3 w-3" />
-            </Button>
-          </div>
-
-          {availableActions.includes('mirror') && (
-            <Button
-              variant="default"
-              size="default"
-              onClick={handleBulkMirror}
-              disabled={loadingRepoIds.size > 0}
-            >
-              <FlipHorizontal className="h-4 w-4 mr-2" />
-              {t.rich("bulkMirror", { count: actionCounts.mirror, label: (chunks) => chunks })}
-            </Button>
-          )}
-
-          {availableActions.includes('sync') && (
-            <Button
-              variant="outline"
-              size="default"
-              onClick={handleBulkSync}
-              disabled={loadingRepoIds.size > 0}
-            >
-              <RefreshCw className="h-4 w-4 mr-2" />
-              {t.rich("bulkSync", { count: actionCounts.sync, label: (chunks) => chunks })}
-            </Button>
-          )}
-
-          {availableActions.includes('rerun-metadata') && (
-            <Button
-              variant="outline"
-              size="default"
-              onClick={handleBulkRerunMetadata}
-              disabled={loadingRepoIds.size > 0}
-            >
-              <RefreshCw className="h-4 w-4 mr-2" />
-              {t("bulkRerunMetadata", { count: actionCounts.rerunMetadata })}
-            </Button>
-          )}
-
-          {availableActions.includes('retry') && (
-            <Button
-              variant="outline"
-              size="default"
-              onClick={handleBulkRetry}
-              disabled={loadingRepoIds.size > 0}
-            >
-              <RotateCcw className="h-4 w-4 mr-2" />
-              {tCommon("retry")}
-            </Button>
-          )}
-
-          {availableActions.includes('ignore') && (
-            <Button
-              variant="ghost"
-              size="default"
-              onClick={() => handleBulkSkip(true)}
-              disabled={loadingRepoIds.size > 0}
-            >
-              <Ban className="h-4 w-4 mr-2" />
-              {tActions("ignore")}
-            </Button>
-          )}
-
-          {availableActions.includes('include') && (
-            <Button
-              variant="outline"
-              size="default"
-              onClick={() => handleBulkSkip(false)}
-              disabled={loadingRepoIds.size > 0}
-            >
-              <Check className="h-4 w-4 mr-2" />
-              {tActions("include")}
-            </Button>
-          )}
-
-          <Button
-            variant="destructive"
-            size="default"
-            onClick={() => setIsBulkDeleteDialogOpen(true)}
-            disabled={loadingRepoIds.size > 0}
-          >
-            <Trash2 className="h-4 w-4 mr-2" />
-            {t("bulkDelete", { count: actionCounts.delete })}
-          </Button>
-        </div>
-      )}
-
-      {/* Action buttons for mobile - only show when items are selected */}
-      {selectedRepoIds.size > 0 && (
-        <div className="flex items-center gap-2 flex-wrap lg:hidden">
-          <div className="flex items-center gap-2 px-3 py-1 bg-muted/50 rounded-md">
-              <span className="text-sm font-medium">
-                {tCommon("selected", { count: selectedRepoIds.size })}
-              </span>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-6 w-6"
-                onClick={() => setSelectedRepoIds(new Set())}
-              >
-                <X className="h-4 w-4" />
-              </Button>
-            </div>
-            
-            <div className="flex gap-2 flex-wrap">
-              {availableActions.includes('mirror') && (
-            <Button
-              variant="default"
-              size="sm"
-              onClick={handleBulkMirror}
-              disabled={loadingRepoIds.size > 0}
-            >
-              <FlipHorizontal className="h-4 w-4 mr-2" />
-              {t.rich("bulkMirror", {
-                count: actionCounts.mirror,
-                label: (chunks) => <span>{chunks}</span>,
-              })}
-            </Button>
-          )}
-          
-          {availableActions.includes('sync') && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleBulkSync}
-              disabled={loadingRepoIds.size > 0}
-            >
-              <RefreshCw className="h-4 w-4 mr-2" />
-              {t.rich("bulkSync", {
-                count: actionCounts.sync,
-                label: (chunks) => <span className="hidden sm:inline">{chunks}</span>,
-              })}
-            </Button>
-          )}
-
-          {availableActions.includes('rerun-metadata') && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleBulkRerunMetadata}
-              disabled={loadingRepoIds.size > 0}
-            >
-              <RefreshCw className="h-4 w-4 mr-2" />
-              {t("bulkRerunMetadata", { count: actionCounts.rerunMetadata })}
-            </Button>
-          )}
-          
-          {availableActions.includes('retry') && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={handleBulkRetry}
-              disabled={loadingRepoIds.size > 0}
-            >
-              <RotateCcw className="h-4 w-4 mr-2" />
-              {tCommon("retry")}
-            </Button>
-          )}
-          
-          {availableActions.includes('ignore') && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => handleBulkSkip(true)}
-              disabled={loadingRepoIds.size > 0}
-            >
-              <Ban className="h-4 w-4 mr-2" />
-              {tActions("ignore")}
-            </Button>
-          )}
-          
-          {availableActions.includes('include') && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => handleBulkSkip(false)}
-              disabled={loadingRepoIds.size > 0}
-            >
-              <Check className="h-4 w-4 mr-2" />
-              {tActions("include")}
-            </Button>
-          )}
-
-          <Button
-            variant="destructive"
-            size="sm"
-            onClick={() => setIsBulkDeleteDialogOpen(true)}
-            disabled={loadingRepoIds.size > 0}
-          >
-            <Trash2 className="h-4 w-4 mr-2" />
-            {t("bulkDelete", { count: actionCounts.delete })}
-          </Button>
-          </div>
-        </div>
-      )}
-
+    <div className="flex h-full min-h-0 flex-col">
       {!isGitHubConfigured && !hasAnySource ? (
         <div className="flex flex-col items-center justify-center p-8 border border-dashed rounded-md">
           <h3 className="text-xl font-semibold mb-2">{t("noSourceTitle")}</h3>
           <p className="text-muted-foreground text-center mb-4">
             {t("noSourceDescription")}
           </p>
+          <div className="flex flex-wrap justify-center gap-2">
           <Button
             variant="default"
             onClick={() => {
@@ -1748,6 +1081,11 @@ export default function Repository() {
           >
             {t("goToConfiguration")}
           </Button>
+          <Button variant="outline" onClick={() => setIsDialogOpen(true)}>
+            <Plus className="h-4 w-4" />
+            {tToolbar("add")}
+          </Button>
+          </div>
         </div>
       ) : (
         <RepositoryTable
@@ -1755,6 +1093,11 @@ export default function Repository() {
           organizationDestinations={organizationDestinations}
           destinationOwners={destinationOwners}
           destinationOptions={destinationOptions}
+          ownerOptions={ownerOptions}
+          bulkActions={bulkActions}
+          isNew={isNewRepository}
+          onMirrorNew={handleMirrorNew}
+          onAdd={() => setIsDialogOpen(true)}
           isLoading={isInitialLoading || (!connected && !hasLoadedRef.current)}
           filter={filter}
           setFilter={setFilter}
