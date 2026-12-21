@@ -2,7 +2,8 @@ import type { APIRoute } from "astro";
 import { db, organizations, repositories, configs } from "@/lib/db";
 import { eq, and, sql } from "drizzle-orm";
 import { v4 as uuidv4 } from "uuid";
-import { createMirrorJob } from "@/lib/helpers";
+import { withActivityTrigger } from "@/lib/activity-run";
+import { recordImports } from "@/lib/import-activity";
 import { SOURCE_PROVIDER_LABELS } from "@/lib/source-providers";
 import { jsonResponse, createSecureErrorResponse } from "@/lib/utils";
 import {
@@ -323,31 +324,27 @@ export const POST: APIRoute = async ({ request, locals }) => {
           pinnedThisRun.delete(normalizedName);
         }
 
-        // Create mirror jobs only for newly inserted items
-        const mirrorJobPromises = [
-          ...insertedRepos.map((repo) =>
-            createMirrorJob({
-              userId,
-              repositoryId: repo.id,
-              repositoryName: repo.name,
-              status: "imported",
-              message: `Repository ${repo.name} fetched successfully`,
-              details: `Repository ${repo.name} was fetched from ${sourceLabel}`,
-            })
-          ),
-          ...insertedOrgs.map((org) =>
-            createMirrorJob({
-              userId,
-              organizationId: org.id,
-              organizationName: org.name,
-              status: "imported",
-              message: `Organization ${org.name} fetched successfully`,
-              details: `Organization ${org.name} was fetched from ${sourceLabel}`,
-            })
-          ),
-        ];
-
-        await Promise.all(mirrorJobPromises);
+        // Activity entries only for newly inserted items
+        await withActivityTrigger("user", () =>
+          recordImports({
+            userId,
+            from: source.name,
+            entries: [
+              ...insertedRepos.map((repo) => ({
+                repositoryId: repo.id,
+                repositoryName: repo.name,
+                message: `Repository ${repo.name} fetched successfully`,
+                details: `Repository ${repo.name} was fetched from ${sourceLabel}`,
+              })),
+              ...insertedOrgs.map((org) => ({
+                organizationId: org.id,
+                organizationName: org.name,
+                message: `Organization ${org.name} fetched successfully`,
+                details: `Organization ${org.name} was fetched from ${sourceLabel}`,
+              })),
+            ],
+          })
+        );
 
         totalInsertedRepos += insertedRepos.length;
         totalInsertedOrgs += insertedOrgs.length;

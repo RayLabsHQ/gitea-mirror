@@ -34,7 +34,7 @@ if (isChild) {
   const repo = { id: "repo-1", userId: "user-1", name: "example", status: "synced", lastMirrored: mirroredAt };
   const activity = { id: "job-1", userId: "user-1", status: "synced" };
   const results = [
-    [repo], [], [activity], [{ scheduleConfig: { lastRun: null } }],
+    [repo], [], [{ scheduleConfig: { lastRun: null } }],
     [{ value: 1 }], [{ value: 0 }], [{ value: 1 }], [{ lastMirrored: mirroredAt }],
   ];
   let queryIndex = 0;
@@ -54,6 +54,10 @@ if (isChild) {
       },
     },
     repositories, organizations, mirrorJobs, configs,
+  }));
+
+  mock.module("@/lib/activity-log", () => ({
+    listRows: async () => ({ activities: [activity], nextCursor: null }),
   }));
 
   mock.module("@/lib/auth-guards", () => ({

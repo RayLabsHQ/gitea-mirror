@@ -107,7 +107,7 @@ const ptBR: SiteText = {
       activity: {
         label: 'Registro de atividades',
         short: 'Atividade',
-        alt: 'O Registro de atividades: uma entrada para cada sincronização ou espelhamento, com o resultado e o horário',
+        alt: 'O Registro de atividades: uma linha por execução, e uma execução aberta com o repositório que falhou, o erro e um botão para tentar de novo',
       },
     },
   },

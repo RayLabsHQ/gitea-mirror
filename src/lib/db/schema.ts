@@ -4,6 +4,7 @@ import {
   type SourceProviderKind,
 } from "../source-providers/kinds";
 import type { DestinationProviderKind } from "../destination-kinds";
+import { ACTIVITY_KINDS, ACTIVITY_TRIGGERS, type ActivityKind, type ActivityTrigger } from "../activity-kinds";
 import { sqliteTable, text, integer, index, uniqueIndex, primaryKey } from "drizzle-orm/sqlite-core";
 import { sql } from "drizzle-orm";
 import { DEFAULT_CONTAINER_IMAGE_KEEP_TAGS, DEFAULT_CONTAINER_IMAGE_LIMIT } from "@/lib/utils/container-image-settings";
@@ -515,6 +516,8 @@ export const mirrorJobSchema = z.object({
   completedAt: z.coerce.date().optional().nullable(),
   lastCheckpoint: z.coerce.date().optional().nullable(),
   resumeAttempts: z.number().optional(),
+  kind: z.enum(ACTIVITY_KINDS).optional().nullable(),
+  trigger: z.enum(ACTIVITY_TRIGGERS).optional().nullable(),
 });
 
 /** An organization (GitLab: group), or a user account added like one (#644). */
@@ -920,6 +923,12 @@ export const mirrorJobs = sqliteTable("mirror_jobs", {
   // once this reaches MAX_RESUMES_WITHOUT_PROGRESS (#564); finishing an
   // item sets it back to 0.
   resumeAttempts: integer("resume_attempts").notNull().default(0),
+
+  // What the entry is about and what started it, for the Activity Log.
+  // `batchId` above is the row of the run the entry belongs to; a run's own
+  // row has none (activity-run.ts).
+  kind: text("kind").$type<ActivityKind>(),
+  trigger: text("trigger").$type<ActivityTrigger>(),
 }, (table) => [
   index("idx_mirror_jobs_user_id").on(table.userId),
   index("idx_mirror_jobs_batch_id").on(table.batchId),
@@ -928,6 +937,12 @@ export const mirrorJobs = sqliteTable("mirror_jobs", {
   index("idx_mirror_jobs_timestamp").on(table.timestamp),
   // The Activity Log pages newest first per user (timestamp, then rowid).
   index("idx_mirror_jobs_user_timestamp").on(table.userId, table.timestamp),
+  // Its rows: runs, entries of no run, and syncs held back. Few next to the
+  // entries inside runs, which finding a page would otherwise walk through.
+  // activity-log.ts repeats the condition word for word, or SQLite skips it.
+  index("idx_mirror_jobs_user_rows")
+    .on(table.userId, table.timestamp)
+    .where(sql`"batch_id" IS NULL OR "status" = 'pending-approval'`),
 ]);
 
 export const organizations = sqliteTable("organizations", {

@@ -17,6 +17,13 @@ if (isChild) {
         : { response: new Response(JSON.stringify({ success: false, error: "Unauthorized" }), { status: 401 }) },
   }));
 
+  let owner = true;
+  mock.module("@/lib/instance-owner", () => ({
+    SERVER_LOG_OWNER_MESSAGE: "owner only",
+    isInstanceOwner: async () => owner,
+    ownerOnlyResponse: (error: string) => new Response(JSON.stringify({ error, code: "OWNER_ONLY" }), { status: 403 }),
+  }));
+
   const { GET, POST } = await import("./log-level");
   const { resetLogLevelForTests } = await import("@/lib/log-level");
 
@@ -51,6 +58,18 @@ if (isChild) {
       } finally {
         log.mockRestore();
       }
+    });
+
+    test("is for the instance owner only", async () => {
+      resetLogLevelForTests();
+      owner = false;
+      try {
+        expect((await get()).status).toBe(403);
+        expect((await post(JSON.stringify({ level: "error" }))).status).toBe(403);
+      } finally {
+        owner = true;
+      }
+      expect(await (await get()).json()).toMatchObject({ chosen: null });
     });
 
     test("refuses an unknown level or a body that is not JSON, and changes nothing", async () => {

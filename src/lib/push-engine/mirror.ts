@@ -142,6 +142,7 @@ export async function pushMirrorRepository({
     .where(eq(repositories.id, repository.id!));
 
   await createMirrorJob({
+    kind: jobType,
     userId: config.userId,
     repositoryId: repository.id,
     repositoryName: repository.name,
@@ -221,6 +222,7 @@ export async function pushMirrorRepository({
           ? `${outcome.changedRefs} ref(s) updated`
           : "already up to date";
     await createMirrorJob({
+      kind: jobType,
       userId: config.userId,
       repositoryId: repository.id,
       repositoryName: repository.name,
@@ -256,6 +258,7 @@ export async function pushMirrorRepository({
       .where(eq(repositories.id, repository.id!));
 
     await createMirrorJob({
+      kind: jobType,
       userId: config.userId,
       repositoryId: repository.id,
       repositoryName: repository.name,

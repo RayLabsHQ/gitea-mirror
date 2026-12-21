@@ -66,6 +66,7 @@ export async function recordRateLimitPause({
 
   if (userId) {
     await createMirrorJob({
+      kind: action,
       userId,
       repositoryId: repository.id,
       repositoryName: repository.name,

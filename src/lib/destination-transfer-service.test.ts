@@ -565,10 +565,13 @@ describe("moveOrganizationMirrors", () => {
     expect(result.failed).toHaveLength(1);
     expect(result.failed[0].fullName).toBe("acme/locked");
     expect(result.failed[0].error).toContain("not allowed");
-    expect(dbUpdateSetCalls).toEqual([expect.objectContaining({ mirroredLocation: "archive/api" })]);
 
-    const summary = mockCreateMirrorJob.mock.calls.map((call: any[]) => call[0]).find((job: any) => job.organizationName === "acme");
-    expect(summary).toBeDefined();
+    // The run's row is written first, and closed with how it went.
+    const run = mockCreateMirrorJob.mock.calls.map((call: any[]) => call[0]).find((job: any) => job.organizationName === "acme");
+    expect(run).toBeDefined();
+    const [moved, summary] = dbUpdateSetCalls;
+    expect(dbUpdateSetCalls).toHaveLength(2);
+    expect(moved).toMatchObject({ mirroredLocation: "archive/api" });
     expect((summary as any).details).toContain("Moved 1");
     expect((summary as any).details).toContain("failed 1");
   });

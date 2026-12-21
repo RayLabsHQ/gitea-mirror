@@ -38,6 +38,7 @@ async function createTestJob(): Promise<string> {
   console.log('📝 Creating test job...');
   
   const jobId = await createMirrorJob({
+    kind: "mirror",
     userId: TEST_USER_ID,
     message: 'Test job for graceful shutdown testing',
     details: 'This job simulates a long-running mirroring operation',

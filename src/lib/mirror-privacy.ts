@@ -135,6 +135,7 @@ export async function lockMirrorOfPrivateSource({
       `[Visibility] ${repository.fullName} is private on the source, but its mirror ${location} could not be made private: ${reason}`
     );
     await createMirrorJob({
+      kind: "source-change",
       userId: repository.userId,
       repositoryId: repository.id,
       repositoryName: repository.name,

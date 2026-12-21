@@ -24,8 +24,9 @@ import {
 import { selectNewRepositories } from '@/lib/repository-renames';
 import { isMirrorableGitHubRepo } from '@/lib/repo-eligibility';
 import { loadOrganizationForkPolicies, orgForkSkipDecision } from '@/lib/utils/mirror-overrides';
-import { createMirrorJob } from '@/lib/helpers';
 import { startResumableRun, type ResumableRun } from '@/lib/resumable-run';
+import { withActivityTrigger } from '@/lib/activity-run';
+import { recordImports } from '@/lib/import-activity';
 import { rediscoverRepositoriesForOrganization } from '@/lib/organization-discovery';
 import { withoutBlockedOrganizations } from '@/lib/organization-block';
 import { triggerNewRepositoriesNotification } from '@/lib/notification-service';
@@ -349,17 +350,17 @@ async function importRepositoriesFromSources(
           });
         }
 
-        for (const repo of newRepos) {
-          const sourceLabel = repo.isStarred ? 'starred' : 'owned';
-          await createMirrorJob({
-            userId,
+        await recordImports({
+          userId,
+          from: source.name,
+          entries: newRepos.map((repo) => ({
             repositoryName: repo.fullName,
-            message: `Auto-imported ${sourceLabel} repository: ${repo.fullName}`,
+            message: `Auto-imported ${repo.isStarred ? 'starred' : 'owned'} repository: ${repo.fullName}`,
             details: `Repository ${repo.fullName} was discovered and imported during ${phase}.`,
-            status: 'imported',
-            skipDuplicateEvent: true,
-          });
-        }
+          })),
+          // The next steps of the run publish their own events.
+          skipEvents: true,
+        });
       } else {
         console.debug(`[Scheduler] No new repositories found for user ${userId} on source ${source.name}`);
       }
@@ -1394,18 +1395,18 @@ export async function startSchedulerService(): Promise<void> {
   
   if (shouldAutoStart) {
     console.log('[Scheduler] Auto-start detected from environment variables, triggering initial import and mirror...');
-    await performInitialAutoStart();
+    await withActivityTrigger('schedule', performInitialAutoStart);
   }
   
   // Run immediately on start
-  schedulerLoop().catch(error => {
+  withActivityTrigger('schedule', schedulerLoop).catch(error => {
     console.error('[Scheduler] Error during initial scheduler run:', error);
   });
   
   // Run every minute to check for scheduled tasks
   const checkInterval = 60 * 1000; // 1 minute
   schedulerInterval = setInterval(() => {
-    schedulerLoop().catch(error => {
+    withActivityTrigger('schedule', schedulerLoop).catch(error => {
       console.error('[Scheduler] Error during scheduler run:', error);
     });
   }, checkInterval);

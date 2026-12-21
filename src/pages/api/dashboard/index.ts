@@ -1,8 +1,10 @@
 import type { APIRoute } from "astro";
-import { db, repositories, organizations, mirrorJobs, configs } from "@/lib/db";
+import { db, repositories, organizations, configs } from "@/lib/db";
 import { eq, count, and, sql, or, isNotNull } from "drizzle-orm";
 import { jsonResponse, createSecureErrorResponse } from "@/lib/utils";
 import { DASHBOARD_LIST_LIMIT, type DashboardApiResponse } from "@/types/dashboard";
+import { parseActivityFilter } from "@/lib/activity-filter";
+import { listRows } from "@/lib/activity-log";
 import { requireAuthenticatedUserId } from "@/lib/auth-guards";
 
 export const GET: APIRoute = async ({ request, locals }) => {
@@ -14,7 +16,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
     const [
       userRepos,
       userOrgs,
-      userLogs,
+      activityPage,
       [userConfig],
       [{ value: repoCount }],
       [{ value: orgCount }],
@@ -33,14 +35,8 @@ export const GET: APIRoute = async ({ request, locals }) => {
         .where(eq(organizations.userId, userId))
         .orderBy(sql`${organizations.updatedAt} DESC`)
         .limit(10), // not really needed in the frontend but just in case
-      db
-        .select()
-        .from(mirrorJobs)
-        .where(eq(mirrorJobs.userId, userId))
-        // Timestamps are stored to the second; rowid keeps events written in
-        // the same second newest first too (#454).
-        .orderBy(sql`${mirrorJobs.timestamp} DESC, ${mirrorJobs}.rowid DESC`)
-        .limit(DASHBOARD_LIST_LIMIT),
+      // The Activity Log's own rows, so a run is one of them here too.
+      listRows(userId, parseActivityFilter({}), { limit: DASHBOARD_LIST_LIMIT }),
       db
         .select()
         .from(configs)
@@ -88,7 +84,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
       mirroredCount: mirroredCount ?? 0,
       repositories: userRepos,
       organizations: userOrgs,
-      activities: userLogs,
+      activities: activityPage.activities,
       lastSync,
     };
 

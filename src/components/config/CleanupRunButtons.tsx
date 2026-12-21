@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { CircleAlert, CircleCheck, Info, LoaderCircle, Play, TriangleAlert } from "lucide-react";
+import { CircleAlert, CircleCheck, Info, LoaderCircle, Play, Trash2, TriangleAlert } from "lucide-react";
 import { useTranslations } from "use-intl";
 import { Button } from "@/components/ui/button";
 import {
@@ -17,6 +17,7 @@ import type { DatabaseCleanupConfig } from "@/types/config";
 import { OptionRow } from "./settings-ui";
 
 const MAINTENANCE_API_PATH = withBase("/api/cleanup/maintenance");
+const CLEAR_HISTORY_API_PATH = withBase("/api/activities/cleanup");
 const REPOSITORY_CLEANUP_API_PATH = withBase("/api/cleanup/trigger");
 
 /** A run that answers at once would only flash its progress, so it stays up this long. */
@@ -108,6 +109,77 @@ export function useDatabaseMaintenanceRun(
   );
 
   return { state, run };
+}
+
+/** Clears the whole Activity Log, whatever the retention period. Asks first. */
+export function ClearHistoryRow() {
+  const t = useTranslations("config.cleanup");
+  const tCommon = useTranslations("common");
+  const [state, setState] = useState<CleanupRunState>({ kind: "idle" });
+  const [asking, setAsking] = useState(false);
+
+  const clear = async () => {
+    setAsking(false);
+    setState({ kind: "running", text: t("clearing") });
+    try {
+      const { result } = await post<{ result: { mirrorJobsDeleted: number; eventsDeleted: number } }>(
+        CLEAR_HISTORY_API_PATH,
+        (status) => t("requestFailed", { status })
+      );
+      setState({
+        kind: "done",
+        tone: "success",
+        text: t("removedCounts", { entries: result.mirrorJobsDeleted, events: result.eventsDeleted }),
+      });
+    } catch (error) {
+      const message = errorText(error);
+      setState({ kind: "error", text: t("failed", { message }), details: { title: t("clearTitle"), errors: [message] } });
+    }
+  };
+
+  return (
+    <>
+      <OptionRow
+        label={t("clearLabel")}
+        subContent={
+          <RunStatusLine
+            state={state}
+            className="text-[13px] text-muted-foreground"
+            idle={<p className="text-[13px] text-muted-foreground">{t("clearHint")}</p>}
+          />
+        }
+        right={
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-8 shrink-0 gap-1.5 text-xs text-destructive hover:text-destructive"
+            onClick={() => setAsking(true)}
+            disabled={state.kind === "running"}
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            {t("clearButton")}
+          </Button>
+        }
+      />
+      <Dialog open={asking} onOpenChange={setAsking}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("clearTitle")}</DialogTitle>
+            <DialogDescription>{t("clearConfirm")}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAsking(false)}>
+              {tCommon("cancel")}
+            </Button>
+            <Button variant="destructive" onClick={() => void clear()}>
+              {t("clearButton")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
 }
 
 /** The state and the run for Repository Cleanup's Run now. */

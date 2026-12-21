@@ -11,6 +11,7 @@
  * The bookkeeping never fails the run: when the database refuses a write, a
  * warning is logged and the run carries on, as it did without a job.
  */
+import { runOutcome, withActivityRun } from "@/lib/activity-run";
 import { inQueuedBatch, queueRepositories } from "@/lib/repository-queue";
 import { JOB_HEARTBEAT_INTERVAL_MS } from "@/lib/interrupted-job-detection";
 
@@ -50,12 +51,14 @@ export async function startResumableRun({
   // leaves when the dispatcher starts on it, the rest at finish.
   const leaveQueue = queueRepositories(userId, itemIds, jobType);
   const queuedAt = Date.now();
-  const item = <T>(work: () => T): T => inQueuedBatch(queuedAt, work);
-
   let jobId: string | null = null;
+  // The entries each repository writes belong to this run in the log.
+  const item = <T>(work: () => T): T => withActivityRun(jobId, () => inQueuedBatch(queuedAt, work));
+
   try {
     jobId = await helpers.createMirrorJob({
       userId,
+      kind: jobType,
       message,
       details: `${itemIds.length} items. A restart resumes the ones not finished yet.`,
       status: "mirroring",
@@ -125,7 +128,7 @@ export async function startResumableRun({
       try {
         await helpers.updateMirrorJobProgress({
           jobId: id,
-          status: "mirrored",
+          status: await runOutcome(id, jobType === "sync" ? "synced" : "mirrored"),
           message: finalMessage,
           inProgress: false,
           isCompleted: true,

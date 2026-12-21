@@ -19,6 +19,7 @@ import { usesPushEngine } from "@/lib/destination-connection";
 import { createGitHubClient, createPublicGitHubClient } from "@/lib/github";
 import { createGitHubAppClient } from "@/lib/github-app-client";
 import { isGitHubAppCredential } from "@/lib/github-app-credentials";
+import { closeActivityRun, runOutcome, withActivityRun } from "@/lib/activity-run";
 import { createMirrorJob } from "@/lib/helpers";
 import {
   decryptSourceToken,
@@ -236,20 +237,19 @@ async function mirrorOneRepository({
   });
 }
 
+interface OrganizationSyncArgs {
+  config: Partial<Config> & { id: string };
+  userId: string;
+  organization: SyncableOrganization;
+}
+
 /**
  * Run a manual sync for one organization: re-discover, mirror what was never
  * mirrored, refresh what was. The organization sits at "mirroring" for the
  * duration and settles on "mirrored" or "failed".
  */
-export async function runOrganizationSync({
-  config,
-  userId,
-  organization,
-}: {
-  config: Partial<Config> & { id: string };
-  userId: string;
-  organization: SyncableOrganization;
-}): Promise<OrganizationSyncResult> {
+export async function runOrganizationSync(args: OrganizationSyncArgs): Promise<OrganizationSyncResult> {
+  const { userId, organization } = args;
   const startedAt = new Date();
 
   await db
@@ -257,7 +257,9 @@ export async function runOrganizationSync({
     .set({ status: "mirroring", updatedAt: startedAt })
     .where(eq(organizations.id, organization.id));
 
-  await createMirrorJob({
+  // The run's row in the Activity Log; everything below is inside it.
+  const runId = await createMirrorJob({
+    kind: "sync",
     userId,
     organizationId: organization.id,
     organizationName: organization.name,
@@ -265,7 +267,33 @@ export async function runOrganizationSync({
     details: `Organization ${organization.name} is being re-discovered, mirrored and synced.`,
     status: repoStatusEnum.parse("mirroring"),
     jobType: "sync",
+    startsRun: true,
   });
+  return withActivityRun(runId, () => syncOrganization(args, runId));
+}
+
+async function syncOrganization(
+  { config, userId, organization }: OrganizationSyncArgs,
+  runId: string,
+): Promise<OrganizationSyncResult> {
+  /** Say how it ended, as an entry and on the run's own row. */
+  const recordEnd = async (status: "mirrored" | "failed", message: string, details: string) => {
+    await createMirrorJob({
+      kind: "sync",
+      userId,
+      organizationId: organization.id,
+      organizationName: organization.name,
+      message,
+      details,
+      status,
+      jobType: "sync",
+    });
+    await closeActivityRun(runId, {
+      status: status === "failed" ? status : await runOutcome(runId, "synced"),
+      message,
+      details,
+    });
+  };
 
   const result: OrganizationSyncResult = {
     discovered: 0,
@@ -296,15 +324,9 @@ export async function runOrganizationSync({
       if (discovery.blocked) {
         // Discovery adds the Activity Log entry the first time it sees the reason.
         if (organization.errorMessage === discovery.blocked) {
-          await createMirrorJob({
-            userId,
-            organizationId: organization.id,
-            organizationName: organization.name,
-            message: `Failed to sync organization: ${organization.name}`,
-            details: discovery.blocked,
-            status: repoStatusEnum.parse("failed"),
-            jobType: "sync",
-          });
+          await recordEnd("failed", `Failed to sync organization: ${organization.name}`, discovery.blocked);
+        } else {
+          await closeActivityRun(runId, { status: "failed", details: discovery.blocked });
         }
         return result;
       }
@@ -443,15 +465,7 @@ export async function runOrganizationSync({
         })
         .where(eq(organizations.id, organization.id));
 
-      await createMirrorJob({
-        userId,
-        organizationId: organization.id,
-        organizationName: organization.name,
-        message: `Failed to sync organization: ${organization.name}`,
-        details,
-        status: repoStatusEnum.parse("failed"),
-        jobType: "sync",
-      });
+      await recordEnd("failed", `Failed to sync organization: ${organization.name}`, details);
 
       return result;
     }
@@ -466,15 +480,7 @@ export async function runOrganizationSync({
       })
       .where(eq(organizations.id, organization.id));
 
-    await createMirrorJob({
-      userId,
-      organizationId: organization.id,
-      organizationName: organization.name,
-      message: `Successfully synced organization: ${organization.name}`,
-      details,
-      status: repoStatusEnum.parse("mirrored"),
-      jobType: "sync",
-    });
+    await recordEnd("mirrored", `Successfully synced organization: ${organization.name}`, details);
 
     return result;
   } catch (error) {
@@ -492,15 +498,7 @@ export async function runOrganizationSync({
       })
       .where(eq(organizations.id, organization.id));
 
-    await createMirrorJob({
-      userId,
-      organizationId: organization.id,
-      organizationName: organization.name,
-      message: `Failed to sync organization: ${organization.name}`,
-      details: `Organization ${organization.name} failed to sync. Error: ${message}`,
-      status: repoStatusEnum.parse("failed"),
-      jobType: "sync",
-    });
+    await recordEnd("failed", `Failed to sync organization: ${organization.name}`, `Organization ${organization.name} failed to sync. Error: ${message}`);
 
     return result;
   }

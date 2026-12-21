@@ -384,7 +384,7 @@ Every endpoint below takes the key the same way. Ids are the ones the list endpo
 | `POST /api/job/reset-metadata` | Body: `repositoryIds`. Forgets what was mirrored of each repository's metadata, so the next sync goes through all of it. It does not start that sync; call `sync-repo` afterwards, as **Re-run Metadata** does. |
 | `POST /api/job/approve-sync` | Body: `repositoryIds`, `action`. `approve` runs a sync held by force-push protection after a safety snapshot; `dismiss` marks it synced without syncing. |
 | `POST /api/job/schedule-sync-repo` | Syncs every mirrored, synced or failed repository now and records it as the schedule's last run. |
-| `POST /api/job/cancel-pending` | Sets every `imported` and `failed` repository to `ignored`, like **Stop pending mirrors**. |
+| `POST /api/job/cancel-pending` | Sets every `imported` and `failed` repository to `ignored`, so nothing mirrors them until you change that. Repositories mirroring right now are not affected. |
 | `POST /api/job/mirror-org` | Body: `organizationIds`. Mirrors the organizations' repositories. |
 | `POST /api/job/sync-org` | Body: `orgId`. Checks the source for new repositories, mirrors them and syncs the rest. |
 
@@ -414,11 +414,14 @@ Every endpoint below takes the key the same way. Ids are the ones the list endpo
 | --- | --- |
 | `GET /api/health` | Status, version and database check. Needs no key. |
 | `GET /api/dashboard` | The Dashboard's counts and recent lists. |
-| `GET /api/activities` | The activity log, newest first, 100 entries at a time. `limit` asks for up to 1000. For the next page, pass the response's `nextCursor` as `before`. Filters: `status` (comma separated), `type` (`repository` or `organization`), `name`, `repositoryId`, and `q` for words that must all appear in the message, details or name. The first page also has `summary`: the number of entries, how many match, counts per status and the names in the log. Add `summary=0` to leave it out. |
-| `POST /api/activities/cleanup` | Clears the activity log, except jobs still running. Stops nothing. |
+| `GET /api/activities` | The activity log, newest first, 100 entries at a time. `limit` asks for up to 1000. For the next page, pass the response's `nextCursor` as `before`. Filters: `status` (comma separated), `type` (`repository` or `organization`), `name`, `repositoryId`, `kind` (`sync`, `mirror`, `import`, `snapshot`, `force-push` or `change`), `period` (`24h`, `7d` or `30d`), `problems=1`, and `q` for words that must all appear in the message, details or name. The first page also has `summary`: the number of entries, how many match, counts per status and the names in the log. Add `summary=0` to leave it out. An entry that belongs to a run has the run's id as `batchId`. |
+| `GET /api/activities?view=runs` | The same log as the Activity Log page shows it, with one entry per run. `run` counts its repositories: `total`, `done`, `failed` and `failedNames`, `warnings`, `pulled`, `unchanged`, `mirrored` and `heldBack`, and `organizations` when an import added some. Takes `kind`, `name`, `period`, `problems` and `q`. |
+| `GET /api/activities?run=<id>` | The entries of one run. |
+| `POST /api/activities/cleanup` | Clears the activity log, except work still running. Stops nothing. |
+| `GET /api/server-log` | The latest lines the server wrote: `lines` with `seq`, `at`, `level`, `text` and `repository`, and when the app started. Pass the last `seq` as `after` for newer lines, or the first one as `before` for older ones. `limit` is 1000 unless you ask for up to 5000. Only for the instance owner. |
 | `GET /api/rate-limit` | GitHub's rate limit as last seen. Add `?refresh=true` to ask GitHub now. |
-| `GET /api/log-level` | The level the server log is written at (`level`), the one picked in the app or `null` (`chosen`), and what `LOG_LEVEL` asked for (`startup`). |
-| `POST /api/log-level` | Body: `{ "level": "debug" }`, or `info`, `warn`, `error`, or `null` to go back to `LOG_LEVEL`. Applies to the whole server until it restarts, see [Logs](/docs/deployment/#logs). |
+| `GET /api/log-level` | The level the server log is written at (`level`), the one picked in the app or `null` (`chosen`), and what `LOG_LEVEL` asked for (`startup`). Only for the instance owner. |
+| `POST /api/log-level` | Body: `{ "level": "debug" }`, or `info`, `warn`, `error`, or `null` to go back to `LOG_LEVEL`. Applies to the whole server until it restarts, see [Logs](/docs/deployment/#logs). Only for the instance owner. |
 | `GET /api/snapshots` | Force-push protection's snapshots, see [above](#snapshots). |
 | `POST /api/snapshots/restore` | Body: `snapshotId`, `owner`, `name`, `defaultBranch`. Restores one into a new repository, see [above](#snapshots). |
 | `GET /api/storage` | Sizes, see [above](#storage). |

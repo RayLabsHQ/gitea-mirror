@@ -106,6 +106,7 @@ async function createTestInterruptedJobs() {
 
   for (const job of testJobs) {
     const jobId = await createMirrorJob({
+      kind: job.jobType,
       userId: TEST_USER_ID,
       repositoryId: job.repositoryId,
       repositoryName: job.repositoryName,

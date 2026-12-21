@@ -89,6 +89,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
           .where(eq(repositories.id, repo.id));
 
         await createMirrorJob({
+          kind: "force-push",
           userId,
           repositoryId: repo.id,
           repositoryName: repo.name,
@@ -180,12 +181,17 @@ export const POST: APIRoute = async ({ request, locals }) => {
             });
 
             await createMirrorJob({
+              kind: "snapshot",
               userId,
               repositoryId: repo.id,
               repositoryName: repo.name,
               message: `Safety snapshot created for ${repo.name}`,
               details: `Pre-approval snapshot at ${backupResult.bundlePath}.`,
-              status: "syncing",
+              // The snapshot is done; the sync it was made for starts now, so
+              // this must not announce the repository as synced.
+              status: "synced",
+              skipDuplicateEvent: true,
+              skipNotification: true,
             });
           } catch (backupError) {
             console.warn(

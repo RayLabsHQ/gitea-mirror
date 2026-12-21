@@ -26,6 +26,7 @@ import {
   assertRepositoryMatchesConfiguredDestination,
   usesPushEngine,
 } from "@/lib/destination-connection";
+import { closeActivityRun, withActivityRun } from "@/lib/activity-run";
 import { createMirrorJob } from "@/lib/helpers";
 import { processInParallel } from "@/lib/utils/concurrency";
 import { normalizeStarredReposMode } from "@/lib/utils/starred-destination";
@@ -328,6 +329,7 @@ export async function moveMirror({
       const location = `${ownerLogin(atTarget) || target}/${atTarget.name || current.name}`;
       await recordLocation({ userId, repository, location });
       await createMirrorJob({
+        kind: "move",
         userId,
         repositoryId: repository.id,
         repositoryName: repository.name,
@@ -370,6 +372,7 @@ export async function moveMirror({
     // using the recorded location, and follows the move once it happens.
     await recordLocation({ userId, repository, location: currentLocation });
     await createMirrorJob({
+      kind: "move",
       userId,
       repositoryId: repository.id,
       repositoryName: repository.name,
@@ -389,6 +392,7 @@ export async function moveMirror({
   const landed = `${ownerLogin(result.repo) || target}/${result.repo?.name || current.name}`;
   await recordLocation({ userId, repository, location: landed });
   await createMirrorJob({
+    kind: "move",
     userId,
     repositoryId: repository.id,
     repositoryName: repository.name,
@@ -477,8 +481,21 @@ export async function moveOrganizationMirrors({
   };
   if (dryRun || plan.moves.length === 0) return result;
 
+  const targetLabel = override || "the strategy's owner";
+  // One row in the Activity Log, with a row per mirror inside it.
+  const runId = await createMirrorJob({
+    kind: "move",
+    userId,
+    organizationId: organization.id,
+    organizationName: organization.name,
+    message: `Moving the mirrors of ${organization.name} to ${targetLabel}`,
+    status: "mirroring",
+    startsRun: true,
+    skipNotification: true,
+  });
+
   const rowsById = new Map(rows.map((row) => [row.id, row]));
-  await processInParallel(
+  await withActivityRun(runId, () => processInParallel(
     plan.moves,
     async (entry) => {
       const row = rowsById.get(entry.id);
@@ -494,11 +511,22 @@ export async function moveOrganizationMirrors({
         else if (moved.outcome === "pending") result.pending.push(summary);
         else if (moved.outcome === "recorded") result.recorded.push(summary);
       } catch (error) {
-        result.failed.push({ fullName: entry.fullName, error: describeError(error) });
+        const reason = describeError(error);
+        result.failed.push({ fullName: entry.fullName, error: reason });
+        await createMirrorJob({
+          kind: "move",
+          userId,
+          repositoryId: row.id,
+          repositoryName: row.name,
+          message: `Could not move ${entry.fullName} to ${entry.to}`,
+          details: reason,
+          status: "failed",
+          skipNotification: true,
+        });
       }
     },
     ORG_MOVE_CONCURRENCY
-  );
+  ));
 
   const sortByName = (a: { fullName: string }, b: { fullName: string }) => a.fullName.localeCompare(b.fullName);
   result.moved.sort(sortByName);
@@ -506,15 +534,10 @@ export async function moveOrganizationMirrors({
   result.recorded.sort(sortByName);
   result.failed.sort(sortByName);
 
-  const targetLabel = override || "the strategy's owner";
-  await createMirrorJob({
-    userId,
-    organizationId: organization.id,
-    organizationName: organization.name,
+  await closeActivityRun(runId, {
     message: `Moved the mirrors of ${organization.name} to ${targetLabel}`,
     details: `Moved ${result.moved.length}, waiting for acceptance ${result.pending.length}, recorded ${result.recorded.length}, failed ${result.failed.length}, skipped ${plan.skipped.length}.`,
-    status: result.failed.length > 0 && result.moved.length === 0 ? "failed" : "mirrored",
-    skipNotification: true,
+    status: result.failed.length > 0 ? "failed" : "mirrored",
   });
 
   return result;

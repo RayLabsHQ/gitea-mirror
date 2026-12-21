@@ -14,7 +14,7 @@ import {
 import { cn } from "@/lib/utils";
 import { useTimeFormat } from "@/hooks/useTimeFormat";
 import type { TimeFormatPreference } from "@/lib/utils/time-format";
-import { formatLocale } from "@/i18n/format-locale";
+import { browserLocale, formatLocale } from "@/i18n/format-locale";
 import { headerControl, useMenuFocusReturn } from "@/components/layout/header-controls";
 
 function formatNow(now: Date, preference: TimeFormatPreference): string {
@@ -33,7 +33,7 @@ export function TimeFormatToggle() {
   const focusReturn = useMenuFocusReturn();
   const [now, setNow] = React.useState(() => new Date());
   const locale =
-    formatLocale() ?? (typeof navigator !== "undefined" ? navigator.language : undefined);
+    formatLocale() ?? browserLocale();
 
   // Keep the trigger clock fresh.
   React.useEffect(() => {

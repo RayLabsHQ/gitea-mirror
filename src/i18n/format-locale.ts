@@ -23,9 +23,22 @@ export function neverLabel(): string {
   return neverText;
 }
 
+/**
+ * The browser's own language tag, if Intl takes it. Chrome on Linux started
+ * with LANG=C says "en-US@posix", and formatting with that throws.
+ */
+export function browserLocale(): string | undefined {
+  if (typeof navigator === "undefined") return undefined;
+  try {
+    return Intl.getCanonicalLocales(navigator.language)[0];
+  } catch {
+    return undefined;
+  }
+}
+
 export function formatLocale(): string | undefined {
   if (!interfaceLocale) return undefined;
-  const browser = typeof navigator === "undefined" ? undefined : navigator.language;
+  const browser = browserLocale();
   if (browser && browser.toLowerCase().split("-")[0] === interfaceLocale.toLowerCase().split("-")[0]) {
     return browser;
   }

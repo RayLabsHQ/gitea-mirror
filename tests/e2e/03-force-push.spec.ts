@@ -198,7 +198,11 @@ test.describe("E2E: Force-push protection", () => {
       expect(restored?.private).toBe(true);
       expect(restored?.has_actions).toBe(false);
       expect(restored?.default_branch).toBe("main");
-      expect((await giteaApi.getBranch(GITEA_MIRROR_ORG, name, "main"))?.commit?.id).toBe(smartDropped);
+      // Forgejo lists a pushed branch a moment after the push is done.
+      await waitFor(
+        async () => (await giteaApi.getBranch(GITEA_MIRROR_ORG, name, "main"))?.commit?.id === smartDropped,
+        { timeout: 30_000, interval: 1_000, label: "restored main at the dropped commit" },
+      );
 
       // A name that is taken is refused before anything runs.
       const again = await restore({ snapshotId: newest.id, owner: GITEA_MIRROR_ORG, name });

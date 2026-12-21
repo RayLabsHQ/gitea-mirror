@@ -1,6 +1,6 @@
 import type { Repository } from "@/lib/db/schema";
 import type { Organization } from "@/lib/db/schema";
-import type { MirrorJob } from "@/lib/db/schema";
+import type { ActivityRow } from "@/types/activities";
 
 /**
  * The most repositories and activities the dashboard API returns. The
@@ -16,7 +16,7 @@ export interface DashboardApiSuccessResponse {
   mirroredCount: number;
   repositories: Repository[];
   organizations: Organization[];
-  activities: MirrorJob[];
+  activities: ActivityRow[];
   lastSync: Date | null;
 }
 

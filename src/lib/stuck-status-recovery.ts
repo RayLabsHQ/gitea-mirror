@@ -313,6 +313,7 @@ export async function resetStuckMirrorStatuses(options: {
       // notifications are skipped: a restart can reset many rows at once
       // and this is internal housekeeping, not a user-triggered failure.
       await createMirrorJob({
+        kind: "reset",
         userId: repo.userId,
         repositoryId: repo.id,
         repositoryName: repo.name,
@@ -375,6 +376,7 @@ export async function resetStuckMirrorStatuses(options: {
         .where(eq(organizations.id, org.id));
 
       await createMirrorJob({
+        kind: "reset",
         userId: org.userId,
         organizationId: org.id,
         organizationName: org.name,

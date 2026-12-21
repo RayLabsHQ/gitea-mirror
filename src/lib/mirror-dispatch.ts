@@ -11,7 +11,8 @@ import type { Octokit } from "@octokit/rest";
 import type { Config, Repository } from "@/lib/db/schema";
 import type { SyncPlan } from "@/lib/change-detection";
 import { usesPushEngine } from "@/lib/destination-connection";
-import { withRepositoryLog } from "@/lib/log-context";
+import { isRepositoryFailureRecorded, withRepositoryLog } from "@/lib/log-context";
+import { isRateLimitError } from "@/lib/rate-limit-gate";
 import { currentBatchQueuedAt, leaveRepositoryQueue } from "@/lib/repository-queue";
 import { ALREADY_DONE_SKIP } from "@/lib/utils/in-flight-skip";
 
@@ -45,6 +46,8 @@ export interface MirrorDispatchDeps {
   giteaSync: (args: SyncRepositoryArgs) => Promise<unknown>;
   /** When the repository last finished a mirror or sync, in ms. Without it nothing is skipped. */
   lastMirroredAt?: (repositoryId: string) => Promise<number | null>;
+  /** Write that it failed to the Activity Log. */
+  recordFailure?: (args: { config: Partial<Config>; repository: Repository; mode: "mirror" | "sync"; error: unknown }) => Promise<void>;
 }
 
 export type MirrorTransport = "pull" | "push";
@@ -83,12 +86,35 @@ export function createMirrorDispatcher(deps: MirrorDispatchDeps) {
     return true;
   }
 
+  /**
+   * The work writes its own failures to the Activity Log, except those from
+   * before it got going, like a repository whose source was removed. Without
+   * an entry, the run it is in would end well.
+   */
+  function run(
+    { config, repository, mode }: { config: Partial<Config>; repository: Repository; mode: "mirror" | "sync" },
+    work: () => Promise<unknown>,
+  ): Promise<unknown> {
+    return withRepositoryLog(repository.fullName, async () => {
+      try {
+        return await work();
+      } catch (error) {
+        if (deps.recordFailure && !isRateLimitError(error) && !isRepositoryFailureRecorded()) {
+          await deps.recordFailure({ config, repository, mode, error }).catch((recordError: unknown) => {
+            console.warn(`Could not add the failure of ${repository.fullName} to the Activity Log:`, recordError);
+          });
+        }
+        throw error;
+      }
+    });
+  }
+
   return {
     async mirror({ config, octokit, repository, orgName, giteaOrgId }: MirrorRepositoryArgs): Promise<unknown> {
       // Started, so no longer waiting in a batch (#733).
       leaveRepositoryQueue(config.userId, repository.id);
       if (await doneSinceQueued(repository)) return ALREADY_DONE_SKIP;
-      return withRepositoryLog(repository.fullName, () => {
+      return run({ config, repository, mode: "mirror" }, () => {
         if (resolveMirrorTransport(config) === "push") {
           return deps.push({ config, repository, mode: "mirror" });
         }
@@ -101,7 +127,7 @@ export function createMirrorDispatcher(deps: MirrorDispatchDeps) {
     async sync({ config, repository, plan }: SyncRepositoryArgs): Promise<unknown> {
       leaveRepositoryQueue(config.userId, repository.id);
       if (await doneSinceQueued(repository)) return ALREADY_DONE_SKIP;
-      return withRepositoryLog(repository.fullName, () => {
+      return run({ config, repository, mode: "sync" }, () => {
         if (resolveMirrorTransport(config) === "push") {
           return deps.push({ config, repository, mode: "sync" });
         }
@@ -141,6 +167,22 @@ const defaultDispatcher = createMirrorDispatcher({
       .where(eq(repositories.id, repositoryId))
       .limit(1);
     return row?.lastMirrored ? new Date(row.lastMirrored).getTime() : null;
+  },
+  recordFailure: async ({ config, repository, mode, error }) => {
+    if (!config.userId) return;
+    const { createMirrorJob } = await import("@/lib/helpers");
+    await createMirrorJob({
+      kind: mode,
+      userId: config.userId,
+      repositoryId: repository.id,
+      repositoryName: repository.name,
+      message: `Failed to ${mode} repository: ${repository.name}`,
+      details: `Repository ${repository.name} failed to ${mode}. Error: ${error instanceof Error ? error.message : String(error)}`,
+      status: "failed",
+      jobType: mode,
+      // Its run says so in the app; these never sent one.
+      skipNotification: true,
+    });
   },
 });
 

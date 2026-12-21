@@ -60,6 +60,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
     // Log a single activity summarising the bulk action.
     await createMirrorJob({
+      kind: "reset",
       userId,
       message: `Stopped pending mirrors: ${cancelCount} repositor${cancelCount === 1 ? "y" : "ies"} set to Ignored`,
       details:

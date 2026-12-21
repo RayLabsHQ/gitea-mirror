@@ -1434,6 +1434,7 @@ export const mirrorGithubRepoToGitea = async ({
 
     // Append log for "mirroring" status
     await createMirrorJob({
+      kind: "mirror",
       userId: config.userId,
       repositoryId: repository.id,
       repositoryName: repository.name,
@@ -1936,6 +1937,7 @@ export const mirrorGithubRepoToGitea = async ({
 
     // Append log for "mirrored" status
     await createMirrorJob({
+      kind: "mirror",
       userId: config.userId,
       repositoryId: repository.id,
       repositoryName: repository.name,
@@ -1983,6 +1985,7 @@ export const mirrorGithubRepoToGitea = async ({
 
     // Append log for failure
     await createMirrorJob({
+      kind: "mirror",
       userId: config.userId ?? "", // userId is going to be there anyways
       repositoryId: repository.id,
       repositoryName: repository.name,
@@ -2898,6 +2901,7 @@ export async function mirrorGitHubRepoToGiteaOrg({
 
     //create a mirror job
     await createMirrorJob({
+      kind: "mirror",
       userId: config.userId,
       repositoryId: repository.id,
       repositoryName: repository.name,
@@ -2946,6 +2950,7 @@ export async function mirrorGitHubRepoToGiteaOrg({
 
     // Append log for failure
     await createMirrorJob({
+      kind: "mirror",
       userId: config.userId || "", // userId is going to be there anyways
       repositoryId: repository.id,
       repositoryName: repository.name,
@@ -3034,6 +3039,7 @@ export async function mirrorGitHubOrgToGitea({
 
     // Append log for "mirroring" status
     await createMirrorJob({
+      kind: "mirror",
       userId: config.userId,
       organizationId: organization.id,
       organizationName: organization.name,
@@ -3255,6 +3261,7 @@ export async function mirrorGitHubOrgToGitea({
 
     // Append log for "mirrored" status
     await createMirrorJob({
+      kind: "mirror",
       userId: config.userId,
       organizationId: organization.id,
       organizationName: organization.name,
@@ -3284,6 +3291,7 @@ export async function mirrorGitHubOrgToGitea({
 
     // Append log for failure
     await createMirrorJob({
+      kind: "mirror",
       userId: config.userId || "", // userId is going to be there anyways
       organizationId: organization.id,
       organizationName: organization.name,
@@ -5884,6 +5892,7 @@ async function mirrorSourceReleasesToGiteaLocked({
       // the terminal update already refreshes the activity view. The row uses
       // the activity-only "warning" status so it stands out from plain syncs.
       await createMirrorJob({
+        kind: "mirror",
         userId,
         repositoryId: repository.id,
         repositoryName: repository.name,

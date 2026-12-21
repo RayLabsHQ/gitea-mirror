@@ -11,6 +11,10 @@ const FILTER_KEYS: (keyof FilterParams)[] = [
   "sort",
   "type",
   "name",
+  "kind",
+  "period",
+  "problems",
+  "tab",
 ];
 
 export const useFilterParams = (

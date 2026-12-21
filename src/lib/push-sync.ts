@@ -55,7 +55,7 @@ export function requestPushSync(repositoryId: string): boolean {
     } finally {
       queued.delete(repositoryId);
     }
-  });
+  }, "webhook");
   return true;
 }
 

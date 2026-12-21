@@ -1,19 +1,24 @@
 import type { APIRoute } from "astro";
 import { z } from "zod";
-import { and, eq, inArray, or, sql, type SQL } from "drizzle-orm";
+import { and, eq, sql, type SQL } from "drizzle-orm";
 import { db, mirrorJobs } from "@/lib/db";
 import { createSecureErrorResponse } from "@/lib/utils";
-import { activityStatusEnum } from "@/types/Repository";
 import { requireAuthenticatedUserId } from "@/lib/auth-guards";
+import { isInstanceOwner } from "@/lib/instance-owner";
 import {
   ACTIVITY_MAX_PAGE_SIZE,
   ACTIVITY_PAGE_SIZE,
-  isActivityFilterActive,
+  ACTIVITY_PERIOD_SECONDS,
   parseActivityFilter,
-  type ActivityFilter,
+  type ActivityPeriod,
 } from "@/lib/activity-filter";
+import { ACTIVITY_KIND_GROUPS, type ActivityKindGroup } from "@/lib/activity-kinds";
+import { entryConditions, listEntries, listRows, summarizeRows } from "@/lib/activity-log";
 import { countLatestStatuses } from "@/lib/utils/activity-status";
-import type { ActivityEntry, ActivitySummary } from "@/types/activities";
+import type { ActivityApiResponse, ActivityRowsResponse, ActivitySummary } from "@/types/activities";
+
+const KIND_GROUPS = Object.keys(ACTIVITY_KIND_GROUPS) as [ActivityKindGroup, ...ActivityKindGroup[]];
+const PERIODS = Object.keys(ACTIVITY_PERIOD_SECONDS) as [ActivityPeriod, ...ActivityPeriod[]];
 
 const querySchema = z.object({
   limit: z.coerce.number().int().min(1).max(ACTIVITY_MAX_PAGE_SIZE).default(ACTIVITY_PAGE_SIZE),
@@ -28,46 +33,18 @@ const querySchema = z.object({
   q: z.string().max(200).optional(),
   repositoryId: z.string().max(200).optional(),
   summary: z.enum(["0", "1"]).optional(),
+  kind: z.enum(["", ...KIND_GROUPS]).optional(),
+  period: z.enum(["", ...PERIODS]).optional(),
+  problems: z.enum(["", "0", "1"]).optional(),
+  // "runs" gives a run one row that counts its repositories, as the page
+  // shows it. The entries inside one are read with `run`.
+  view: z.enum(["", "runs"]).optional(),
+  run: z.string().max(200).optional(),
 });
 
-function escapeLike(text: string): string {
-  return text.replace(/[\\%_]/g, (char) => `\\${char}`);
-}
-
-function filterConditions(userId: string, filter: ActivityFilter, repositoryId?: string): SQL[] {
-  const conditions: SQL[] = [eq(mirrorJobs.userId, userId)];
-  if (filter.statuses.length > 0) {
-    conditions.push(
-      inArray(mirrorJobs.status, filter.statuses as (typeof mirrorJobs.$inferSelect)["status"][]),
-    );
-  }
-  if (filter.type === "repository") {
-    conditions.push(sql`coalesce(${mirrorJobs.repositoryId}, '') <> ''`);
-  } else if (filter.type === "organization") {
-    conditions.push(sql`coalesce(${mirrorJobs.organizationId}, '') <> ''`);
-  }
-  if (filter.name) {
-    conditions.push(
-      or(eq(mirrorJobs.repositoryName, filter.name), eq(mirrorJobs.organizationName, filter.name))!,
-    );
-  }
-  for (const term of filter.terms) {
-    // LIKE ignores case for ASCII, as the page's own matching does.
-    const pattern = `%${escapeLike(term)}%`;
-    conditions.push(sql`(
-      ${mirrorJobs.message} LIKE ${pattern} ESCAPE '\\'
-      OR ${mirrorJobs.details} LIKE ${pattern} ESCAPE '\\'
-      OR ${mirrorJobs.repositoryName} LIKE ${pattern} ESCAPE '\\'
-      OR ${mirrorJobs.organizationName} LIKE ${pattern} ESCAPE '\\'
-    )`);
-  }
-  if (repositoryId) conditions.push(eq(mirrorJobs.repositoryId, repositoryId));
-  return conditions;
-}
-
+/** The counts that go with the plain list. The first condition is the user. */
 async function activitySummary(
   userId: string,
-  filter: ActivityFilter,
   conditions: SQL[],
 ): Promise<ActivitySummary> {
   const statusRows = await db
@@ -82,8 +59,7 @@ async function activitySummary(
     total += row.count;
   }
 
-  // The chips show each repository's or organization's current state, which
-  // is decided by its events of the newest second (see activity-status.ts).
+  // Each repository's or organization's current state is decided by its events of the newest second (see activity-status.ts).
   // Only those reach JavaScript. Restoring a snapshot (#810) says nothing about
   // the mirror it came from, so it does not count as its state.
   const subject = sql`coalesce(
@@ -122,7 +98,7 @@ async function activitySummary(
   `);
 
   let matching = total;
-  if (isActivityFilterActive(filter)) {
+  if (conditions.length > 1) {
     const [row] = await db
       .select({ count: sql<number>`count(*)` })
       .from(mirrorJobs)
@@ -158,86 +134,29 @@ export const GET: APIRoute = async ({ request, locals }) => {
     }
     const query = parsed.data;
     const filter = parseActivityFilter(query);
-    const conditions = filterConditions(userId, filter, query.repositoryId);
-
-    const pageConditions = [...conditions];
-    if (query.before) {
-      const [seconds, rowid] = query.before.split("-").map(Number);
-      // Timestamps are stored to the second; rowid keeps events written in
-      // the same second newest first too (#454).
-      pageConditions.push(sql`(${mirrorJobs.timestamp}, ${mirrorJobs}.rowid) < (${seconds}, ${rowid})`);
-    }
-
-    const rows = await db
-      .select({
-        id: mirrorJobs.id,
-        userId: mirrorJobs.userId,
-        repositoryId: mirrorJobs.repositoryId,
-        repositoryName: mirrorJobs.repositoryName,
-        organizationId: mirrorJobs.organizationId,
-        organizationName: mirrorJobs.organizationName,
-        details: mirrorJobs.details,
-        status: mirrorJobs.status,
-        message: mirrorJobs.message,
-        timestamp: mirrorJobs.timestamp,
-        jobType: mirrorJobs.jobType,
-        batchId: mirrorJobs.batchId,
-        totalItems: mirrorJobs.totalItems,
-        completedItems: mirrorJobs.completedItems,
-        inProgress: mirrorJobs.inProgress,
-        startedAt: mirrorJobs.startedAt,
-        completedAt: mirrorJobs.completedAt,
-        lastCheckpoint: mirrorJobs.lastCheckpoint,
-        cursorSeconds: sql<number>`${mirrorJobs.timestamp}`,
-        cursorRowid: sql<number>`${mirrorJobs}.rowid`,
-      })
-      .from(mirrorJobs)
-      .where(and(...pageConditions))
-      .orderBy(sql`${mirrorJobs.timestamp} DESC, ${mirrorJobs}.rowid DESC`)
-      .limit(query.limit + 1);
-
-    const page = rows.slice(0, query.limit);
-    const last = page.at(-1);
-    const nextCursor =
-      rows.length > query.limit && last ? `${last.cursorSeconds}-${last.cursorRowid}` : null;
-
-    const activities: ActivityEntry[] = page.map((job) => ({
-      id: job.id,
-      userId: job.userId,
-      repositoryId: job.repositoryId ?? undefined,
-      repositoryName: job.repositoryName ?? undefined,
-      organizationId: job.organizationId ?? undefined,
-      organizationName: job.organizationName ?? undefined,
-      // Job/activity statuses include the activity-only "warning" (see mirrorJobSchema).
-      // repoStatusEnum only covers repository statuses, so parsing "warning" with
-      // it threw a ZodError and turned the whole feed into a 500.
-      status: activityStatusEnum.parse(job.status),
-      details: job.details ?? undefined,
-      message: job.message,
-      timestamp: job.timestamp,
-      jobType: job.jobType,
-      batchId: job.batchId ?? undefined,
-      totalItems: job.totalItems ?? undefined,
-      completedItems: job.completedItems,
-      inProgress: job.inProgress,
-      startedAt: job.startedAt ?? undefined,
-      completedAt: job.completedAt ?? undefined,
-      lastCheckpoint: job.lastCheckpoint ?? undefined,
-    }));
-
+    const page = { limit: query.limit, before: query.before };
     // The first page carries the counts unless asked not to.
-    const summary =
-      !query.before && query.summary !== "0"
-        ? await activitySummary(userId, filter, conditions)
-        : undefined;
+    const withSummary = !query.before && query.summary !== "0";
+
+    let body: Omit<ActivityApiResponse, "success" | "message"> | Omit<ActivityRowsResponse, "success" | "message">;
+    if (query.view === "runs") {
+      body = {
+        ...(await listRows(userId, filter, page)),
+        ...(withSummary ? { summary: { ...(await summarizeRows(userId, filter)), canReadServerLog: await isInstanceOwner(userId) } } : {}),
+      };
+    } else {
+      const conditions = entryConditions(userId, filter, { repositoryId: query.repositoryId, runId: query.run });
+      body = {
+        ...(await listEntries(conditions, page)),
+        ...(withSummary ? { summary: await activitySummary(userId, conditions) } : {}),
+      };
+    }
 
     return new Response(
       JSON.stringify({
         success: true,
         message: "Mirror job activities retrieved successfully.",
-        activities,
-        nextCursor,
-        ...(summary ? { summary } : {}),
+        ...body,
       }),
       { status: 200, headers: { "Content-Type": "application/json" } },
     );

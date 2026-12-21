@@ -1,3 +1,4 @@
+import { rememberSecret } from '../server-log';
 import * as crypto from "crypto";
 
 // Encryption configuration
@@ -99,6 +100,7 @@ export function decrypt(encryptedString: string): string {
   try {
     // Check if it's already plaintext (for backward compatibility during migration)
     if (!isEncrypted(encryptedString)) {
+      rememberSecret(encryptedString);
       return encryptedString;
     }
     
@@ -119,7 +121,9 @@ export function decrypt(encryptedString: string): string {
       decipher.final()
     ]);
     
-    return decrypted.toString('utf8');
+    const plaintext = decrypted.toString('utf8');
+    rememberSecret(plaintext);
+    return plaintext;
   } catch (error) {
     // If decryption fails, check if it's plaintext (backward compatibility)
     try {

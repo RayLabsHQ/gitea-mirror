@@ -1164,7 +1164,67 @@ const latestUpgradeFixtures: Record<string, UpgradeFixture> = {
     seed: seedPre0040Database,
     verify: verify0040Migration,
   },
+  "0041_activity_kinds": {
+    seed: seedPre0041Database,
+    verify: verify0041Migration,
+  },
 };
+
+/** One message of each kind the app wrote before entries had a kind. */
+const MESSAGES_BEFORE_0041: ReadonlyArray<[message: string, jobType: string, kind: string | null]> = [
+  ["Sync requested for repository: demo", "mirror", "sync"],
+  ["Synced issues and pull requests for repository: demo", "mirror", "sync-no-push"],
+  ["Failed to sync repository: demo", "mirror", "sync"],
+  ["Sync blocked for demo: force-push detected", "mirror", "force-push"],
+  ["Force-push alert dismissed for demo", "mirror", "force-push"],
+  ["Snapshot created for demo", "mirror", "snapshot"],
+  ["Restored acme/demo from a snapshot", "restore", "restore"],
+  ["Started mirroring repository: demo", "mirror", "mirror"],
+  ["Repository demo mirrored successfully", "mirror", "mirror"],
+  ["Failed to mirror repository: demo", "mirror", "mirror"],
+  ["Auto-imported owned repository: acme/demo", "mirror", "import"],
+  ["Repository demo fetched successfully", "mirror", "import"],
+  ["Moved acme/demo to archive/demo on the destination", "mirror", "move"],
+  ["Recorded archive/demo as the mirror of acme/demo", "mirror", "move"],
+  ["Asked the destination to transfer the mirror of acme/demo to archive", "mirror", "move"],
+  ["acme/demo is now acme/renamed on the source", "mirror", "source-change"],
+  ["Made the mirror private: demo", "mirror", "source-change"],
+  ["Successfully created Gitea organization: acme", "mirror", "organization"],
+  ["Failed to create or fetch Gitea organization: acme", "mirror", "organization"],
+  ["Reset stuck repository status: acme/demo", "mirror", "reset"],
+  ["Stopped pending mirrors: 2 repositories set to Ignored", "mirror", "reset"],
+  ["Something nobody wrote", "mirror", null],
+];
+
+function seedPre0041Database(db: any) {
+  db.run("INSERT INTO users (id, email, username, name) VALUES ('u-act41', 'act41@example.com', 'act41', 'Activity Forty-One')");
+  MESSAGES_BEFORE_0041.forEach(([message, jobType], index) => {
+    db.run(
+      "INSERT INTO mirror_jobs (id, user_id, repository_name, status, message, job_type) VALUES (?, 'u-act41', 'demo', 'synced', ?, ?)",
+      [`job-act41-${index}`, message, jobType],
+    );
+  });
+  db.run(
+    "INSERT INTO mirror_jobs (id, user_id, status, message, job_type, total_items) VALUES ('job-act41-run', 'u-act41', 'mirrored', 'Scheduled sync handled 24 of 24 repositories', 'sync', 24)",
+  );
+}
+
+function verify0041Migration(db: any) {
+  const rows = db.query("SELECT id, message, kind, trigger, batch_id FROM mirror_jobs WHERE user_id = 'u-act41'").all() as Array<{
+    id: string;
+    message: string;
+    kind: string | null;
+    trigger: string | null;
+    batch_id: string | null;
+  }>;
+  const kinds = new Map(rows.map((row) => [row.message, row.kind]));
+  for (const [message, , kind] of MESSAGES_BEFORE_0041) {
+    assert(kinds.get(message) === kind, `Expected "${message}" to become ${kind}, got ${kinds.get(message)}`);
+  }
+  const run = rows.find((row) => row.id === "job-act41-run");
+  assert(run?.kind === "sync" && run.trigger === "schedule", `Expected the scheduled run to be labeled, got ${JSON.stringify(run)}`);
+  assert(rows.every((row) => row.batch_id === null), "Expected old entries to stay outside any run");
+}
 
 function seedPre0040Database(db: any) {
   // The Activity Log's index only adds a way to read mirror_jobs; the rows
