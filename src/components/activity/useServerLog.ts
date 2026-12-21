@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { isPageInFocus } from "@/hooks/usePageInFocus";
 import { withBase } from "@/lib/base-path";
 import type { ServerLogLine, ServerLogPage } from "@/lib/server-log";
 
-/** How often a page that is open asks for new lines. */
+/** How often the page asks for new lines while it is in focus. */
 const POLL_MS = 2000;
 const FIRST_PAGE = 1000;
 const NEXT_PAGE = 2000;
@@ -77,7 +78,7 @@ export function useServerLog(paused: boolean): ServerLogState & { retry: () => v
     const loop = async () => {
       try {
         if (startedAtRef.current === null) await readNewest();
-        else if (isComplete() && !paused && !document.hidden) await readNew();
+        else if (isComplete() && !paused && isPageInFocus()) await readNew();
         while (current && olderThanRef.current !== null) await readOlder();
       } catch {
         // The server may be restarting; keep what is on screen and keep trying.

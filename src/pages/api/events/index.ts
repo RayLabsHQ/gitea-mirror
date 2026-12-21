@@ -12,31 +12,28 @@ export const GET: APIRoute = async ({ request, locals }) => {
   const stream = new ReadableStream({
     start(controller) {
       const encoder = new TextEncoder();
-      let lastEventTime = new Date();
+      let position: number | undefined;
 
       // Send initial connection message
       controller.enqueue(encoder.encode(": connected\n\n"));
 
-      // Poll for new events every 2 seconds
-      const pollInterval = setInterval(async () => {
+      const poll = async () => {
         try {
-          // Get new rate limit events
-          const newEvents = await getNewEvents({
-            userId,
-            channel: "rate-limit",
-            lastEventTime,
-          });
+          // Get new rate limit events; the first call only says where they start
+          const next = await getNewEvents({ userId, channel: "rate-limit", after: position });
+          position = next.position;
 
           // Send each new event
-          for (const event of newEvents) {
+          for (const event of next.events) {
             const message = `event: rate-limit\ndata: ${JSON.stringify(event.payload)}\n\n`;
             controller.enqueue(encoder.encode(message));
-            lastEventTime = new Date(event.createdAt);
           }
         } catch (error) {
           console.error("Error polling for events:", error);
         }
-      }, 2000); // Poll every 2 seconds
+      };
+      void poll();
+      const pollInterval = setInterval(poll, 2000); // Poll every 2 seconds
 
       // Send heartbeat every 30 seconds to keep connection alive
       const heartbeatInterval = setInterval(() => {

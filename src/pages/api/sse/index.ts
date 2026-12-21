@@ -1,5 +1,5 @@
 import type { APIRoute } from "astro";
-import { getNewEvents } from "@/lib/events";
+import { EVENT_REPLAY_SECONDS, getNewEvents } from "@/lib/events";
 import { requireAuthenticatedUserId } from "@/lib/auth-guards";
 
 export const GET: APIRoute = async ({ request, locals }) => {
@@ -15,7 +15,7 @@ export const GET: APIRoute = async ({ request, locals }) => {
   const stream = new ReadableStream({
     start(controller) {
       const encoder = new TextEncoder();
-      let lastEventTime: Date | undefined = undefined;
+      let position: number | undefined;
       let pollIntervalId: ReturnType<typeof setInterval> | null = null;
 
       // Function to send a message to the client
@@ -34,21 +34,17 @@ export const GET: APIRoute = async ({ request, locals }) => {
 
         try {
           // Get new events from SQLite
-          const events = await getNewEvents({
+          const next = await getNewEvents({
             userId,
             channel,
-            lastEventTime,
+            after: position,
+            replaySeconds: EVENT_REPLAY_SECONDS,
           });
+          position = next.position;
 
-          // Send events to client
-          if (events.length > 0) {
-            // Update last event time
-            lastEventTime = events[events.length - 1].createdAt;
-
-            // Send each event to the client
-            for (const event of events) {
-              sendMessage(`data: ${JSON.stringify(event.payload)}\n\n`);
-            }
+          // Send each event to the client
+          for (const event of next.events) {
+            sendMessage(`data: ${JSON.stringify(event.payload)}\n\n`);
           }
         } catch (err) {
           console.error("Error polling for events:", err);

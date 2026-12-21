@@ -199,7 +199,7 @@ Gitea assigns issue numbers on creation, so processing issues in parallel can pr
 
 ## Real-time updates
 
-The dashboard subscribes to `/api/sse` and receives job and repository events as they happen. The publishing side is `src/lib/events.ts` and `src/lib/events/realtime.ts`. This is what makes a running mirror visibly progress rather than requiring a refresh.
+The pages subscribe to `/api/sse` and receive job and repository events as they happen. The publishing side is `src/lib/events.ts`. This is what makes a running mirror visibly progress rather than requiring a refresh. Each stream keeps its own place in the events, so every open one gets all of them. A page is subscribed only while it is in focus (`src/hooks/usePageInFocus.ts`), and refreshes when it is gone back to.
 
 ## Background services
 
