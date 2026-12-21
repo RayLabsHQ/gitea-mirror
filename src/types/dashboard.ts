@@ -1,5 +1,6 @@
 import type { Repository } from "@/lib/db/schema";
 import type { Organization } from "@/lib/db/schema";
+import type { SourceProviderKind } from "@/lib/source-providers/kinds";
 import type { ActivityRow } from "@/types/activities";
 
 /**
@@ -13,11 +14,24 @@ export interface DashboardApiSuccessResponse {
   message: string;
   repoCount: number;
   orgCount: number;
+  /** Repositories with a mirror, also while it is syncing. Failed ones are counted on their own. */
   mirroredCount: number;
+  failedCount: number;
+  /** Where the repositories come from, the most first. */
+  sources: { provider: SourceProviderKind; repositories: number }[];
+  /** Bytes on the destination, as far as they were measured. */
+  storage: {
+    destinationSize: number;
+    releaseAssetsSize: number;
+    containerImagesSize: number;
+    issueAttachmentsSize: number;
+  };
   repositories: Repository[];
   organizations: Organization[];
   activities: ActivityRow[];
   lastSync: Date | null;
+  /** When the schedule runs next; null while it is off. */
+  nextSync: Date | null;
 }
 
 export interface DashboardApiErrorResponse {

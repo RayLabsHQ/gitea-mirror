@@ -1445,12 +1445,12 @@
   },
   "dashboard": {
     "statRepositories": "Repositórios",
-    "statRepositoriesDescription": "Total de repositórios importados",
     "statMirrored": "Espelhados",
-    "statMirroredDescription": "Sincronizados com o Gitea",
     "statOrganizations": "Organizações",
-    "statOrganizationsDescription": "Do GitHub",
+    "statStored": "Armazenado",
     "statLastSync": "Última sincronização",
+    "nextSync": "Próxima {time}",
+    "mirroredOf": "{mirrored} de {total} repositórios estão espelhados",
     "rateLimitWarning": "Aviso de limite de requisições da API do GitHub",
     "rateLimitExceeded": "Limite de requisições da API do GitHub excedido",
     "rateLimitReset": "Limite de requisições redefinido",
@@ -1459,13 +1459,11 @@
     "recentActivity": "Atividade recente",
     "noActivityTitle": "Nenhuma atividade recente",
     "noActivityDescription": "As atividades aparecerão aqui quando você começar a espelhar repositórios.",
-    "viewHistory": "Ver histórico",
     "repositoriesTitle": "Repositórios",
     "noReposTitle": "Nenhum repositório encontrado",
-    "noReposDescription": "Configure sua conexão com o GitHub para começar a espelhar repositórios.",
-    "configureGitHub": "Configurar GitHub",
-    "viewOn": "Ver no {platform}",
-    "notMirroredYet": "Ainda não espelhado"
+    "noReposDescription": "Conecte uma origem para começar a espelhar repositórios.",
+    "connectSource": "Conectar uma origem",
+    "viewOn": "Ver no {platform}"
   },
   "storage": {
     "measuring": "Medindo {done} de {total}",

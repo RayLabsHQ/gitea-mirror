@@ -1445,12 +1445,12 @@
   },
   "dashboard": {
     "statRepositories": "仓库总数",
-    "statRepositoriesDescription": "已导入的仓库总数",
     "statMirrored": "已镜像",
-    "statMirroredDescription": "已同步到 Gitea",
     "statOrganizations": "组织数量",
-    "statOrganizationsDescription": "来自 GitHub",
+    "statStored": "已占用空间",
     "statLastSync": "最近同步",
+    "nextSync": "下次{time}",
+    "mirroredOf": "已镜像 {mirrored}/{total} 个仓库",
     "rateLimitWarning": "GitHub API 速率限制警告",
     "rateLimitExceeded": "GitHub API 速率限制已耗尽",
     "rateLimitReset": "API 速率限制已重置",
@@ -1459,13 +1459,11 @@
     "recentActivity": "最近活动",
     "noActivityTitle": "暂无最近活动",
     "noActivityDescription": "开始镜像仓库后，活动记录将显示在这里。",
-    "viewHistory": "查看历史记录",
     "repositoriesTitle": "仓库",
     "noReposTitle": "暂无仓库",
-    "noReposDescription": "请先配置 GitHub 连接以开始镜像仓库。",
-    "configureGitHub": "配置 GitHub",
-    "viewOn": "在 {platform} 查看",
-    "notMirroredYet": "尚未镜像"
+    "noReposDescription": "请先连接源平台以开始镜像仓库。",
+    "connectSource": "连接源平台",
+    "viewOn": "在 {platform} 查看"
   },
   "storage": {
     "measuring": "正在统计 {done} / {total}",

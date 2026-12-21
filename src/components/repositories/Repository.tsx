@@ -124,9 +124,10 @@ export default function Repository() {
 
   // Create a stable callback using useCallback
   const handleNewMessage = useCallback((data: MirrorJob) => {
-    // A "warning" entry is an activity alert, never a repository status.
+    // Neither is the repository's status: a "warning" is an activity alert,
+    // and a snapshot's "synced" comes before the sync it was taken for.
     const status = data.status;
-    if (status === "warning") return;
+    if (status === "warning" || data.kind === "snapshot") return;
     if (data.repositoryId) {
       setRepositories((prevRepos) =>
         prevRepos.map((repo) =>

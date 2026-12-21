@@ -1,102 +1,159 @@
-import { StatusCard } from "./StatusCard";
-import { RecentActivity } from "./RecentActivity";
-import { RepositoryList } from "./RepositoryList";
-import { GitFork, Clock, FlipHorizontal, Building2 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
-import type { MirrorJob, Organization, Repository } from "@/lib/db/schema";
-import { readPageCache, writePageCache } from "@/lib/page-cache";
-import { useAuth } from "@/hooks/useAuth";
-import { apiRequest, formatLastSyncTime, showErrorToast } from "@/lib/utils";
-import type { ActivityRow } from "@/types/activities";
-import { DASHBOARD_LIST_LIMIT, type DashboardApiResponse } from "@/types/dashboard";
-import { useFittingRowCount } from "@/hooks/useFittingRowCount";
-import { useLiveUpdates } from "@/hooks/useLiveUpdates";
+import { Building2, Clock, FlipHorizontal, GitFork, HardDrive } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { useTranslations } from "use-intl";
-import { useEffect as useEffectForToasts } from "react";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { usePageInFocus } from "@/hooks/usePageInFocus";
 import { useNavigation } from "@/components/layout/MainLayout";
-import { withBase } from "@/lib/base-path";
-import { formatShortDateTime } from "@/lib/utils/time-format";
+import { SourceIcon } from "@/components/source/SourceIcon";
+import { SplitBar } from "@/components/storage/storage-kinds";
+import { Skeleton } from "@/components/ui/skeleton";
+import { useAuth } from "@/hooks/useAuth";
+import { useFittingRowCount } from "@/hooks/useFittingRowCount";
+import { useLiveUpdates } from "@/hooks/useLiveUpdates";
+import { usePageInFocus } from "@/hooks/usePageInFocus";
 import { useTimeFormat } from "@/hooks/useTimeFormat";
 import { formatLocale } from "@/i18n/format-locale";
+import { withBase } from "@/lib/base-path";
+import type { MirrorJob } from "@/lib/db/schema";
+import { readPageCache, writePageCache } from "@/lib/page-cache";
+import { SOURCE_PROVIDER_LABELS } from "@/lib/source-providers/kinds";
+import { apiRequest, formatLastSyncTime, formatTimeUntil, showErrorToast } from "@/lib/utils";
+import { formatBytes } from "@/lib/utils/format-bytes";
+import { formatShortDateTime } from "@/lib/utils/time-format";
+import { DASHBOARD_LIST_LIMIT, type DashboardApiResponse, type DashboardApiSuccessResponse } from "@/types/dashboard";
+import { RecentActivity } from "./RecentActivity";
+import { RepositoryList } from "./RepositoryList";
+import { StatusCard } from "./StatusCard";
 
-// Helper function to format full timestamp
-// Locale-aware and respects the user's 12h/24h time format preference.
-function formatFullTimestamp(date: Date | null): string {
-  if (!date) return "";
+type DashboardData = Omit<DashboardApiSuccessResponse, "success" | "message">;
 
-  return formatShortDateTime(date).replace(',', '');
+const cardsClass = "grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4 xl:gap-5";
+const listsClass = "grid grid-cols-1 gap-3 sm:gap-4 lg:grid-cols-2 xl:gap-5";
+
+/** The four numbers at the top, each a link to the page with more about it. */
+function StatusCards({ data }: { data: DashboardData }) {
+  const t = useTranslations("dashboard");
+  const tActivity = useTranslations("activity");
+  const { repoCount, mirroredCount, failedCount, orgCount, sources, storage, lastSync, nextSync } = data;
+  const number = (value: number) => value.toLocaleString(formatLocale());
+  const stored = storage.destinationSize + storage.releaseAssetsSize + storage.containerImagesSize + storage.issueAttachmentsSize;
+  const next = formatTimeUntil(nextSync);
+
+  return (
+    <div className={cardsClass}>
+      <StatusCard title={t("statRepositories")} value={number(repoCount)} icon={GitFork} href="/repositories">
+        <span className="flex gap-2.5">
+          {sources.map(({ provider, repositories }) => (
+            <span key={provider} title={`${SOURCE_PROVIDER_LABELS[provider]}: ${number(repositories)}`}>
+              <SourceIcon provider={provider} className="h-4 w-4" />
+              <span className="sr-only">{`${SOURCE_PROVIDER_LABELS[provider]}: ${number(repositories)}`}</span>
+            </span>
+          ))}
+        </span>
+      </StatusCard>
+
+      <StatusCard
+        title={t("statMirrored")}
+        value={number(mirroredCount)}
+        icon={FlipHorizontal}
+        href={failedCount > 0 ? "/repositories?status=failed" : "/repositories"}
+      >
+        <span className="flex min-w-0 flex-1 items-center gap-2.5" title={t("mirroredOf", { mirrored: mirroredCount, total: repoCount })}>
+          <span className="flex h-1.5 min-w-4 flex-1 gap-0.5 overflow-hidden rounded-full bg-muted" aria-hidden>
+            {mirroredCount > 0 && <span className="min-w-0.5 bg-green-500" style={{ flex: `${mirroredCount} 1 0` }} />}
+            {failedCount > 0 && <span className="min-w-1 bg-red-500" style={{ flex: `${failedCount} 1 0` }} />}
+            <span style={{ flex: `${Math.max(0, repoCount - mirroredCount - failedCount)} 1 0` }} />
+          </span>
+          {failedCount > 0 && (
+            <span className="whitespace-nowrap text-red-600 dark:text-red-400">
+              {tActivity("badge.failedCount", { count: failedCount })}
+            </span>
+          )}
+        </span>
+      </StatusCard>
+
+      {stored > 0 ? (
+        <StatusCard title={t("statStored")} value={formatBytes(stored)} icon={HardDrive} href="/storage">
+          <SplitBar sizes={storage} className="h-1.5 flex-1 rounded-full" />
+        </StatusCard>
+      ) : (
+        // Nothing was measured, as with GitHub or GitLab as the destination.
+        <StatusCard title={t("statOrganizations")} value={number(orgCount)} icon={Building2} href="/organizations" />
+      )}
+
+      <StatusCard title={t("statLastSync")} value={formatLastSyncTime(lastSync)} icon={Clock} href="/activity">
+        {(next || lastSync) && (
+          <span className="truncate" title={next && nextSync ? formatShortDateTime(nextSync) : undefined}>
+            {next ? t("nextSync", { time: next }) : formatShortDateTime(lastSync!)}
+          </span>
+        )}
+      </StatusCard>
+    </div>
+  );
 }
 
-type DashboardPageCache = {
-  repositories: Repository[];
-  organizations: Organization[];
-  activities: ActivityRow[];
-  repoCount: number;
-  orgCount: number;
-  mirroredCount: number;
-  lastSync: Date | null;
-};
+/** The same boxes as the page, so nothing moves when the data arrives. */
+function DashboardSkeleton() {
+  return (
+    <>
+      <div className={cardsClass}>
+        {Array.from({ length: 4 }, (_, i) => (
+          <div key={i} className="rounded-xl border bg-card p-4 shadow-sm sm:p-5">
+            <div className="flex h-8 items-center gap-2.5">
+              <Skeleton className="h-4 w-4 sm:h-8 sm:w-8 sm:rounded-lg" />
+              <Skeleton className="h-4 w-20" />
+            </div>
+            <Skeleton className="mt-3 h-7 w-24 xl:h-[2.1875rem]" />
+            <Skeleton className="mt-2 h-5 w-full max-w-32" />
+          </div>
+        ))}
+      </div>
+      <div className={listsClass}>
+        {Array.from({ length: 2 }, (_, i) => (
+          <div key={i} className="rounded-xl border bg-card px-4 pb-5 pt-4 shadow-sm sm:px-6 sm:pt-5">
+            <Skeleton className="mb-4 h-5 w-32" />
+            <div className="space-y-5">
+              {Array.from({ length: 5 }, (_, row) => (
+                <Skeleton key={row} className="h-10 w-full" />
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
 
 export function Dashboard() {
   const t = useTranslations("dashboard");
   const { user } = useAuth();
-  // What this page showed last time in this tab, shown again while it refreshes.
-  const [cached] = useState(() => readPageCache<DashboardPageCache>(user?.id, "dashboard", (last) => last.repoCount > 0));
-  // True once there is data to show, from the cache or a fetch.
-  const hasLoadedRef = useRef(!!cached);
+  // What this page showed last time in this tab, shown again while it
+  // refreshes. Undefined until the data was read: never zeros or empty lists.
+  const [data, setData] = useState(() => readPageCache<DashboardData>(user?.id, "dashboard", (last) => last.repoCount > 0));
   const isPageInFocus = usePageInFocus();
   const { navigationKey } = useNavigation();
   // Re-render timestamps when the user changes the 12h/24h preference.
   useTimeFormat();
 
-  const [repositories, setRepositories] = useState<Repository[]>(cached?.repositories ?? []);
-  const [organizations, setOrganizations] = useState<Organization[]>(cached?.organizations ?? []);
-  const [activities, setActivities] = useState<ActivityRow[]>(cached?.activities ?? []);
-  const [repoCount, setRepoCount] = useState<number>(cached?.repoCount ?? 0);
-  const [orgCount, setOrgCount] = useState<number>(cached?.orgCount ?? 0);
-  const [mirroredCount, setMirroredCount] = useState<number>(cached?.mirroredCount ?? 0);
-  const [lastSync, setLastSync] = useState<Date | null>(cached?.lastSync ?? null);
-
   // The repository and activity lists end at the bottom of the screen: more
   // rows on a tall screen, fewer on a short one.
   const [listsElement, setListsElement] = useState<HTMLDivElement | null>(null);
-  const visibleRows = useFittingRowCount(listsElement, {
-    min: 5,
-    max: DASHBOARD_LIST_LIMIT,
-    fallback: 8,
-  });
+  const visibleRows = useFittingRowCount(listsElement, { min: 5, max: DASHBOARD_LIST_LIMIT, fallback: 5 });
 
-  // Create a stable callback using useCallback
-  const handleNewMessage = useCallback((data: MirrorJob) => {
-    // A "warning" entry is an activity alert, never a repository or organization status.
-    const status = data.status;
-    if (status === "warning") return;
-    if (data.repositoryId) {
-      setRepositories((prevRepos) =>
-        prevRepos.map((repo) =>
-          repo.id === data.repositoryId
-            ? { ...repo, status, details: data.details }
-            : repo
-        )
-      );
-    } else if (data.organizationId) {
-      setOrganizations((prevOrgs) =>
-        prevOrgs.map((org) =>
-          org.id === data.organizationId
-            ? // Events about an organization carry one of its statuses.
-              { ...org, status: status as Organization["status"], details: data.details }
-            : org
-        )
-      );
-    }
+  const handleNewMessage = useCallback(({ status, details, repositoryId, kind }: MirrorJob) => {
+    // Neither is the repository's status: a "warning" is an activity alert,
+    // and a snapshot's "synced" comes before the sync it was taken for.
+    if (status === "warning" || kind === "snapshot" || !repositoryId) return;
+    setData(
+      (last) =>
+        last && {
+          ...last,
+          repositories: last.repositories.map((repo) => (repo.id === repositoryId ? { ...repo, status, details } : repo)),
+        }
+    );
   }, []);
 
   // Setup rate limit event listener for toast notifications
-  useEffectForToasts(() => {
+  useEffect(() => {
     if (!user?.id || !isPageInFocus) return;
 
     const eventSource = new EventSource(`${withBase("/api/events")}?userId=${user.id}`);
@@ -140,37 +197,19 @@ export function Dashboard() {
     };
   }, [user?.id, isPageInFocus, t]);
 
-  // Extract fetchDashboardData as a stable callback
   const fetchDashboardData = useCallback(async (isLiveRefresh = false) => {
-    try {
-      if (!user?.id) {
-        return false;
-      }
-
-      const response = await apiRequest<DashboardApiResponse>(
-        `/dashboard?userId=${user.id}`,
-        {
-          method: "GET",
-        }
-      );
-
-      if (response.success) {
-        hasLoadedRef.current = true;
-        setRepositories(response.repositories);
-        setOrganizations(response.organizations);
-        setActivities(response.activities);
-        setRepoCount(response.repoCount);
-        setOrgCount(response.orgCount);
-        setMirroredCount(response.mirroredCount);
-        setLastSync(response.lastSync);
-        return true;
-      } else {
-        // An error message only for what someone asked for, not for live refreshes.
-        if (!isLiveRefresh) showErrorToast(response.error || t("fetchFailed"), toast);
-        return false;
-      }
-    } catch (error) {
+    // An error message only for what someone asked for, not for live refreshes.
+    const report = (error: unknown) => {
       if (!isLiveRefresh) showErrorToast(error, toast);
+    };
+    if (!user?.id) return false;
+    try {
+      const response = await apiRequest<DashboardApiResponse>(`/dashboard?userId=${user.id}`, { method: "GET" });
+      if (response.success) setData(response);
+      else report(response.error || t("fetchFailed"));
+      return response.success;
+    } catch (error) {
+      report(error);
       return false;
     }
   }, [user?.id, t]); // Only depend on user.id, not entire user object
@@ -181,17 +220,8 @@ export function Dashboard() {
   }, [fetchDashboardData, navigationKey]); // Include navigationKey to trigger on navigation
 
   useEffect(() => {
-    if (!hasLoadedRef.current) return;
-    writePageCache<DashboardPageCache>(user?.id, "dashboard", {
-      repositories,
-      organizations,
-      activities,
-      repoCount,
-      orgCount,
-      mirroredCount,
-      lastSync,
-    });
-  }, [user?.id, repositories, organizations, activities, repoCount, orgCount, mirroredCount, lastSync]);
+    if (data) writePageCache(user?.id, "dashboard", data);
+  }, [user?.id, data]);
 
   useLiveUpdates({
     userId: user?.id,
@@ -199,101 +229,19 @@ export function Dashboard() {
     onEvent: handleNewMessage,
   });
 
-  // Status Card Skeleton component
-  function StatusCardSkeleton() {
-    return (
-      <Card className="overflow-hidden">
-        <CardHeader className="flex flex-row items-center justify-between pb-2 space-y-0">
-          <CardTitle className="text-sm font-medium">
-            <Skeleton className="h-4 w-24" />
-          </CardTitle>
-          <Skeleton className="h-4 w-4 rounded-full" />
-        </CardHeader>
-        <CardContent>
-          <Skeleton className="h-8 w-16 mb-1" />
-          <Skeleton className="h-3 w-32" />
-        </CardContent>
-      </Card>
-    );
-  }
-
-  // Never zeros or empty lists before the data was read.
-  return !hasLoadedRef.current ? (
-    <div className="flex flex-col gap-y-6">
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 md:gap-6">
-        <StatusCardSkeleton />
-        <StatusCardSkeleton />
-        <StatusCardSkeleton />
-        <StatusCardSkeleton />
-      </div>
-
-      <div className="flex flex-col lg:flex-row gap-6">
-        {/* Repository List Skeleton */}
-        <div className="w-full lg:w-1/2 border rounded-lg p-4">
-          <div className="flex justify-between items-center mb-4">
-            <Skeleton className="h-6 w-32" />
-            <Skeleton className="h-9 w-24" />
+  return (
+    <div className="flex flex-col gap-3 sm:gap-4 xl:gap-5">
+      {data ? (
+        <>
+          <StatusCards data={data} />
+          <div ref={setListsElement} className={listsClass}>
+            <RepositoryList repositories={data.repositories.slice(0, visibleRows)} />
+            <RecentActivity activities={data.activities.slice(0, visibleRows)} />
           </div>
-          <div className="space-y-3">
-            {Array.from({ length: 3 }).map((_, i) => (
-              <Skeleton key={i} className="h-14 w-full" />
-            ))}
-          </div>
-        </div>
-
-        {/* Recent Activity Skeleton */}
-        <div className="w-full lg:w-1/2 border rounded-lg p-4">
-          <div className="flex justify-between items-center mb-4">
-            <Skeleton className="h-6 w-32" />
-            <Skeleton className="h-9 w-24" />
-          </div>
-          <div className="space-y-3">
-            {Array.from({ length: 3 }).map((_, i) => (
-              <Skeleton key={i} className="h-14 w-full" />
-            ))}
-          </div>
-        </div>
-      </div>
-    </div>
-  ) : (
-    <div className="flex flex-col gap-y-6">
-
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 md:gap-6">
-        <StatusCard
-          title={t("statRepositories")}
-          value={repoCount.toLocaleString(formatLocale())}
-          icon={<GitFork className="h-4 w-4" />}
-          description={t("statRepositoriesDescription")}
-        />
-        <StatusCard
-          title={t("statMirrored")}
-          value={mirroredCount.toLocaleString(formatLocale())}
-          icon={<FlipHorizontal className="h-4 w-4" />}
-          description={t("statMirroredDescription")}
-        />
-        <StatusCard
-          title={t("statOrganizations")}
-          value={orgCount.toLocaleString(formatLocale())}
-          icon={<Building2 className="h-4 w-4" />}
-          description={t("statOrganizationsDescription")}
-        />
-        <StatusCard
-          title={t("statLastSync")}
-          value={formatLastSyncTime(lastSync)}
-          icon={<Clock className="h-4 w-4" />}
-          description={formatFullTimestamp(lastSync)}
-        />
-      </div>
-
-      <div ref={setListsElement} className="flex flex-col lg:flex-row gap-6">
-        <div className="w-full lg:w-1/2">
-          <RepositoryList repositories={repositories.slice(0, visibleRows)} />
-        </div>
-
-        <div className="w-full lg:w-1/2">
-          <RecentActivity activities={activities.slice(0, visibleRows)} />
-        </div>
-      </div>
+        </>
+      ) : (
+        <DashboardSkeleton />
+      )}
     </div>
   );
 }

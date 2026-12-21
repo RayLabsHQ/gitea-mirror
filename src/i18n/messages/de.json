@@ -1445,12 +1445,12 @@
   },
   "dashboard": {
     "statRepositories": "Repositories",
-    "statRepositoriesDescription": "Importierte Repositories insgesamt",
     "statMirrored": "Gespiegelt",
-    "statMirroredDescription": "Mit Gitea synchronisiert",
     "statOrganizations": "Organisationen",
-    "statOrganizationsDescription": "Von GitHub",
+    "statStored": "Gespeichert",
     "statLastSync": "Letzte Synchronisierung",
+    "nextSync": "Nächste {time}",
+    "mirroredOf": "{mirrored} von {total} Repositories sind gespiegelt",
     "rateLimitWarning": "Warnung zum GitHub-API-Ratenlimit",
     "rateLimitExceeded": "GitHub-API-Ratenlimit überschritten",
     "rateLimitReset": "Ratenlimit zurückgesetzt",
@@ -1459,13 +1459,11 @@
     "recentActivity": "Letzte Aktivitäten",
     "noActivityTitle": "Keine aktuellen Aktivitäten",
     "noActivityDescription": "Aktivitäten erscheinen hier, sobald du Repositories spiegelst.",
-    "viewHistory": "Verlauf anzeigen",
     "repositoriesTitle": "Repositories",
     "noReposTitle": "Keine Repositories gefunden",
-    "noReposDescription": "Konfiguriere deine GitHub-Verbindung, um Repositories zu spiegeln.",
-    "configureGitHub": "GitHub konfigurieren",
-    "viewOn": "Auf {platform} ansehen",
-    "notMirroredYet": "Noch nicht gespiegelt"
+    "noReposDescription": "Verbinde eine Quelle, um Repositories zu spiegeln.",
+    "connectSource": "Quelle verbinden",
+    "viewOn": "Auf {platform} ansehen"
   },
   "storage": {
     "measuring": "Messung: {done} von {total}",

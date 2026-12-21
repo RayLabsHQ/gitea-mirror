@@ -56,6 +56,19 @@ export function formatLastSyncTime(date: Date | string | null, now: Date = new D
   return relative.format(-Math.floor(diffDays / 30), "month");
 }
 
+/** "in 9 hr", "in 9 Std.", "9小时后": how long until then, or null when it has passed. */
+export function formatTimeUntil(date: Date | string | null, now: Date = new Date()): string | null {
+  const diffMs = date ? new Date(date).getTime() - now.getTime() : 0;
+  if (diffMs <= 0) return null;
+
+  const relative = new Intl.RelativeTimeFormat(formatLocale() ?? "en", { numeric: "always", style: "short" });
+  const minutes = Math.ceil(diffMs / 60000);
+  if (minutes < 60) return relative.format(minutes, "minute");
+  const hours = Math.round(diffMs / 3600000);
+  if (hours < 24) return relative.format(hours, "hour");
+  return relative.format(Math.round(diffMs / 86400000), "day");
+}
+
 export function truncate(str: string, length: number): string {
   if (str.length <= length) return str;
   return str.slice(0, length) + "...";

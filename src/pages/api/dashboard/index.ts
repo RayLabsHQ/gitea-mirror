@@ -1,11 +1,14 @@
 import type { APIRoute } from "astro";
 import { db, repositories, organizations, configs } from "@/lib/db";
-import { eq, count, and, sql, or, isNotNull } from "drizzle-orm";
+import { eq, count, and, sql, isNotNull, notInArray } from "drizzle-orm";
 import { jsonResponse, createSecureErrorResponse } from "@/lib/utils";
 import { DASHBOARD_LIST_LIMIT, type DashboardApiResponse } from "@/types/dashboard";
 import { parseActivityFilter } from "@/lib/activity-filter";
 import { listRows } from "@/lib/activity-log";
 import { requireAuthenticatedUserId } from "@/lib/auth-guards";
+import { PUSH_DESTINATION_KINDS } from "@/lib/destination-kinds";
+import { MIRROR_EXISTS_STATUSES } from "@/lib/repository-storage";
+import { normalizeSourceProviderKind, type SourceProviderKind } from "@/lib/source-providers/kinds";
 
 export const GET: APIRoute = async ({ request, locals }) => {
   try {
@@ -18,16 +21,17 @@ export const GET: APIRoute = async ({ request, locals }) => {
       userOrgs,
       activityPage,
       [userConfig],
-      [{ value: repoCount }],
+      repoCounts,
       [{ value: orgCount }],
-      [{ value: mirroredCount }],
       [latestMirrored],
+      [stored],
     ] = await Promise.all([
       db
         .select()
         .from(repositories)
         .where(eq(repositories.userId, userId))
-        .orderBy(sql`${repositories.updatedAt} DESC`)
+        // What failed first, then the latest.
+        .orderBy(sql`${repositories.status} = 'failed' DESC`, sql`${repositories.updatedAt} DESC`)
         .limit(DASHBOARD_LIST_LIMIT),
       db
         .select()
@@ -44,48 +48,65 @@ export const GET: APIRoute = async ({ request, locals }) => {
         .orderBy(sql`${configs.isActive} DESC`, sql`${configs.updatedAt} DESC`)
         .limit(1),
       db
-        .select({ value: count() })
+        .select({ provider: repositories.sourceProvider, status: repositories.status, value: count() })
         .from(repositories)
-        .where(eq(repositories.userId, userId)),
+        .where(eq(repositories.userId, userId))
+        .groupBy(repositories.sourceProvider, repositories.status),
       db
         .select({ value: count() })
         .from(organizations)
         .where(eq(organizations.userId, userId)),
-      db
-        .select({ value: count() })
-        .from(repositories)
-        .where(
-          and(
-            eq(repositories.userId, userId),
-            or(
-              eq(repositories.status, "mirrored"),
-              eq(repositories.status, "synced")
-            )
-          )
-        ),
       db
         .select({ lastMirrored: repositories.lastMirrored })
         .from(repositories)
         .where(and(eq(repositories.userId, userId), isNotNull(repositories.lastMirrored)))
         .orderBy(sql`${repositories.lastMirrored} DESC`)
         .limit(1),
+      // The Storage page's totals. GitHub and GitLab destinations are not measured.
+      db
+        .select({
+          destinationSize: sql<number>`coalesce(sum(${repositories.destinationSize}), 0)`,
+          releaseAssetsSize: sql<number>`coalesce(sum(${repositories.releaseAssetsSize}), 0)`,
+          containerImagesSize: sql<number>`coalesce(sum(${repositories.containerImagesSize}), 0)`,
+          issueAttachmentsSize: sql<number>`coalesce(sum(${repositories.issueAttachmentsSize}), 0)`,
+        })
+        .from(repositories)
+        .where(and(eq(repositories.userId, userId), notInArray(repositories.destinationProvider, [...PUSH_DESTINATION_KINDS]))),
     ]);
+
+    let repoCount = 0;
+    let mirroredCount = 0;
+    let failedCount = 0;
+    const perSource = new Map<SourceProviderKind, number>();
+    for (const { provider, status, value } of repoCounts) {
+      repoCount += value;
+      if (MIRROR_EXISTS_STATUSES.has(status)) mirroredCount += value;
+      if (status === "failed") failedCount += value;
+      const kind = normalizeSourceProviderKind(provider);
+      perSource.set(kind, (perSource.get(kind) ?? 0) + value);
+    }
 
     const scheduledRun = userConfig?.scheduleConfig.lastRun;
     const lastSync = latestMirrored?.lastMirrored && scheduledRun
       ? new Date(Math.max(+latestMirrored.lastMirrored, +new Date(scheduledRun)))
       : latestMirrored?.lastMirrored ?? scheduledRun ?? null;
 
+    const schedule = userConfig?.scheduleConfig;
+
     const successResponse: DashboardApiResponse = {
       success: true,
       message: "Dashboard data loaded successfully",
-      repoCount: repoCount ?? 0,
+      repoCount,
       orgCount: orgCount ?? 0,
-      mirroredCount: mirroredCount ?? 0,
+      mirroredCount,
+      failedCount,
+      sources: [...perSource].map(([provider, repositories]) => ({ provider, repositories })).sort((a, b) => b.repositories - a.repositories),
+      storage: stored,
       repositories: userRepos,
       organizations: userOrgs,
       activities: activityPage.activities,
       lastSync,
+      nextSync: schedule?.enabled ? (schedule.nextRun ?? null) : null,
     };
 
     return jsonResponse({ data: successResponse });

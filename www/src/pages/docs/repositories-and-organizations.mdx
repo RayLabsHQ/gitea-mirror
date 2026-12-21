@@ -227,4 +227,13 @@ The **Server log** tab shows what the app itself writes, the same lines as `dock
 
 ## Dashboard
 
-The Dashboard counts your repositories, mirrored repositories and organizations, shows when the last sync ran, and lists recent repositories and activity. It refreshes itself every 30 seconds while it is open, and warns when the GitHub rate limit runs low.
+Four cards sum up your mirrors, and each opens the page with more about it:
+
+- **Repositories**: how many there are, with an icon for every kind of source they come from.
+- **Mirrored**: how many have a mirror and no failure. The bar under it shows them in green and the ones that failed in red. With failures, the card opens the Repositories page with only those.
+- **Stored**: the space your mirrors take, with the same colors as on the [Storage](#storage) page. While nothing is measured, as with GitHub or GitLab as the destination, the card counts your organizations instead.
+- **Last sync**: when it ran, and when the schedule runs next.
+
+Below are your repositories, the ones that failed first, and the latest activity. A click on a repository opens its mirror, or the Repositories page when it failed, waits for your approval or has no mirror yet. The icon in front of its name opens it on its source.
+
+The page updates live while it is open, and warns when the GitHub rate limit runs low.

@@ -114,7 +114,7 @@ export interface StorageOverview {
 
 // Statuses that mean a mirror exists on the destination. A failed row may be a
 // failed first mirror, so it only counts once it has been measured.
-const MIRROR_EXISTS_STATUSES = new Set(["mirrored", "synced", "syncing", "archived", "pending-approval"]);
+export const MIRROR_EXISTS_STATUSES: ReadonlySet<string> = new Set(["mirrored", "synced", "syncing", "archived", "pending-approval"]);
 
 type MeasuredRow = Pick<StorageSourceRow, "destinationSize" | "releaseAssetsSize"> &
   Partial<Pick<StorageSourceRow, "containerImagesSize" | "issueAttachmentsSize">>;

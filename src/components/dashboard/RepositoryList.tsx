@@ -1,145 +1,111 @@
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { CircleCheck, GitFork, RefreshCw } from "lucide-react";
+import { useTranslations } from "use-intl";
+import { destinationInfo } from "@/components/destination/DestinationIcon";
+import { PageLink } from "@/components/layout/PageLink";
 import { SourceIcon, repositorySourceInfo } from "@/components/source/SourceIcon";
-import { DestinationIcon, destinationInfo } from "@/components/destination/DestinationIcon";
 import { Button } from "@/components/ui/button";
-import { GitFork } from "lucide-react";
+import { useGiteaConfig } from "@/hooks/useGiteaConfig";
 import type { Repository } from "@/lib/db/schema";
 import { repositoryDestinationLink } from "@/lib/gitea-url";
-import { useGiteaConfig } from "@/hooks/useGiteaConfig";
-import { withBase } from "@/lib/base-path";
-import { useTranslations } from "use-intl";
+import { cn, formatDate } from "@/lib/utils";
+import { DashboardList, RowText } from "./DashboardList";
 
-interface RepositoryListProps {
-  repositories: Repository[];
+/** Statuses of a repository that has a page on the destination. */
+const HAS_MIRROR = ["mirroring", "mirrored", "syncing", "synced", "archived"];
+
+const rowClass =
+  "flex min-w-0 flex-1 items-center gap-3 rounded-md py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+/** A check for the ones that are fine, so the others stand out. */
+function RepositoryStatus({ repository }: { repository: Repository }) {
+  const t = useTranslations("status");
+  const { status, lastMirrored } = repository;
+  const label = t.has(status) ? t(status) : status;
+
+  if (status === "mirrored" || status === "synced") {
+    return (
+      <span className="shrink-0 text-green-600 dark:text-green-500" title={lastMirrored ? `${label}, ${formatDate(lastMirrored)}` : label}>
+        <CircleCheck className="h-4 w-4" aria-hidden />
+        <span className="sr-only">{label}</span>
+      </span>
+    );
+  }
+  const busy = status === "mirroring" || status === "syncing";
+  return (
+    <span
+      className={cn(
+        "flex shrink-0 items-center gap-1.5 text-[13px] text-muted-foreground",
+        status === "failed" && "text-red-600 dark:text-red-400",
+        status === "pending-approval" && "text-amber-600 dark:text-amber-400"
+      )}
+    >
+      {busy && <RefreshCw className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" aria-hidden />}
+      {label}
+    </span>
+  );
 }
 
-export function RepositoryList({ repositories }: RepositoryListProps) {
+export function RepositoryList({ repositories }: { repositories: Repository[] }) {
   const t = useTranslations("dashboard");
-  const tCommon = useTranslations("common");
-  const tStatus = useTranslations("status");
   const { giteaConfig } = useGiteaConfig();
 
-  // The repository's page on the destination its mirror is on, with that
-  // destination's icon and name. Only repositories that have been or are
-  // being mirrored have one.
-  const getDestinationLink = (repository: Repository) => {
-    const validStatuses = ['mirroring', 'mirrored', 'syncing', 'synced', 'archived'];
+  const row = (repository: Repository) => {
     const owner = repository.organization || repository.owner;
-    const link = repositoryDestinationLink(
-      repository,
-      giteaConfig,
-      repository.mirroredLocation || `${owner}/${repository.name}`
+    const source = repositorySourceInfo(repository);
+    const mirror = repositoryDestinationLink(repository, giteaConfig, repository.mirroredLocation || `${owner}/${repository.name}`);
+    const content = (
+      <>
+        <RowText title={repository.name} detail={owner} />
+        <RepositoryStatus repository={repository} />
+      </>
     );
-    return {
-      ...destinationInfo({ provider: link.provider }),
-      url: validStatuses.includes(repository.status) ? link.url : null,
-    };
+
+    return (
+      <li key={repository.id} className="flex items-center gap-2 border-t first:border-t-0">
+        <a
+          href={repository.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          title={t("viewOn", { platform: source.label })}
+          className="-ml-1.5 shrink-0 rounded-md p-1.5 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <SourceIcon provider={source.provider} className="h-4 w-4" />
+          <span className="sr-only">{`${repository.fullName}, ${t("viewOn", { platform: source.label })}`}</span>
+        </a>
+        {/* The mirror, or the app's own page while there is none or it needs a decision. */}
+        {mirror.url && HAS_MIRROR.includes(repository.status) ? (
+          <a
+            href={mirror.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            title={t("viewOn", { platform: destinationInfo({ provider: mirror.provider }).label })}
+            className={rowClass}
+          >
+            {content}
+          </a>
+        ) : (
+          <PageLink href={`/repositories?searchTerm=${encodeURIComponent(repository.fullName)}`} className={rowClass}>
+            {content}
+          </PageLink>
+        )}
+      </li>
+    );
   };
 
   return (
-    <Card className="h-full w-full">
-      <CardHeader className="flex flex-row items-center justify-between">
-        <CardTitle className="flex items-center gap-3 text-base font-semibold">
-          <GitFork className="h-5 w-5 text-muted-foreground" />
-          {t("repositoriesTitle")}
-        </CardTitle>
-        <Button variant="ghost" size="sm" asChild className="text-foreground underline-offset-4 hover:bg-transparent hover:underline focus-visible:underline">
-          <a href={withBase("/repositories")}>{tCommon("viewAll")}</a>
-        </Button>
-      </CardHeader>
-      <CardContent>
-        {repositories.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-6 text-center">
-            <GitFork className="h-10 w-10 text-muted-foreground mb-4" />
-            <h3 className="text-lg font-medium">{t("noReposTitle")}</h3>
-            <p className="text-sm text-muted-foreground mt-1 mb-4">
-              {t("noReposDescription")}
-            </p>
-            <Button asChild>
-              <a href={withBase("/config")}>{t("configureGitHub")}</a>
-            </Button>
-          </div>
-        ) : (
-          <div data-fit-rows className="flex flex-col divide-y divide-border">
-            {repositories.map((repo, index) => (
-              <div
-                key={index}
-                className="flex items-center gap-x-3 py-3.5"
-              >
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <h4 className="text-sm font-medium truncate">{repo.name}</h4>
-                    {repo.isPrivate && (
-                      <span className="rounded-full bg-muted px-2 py-0.5 text-[10px]">
-                        {tCommon("private")}
-                      </span>
-                    )}
-                    {repo.isForked && (
-                      <span className="rounded-full bg-muted px-2 py-0.5 text-[10px]">
-                        {tCommon("fork")}
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex items-center gap-1.5 mt-1 text-xs text-muted-foreground">
-                    <span className="truncate">{repo.owner}</span>
-                    {repo.organization && (
-                      <>
-                        <span>/</span>
-                        <span className="truncate">{repo.organization}</span>
-                      </>
-                    )}
-                  </div>
-                </div>
-
-                <span className={`inline-flex items-center rounded-full px-2.5 py-1 text-[10px] font-medium mr-2
-                  ${repo.status === 'imported' ? 'bg-yellow-500/10 text-yellow-600 dark:text-yellow-400' :
-                    repo.status === 'mirrored' || repo.status === 'synced' ? 'bg-green-500/10 text-green-600 dark:text-green-400' :
-                    repo.status === 'mirroring' || repo.status === 'syncing' ? 'bg-blue-500/10 text-blue-600 dark:text-blue-400' :
-                    repo.status === 'failed' ? 'bg-red-500/10 text-red-600 dark:text-red-400' :
-                    'bg-muted text-muted-foreground'}`}>
-                  {tStatus.has(repo.status) ? tStatus(repo.status) : repo.status}
-                </span>
-
-                <div className="flex items-center gap-1 flex-shrink-0">
-                  {(() => {
-                    const destination = getDestinationLink(repo);
-
-                    // Same rule as the Repositories page: a repository that is
-                    // being mirrored, syncing or archived already has a page
-                    // on the destination (#512).
-                    return destination.url ? (
-                      <Button variant="ghost" size="icon" className="h-8 w-8" asChild>
-                        <a
-                          href={destination.url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          title={t("viewOn", { platform: destination.label })}
-                        >
-                          <DestinationIcon provider={destination.provider} className="h-4 w-4" />
-                        </a>
-                      </Button>
-                    ) : (
-                      <Button variant="ghost" size="icon" className="h-8 w-8" disabled title={t("notMirroredYet")}>
-                        <DestinationIcon provider={destination.provider} className="h-4 w-4" />
-                      </Button>
-                    );
-                  })()}
-                  <Button variant="ghost" size="icon" className="h-8 w-8" asChild>
-                    <a
-                      href={repo.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      title={t("viewOn", { platform: repositorySourceInfo(repo).label })}
-                    >
-                      <SourceIcon provider={repositorySourceInfo(repo).provider} className="h-4 w-4" />
-                    </a>
-                  </Button>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </CardContent>
-    </Card>
+    <DashboardList title={t("repositoriesTitle")} href="/repositories">
+      {repositories.length === 0 ? (
+        <div className="flex flex-col items-center py-8 text-center">
+          <GitFork className="mb-4 h-10 w-10 text-muted-foreground" />
+          <h3 className="text-lg font-medium">{t("noReposTitle")}</h3>
+          <p className="mb-4 mt-1 text-sm text-muted-foreground">{t("noReposDescription")}</p>
+          <Button asChild>
+            <PageLink href="/config">{t("connectSource")}</PageLink>
+          </Button>
+        </div>
+      ) : (
+        <ul data-fit-rows>{repositories.map(row)}</ul>
+      )}
+    </DashboardList>
   );
 }
