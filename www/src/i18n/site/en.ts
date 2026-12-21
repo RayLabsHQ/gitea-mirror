@@ -102,12 +102,12 @@ const en = {
       repositories: {
         label: 'Repositories',
         short: 'Repos',
-        alt: 'The Repositories page: every repository with its owner, organization, last mirrored time and status, and a Sync button on each row',
+        alt: 'The Repositories page: every repository with its destination, status and last mirrored time, and a Sync button on each row',
       },
       organizations: {
         label: 'Organizations',
         short: 'Orgs',
-        alt: 'The Organizations page: one card per organization with its role, source, repository counts and mirror status',
+        alt: 'The Organizations page: every organization with its role, source, destination, repository counts and mirror status',
       },
       configuration: {
         label: 'Configuration',

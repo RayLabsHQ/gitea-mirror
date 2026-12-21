@@ -92,12 +92,12 @@ const es: SiteText = {
       repositories: {
         label: 'Repositorios',
         short: 'Repos',
-        alt: 'La página Repositorios: cada repositorio con su propietario, organización, hora de la última replicación y estado, y un botón Sincronizar en cada fila',
+        alt: 'La página Repositorios: cada repositorio con su destino, estado y hora de la última replicación, y un botón Sincronizar en cada fila',
       },
       organizations: {
         label: 'Organizaciones',
         short: 'Orgs',
-        alt: 'La página Organizaciones: una tarjeta por organización con su rol, origen, número de repositorios y estado de réplica',
+        alt: 'La página Organizaciones: cada organización con su rol, origen, destino, número de repositorios y estado de réplica',
       },
       configuration: {
         label: 'Configuración',

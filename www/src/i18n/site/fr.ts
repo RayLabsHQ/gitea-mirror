@@ -92,12 +92,12 @@ const fr: SiteText = {
       repositories: {
         label: 'Dépôts',
         short: 'Dépôts',
-        alt: 'La page Dépôts : chaque dépôt avec son propriétaire, son organisation, sa dernière mise en miroir et son statut, et un bouton Synchroniser sur chaque ligne',
+        alt: 'La page Dépôts : chaque dépôt avec sa destination, son statut et sa dernière mise en miroir, et un bouton Synchroniser sur chaque ligne',
       },
       organizations: {
         label: 'Organisations',
         short: 'Orgs',
-        alt: 'La page Organisations : une carte par organisation avec son rôle, sa source, le nombre de dépôts et l’état des miroirs',
+        alt: 'La page Organisations : chaque organisation avec son rôle, sa source, sa destination, le nombre de dépôts et l’état des miroirs',
       },
       configuration: {
         label: 'Configuration',
