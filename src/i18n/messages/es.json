@@ -1808,6 +1808,9 @@
       "repositoryWithId": "el repositorio {id}",
       "mirrorStarted": "Replicación iniciada para {name}",
       "mirrorStartFailed": "Error al iniciar la tarea de replicación",
+      "queueMovedFirst": "{count, plural, one {# repositorio movido al principio de la cola} other {# repositorios movidos al principio de la cola}}",
+      "queueMovedLast": "{count, plural, one {# repositorio movido al final de la cola} other {# repositorios movidos al final de la cola}}",
+      "queueAlreadyStarted": "{count, plural, one {# repositorio ya ha empezado} other {# repositorios ya han empezado}}",
       "mirrorStartedCount": "Replicación iniciada para {count, plural, one {# repositorio} other {# repositorios}}",
       "mirrorJobsFailed": "Error al iniciar las tareas de replicación",
       "noEligibleMirrorSelection": "No hay repositorios que replicar en la selección",
@@ -1873,6 +1876,7 @@
       "customOptions": "Opciones personalizadas",
       "usingDefaults": "Valores predeterminados",
       "sort": {
+        "queue": "Orden de la cola",
         "importedDesc": "Importados recientemente",
         "importedAsc": "Importados hace más tiempo",
         "updatedDesc": "Actualizados recientemente",
@@ -1909,6 +1913,9 @@
         "destination": "Destino"
       },
       "queueSummary": "{active} en curso, {queued} en cola",
+      "queuePosition": "Posición {position} en la cola",
+      "queueFirst": "Mover al principio de la cola",
+      "queueLast": "Mover al final de la cola",
       "queueShow": "Mostrar los repositorios en curso y en cola",
       "noMatches": "Ningún repositorio coincide con los filtros actuales",
       "noRepositories": "No se encontraron repositorios",

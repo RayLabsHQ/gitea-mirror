@@ -1808,6 +1808,9 @@
       "repositoryWithId": "repository {id}",
       "mirrorStarted": "Mirroring started for {name}",
       "mirrorStartFailed": "Error starting mirror job",
+      "queueMovedFirst": "{count, plural, one {Moved # repository to the front of the queue} other {Moved # repositories to the front of the queue}}",
+      "queueMovedLast": "{count, plural, one {Moved # repository to the end of the queue} other {Moved # repositories to the end of the queue}}",
+      "queueAlreadyStarted": "{count, plural, one {# repository has already started} other {# repositories have already started}}",
       "mirrorStartedCount": "Mirroring started for {count, plural, one {# repository} other {# repositories}}",
       "mirrorJobsFailed": "Error starting mirror jobs",
       "noEligibleMirrorSelection": "No eligible repositories to mirror in selection",
@@ -1873,6 +1876,7 @@
       "customOptions": "Custom options",
       "usingDefaults": "Using defaults",
       "sort": {
+        "queue": "Queue order",
         "importedDesc": "Recently Imported",
         "importedAsc": "Oldest Imported",
         "updatedDesc": "Recently Updated",
@@ -1909,6 +1913,9 @@
         "destination": "Destination"
       },
       "queueSummary": "{active} in progress, {queued} queued",
+      "queuePosition": "Position {position} in the queue",
+      "queueFirst": "Move to front of queue",
+      "queueLast": "Move to end of queue",
       "queueShow": "Show the repositories in progress and queued",
       "noMatches": "No repositories match the current filters",
       "noRepositories": "No repositories found",

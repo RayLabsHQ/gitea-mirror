@@ -296,3 +296,74 @@ describe("what a failed item writes to the log (#612)", () => {
     ]);
   });
 });
+
+describe("processWithRetry with a queue picker", () => {
+  test("a rate limit stops new starts and carries the results of the other slots", async () => {
+    const release = Promise.withResolvers<void>();
+    const starts: number[] = [];
+    const checkpoints: string[] = [];
+    let next = 0;
+    const work = processWithRetry([0, 1, 2, 3], async (id) => {
+      starts.push(id);
+      if (id === 1) throw Object.assign(new Error("Too many requests"), { status: 429 });
+      await release.promise;
+      return id;
+    }, {
+      concurrencyLimit: 2,
+      pickNext: () => next++,
+      jobId: "job",
+      getItemId: String,
+      onCheckpoint: async (_, id) => { checkpoints.push(id); },
+      onProgress: () => release.resolve(),
+    });
+    await expect(work).rejects.toMatchObject({ name: "RateLimitedBatchError", results: [0] });
+    expect(starts).toEqual([0, 1]);
+    expect(checkpoints).toEqual(["0"]);
+  });
+
+  test("a rejected worker waits for its peers before the pool rejects", async () => {
+    const progress = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    let finished = false;
+    let next = 0;
+    const work = processWithRetry([0, 1], async (id) => {
+      if (id === 1) {
+        await release.promise;
+        finished = true;
+      }
+      return id;
+    }, {
+      concurrencyLimit: 2,
+      pickNext: () => next++,
+      onProgress: (_, __, id) => {
+        if (id === 0) {
+          progress.resolve();
+          throw new Error("progress failed");
+        }
+      },
+    });
+    let settled = false;
+    const outcome = work.catch((error) => {
+      settled = true;
+      return error;
+    });
+    await progress.promise;
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(settled).toBe(false);
+    release.resolve();
+    expect(await outcome).toMatchObject({ message: "progress failed" });
+    expect(finished).toBe(true);
+  });
+
+  test("shutdown leaves waiting items for recovery", async () => {
+    let stopping = false;
+    let next = 0;
+    const work = processWithRetry([0, 1, 2], async () => { stopping = true; }, {
+      concurrencyLimit: 1,
+      pickNext: () => next++,
+      isShuttingDown: () => stopping,
+    });
+    await expect(work).rejects.toThrow("shutdown");
+    expect(next).toBe(1);
+  });
+});

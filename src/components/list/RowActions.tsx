@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { ChevronDown, LoaderCircle, MoreVertical, type LucideIcon } from "lucide-react";
 import { useTranslations } from "use-intl";
 import { Button } from "@/components/ui/button";
@@ -24,6 +24,7 @@ export function RowActions({
   menuDisabled,
   compact = false,
   emphasized = false,
+  onMenuOpenChange,
   children,
 }: {
   action: RowAction;
@@ -33,14 +34,19 @@ export function RowActions({
   menuDisabled: boolean;
   compact?: boolean;
   emphasized?: boolean;
+  /** Also called with false when the row goes away with its menu open. */
+  onMenuOpenChange?: (open: boolean) => void;
   /** The menu's items. */
   children: ReactNode;
 }) {
   const t = useTranslations("list");
+  const menuOpenChange = useRef(onMenuOpenChange);
+  menuOpenChange.current = onMenuOpenChange;
+  useEffect(() => () => menuOpenChange.current?.(false), []);
   const Icon = busy ? LoaderCircle : action.icon;
   const variant = emphasized ? "default" : "ghost";
   return (
-    <DropdownMenu>
+    <DropdownMenu onOpenChange={onMenuOpenChange}>
       {/* Fills the Actions column, so every row's buttons share their edges. */}
       <div className={compact ? "flex shrink-0" : "flex w-full"}>
         <Button

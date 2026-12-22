@@ -91,7 +91,19 @@ Fields with no value, such as `organization`, `lastMirrored` and `errorMessage`,
 
 `GET /api/repositories/{id}` returns one of them in the same shape as `{ "success": true, "repository": { ... } }`, or `404` when the id is not this account's. Use it to watch a single mirror without fetching the whole list.
 
-`GET /api/repositories/queue` lists the repositories waiting in a running mirror or sync, in the order they were queued: `{ "success": true, "queued": [{ "id": "...", "kind": "sync" }] }`, where `kind` is `mirror` or `sync`. A repository leaves the list when work on it starts, and the list is empty when nothing is running. The queue lives in memory, so it is empty after a restart until a run starts again.
+### Repository queue
+
+`GET /api/repositories/queue` lists the caller's waiting repositories, next first. The response looks like `{ "success": true, "queued": [{ "id": "repo-a", "kind": "sync" }] }`. Each entry has a `kind` of `mirror` or `sync` and leaves the queue when work starts.
+
+`POST /api/repositories/queue` moves waiting repositories to the front (`first`) or end (`last`) of the same queue.
+
+```json
+{ "ids": ["repo-a", "repo-b"], "position": "first" }
+```
+
+The response has the same shape as GET with the updated order and an extra `moved` count. Each distinct waiting id counts once. The group keeps its previous queue order even if the request lists the ids in a different order. The server ignores ids outside your queue, including work that already started. An empty list, an invalid id format or a position other than `first` or `last` returns `400`.
+
+Each run picks its own repositories in queue order. A move leaves running work alone. The queue is in memory and manual changes to the order are lost on restart.
 
 ### Add a repository
 

@@ -6,7 +6,7 @@ import { closeActivityRun, runOutcome, withActivityRun, withActivityTrigger } fr
 import type { ActivityTrigger } from "@/lib/activity-kinds";
 import type { ActivityKind } from "@/lib/activity-kinds";
 import { isRateLimitError } from "@/lib/rate-limit-gate";
-import { inQueuedBatch, leaveRepositoryQueue, queueRepositories } from "@/lib/repository-queue";
+import { createQueuePicker, inQueuedBatch, queueRepositories } from "@/lib/repository-queue";
 
 /**
  * Thrown by processWithRetry when a batch stopped because the source is rate
@@ -125,6 +125,47 @@ function describeError(error: unknown): string {
   return String(error);
 }
 
+/** A free slot takes one item and holds it through retries and checkpointing. */
+async function processPool<T, R>(
+  items: T[],
+  processItem: (item: T) => Promise<R>,
+  concurrencyLimit: number,
+  pickNext: () => number,
+  shouldStop: () => boolean,
+  onProgress?: (completed: number, total: number, result?: R) => void,
+): Promise<R[]> {
+  if (!Number.isInteger(concurrencyLimit) || concurrencyLimit < 1) {
+    throw new RangeError("Concurrency limit must be a positive integer");
+  }
+  const results: R[] = [];
+  let started = 0;
+  let completed = 0;
+  async function worker() {
+    while (started < items.length && !shouldStop()) {
+      const index = pickNext();
+      started++;
+      try {
+        results[index] = await processItem(items[index]);
+      } catch (error) {
+        // Exhausted retries are already reported. Let unexpected failures
+        // (such as a broken retry callback) reach the caller after draining.
+        if (!shouldStop() && !(error instanceof Error && reportedItemErrors.has(error))) throw error;
+      }
+      completed++;
+      onProgress?.(completed, items.length, results[index]);
+    }
+  }
+
+  // A picker or progress callback can throw. Drain every slot before the
+  // job is closed and its queue and heartbeat are cleaned up.
+  const workers = Array.from({ length: Math.min(concurrencyLimit, items.length) }, worker);
+  const failure = (await Promise.allSettled(workers)).find((result) => result.status === "rejected");
+  if (failure) throw failure.reason;
+  // Skip holes left by failed or unstarted items, retaining input order
+  // and successful results whose value was undefined.
+  return results.filter(() => true);
+}
+
 /**
  * Utility for processing items in parallel with automatic retry for failed operations
  *
@@ -142,6 +183,9 @@ export async function processWithRetry<T, R>(
     retryDelay?: number;
     onProgress?: (completed: number, total: number, result?: R) => void;
     onRetry?: (item: T, error: Error, attempt: number) => void;
+    /** Opt into a rolling pool, taking one original item index per call. */
+    pickNext?: () => number;
+    isShuttingDown?: () => boolean;
     jobId?: string; // Optional job ID for checkpointing
     getItemId?: (item: T) => string; // Function to get a unique ID for each item
     /**
@@ -161,6 +205,8 @@ export async function processWithRetry<T, R>(
     retryDelay = 1000,
     onProgress,
     onRetry,
+    pickNext,
+    isShuttingDown,
     jobId,
     getItemId,
     onCheckpoint,
@@ -182,17 +228,9 @@ export async function processWithRetry<T, R>(
     let lastError: Error | null = null;
 
     for (let attempt = 1; attempt <= maxRetries + 1; attempt++) {
+      if (isShuttingDown?.()) throw new Error("Processing interrupted by application shutdown");
+      if (pickNext && rateLimitError) throw rateLimitError;
       try {
-        // Check for shutdown before processing each item (only in production)
-        try {
-          const { isShuttingDown } = await import('@/lib/shutdown-manager');
-          if (isShuttingDown()) {
-            throw new Error('Processing interrupted by application shutdown');
-          }
-        } catch {
-          // Ignore import errors during testing
-        }
-
         const result = await processItem(item);
 
         // Record every completed item; publish progress on the interval.
@@ -258,13 +296,16 @@ export async function processWithRetry<T, R>(
     throw lastError || new Error('Unknown error occurred');
   };
 
-  const results = await processInParallel(
-    items,
-    processWithRetryLogic,
-    concurrencyLimit,
-    onProgress,
-    () => rateLimitError !== null
-  );
+  const results = pickNext
+    ? await processPool(
+        items, processWithRetryLogic, concurrencyLimit, pickNext,
+        () => rateLimitError !== null || !!isShuttingDown?.(), onProgress
+      )
+    : await processInParallel(items, processWithRetryLogic, concurrencyLimit, onProgress, () => rateLimitError !== null);
+
+  if (isShuttingDown?.() && results.length < items.length) {
+    throw new Error("Processing interrupted by application shutdown");
+  }
 
   if (rateLimitError) {
     throw new RateLimitedBatchError(rateLimitError, results, items.length - results.length);
@@ -301,6 +342,8 @@ export async function processWithResilience<T, R>(
      * created. An item another run finished after this is skipped (#781).
      */
     queuedAt?: Date;
+    /** False when the items are not repositories, so they take no place in the repository queue. */
+    showInQueue?: boolean;
   }
 ): Promise<R[]> {
   const {
@@ -312,6 +355,7 @@ export async function processWithResilience<T, R>(
     getItemName,
     resumeFromJobId,
     queuedAt = new Date(),
+    showInQueue = true,
     checkpointInterval = 10, // Increased from 5 to reduce event frequency
     ...otherOptions
   } = options;
@@ -400,13 +444,9 @@ export async function processWithResilience<T, R>(
   // Register the job with the shutdown manager
   registerActiveJob(jobId);
 
-  // What the batch has not started yet shows as queued (#733). The ids of
-  // an organization batch are queued too, and match no repository.
-  const leaveQueue = queueRepositories(
-    userId,
-    itemsToProcess.map(getItemId),
-    jobType === "sync" ? "sync" : "mirror"
-  );
+  // What the batch has not started yet shows as queued (#733).
+  const pendingIds = itemsToProcess.map(getItemId);
+  const leaveQueue = queueRepositories(userId, showInQueue ? pendingIds : [], jobType);
 
   // Heartbeat while items are processing. Checkpoints are only written when
   // an item completes, so a single long item would otherwise let the job
@@ -454,12 +494,13 @@ export async function processWithResilience<T, R>(
     const results = await processWithRetry(
       itemsToProcess,
       (item) => {
-        leaveRepositoryQueue(userId, getItemId(item));
         const work = () => withActivityRun(runId, () => inQueuedBatch(queuedAt, () => processItem(item)));
         return resumedTrigger ? withActivityTrigger(resumedTrigger, work) : work();
       },
       {
         ...otherOptions,
+        pickNext: createQueuePicker(userId, pendingIds),
+        isShuttingDown,
         jobId,
         getItemId,
         onCheckpoint,
@@ -481,9 +522,6 @@ export async function processWithResilience<T, R>(
       isCompleted: true,
     });
     await closeOuterRun();
-
-    // Unregister the job from shutdown manager
-    unregisterActiveJob(jobId);
 
     return results;
   } catch (error) {
@@ -526,12 +564,10 @@ export async function processWithResilience<T, R>(
       await closeOuterRun();
     }
 
-    // Unregister the job from shutdown manager
-    unregisterActiveJob(jobId);
-
     throw error;
   } finally {
     clearInterval(heartbeat);
     leaveQueue();
+    unregisterActiveJob(jobId);
   }
 }

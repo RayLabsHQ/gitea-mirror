@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 import type { FilterParams } from "@/types/filter";
 import { DestinationCombobox, OwnerCombobox } from "./RepositoryComboboxes";
 import { StatusFilter } from "./StatusFilter";
-import { DEFAULT_REPOSITORY_SORT, REPOSITORY_SORT_OPTIONS } from "./repository-sort";
+import { QUEUE_FILTER, repositorySort, REPOSITORY_SORT_OPTIONS } from "./repository-sort";
 
 interface RepositoryToolbarProps {
   filter: FilterParams;
@@ -63,7 +63,7 @@ export function RepositoryToolbar({ filter, setFilter, statusCounts, ownerOption
           destinationOrganization: "",
           owner: "",
           hasOverrides: "",
-          sort: filter.sort || DEFAULT_REPOSITORY_SORT,
+          sort: filter.sort,
         })
       }
       statusActive={statusActive}
@@ -99,11 +99,15 @@ export function RepositoryToolbar({ filter, setFilter, statusCounts, ownerOption
           <MirrorOptionsFilter value={filter.hasOverrides} onChange={(hasOverrides) => setFilter({ ...filter, hasOverrides })} />
           <div className="border-t pt-3">
             <FilterField label={t("sort")}>
-              <Select value={filter.sort || DEFAULT_REPOSITORY_SORT} onValueChange={(sort) => setFilter({ ...filter, sort })}>
+              <Select
+                value={repositorySort(filter)}
+                onValueChange={(sort) => setFilter({ ...filter, sort: sort === "queue-asc" ? undefined : sort })}
+              >
                 <SelectTrigger className="h-10 w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
+                  {filter.status === QUEUE_FILTER && <SelectItem value="queue-asc">{tFilter("sort.queue")}</SelectItem>}
                   {REPOSITORY_SORT_OPTIONS.map((option) => (
                     <SelectItem key={option.value} value={option.value}>
                       {tFilter(`sort.${option.labelKey}`)}
@@ -152,18 +156,25 @@ export interface BulkAction {
 }
 
 /** What can be done with the selection. It takes the place of the column names, so the rows stay where they are. */
-export function BulkActionBar({ count, actions, onClear, disabled }: { count: number; actions: BulkAction[]; onClear: () => void; disabled: boolean }) {
+export function BulkActionBar({ count, actions, onClear, disabled, compact }: {
+  count: number;
+  actions: BulkAction[];
+  onClear: () => void;
+  disabled: boolean;
+  compact: boolean;
+}) {
   const t = useTranslations("list");
   const tToolbar = useTranslations("repositories.toolbar");
   const tCommon = useTranslations("common");
-  const menu = actions.filter((action) => !action.primary);
+  // A mixed selection can otherwise push the menu off a phone screen.
+  const menu = compact ? actions : actions.filter((action) => !action.primary);
   return (
     <div className="flex min-w-0 flex-1 items-center gap-1.5 pr-2">
       <span className="mr-1.5 truncate text-sm font-medium" role="status">
         {tCommon("selected", { count })}
       </span>
       {actions
-        .filter((action) => action.primary)
+        .filter((action) => action.primary && !compact)
         .map((action) => (
           <Button key={action.key} variant="outline" size="sm" onClick={action.run} disabled={disabled}>
             {action.icon}

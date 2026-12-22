@@ -1808,6 +1808,9 @@
       "repositoryWithId": "o repositório {id}",
       "mirrorStarted": "Espelhamento iniciado para {name}",
       "mirrorStartFailed": "Erro ao iniciar a tarefa de espelhamento",
+      "queueMovedFirst": "{count, plural, one {# repositório movido para o início da fila} other {# repositórios movidos para o início da fila}}",
+      "queueMovedLast": "{count, plural, one {# repositório movido para o fim da fila} other {# repositórios movidos para o fim da fila}}",
+      "queueAlreadyStarted": "{count, plural, one {# repositório já começou} other {# repositórios já começaram}}",
       "mirrorStartedCount": "Espelhamento iniciado para {count, plural, one {# repositório} other {# repositórios}}",
       "mirrorJobsFailed": "Erro ao iniciar as tarefas de espelhamento",
       "noEligibleMirrorSelection": "Nenhum repositório para espelhar na seleção",
@@ -1873,6 +1876,7 @@
       "customOptions": "Opções personalizadas",
       "usingDefaults": "Usando os padrões",
       "sort": {
+        "queue": "Ordem da fila",
         "importedDesc": "Importados recentemente",
         "importedAsc": "Importados há mais tempo",
         "updatedDesc": "Atualizados recentemente",
@@ -1909,6 +1913,9 @@
         "destination": "Destino"
       },
       "queueSummary": "{active} em andamento, {queued} na fila",
+      "queuePosition": "Posição {position} na fila",
+      "queueFirst": "Mover para o início da fila",
+      "queueLast": "Mover para o fim da fila",
       "queueShow": "Mostrar os repositórios em andamento e na fila",
       "noMatches": "Nenhum repositório corresponde aos filtros atuais",
       "noRepositories": "Nenhum repositório encontrado",

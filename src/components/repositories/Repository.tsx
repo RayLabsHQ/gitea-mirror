@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslations } from "use-intl";
 import RepositoryTable from "./RepositoryTable";
 import type { BulkAction } from "./RepositoryToolbar";
-import { DEFAULT_REPOSITORY_SORT } from "./repository-sort";
+import { waitingPosition } from "./repository-sort";
 import type { MirrorJob, Repository } from "@/lib/db/schema";
 import { useAuth } from "@/hooks/useAuth";
 import {
@@ -13,7 +13,7 @@ import {
 import { apiRequest, showErrorToast } from "@/lib/utils";
 import { readPageCache, writePageCache } from "@/lib/page-cache";
 import { Button } from "@/components/ui/button";
-import { Ban, Check, FlipHorizontal, LoaderCircle, Plus, RefreshCw, RotateCcw, Tags, Trash2 } from "lucide-react";
+import { ArrowDownToLine, ArrowUpToLine, Ban, Check, FlipHorizontal, LoaderCircle, Plus, RefreshCw, RotateCcw, Tags, Trash2 } from "lucide-react";
 import type { MirrorRepoRequest, MirrorRepoResponse } from "@/types/mirror";
 import {
   Dialog,
@@ -39,7 +39,8 @@ import { getRepositorySource, normalizeSourceUrl } from "@/lib/source-providers/
 import { compareNames } from "@/lib/utils/compare-names";
 import { exceedsStarredSizeLimit } from "@/lib/utils/starred-size-limit";
 
-const NO_QUEUE: ReadonlySet<string> = new Set();
+type QueueResponse = { success: boolean; queued: Array<{ id: string }> };
+type QueuePositions = ReadonlyMap<string, number>;
 /** How often the queue is read while repositories wait or run (#733). */
 const QUEUE_POLL_MS = 3000;
 /** How long after starting a batch the queue is read even before anything shows as running. */
@@ -53,6 +54,7 @@ type RepositoriesPageCache = {
 
 export default function Repository() {
   const t = useTranslations("repositories.page");
+  const tTable = useTranslations("repositories.table");
   const tToolbar = useTranslations("repositories.toolbar");
   const tCommon = useTranslations("common");
   const { user } = useAuth();
@@ -61,7 +63,8 @@ export default function Repository() {
   const [repositories, setRepositories] = useState<Repository[]>(cached?.repositories ?? []);
   // Repositories waiting in a batch (#733), and until when to ask for them
   // after starting one: the batch fills the queue just after answering.
-  const [queuedIds, setQueuedIds] = useState<ReadonlySet<string>>(NO_QUEUE);
+  const [queuePositions, setQueuePositions] = useState<QueuePositions>(() => new Map());
+  const queueVersion = useRef(0);
   const [queueWatchUntil, setQueueWatchUntil] = useState(0);
   // Organization name -> its destination override, from the list response.
   // Kept beside the rows rather than on them: the action endpoints return the
@@ -94,7 +97,6 @@ export default function Repository() {
     organization: "",
     destinationOrganization: "",
     owner: "",
-    sort: DEFAULT_REPOSITORY_SORT,
   });
   const [isDialogOpen, setIsDialogOpen] = useState<boolean>(false);
   const [selectedRepoIds, setSelectedRepoIds] = useState<Set<string>>(new Set());
@@ -140,29 +142,59 @@ export default function Repository() {
   }, []);
 
   const isPageInFocus = usePageInFocus();
-  const fetchQueue = useCallback(async () => {
-    try {
-      const response = await apiRequest<{ success: boolean; queued?: Array<{ id: string }> }>(
-        "/repositories/queue",
-        { method: "GET" }
-      );
-      if (!response.success) return;
-      const next = new Set((response.queued ?? []).map((entry) => entry.id));
-      // The same set keeps its identity, so the table does not re-render.
-      setQueuedIds((prev) =>
-        prev.size === next.size && [...next].every((id) => prev.has(id)) ? prev : next.size ? next : NO_QUEUE
-      );
-    } catch {
-      // The queue is a hint; the rows still show syncing and synced.
-    }
+  const applyQueue = useCallback(({ queued }: QueueResponse) => {
+    // Keep the same map for an unchanged poll, but notice moves even
+    // when exactly the same repositories are still waiting.
+    setQueuePositions((prev) =>
+      prev.size === queued.length && queued.every(({ id }, i) => prev.get(id) === i + 1)
+        ? prev
+        : new Map(queued.map(({ id }, i) => [id, i + 1]))
+    );
   }, []);
+
+  const fetchQueue = useCallback(async () => {
+    const version = queueVersion.current;
+    try {
+      const response = await apiRequest<QueueResponse>("/repositories/queue", { method: "GET" });
+      if (response.success && version === queueVersion.current) applyQueue(response);
+    } catch {
+      // The rows still show syncing and synced if a poll fails.
+    }
+  }, [applyQueue]);
+
+  const moveQueue = async (ids: string[], position: "first" | "last") => {
+    const version = ++queueVersion.current;
+    try {
+      const response = await apiRequest<QueueResponse & { moved: number }>("/repositories/queue", {
+        method: "POST", data: { ids, position },
+      });
+      if (version === queueVersion.current) {
+        // Discard any poll that began before this move finished.
+        queueVersion.current++;
+        applyQueue(response);
+      }
+      // Work on some of them can start between the click and the answer.
+      const started = ids.length - response.moved;
+      const alreadyStarted = started > 0 ? t("queueAlreadyStarted", { count: started }) : undefined;
+      if (response.moved > 0) {
+        toast.success(t(position === "first" ? "queueMovedFirst" : "queueMovedLast", { count: response.moved }), {
+          description: alreadyStarted,
+        });
+      } else if (alreadyStarted) {
+        toast.info(alreadyStarted);
+      }
+    } catch (error) {
+      showErrorToast(error, toast);
+      void fetchQueue();
+    }
+  };
 
   const watchQueue = () => setQueueWatchUntil(Date.now() + QUEUE_WATCH_MS);
 
   // Read while anything waits or runs, and for a while after starting a
   // batch; a scheduled run shows up as rows turning syncing over SSE.
   const queueBusy =
-    queuedIds.size > 0 || repositories.some((repo) => repo.status === "syncing" || repo.status === "mirroring");
+    queuePositions.size > 0 || repositories.some((repo) => repo.status === "syncing" || repo.status === "mirroring");
   const queueBusyRef = useRef(queueBusy);
   queueBusyRef.current = queueBusy;
   useEffect(() => {
@@ -309,7 +341,7 @@ export default function Repository() {
   // starred size limit (#637).
   const isNewRepository = (repo: Repository) =>
     repo.status === "imported" &&
-    !queuedIds.has(repo.id ?? "") &&
+    !queuePositions.has(repo.id ?? "") &&
     !(
       repo.isStarred &&
       repo.owner.toLowerCase() !== sourceOwnerOf(repo) &&
@@ -1046,6 +1078,9 @@ export default function Repository() {
   const selectedRepos = repositories.filter((repo) => repo.id && selectedRepoIds.has(repo.id));
   const countOf = (...statuses: string[]) => selectedRepos.filter((repo) => statuses.includes(repo.status)).length;
   const ignored = countOf("ignored");
+  const selectedQueued = selectedRepos.flatMap((repo) =>
+    repo.id && waitingPosition(repo, queuePositions) !== undefined ? [repo.id] : []
+  );
   const bulkActions: BulkAction[] = [
     { key: "mirror", count: countOf("imported", "failed", "pending-approval"), icon: <FlipHorizontal className="h-4 w-4" />, run: handleBulkMirror, primary: true },
     { key: "sync", count: countOf("mirrored", "synced", "archived"), icon: <RefreshCw className="h-4 w-4" />, run: handleBulkSync, primary: true },
@@ -1057,6 +1092,13 @@ export default function Repository() {
   ]
     .filter((action) => action.count > 0)
     .map(({ count, ...action }) => ({ ...action, label: t(`bulk.${action.key as "mirror"}`, { count }) }));
+
+  if (selectedQueued.length) {
+    bulkActions.unshift(
+      { key: "first", label: tTable("queueFirst"), icon: <ArrowUpToLine className="h-4 w-4" />, run: () => moveQueue(selectedQueued, "first") },
+      { key: "last", label: tTable("queueLast"), icon: <ArrowDownToLine className="h-4 w-4" />, run: () => moveQueue(selectedQueued, "last") },
+    );
+  }
 
   return (
     <div className="flex h-full min-h-0 flex-col">
@@ -1110,7 +1152,8 @@ export default function Repository() {
           onDelete={handleRequestDeleteRepository}
           onApproveSync={handleApproveSyncAction}
           onDismissSync={handleDismissSyncAction}
-          queuedIds={queuedIds}
+          queuePositions={queuePositions}
+          onMoveQueue={moveQueue}
         />
       )}
 

@@ -159,6 +159,19 @@ describe.skipIf(!isolated)("repositories in more than one run (#781)", () => {
     expect(queuedDuring[0]).toContain(waiting);
   });
 
+  test("recovery picks the queued ids ahead of database order and skips completed ids", async () => {
+    const names = ["a", "b", "c", "d", "done"];
+    await db.insert(schema.repositories).values(names.map(name => repoRow(name)));
+    await insertInterruptedJob("job-a", ["repo-d", "repo-done", "repo-c", "repo-b", "repo-a"], ["repo-done"]);
+
+    await initializeRecovery({ skipIfRecentAttempt: false });
+
+    // Recovery starts three syncs together. Only a should still be waiting.
+    expect(queuedDuring[0]).toEqual(["repo-a"]);
+    expect(synced.at(-1)).toBe("acme/a");
+    expect([...synced].sort()).toEqual(["acme/a", "acme/b", "acme/c", "acme/d"]);
+  });
+
   test("a repository synced after the job asked for it is not synced again", async () => {
     await db
       .insert(schema.repositories)

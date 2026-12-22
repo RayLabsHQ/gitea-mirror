@@ -1808,6 +1808,9 @@
       "repositoryWithId": "le dépôt {id}",
       "mirrorStarted": "Mise en miroir lancée pour {name}",
       "mirrorStartFailed": "Erreur au lancement de la tâche de mise en miroir",
+      "queueMovedFirst": "{count, plural, one {# dépôt placé en début de file} other {# dépôts placés en début de file}}",
+      "queueMovedLast": "{count, plural, one {# dépôt placé en fin de file} other {# dépôts placés en fin de file}}",
+      "queueAlreadyStarted": "{count, plural, one {# dépôt a déjà commencé} other {# dépôts ont déjà commencé}}",
       "mirrorStartedCount": "Mise en miroir lancée pour {count, plural, one {# dépôt} other {# dépôts}}",
       "mirrorJobsFailed": "Erreur au lancement des tâches de mise en miroir",
       "noEligibleMirrorSelection": "Aucun dépôt à mettre en miroir dans la sélection",
@@ -1873,6 +1876,7 @@
       "customOptions": "Options personnalisées",
       "usingDefaults": "Valeurs par défaut",
       "sort": {
+        "queue": "Ordre de la file",
         "importedDesc": "Importés récemment",
         "importedAsc": "Importés il y a longtemps",
         "updatedDesc": "Mis à jour récemment",
@@ -1909,6 +1913,9 @@
         "destination": "Destination"
       },
       "queueSummary": "{active} en cours, {queued} en file d’attente",
+      "queuePosition": "Position {position} dans la file",
+      "queueFirst": "Placer en début de file",
+      "queueLast": "Placer en fin de file",
       "queueShow": "Afficher les dépôts en cours et en file d’attente",
       "noMatches": "Aucun dépôt ne correspond aux filtres actuels",
       "noRepositories": "Aucun dépôt trouvé",

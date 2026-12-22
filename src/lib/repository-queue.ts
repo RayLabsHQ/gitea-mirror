@@ -1,8 +1,8 @@
 /**
  * Repositories waiting in a batch (#733). A Sync, Mirror or Retry of many
  * repositories, a scheduled run and recovery each work through their list
- * a few at a time; the ones not started yet are queued here, so the
- * Repositories page can say which are next and how many are left.
+ * a few at a time. Each takes its next item in the order shown on the
+ * Repositories page, including any moves made since the run started.
  *
  * Kept in memory: a batch only lives in this process, and recovery queues
  * what a restart left again when it resumes the batch. A repository leaves
@@ -23,12 +23,15 @@ export type QueueKind = "mirror" | "sync";
 interface QueueEntry {
   kind: QueueKind;
   /** The batches waiting to work on this repository. */
-  batches: Set<number>;
+  batches: Set<symbol>;
 }
 
-/** Per user, in the order the repositories were queued. */
-const queues = new Map<string, Map<string, QueueEntry>>();
-let lastBatch = 0;
+// Like the batch context below, the scheduler and API must see the same
+// queue even when bundled into separate copies of this module.
+const QUEUES_KEY = Symbol.for("gitea-mirror.repository-queues");
+type Queues = Map<string, Map<string, QueueEntry>>;
+const holder = globalThis as typeof globalThis & { [QUEUES_KEY]?: Queues };
+const queues: Queues = (holder[QUEUES_KEY] ??= new Map());
 
 /**
  * Queues `ids` for one batch. Returns the function that ends the batch,
@@ -36,7 +39,7 @@ let lastBatch = 0;
  */
 export function queueRepositories(userId: string | null | undefined, ids: readonly string[], kind: QueueKind): () => void {
   if (!userId || ids.length === 0) return () => {};
-  const batch = ++lastBatch;
+  const batch = Symbol();
   let queue = queues.get(userId);
   if (!queue) {
     queue = new Map();
@@ -66,6 +69,56 @@ export function leaveRepositoryQueue(userId: string | null | undefined, id: stri
   const queue = queues.get(userId);
   if (!queue?.delete(id)) return;
   if (queue.size === 0) queues.delete(userId);
+}
+
+/** Move the waiting ids as a group, in queue order, keeping every batch's claim. */
+export function moveInQueue(userId: string, ids: readonly string[], position: "first" | "last"): number {
+  const queue = queues.get(userId);
+  if (!queue || !ids.length) return 0;
+  const selected = new Set(ids);
+  const moved = new Map<string, QueueEntry>();
+  const rest = new Map<string, QueueEntry>();
+  for (const [id, entry] of queue) {
+    (selected.has(id) ? moved : rest).set(id, entry);
+  }
+  if (moved.size) {
+    queues.set(userId, new Map(position === "first" ? [...moved, ...rest] : [...rest, ...moved]));
+  }
+  return moved.size;
+}
+
+/**
+ * Take one original index per call, once for each item of this batch.
+ * Another run can remove an id from the shared queue. Keep it locally
+ * until the dispatcher can check whether that run finished it (#781).
+ */
+export function createQueuePicker(userId: string, ids: readonly string[]): () => number {
+  const pending = new Map<string, number[]>();
+  ids.forEach((id, index) => {
+    const indexes = pending.get(id);
+    if (indexes) indexes.push(index);
+    else pending.set(id, [index]);
+  });
+
+  return () => {
+    const queue = queues.get(userId);
+    let next: string | undefined;
+    if (queue) {
+      for (const id of queue.keys()) {
+        if (pending.has(id)) {
+          next = id;
+          break;
+        }
+      }
+    }
+    next ??= pending.keys().next().value;
+    if (next === undefined) throw new Error("No items left in this batch");
+    const indexes = pending.get(next)!;
+    const index = indexes.shift()!;
+    if (!indexes.length) pending.delete(next);
+    leaveRepositoryQueue(userId, next);
+    return index;
+  };
 }
 
 /** The user's waiting repositories, next first. */

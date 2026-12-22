@@ -17,7 +17,7 @@ import {
   type SortingState,
 } from "@tanstack/react-table";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { Container, FlipHorizontal, GitFork, History, Lock, RefreshCw, RotateCcw, Star, Ban, Check, SlidersHorizontal, Trash2, X } from "lucide-react";
+import { ArrowDownToLine, ArrowUpToLine, Container, FlipHorizontal, GitFork, History, Lock, RefreshCw, RotateCcw, Star, Ban, Check, SlidersHorizontal, Trash2, X } from "lucide-react";
 import type { MirrorOverrides, Repository } from "@/lib/db/schema";
 import { cn, formatLastSyncTime } from "@/lib/utils";
 import { repositoryDestinationLink } from "@/lib/gitea-url";
@@ -41,6 +41,7 @@ import { PhoneRowDetails } from "@/components/list/PhoneRowDetails";
 import { RowActions, linkIconClass } from "@/components/list/RowActions";
 import { SortHeader } from "@/components/list/SortHeader";
 import { actionsColumnWidth, statusColumnWidth } from "@/components/list/column-widths";
+import { QUEUE_FILTER, repositorySort, waitingPosition } from "./repository-sort";
 import { BulkActionBar, QueueButton, RepositoryToolbar, type BulkAction } from "./RepositoryToolbar";
 import {
   QUEUED_STATUS,
@@ -86,6 +87,7 @@ import {
  * `<field>-asc` or `<field>-desc` (#773).
  */
 const SORT_FIELDS = {
+  queue: { column: "queuePosition", descFirst: false },
   imported: { column: "importedAt", descFirst: true },
   updated: { column: "updatedAt", descFirst: true },
   mirrored: { column: "lastMirrored", descFirst: true },
@@ -165,12 +167,9 @@ interface RepositoryTableProps {
   onApproveSync?: ({ repoId }: { repoId: string }) => Promise<void>;
   onDismissSync?: ({ repoId }: { repoId: string }) => Promise<void>;
   /** Repositories waiting in a batch, shown as queued (#733). */
-  queuedIds?: ReadonlySet<string>;
+  queuePositions: ReadonlyMap<string, number>;
+  onMoveQueue: (ids: string[], position: "first" | "last") => Promise<void>;
 }
-
-const NO_QUEUE: ReadonlySet<string> = new Set();
-/** The status filter that lists the running batches' repositories. */
-const QUEUE_FILTER = `mirroring,syncing,${QUEUED_STATUS}`;
 
 function getTimestamp(value: Date | string | null | undefined): number {
   if (!value) return 0;
@@ -213,7 +212,8 @@ export default function RepositoryTable({
   onDelete,
   onApproveSync,
   onDismissSync,
-  queuedIds = NO_QUEUE,
+  queuePositions,
+  onMoveQueue,
 }: RepositoryTableProps) {
   const t = useTranslations("repositories.table");
   const tActions = useTranslations("repositories.actions");
@@ -455,7 +455,8 @@ export default function RepositoryTable({
     filter.hasOverrides,
   ]);
 
-  const sorting = useMemo(() => getTableSorting(filter.sort), [filter.sort]);
+  const sortOrder = repositorySort(filter);
+  const sorting = useMemo(() => getTableSorting(sortOrder), [sortOrder]);
 
   const columns = useMemo<ColumnDef<typeof features, Repository>[]>(
     () => [
@@ -489,9 +490,15 @@ export default function RepositoryTable({
         sortFn: sortText,
       },
       {
+        id: "queuePosition",
+        // Running rows come before position 1.
+        accessorFn: (row) => waitingPosition(row, queuePositions) ?? 0,
+        sortFn: (a, b, columnId) => a.getValue<number>(columnId) - b.getValue<number>(columnId),
+      },
+      {
         id: "status",
         // "queued" while the row waits in a batch (#733).
-        accessorFn: (row) => displayStatus(row.status, Boolean(row.id && queuedIds.has(row.id))),
+        accessorFn: (row) => displayStatus(row.status, Boolean(row.id && queuePositions.has(row.id))),
         // Any of the picked statuses (#580).
         filterFn: (row, columnId, value: string[]) => matchesStatusFilter(row.getValue<string>(columnId), value),
         sortFn: (a, b, columnId) =>
@@ -528,14 +535,17 @@ export default function RepositoryTable({
         enableColumnFilter: false,
       },
     ],
-    [destinationOwners, queuedIds]
+    [destinationOwners, queuePositions]
   );
 
   const search = useMemo(() => fuzzySearch(repositories, filter.searchTerm, (repo) => repo.fullName), [repositories, filter.searchTerm]);
 
+  // TanStack caches accessor values by data identity. A poll can change
+  // both the status filter and the order without changing any repository.
+  const tableRows = useMemo(() => search.rows.slice(), [search.rows, queuePositions]);
   const table = useTable({
     features,
-    data: search.rows,
+    data: tableRows,
     columns,
     state: {
       columnFilters,
@@ -546,18 +556,30 @@ export default function RepositoryTable({
   // The row model only changes with the data, filters or sort, so the list
   // keeps its identity across other renders.
   const rowModel = table.getRowModel();
-  const visibleRepositories = useMemo(
+  const sortedRepositories = useMemo(
     () => rowModel.rows.map((row) => row.original),
     [rowModel]
   );
+  // The queue moves every few seconds. While a row's menu is open the rows
+  // stay where they are, so nothing slides away under the pointer.
+  const [heldRows, setHeldRows] = useState<{ menuOf: string; ids: string[] } | null>(null);
+  const visibleRepositories = useMemo(() => {
+    if (!heldRows) return sortedRepositories;
+    const byId = new Map(repositories.map((repo) => [repo.id ?? "", repo]));
+    return heldRows.ids.flatMap((id) => byId.get(id) ?? []);
+  }, [heldRows, sortedRepositories, repositories]);
+  const holdRows = (repoId: string, open: boolean) =>
+    setHeldRows((held) =>
+      open ? { menuOf: repoId, ids: visibleRepositories.map((repo) => repo.id ?? "") } : held?.menuOf === repoId ? null : held
+    );
 
   // Repositories per status, for the status filter's list.
   const statusCounts = useMemo(
     () =>
       countStatuses(
-        repositories.map((repo) => ({ status: displayStatus(repo.status, Boolean(repo.id && queuedIds.has(repo.id))) }))
+        repositories.map((repo) => ({ status: displayStatus(repo.status, Boolean(repo.id && queuePositions.has(repo.id))) }))
       ),
-    [repositories, queuedIds]
+    [repositories, queuePositions]
   );
 
   const inProgressCount = (statusCounts.mirroring ?? 0) + (statusCounts.syncing ?? 0);
@@ -650,13 +672,16 @@ export default function RepositoryTable({
     onDelete,
     onApproveSync,
     onDismissSync,
+    onMoveQueue,
+    queueSize: queuePositions.size,
+    onMenuOpenChange: holdRows,
   };
 
   // A row on a phone. A render function rather than a component declared in
   // here, which React would remount on every render.
   const renderPhoneRow = (repo: Repository, index: number) => {
-    const queued = Boolean(repo.id && queuedIds.has(repo.id));
-    const shownStatus = displayStatus(repo.status, queued);
+    const position = queuePositions.get(repo.id ?? "");
+    const shownStatus = displayStatus(repo.status, position !== undefined);
     return (
       <div className="flex items-start gap-3 border-b py-3 pl-3 pr-1">
         <div
@@ -688,12 +713,12 @@ export default function RepositoryTable({
               repo={repo}
               compact
               isLoading={repo.id ? loadingRepoIds.has(repo.id) : false}
-              queued={queued}
+              position={shownStatus === QUEUED_STATUS ? position : undefined}
               context={rowContext}
             />
           </div>
           <PhoneRowDetails
-            status={<RepositoryStatus repo={repo} shownStatus={shownStatus} />}
+            status={<RepositoryStatus repo={repo} shownStatus={shownStatus} position={position} />}
             time={formatLastSyncTime(repo.lastMirrored ?? null)}
           >
             <DestinationIcon provider={destination.provider} className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
@@ -714,7 +739,7 @@ export default function RepositoryTable({
 
   // Clicking a header sorts by it, and clicking it again reverses the
   // order. The Sort menu shows the same choice (#773).
-  const currentSort = parseSort(filter.sort);
+  const currentSort = parseSort(sortOrder);
   const handleSort = (field: SortField) => {
     const desc = currentSort.field === field ? !currentSort.desc : SORT_FIELDS[field].descFirst;
     setFilter({ ...filter, sort: `${field}-${desc ? "desc" : "asc"}` });
@@ -786,6 +811,7 @@ export default function RepositoryTable({
     <BulkActionBar
       count={selectedRepoIds.size}
       actions={bulkActions}
+      compact={!isDesktop && bulkActions.filter((action) => action.primary).length > 1}
       onClear={() => onSelectionChange(new Set())}
       disabled={loadingRepoIds.size > 0}
     />
@@ -862,7 +888,7 @@ export default function RepositoryTable({
             repositories={visibleRepositories}
             selectedRepoIds={selectedRepoIds}
             loadingRepoIds={loadingRepoIds}
-            queuedIds={queuedIds}
+            queuePositions={queuePositions}
             organizationDestinations={organizationDestinations}
             destinationOwners={destinationOwners}
             context={rowContext}
@@ -921,9 +947,11 @@ type RepositoryRowContext = {
   onEditMirrorOptions: (repository: Repository) => void;
   /** Opens a repository's snapshots, when it can have any. */
   onOpenSnapshots: (repository: Repository) => (() => void) | undefined;
+  queueSize: number;
+  onMenuOpenChange: (repoId: string, open: boolean) => void;
 } & Pick<
   RepositoryTableProps,
-  "onMirror" | "onSync" | "onRetry" | "onSkip" | "onDelete" | "onApproveSync" | "onDismissSync"
+  "onMoveQueue" | "onMirror" | "onSync" | "onRetry" | "onSkip" | "onDelete" | "onApproveSync" | "onDismissSync"
 >;
 
 /**
@@ -935,7 +963,7 @@ function RepositoryTableRows({
   repositories,
   selectedRepoIds,
   loadingRepoIds,
-  queuedIds,
+  queuePositions,
   organizationDestinations,
   destinationOwners,
   context,
@@ -943,7 +971,7 @@ function RepositoryTableRows({
   repositories: Repository[];
   selectedRepoIds: Set<string>;
   loadingRepoIds: Set<string>;
-  queuedIds: ReadonlySet<string>;
+  queuePositions: ReadonlyMap<string, number>;
   organizationDestinations?: Record<string, string>;
   destinationOwners?: Record<string, string>;
   context: RepositoryRowContext;
@@ -983,7 +1011,7 @@ function RepositoryTableRows({
               measureRef={virtualizer.measureElement}
               selected={repo.id ? selectedRepoIds.has(repo.id) : false}
               loading={loadingRepoIds.has(repo.id ?? "")}
-              queued={Boolean(repo.id && queuedIds.has(repo.id))}
+              position={queuePositions.get(repo.id ?? "")}
               organizationDestination={
                 repo.organization ? organizationDestinations?.[repo.organization] : undefined
               }
@@ -1004,7 +1032,7 @@ const RepositoryTableRow = memo(function RepositoryTableRow({
   measureRef,
   selected,
   loading,
-  queued,
+  position,
   organizationDestination,
   resolvedDestination,
   context,
@@ -1015,14 +1043,14 @@ const RepositoryTableRow = memo(function RepositoryTableRow({
   measureRef: (element: HTMLDivElement | null) => void;
   selected: boolean;
   loading: boolean;
-  /** Waiting in a batch (#733): shown as queued, with its action held. */
-  queued: boolean;
+  /** Its place in the queue while it waits in a batch (#733): shown as queued, with its action held. */
+  position?: number;
   organizationDestination?: string;
   resolvedDestination?: string;
   context: RepositoryRowContext;
 }) {
   const t = useTranslations("repositories.table");
-  const shownStatus = displayStatus(repo.status, queued);
+  const shownStatus = displayStatus(repo.status, position !== undefined);
   const link = context.getDestinationLink(repo);
   const linkTitle = destinationLinkTitle(t, context, repo, link);
   return (
@@ -1097,13 +1125,13 @@ const RepositoryTableRow = memo(function RepositoryTableRow({
         </div>
 
         <div className="flex flex-[1] items-center px-3 min-w-[var(--status-column)]!">
-          <RepositoryStatus repo={repo} shownStatus={shownStatus} />
+          <RepositoryStatus repo={repo} shownStatus={shownStatus} position={position} />
         </div>
 
         <p className="line-clamp-2 flex-[1.2] px-3 text-sm leading-tight">{formatLastSyncTime(repo.lastMirrored ?? null)}</p>
 
         <div className="flex-none w-[var(--actions-column)] px-3">
-          <RepoActions repo={repo} isLoading={loading} queued={queued} context={context} />
+          <RepoActions repo={repo} isLoading={loading} position={shownStatus === QUEUED_STATUS ? position : undefined} context={context} />
         </div>
       </div>
   );
@@ -1138,8 +1166,25 @@ function RepositoryMarks({ repo }: { repo: Repository }) {
 }
 
 /** The status badge; a failed one tells why. */
-function RepositoryStatus({ repo, shownStatus }: { repo: Repository; shownStatus: string }) {
+function RepositoryStatus({ repo, shownStatus, position }: { repo: Repository; shownStatus: string; position?: number }) {
+  const t = useTranslations("repositories.table");
   const statusLabel = useStatusLabel();
+  if (shownStatus === QUEUED_STATUS && position !== undefined) {
+    const label = t("queuePosition", { position });
+    return (
+      <TooltipProvider>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Badge variant="secondary" tabIndex={0} className={cn(statusBadgeClass(shownStatus), "flex-wrap")}>
+              {statusLabel(shownStatus)}
+              <span className="tabular-nums text-muted-foreground" aria-label={label}>{position}</span>
+            </Badge>
+          </TooltipTrigger>
+          <TooltipContent>{label}</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
+    );
+  }
   if (shownStatus !== "failed" || !repo.errorMessage) {
     return (
       <Badge className={cn(statusBadgeClass(shownStatus), "whitespace-normal text-center leading-tight")} variant="secondary">
@@ -1228,14 +1273,14 @@ function destinationLinkTitle(
 function RepoActions({
   repo,
   isLoading,
-  queued,
+  position,
   compact = false,
   context,
 }: {
   repo: Repository;
   isLoading: boolean;
-  /** Waiting in a batch (#733): its Mirror, Sync or Retry would only queue it twice. */
-  queued: boolean;
+  /** Set while it waits in a batch (#733): its Mirror, Sync or Retry would only queue it twice. */
+  position?: number;
   compact?: boolean;
   context: RepositoryRowContext;
 }) {
@@ -1244,6 +1289,10 @@ function RepoActions({
   const tActions = useTranslations("repositories.actions");
   const tCommon = useTranslations("common");
   const repoId = repo.id ?? "";
+  const queued = position !== undefined;
+  // Work on it can start while its menu is open. The moves then stay, turned
+  // off, so the items below them do not slide up under the pointer.
+  const [openedQueued, setOpenedQueued] = useState(false);
   const ignored = repo.status === "ignored";
   const pending = repo.status === "pending-approval";
 
@@ -1277,6 +1326,10 @@ function RepoActions({
       menuDisabled={isLoading}
       compact={compact}
       emphasized={pending}
+      onMenuOpenChange={(open) => {
+        setOpenedQueued(open && queued);
+        context.onMenuOpenChange(repoId, open);
+      }}
     >
         {link && (
           <>
@@ -1294,6 +1347,19 @@ function RepoActions({
                 </a>
               </DropdownMenuItem>
             )}
+            <DropdownMenuSeparator />
+          </>
+        )}
+        {(queued || openedQueued) && (
+          <>
+            <DropdownMenuItem disabled={!queued || position === 1} onClick={() => void context.onMoveQueue([repoId], "first")}>
+              <ArrowUpToLine className="h-4 w-4 mr-2" />
+              {t("queueFirst")}
+            </DropdownMenuItem>
+            <DropdownMenuItem disabled={!queued || position === context.queueSize} onClick={() => void context.onMoveQueue([repoId], "last")}>
+              <ArrowDownToLine className="h-4 w-4 mr-2" />
+              {t("queueLast")}
+            </DropdownMenuItem>
             <DropdownMenuSeparator />
           </>
         )}
