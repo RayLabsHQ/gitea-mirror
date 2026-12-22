@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  assessMirrorPull,
   assessMirrorSyncRequest,
   formatWaitedTime,
   MIRROR_SYNC_STALL_THRESHOLD_MS,
@@ -98,5 +99,41 @@ describe("formatWaitedTime", () => {
     expect(formatWaitedTime(HOUR)).toBe("1 hour");
     expect(formatWaitedTime(47 * HOUR + 59 * 60_000)).toBe("47 hours");
     expect(formatWaitedTime(7 * 24 * HOUR)).toBe("7 days");
+  });
+});
+
+describe("assessMirrorPull", () => {
+  const worked = "2026-12-22T16:07:12Z";
+  const ran = "2026-12-22T16:07:21Z";
+  const never = "1970-01-01T00:00:00Z";
+  const previous = { requestedAt: worked, mirrorUpdatedBefore: worked, reportsLastSync: true as const };
+  const repo = (mirror_updated: string, mirror_last_sync_at?: string) => ({ mirror_updated, mirror_last_sync_at });
+
+  test("reports a failed pull once and clears it when a pull works", () => {
+    const { failed, reported } = assessMirrorPull({ repo: repo(ran, worked) });
+    expect(failed).toEqual({ lastSuccess: worked });
+    expect(assessMirrorPull({ reported, repo: repo(ran, worked) })).toEqual({ reported });
+    expect(assessMirrorPull({ reported, repo: repo(ran, ran) })).toEqual({});
+  });
+
+  test("reports again when a pull worked in between, unseen", () => {
+    const { reported } = assessMirrorPull({ repo: repo(ran, worked) });
+    expect(assessMirrorPull({ reported, repo: repo("2026-12-22T18:00:00Z", ran) }).failed).toEqual({ lastSuccess: ran });
+  });
+
+  test("before the first pull that works, only a pull that ran can fail", () => {
+    expect(assessMirrorPull({ repo: repo(worked, never) })).toEqual({});
+    expect(assessMirrorPull({ previous, repo: repo(worked, never) })).toEqual({});
+    const { failed, reported } = assessMirrorPull({ previous, repo: repo(ran, never) });
+    expect(failed).toEqual({ lastSuccess: null });
+    expect(assessMirrorPull({ reported, previous, repo: repo(ran, never) })).toEqual({ reported });
+  });
+
+  test("does not blame a pull asked for before Gitea was updated to 1.27", () => {
+    expect(assessMirrorPull({ previous: { ...previous, reportsLastSync: undefined }, repo: repo(ran, never) })).toEqual({});
+  });
+
+  test("knows nothing without the field (Forgejo, older Gitea)", () => {
+    expect(assessMirrorPull({ previous, repo: repo(ran) })).toEqual({});
   });
 });

@@ -1993,6 +1993,33 @@ describe("Enhanced Gitea Operations", () => {
         expect(warningJobs()).toHaveLength(0);
       });
 
+      test("warns once when Gitea's last pull failed", async () => {
+        const defaultGet = mockHttpGet.getMockImplementation()!;
+        mockHttpGet.mockImplementation(async (url: string, headers?: any) => {
+          const response: any = await defaultGet(url, headers);
+          return url === repoUrl
+            ? { ...response, data: { ...response.data, mirror_updated: "2026-10-20T08:00:03Z", mirror_last_sync_at: mirrorUpdated } }
+            : response;
+        });
+        try {
+          await syncGiteaRepoEnhanced({ config: stallConfig, repository: stallRepository() }, stallDependencies);
+          const warnings = warningJobs();
+          expect(warnings).toHaveLength(1);
+          expect(warnings[0].message).toBe("Gitea could not pull starred/test-repo");
+          expect(warnings[0].details).toContain(mirrorUpdated);
+
+          mockCreateMirrorJob.mockClear();
+          const { metadata } = dbUpdateSetCalls.find((data) => "lastMirrored" in data);
+          await syncGiteaRepoEnhanced(
+            { config: stallConfig, repository: stallRepository(JSON.parse(metadata)) },
+            stallDependencies
+          );
+          expect(warningJobs()).toHaveLength(0);
+        } finally {
+          mockHttpGet.mockImplementation(defaultGet);
+        }
+      });
+
       test("starts over once Gitea ran the previous request", async () => {
         const requestedAt = new Date(Date.now() - 8 * 60 * 60 * 1000).toISOString();
         const ranAt = "2026-10-20T08:00:03Z";

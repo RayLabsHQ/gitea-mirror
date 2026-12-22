@@ -127,6 +127,8 @@ export interface MirrorSyncRequestState {
   mirrorUpdatedBefore: string;
   /** Set once the activity log and notifications have reported this request. */
   warnedAt?: string;
+  /** The destination reported `mirror_last_sync_at` when the request was made. */
+  reportsLastSync?: true;
 }
 
 export interface RepositoryMetadataState {
@@ -136,6 +138,11 @@ export interface RepositoryMetadataState {
   syncCursors: MetadataSyncCursors;
   passProgress: MetadataPassProgressByKind;
   mirrorSyncRequest?: MirrorSyncRequestState;
+  /**
+   * The last pull that worked before the failed one the activity log
+   * reported (1970 when none did), so a failure is said once per outage.
+   */
+  pullFailureReported?: string;
   /**
    * When the activity log said the mirror has no wiki while the source has
    * one (#684). Cleared once that no longer holds, so it is said once per
@@ -270,17 +277,21 @@ function withRetryWaits(raw: unknown): { retryWaits?: RetryWaits } {
 
 function parseMirrorSyncRequest(raw: unknown): MirrorSyncRequestState | undefined {
   if (!raw || typeof raw !== "object") return undefined;
-  const { requestedAt, mirrorUpdatedBefore, warnedAt } = raw as {
+  const { requestedAt, mirrorUpdatedBefore, warnedAt, reportsLastSync } = raw as {
     requestedAt?: unknown;
     mirrorUpdatedBefore?: unknown;
     warnedAt?: unknown;
+    reportsLastSync?: unknown;
   };
   if (!isValidTimestamp(requestedAt) || !isValidTimestamp(mirrorUpdatedBefore)) {
     return undefined;
   }
-  return isValidTimestamp(warnedAt)
-    ? { requestedAt, mirrorUpdatedBefore, warnedAt }
-    : { requestedAt, mirrorUpdatedBefore };
+  return {
+    requestedAt,
+    mirrorUpdatedBefore,
+    ...(isValidTimestamp(warnedAt) ? { warnedAt } : {}),
+    ...(reportsLastSync === true ? { reportsLastSync } : {}),
+  };
 }
 
 /**
@@ -558,6 +569,7 @@ export function parseRepositoryMetadataState(
 
   const mirrorSyncRequest = parseMirrorSyncRequest(parsed.mirrorSyncRequest);
   if (mirrorSyncRequest) base.mirrorSyncRequest = mirrorSyncRequest;
+  if (isValidTimestamp(parsed.pullFailureReported)) base.pullFailureReported = parsed.pullFailureReported;
 
   if (typeof parsed.wikiMissingNoticedAt === "string") base.wikiMissingNoticedAt = parsed.wikiMissingNoticedAt;
   if (typeof parsed.uploadsCheckedAt === "string") base.uploadsCheckedAt = parsed.uploadsCheckedAt;

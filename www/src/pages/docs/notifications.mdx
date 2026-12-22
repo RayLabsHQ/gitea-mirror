@@ -26,7 +26,7 @@ The **Notification Events** card controls which events produce a notification.
 
 | Event | Fires when | Default |
 |---|---|---|
-| Sync errors | A mirror job ends with status `failed`, the release filters remove every release of a destination, or Gitea has not run a sync it accepted for over an hour (at most one such alert every six hours) | On |
+| Sync errors | A mirror job ends with status `failed`, the release filters remove every release of a destination, Gitea has not run a sync it accepted for over an hour, or Gitea 1.27 or later could not pull a mirror from its source (at most one alert every six hours for each of these two) | On |
 | Sync success | A mirror job ends with status `mirrored` or `synced` | Off |
 | New repositories discovered | New repositories are found and imported, by the scheduled auto import, the import that runs at startup when scheduling is on, or a sync of an organization. Three switches below it pick which ones count: in your account, in an organization, and starred. All three are on by default | Off |
 | Repository cleanup | [Repository cleanup](/docs/cleanup-and-reconcile/) archives or removes repositories whose source is gone, or fails to, or starts [waiting](/docs/cleanup-and-reconcile/#waiting-before-acting) before it does. A dry run and the `skip` action change nothing and send nothing | Off |

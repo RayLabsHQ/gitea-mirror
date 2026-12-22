@@ -21,7 +21,7 @@
 #   FAKE_GITHUB_PORT    (default: 4580)
 #   APP_PORT            (default: 4321)
 #   SKIP_CLEANUP        (default: false)  set "true" to skip initial cleanup
-#   E2E_DESTINATION_IMAGE (default: docker.io/gitea/gitea:1.27)
+#   E2E_DESTINATION_IMAGE (default: docker.io/gitea/gitea:28)
 #   BUN_CMD             (default: auto-detected bun or "npx --yes bun")
 # ────────────────────────────────────────────────────────────────────────────────
 set -euo pipefail
