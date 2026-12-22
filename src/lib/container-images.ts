@@ -315,29 +315,41 @@ export async function listLinkedContainerPackages(octokit: Octokit, repository: 
 }
 
 /**
- * What changes when an image linked to this repository gets a new version
- * (#740): each package's last update and version count. Undefined when the
- * token cannot read the packages API, so the caller does not know.
+ * What changes when an image the sync copies gets a new version (#740): each
+ * package's last update and version count. Those are the packages linked to
+ * this repository and the ones in its Image names, or only the named ones
+ * with Only these images, as in `mirrorContainerImagesToGitea` (#822). A name
+ * the owner has no package for counts as absent, so its first image shows.
+ * Undefined when the token cannot read the packages API, so the caller does
+ * not know.
  */
-export async function linkedContainerPackageSignal(
+export async function containerPackageSignal(
   octokit: Octokit,
   repository: Repository,
   token: string
 ): Promise<string | undefined> {
   if (!token || NO_PACKAGES_API.test(token)) return undefined;
   try {
-    const linked = await linkedPackageListing(octokit, repository);
-    return linked
-      .map((item) => `${item.name}@${item.updated_at ?? ""}#${item.version_count ?? ""}`)
-      .sort()
-      .join("\n");
+    const listing = await ownerPackageListing(octokit, repository);
+    const overrides = parseMirrorOverrides(repository.mirrorOverrides);
+    const named = normalizeContainerImageNames(overrides?.containerImageNames) ?? [];
+    const linked = onlyNamedContainerImages(overrides) ? [] : linkedTo(listing, repository);
+    const describe = (item: PackageListing[number]) => `${item.name}@${item.updated_at ?? ""}#${item.version_count ?? ""}`;
+    const lines = linked.map(describe);
+    for (const name of named) {
+      if (linked.some((item) => item.name.toLowerCase() === name)) continue;
+      const item = listing.find((entry) => typeof entry.name === "string" && entry.name.toLowerCase() === name);
+      lines.push(item ? describe(item) : `${name}@absent`);
+    }
+    return lines.sort().join("\n");
   } catch (error) {
     if (isRateLimitError(error)) throw error;
     return undefined;
   }
 }
 
-async function linkedPackageListing(octokit: Octokit, repository: Repository): Promise<PackageListing> {
+/** Every container package of the repository's owner, shared by its repositories for a few minutes. */
+async function ownerPackageListing(octokit: Octokit, repository: Repository): Promise<PackageListing> {
   const owner = packageOwner(repository);
   const key = `${owner.kind}:${owner.login.toLowerCase()}`;
   let byOwner = packageLists.get(octokit);
@@ -356,10 +368,16 @@ async function linkedPackageListing(octokit: Octokit, repository: Repository): P
     byOwner.set(key, entry);
     list.catch(() => byOwner!.delete(key));
   }
+  return entry.list;
+}
+
+function linkedTo(listing: PackageListing, repository: Repository): PackageListing {
   const fullName = repository.fullName.toLowerCase();
-  return (await entry.list).filter(
-    (item) => item.repository?.full_name?.toLowerCase() === fullName && typeof item.name === "string"
-  );
+  return listing.filter((item) => item.repository?.full_name?.toLowerCase() === fullName && typeof item.name === "string");
+}
+
+async function linkedPackageListing(octokit: Octokit, repository: Repository): Promise<PackageListing> {
+  return linkedTo(await ownerPackageListing(octokit, repository), repository);
 }
 
 /** Lists versions newest first until `enough` says to stop, given the versions and the pages read. */

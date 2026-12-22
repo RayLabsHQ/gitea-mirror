@@ -89,8 +89,8 @@ const defaultDeps: ChangeDetectionDeps = {
     createGitHubClient(token, userId, source.username || undefined, resolveGitHubApiBaseUrl(source.url)),
   readGitHubSignals,
   containerImageSignal: async (octokit, repository, token) => {
-    const { linkedContainerPackageSignal } = await import("@/lib/container-images");
-    return linkedContainerPackageSignal(octokit, repository, token);
+    const { containerPackageSignal } = await import("@/lib/container-images");
+    return containerPackageSignal(octokit, repository, token);
   },
   gitLabImageSignal: async (connection, project) => {
     const { gitLabImagesSignal } = await import("@/lib/source-providers/gitlab-images");
