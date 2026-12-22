@@ -8,6 +8,7 @@ This directory contains GitHub Actions workflows that automate the build, test, 
 |----------|------|---------|
 | Astro Build and Test | `astro-build-test.yml` | Builds and tests the Astro application for all branches and PRs |
 | Docker Build, Push & Security Scan | `docker-build.yml` | Builds, scans, and pushes Docker images |
+| Publish Helm Chart | `helm-publish.yml` | Publishes the chart of a release; called by the Docker workflow, or by hand with a tag |
 
 ## Workflow Details
 
