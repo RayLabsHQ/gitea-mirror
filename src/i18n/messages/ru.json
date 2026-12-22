@@ -1808,6 +1808,9 @@
       "repositoryWithId": "репозиторий {id}",
       "mirrorStarted": "Запущено зеркалирование: {name}",
       "mirrorStartFailed": "Ошибка при запуске задачи зеркалирования",
+      "queueMovedFirst": "Перемещено в начало очереди: {count}",
+      "queueMovedLast": "Перемещено в конец очереди: {count}",
+      "queueAlreadyStarted": "Уже начато: {count}",
       "mirrorStartedCount": "Запущено зеркалирование {count, plural, one {# репозитория} few {# репозиториев} many {# репозиториев} other {# репозитория}}",
       "mirrorJobsFailed": "Ошибка при запуске задач зеркалирования",
       "noEligibleMirrorSelection": "В выборке нет репозиториев для зеркалирования",
@@ -1873,6 +1876,7 @@
       "customOptions": "Свои параметры",
       "usingDefaults": "По умолчанию",
       "sort": {
+        "queue": "По очереди",
         "importedDesc": "Недавно импортированные",
         "importedAsc": "Давно импортированные",
         "updatedDesc": "Недавно обновлённые",
@@ -1909,6 +1913,9 @@
         "destination": "Назначение"
       },
       "queueSummary": "В работе: {active}, в очереди: {queued}",
+      "queuePosition": "Позиция {position} в очереди",
+      "queueFirst": "В начало очереди",
+      "queueLast": "В конец очереди",
       "queueShow": "Показать репозитории в работе и в очереди",
       "noMatches": "Нет репозиториев, соответствующих текущим фильтрам",
       "noRepositories": "Репозитории не найдены",

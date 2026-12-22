@@ -5,6 +5,7 @@ import {
   markRateLimited,
   rateLimitGateKey,
 } from "@/lib/rate-limit-gate";
+import { moveInQueue, queuedRepositories } from "@/lib/repository-queue";
 import type { Repository } from "./db/schema";
 
 // ---------------------------------------------------------------------------
@@ -1017,6 +1018,33 @@ describe.skipIf(!isChild)("Scheduler and repositories another run owns (#744)", 
     mockSyncRepositoryOnDestination.mockClear();
     clearAllRateLimits();
   });
+
+  test("auto-mirror takes each batch in the current queue order", async () => {
+    configRows = [{ ...makeSchedulerConfig(), scheduleConfig: { enabled: true, interval: "1h", batchSize: 2, autoMirror: true } }];
+    poolRows = ["a", "b", "c", "d"].map(name => makeSyncRow(name, { status: "imported" }));
+    mockMirrorRepositoryToDestination.mockClear();
+    mockMirrorRepositoryToDestination.mockImplementationOnce(async () => {
+      moveInQueue("user-1", ["repo-d"], "first");
+    });
+    await schedulerLoop();
+    const started = (mockMirrorRepositoryToDestination.mock.calls as any[][]).map(([args]) => args.repository.name);
+    expect(started).toEqual(["a", "b", "d", "c"]);
+    expect(queuedRepositories("user-1")).toEqual([]);
+  });
+
+  for (const concurrent of [false, true]) {
+    test(`scheduled sync takes the current queue order with concurrent=${concurrent}`, async () => {
+      configRows = [{ ...makeSchedulerConfig(), scheduleConfig: { enabled: true, interval: "1h", batchSize: 2, concurrent } }];
+      poolRows = ["a", "b", "c", "d"].map(name => makeSyncRow(name));
+      mockSyncRepositoryOnDestination.mockImplementationOnce(async () => {
+        moveInQueue("user-1", ["repo-d"], "first");
+      });
+      await schedulerLoop();
+      const started = (mockSyncRepositoryOnDestination.mock.calls as any[][]).map(([args]) => args.repository.name);
+      expect(started).toEqual(concurrent ? ["a", "b", "d", "c"] : ["a", "d", "b", "c"]);
+      expect(queuedRepositories("user-1")).toEqual([]);
+    });
+  }
 
   test("a sync skipped because another run owns the repository is not logged as synced", async () => {
     poolRows = [makeSyncRow("alpha"), makeSyncRow("beta")];

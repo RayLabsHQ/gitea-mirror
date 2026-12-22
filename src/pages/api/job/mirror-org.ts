@@ -168,6 +168,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
           // Asked for one organization, the log names it.
           organization: mirrorableOrgs.length === 1 ? mirrorableOrgs[0] : undefined,
           getItemId: (org) => org.id,
+          showInQueue: false,
           getItemName: (org) => org.name,
           concurrencyLimit: CONCURRENCY_LIMIT,
           maxRetries: 2,

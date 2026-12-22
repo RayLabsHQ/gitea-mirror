@@ -1,3 +1,5 @@
+import { displayStatus, QUEUED_STATUS } from "@/lib/repository-status-filter";
+
 /** Sort orders; each label is repositories.filter.sort.<labelKey>. */
 export const REPOSITORY_SORT_OPTIONS = [
   { value: "imported-desc", labelKey: "importedDesc" },
@@ -18,4 +20,18 @@ export const REPOSITORY_SORT_OPTIONS = [
   { value: "source-desc", labelKey: "sourceDesc" },
 ] as const;
 
-export const DEFAULT_REPOSITORY_SORT = "imported-desc";
+export const QUEUE_FILTER: string = `mirroring,syncing,${QUEUED_STATUS}`;
+
+/** Only an explicit choice overrides the queue's own order. */
+export function repositorySort(filter: { status?: string; sort?: string }): string {
+  return filter.sort || (filter.status === QUEUE_FILTER ? "queue-asc" : "imported-desc");
+}
+
+/** A status event can show a start before the next queue poll. */
+export function waitingPosition(
+  repo: { id?: string; status: string },
+  positions: ReadonlyMap<string, number>,
+): number | undefined {
+  const position = positions.get(repo.id ?? "");
+  return displayStatus(repo.status, position !== undefined) === QUEUED_STATUS ? position : undefined;
+}

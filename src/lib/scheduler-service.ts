@@ -24,6 +24,7 @@ import {
 import { selectNewRepositories } from '@/lib/repository-renames';
 import { isMirrorableGitHubRepo } from '@/lib/repo-eligibility';
 import { loadOrganizationForkPolicies, orgForkSkipDecision } from '@/lib/utils/mirror-overrides';
+import { createQueuePicker } from '@/lib/repository-queue';
 import { startResumableRun, type ResumableRun } from '@/lib/resumable-run';
 import { withActivityTrigger } from '@/lib/activity-run';
 import { recordImports } from '@/lib/import-activity';
@@ -700,20 +701,22 @@ async function runScheduledSync(config: any): Promise<void> {
           const batchSize = scheduleConfig.batchSize || 10;
           const pauseBetweenBatches = scheduleConfig.pauseBetweenBatches || 2000;
           // A restart resumes the repositories this pass has not reached (#620).
+          const itemIds = reposNeedingMirror.map(repo => repo.id);
           const run = await startResumableRun({
             userId,
             jobType: 'mirror',
-            itemIds: reposNeedingMirror.map(repo => repo.id),
+            itemIds,
             message: `Scheduled mirror of ${reposNeedingMirror.length} new repositories`,
           });
           try {
+            const pickNext = createQueuePicker(userId, itemIds);
             for (let i = 0; i < reposNeedingMirror.length; i += batchSize) {
               const remaining = reposNeedingMirror.length - i;
               if (rateLimit.check(() => `leaving ${remaining} repositories to auto-mirror on the next run`)) {
                 break;
               }
 
-              const batch = reposNeedingMirror.slice(i, Math.min(i + batchSize, reposNeedingMirror.length));
+              const batch = Array.from({ length: Math.min(batchSize, remaining) }, () => reposNeedingMirror[pickNext()]);
               console.log(`[Scheduler] Auto-mirror batch ${Math.floor(i / batchSize) + 1} of ${Math.ceil(reposNeedingMirror.length / batchSize)} (${batch.length} repos)`);
 
               await Promise.all(
@@ -904,32 +907,35 @@ async function runScheduledSync(config: any): Promise<void> {
     const concurrent = scheduleConfig.concurrent ?? false;
     
     // A restart resumes the repositories this run has not reached (#620).
+    const itemIds = reposToSync.map(repo => repo.id);
     const run = await startResumableRun({
       userId,
       jobType: 'sync',
-      itemIds: reposToSync.map(repo => repo.id),
+      itemIds,
       message: `Scheduled sync of ${reposToSync.length} repositories`,
     });
     try {
+      const pickNext = createQueuePicker(userId, itemIds);
       syncBatches: for (let i = 0; i < reposToSync.length; i += batchSize) {
         if (rateLimit.check(() => `leaving ${reposToSync.length - i} repositories to sync on the next run`)) {
           break;
         }
 
-        const batch = reposToSync.slice(i, i + batchSize);
+        const count = Math.min(batchSize, reposToSync.length - i);
       
         if (concurrent) {
-          // Process batch concurrently
+          const batch = Array.from({ length: count }, () => reposToSync[pickNext()]);
           await Promise.allSettled(
             batch.map(repo => syncSingleRepository(config, repo, run, plans.get(repo.id)))
           );
         } else {
-          // Process batch sequentially
-          for (let j = 0; j < batch.length; j++) {
+          // A move can change the next repository even within this batch.
+          for (let j = 0; j < count; j++) {
             if (rateLimit.check(() => `leaving ${reposToSync.length - i - j} repositories to sync on the next run`)) {
               break syncBatches;
             }
-            await syncSingleRepository(config, batch[j], run, plans.get(batch[j].id));
+            const repo = reposToSync[pickNext()];
+            await syncSingleRepository(config, repo, run, plans.get(repo.id));
           }
         }
       
@@ -1177,20 +1183,22 @@ async function performInitialAutoStart(): Promise<void> {
           // Process repositories in batches
           const batchSize = config.scheduleConfig?.batchSize || 5;
           // A restart resumes the repositories this pass has not reached (#620).
+          const itemIds = reposNeedingMirror.map(repo => repo.id);
           const run = await startResumableRun({
             userId: config.userId,
             jobType: 'mirror',
-            itemIds: reposNeedingMirror.map(repo => repo.id),
+            itemIds,
             message: `First mirror of ${reposNeedingMirror.length} repositories`,
           });
           try {
+            const pickNext = createQueuePicker(config.userId, itemIds);
             for (let i = 0; i < reposNeedingMirror.length; i += batchSize) {
               const remaining = reposNeedingMirror.length - i;
               if (rateLimit.check(() => `leaving ${remaining} repositories for the first scheduled run`)) {
                 break;
               }
 
-              const batch = reposNeedingMirror.slice(i, Math.min(i + batchSize, reposNeedingMirror.length));
+              const batch = Array.from({ length: Math.min(batchSize, remaining) }, () => reposNeedingMirror[pickNext()]);
               console.log(`[Scheduler] Processing batch ${Math.floor(i / batchSize) + 1} of ${Math.ceil(reposNeedingMirror.length / batchSize)} (${batch.length} repos)`);
 
               await Promise.all(
