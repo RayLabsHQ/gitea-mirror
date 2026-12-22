@@ -1,7 +1,7 @@
 # E2E testing environment: the destination (Gitea or Forgejo) and a git
 # server that serves the bare repositories create-test-repos.ts builds.
 #
-# The destination image comes from E2E_DESTINATION_IMAGE, Gitea 1.27 by
+# The destination image comes from E2E_DESTINATION_IMAGE, Gitea 28 by
 # default. Forgejo reads the same GITEA__ settings, and its image also has a
 # `gitea` command, so one service definition covers both.
 #
@@ -21,7 +21,7 @@
 
 services:
   gitea-e2e:
-    image: ${E2E_DESTINATION_IMAGE:-docker.io/gitea/gitea:1.27}
+    image: ${E2E_DESTINATION_IMAGE:-docker.io/gitea/gitea:28}
     container_name: gitea-e2e
     environment:
       - USER_UID=1000
@@ -42,8 +42,9 @@ services:
       - GITEA__mirror__ENABLED=true
       - GITEA__mirror__DEFAULT_INTERVAL=1m
       - GITEA__mirror__MIN_INTERVAL=1m
-      # Allow migrations from the git-server container
-      - GITEA__migrations__ALLOWED_DOMAINS=*
+      # Allow migrations from the git-server container: the first is Gitea 28
+      # and later, the second Gitea before 28 and Forgejo
+      - GITEA__migrations__ALLOWED_HOST_LIST=private
       - GITEA__migrations__ALLOW_LOCALNETWORKS=true
       - GITEA__migrations__SKIP_TLS_VERIFY=true
     ports:
@@ -65,7 +66,7 @@ services:
       - e2e-net
 
   source-e2e:
-    image: ${E2E_DESTINATION_IMAGE:-docker.io/gitea/gitea:1.27}
+    image: ${E2E_DESTINATION_IMAGE:-docker.io/gitea/gitea:28}
     container_name: source-e2e
     environment:
       - USER_UID=1000
@@ -74,7 +75,7 @@ services:
       - GITEA__database__PATH=/data/gitea/gitea.db
       - GITEA__server__DOMAIN=forge-source
       - GITEA__server__ROOT_URL=https://forge-source/
-      # Gitea 1.27 builds links from the request's Host by default, which
+      # Gitea 1.27 and later build links from the request's Host by default, which
       # would hand out localhost:3334 clone URLs. Forgejo ignores this key.
       - GITEA__server__PUBLIC_URL_DETECTION=never
       - GITEA__server__HTTP_PORT=3000

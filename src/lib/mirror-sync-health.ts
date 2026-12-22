@@ -31,11 +31,14 @@ export interface MirrorSyncAssessment {
 export function assessMirrorSyncRequest({
   previous,
   mirrorUpdated,
+  reportsLastSync = false,
   now = new Date(),
 }: {
   previous?: MirrorSyncRequestState;
   /** `mirror_updated` from the repository GET that came before this request. */
   mirrorUpdated?: string | null;
+  /** The same GET had `mirror_last_sync_at`. */
+  reportsLastSync?: boolean;
   now?: Date;
 }): MirrorSyncAssessment {
   if (typeof mirrorUpdated !== "string" || !Number.isFinite(Date.parse(mirrorUpdated))) {
@@ -48,7 +51,11 @@ export function assessMirrorSyncRequest({
 
   if (!waiting) {
     return {
-      next: { requestedAt: now.toISOString(), mirrorUpdatedBefore: mirrorUpdated },
+      next: {
+        requestedAt: now.toISOString(),
+        mirrorUpdatedBefore: mirrorUpdated,
+        ...(reportsLastSync ? { reportsLastSync } : {}),
+      },
     };
   }
 
@@ -62,6 +69,69 @@ export function assessMirrorSyncRequest({
     stalled: { requestedAt: previous.requestedAt, mirrorUpdated, waitedMs },
   };
 }
+
+/** 1970, which Gitea reports until a pull works. */
+const NO_PULL_YET = new Date(0).toISOString();
+
+/**
+ * Whether Gitea's last pull failed. Gitea 1.27 and later set
+ * `mirror_last_sync_at` to the same moment as `mirror_updated` when a pull
+ * works, and move only `mirror_updated` when it fails. Undefined where the
+ * field is missing (Forgejo, older Gitea).
+ */
+export function lastPullFailed(repo: { mirror_updated?: string; mirror_last_sync_at?: string }): boolean | undefined {
+  const ranAt = Date.parse(repo.mirror_updated ?? "");
+  const workedAt = Date.parse(repo.mirror_last_sync_at ?? "");
+  if (!Number.isFinite(ranAt) || !Number.isFinite(workedAt)) return undefined;
+  return workedAt < ranAt;
+}
+
+export interface PullFailureAssessment {
+  /** What to store: the last pull that worked before the reported failure; undefined when none is reported. */
+  reported?: string;
+  /** Set when the last pull failed and that was not reported yet. */
+  failed?: {
+    /** The last pull that worked, null when none is recorded. */
+    lastSuccess: string | null;
+  };
+}
+
+/**
+ * Whether to report a failed pull. A failure is known by the last pull that
+ * worked, so one that comes after a recovery nobody saw is reported again.
+ *
+ * `mirror_last_sync_at` is 1970 until the first pull that works, also right
+ * after the mirror is created or Gitea is updated to 1.27. Then a failure only
+ * counts when a pull asked for on such a Gitea is known to have run.
+ */
+export function assessMirrorPull({
+  reported,
+  previous,
+  repo,
+}: {
+  /** From the last sync's assessment. */
+  reported?: string;
+  previous?: MirrorSyncRequestState;
+  /** The repository GET that came before this sync's request. */
+  repo: { mirror_updated?: string; mirror_last_sync_at?: string };
+}): PullFailureAssessment {
+  if (!lastPullFailed(repo)) return {};
+  const workedAt = Date.parse(repo.mirror_last_sync_at!);
+  const everWorked = workedAt > 0;
+  const requestRan =
+    previous?.reportsLastSync === true &&
+    Date.parse(repo.mirror_updated!) > Date.parse(previous.mirrorUpdatedBefore);
+  const key = everWorked ? new Date(workedAt).toISOString() : NO_PULL_YET;
+
+  if (reported === key) return { reported };
+  if (!everWorked && !requestRan) return {};
+  return { reported: key, failed: { lastSuccess: everWorked ? repo.mirror_last_sync_at! : null } };
+}
+
+/** What to check, shared by the activity row and the notification. */
+export const FAILED_PULL_HINT =
+  "Common causes are an expired or replaced source token, a source that is gone, or an address Gitea's [migrations] settings do not allow." +
+  " Gitea's log has the error, and usually Site Administration > System Notices too.";
 
 /** "45 minutes", "3 hours", "6 days": rounded down, for alert text. */
 export function formatWaitedTime(ms: number): string {

@@ -22,6 +22,12 @@ An import that failed never cleans itself up: the repository stays on the destin
 
 If you deleted a repository and Gitea still refuses the name, its files may be left on disk. They are listed under **Site Administration**, **Repositories**, **Unadopted repositories**, where you can delete them.
 
+## The Activity Log says "Gitea could not pull"
+
+Gitea's last pull of that mirror from its source failed, so its code may be out of date. The warning comes with the first sync that finds the failed pull, and again only after a pull has worked in between. Common causes are an expired or replaced source token, a source that is gone, or an address Gitea's `[migrations]` settings do not allow. Gitea's log has the error, and usually **Site Administration**, **System Notices** too.
+
+Gitea 1.27 and later report this. Forgejo and older Gitea do not, so there a failed pull shows only on the destination.
+
 ## Mirroring fails with "already exists on the destination and is not a mirror"
 
 A regular repository, one that is not a mirror, already has the name the mirror needs. Gitea Mirror leaves it alone instead of replacing it. Rename or delete it on the destination, or give the repository another destination on the Repositories page, then retry.
@@ -34,10 +40,13 @@ Gitea refuses to import from private network addresses by default. That hits a s
 
 ```ini
 [migrations]
+; Gitea 28 and later
+ALLOWED_HOST_LIST = private
+; Gitea before 28, and Forgejo
 ALLOW_LOCALNETWORKS = true
 ```
 
-Where `app.ini` lives depends on the install: `/data/gitea/conf/app.ini` in the standard Docker image, `/etc/gitea/app.ini` in the rootless image. In Docker you can also set the environment variable `GITEA__migrations__ALLOW_LOCALNETWORKS=true` on the Gitea container. Restart Gitea afterwards.
+Where `app.ini` lives depends on the install: `/data/gitea/conf/app.ini` in the standard Docker image, `/etc/gitea/app.ini` in the rootless image. In Docker you can also set the environment variable `GITEA__migrations__ALLOWED_HOST_LIST=private` or `GITEA__migrations__ALLOW_LOCALNETWORKS=true` on the Gitea container. Restart Gitea afterwards.
 
 ## Private repositories fail with "terminal prompts disabled" or "Invalid username or token"
 

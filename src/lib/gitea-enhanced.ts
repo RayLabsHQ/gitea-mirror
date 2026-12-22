@@ -58,11 +58,14 @@ import {
 import { detectForcePush } from "./utils/force-push-detection";
 import { destinationSizeColumns } from "./repository-storage";
 import {
+  assessMirrorPull,
+  lastPullFailed,
   assessMirrorSyncRequest,
   formatWaitedTime,
   STUCK_MIRROR_QUEUE_HINT,
+  FAILED_PULL_HINT,
 } from "./mirror-sync-health";
-import { triggerMirrorSyncStalledNotification } from "./notification-service";
+import { triggerMirrorPullFailedNotification, triggerMirrorSyncStalledNotification } from "./notification-service";
 import { sourceWikiMissingOnMirror, WIKI_AFTER_MIRROR_HINT } from "./wiki-check";
 import { metadataReadersFor, noteSourceWithoutIssues, sanitizeRepoNameAlphaDashDot, type GiteaMilestoneIds } from "./gitea";
 import {
@@ -199,6 +202,8 @@ export interface GiteaRepoInfo {
   // Last pull mirror run Gitea processed, failed runs included. Tells whether
   // the previous mirror-sync request ever ran (#493).
   mirror_updated?: string;
+  // Last pull that worked, on Gitea 1.27 and later; 1970 before the first.
+  mirror_last_sync_at?: string;
 }
 
 export interface GiteaTransferResult {
@@ -1274,10 +1279,17 @@ export async function syncGiteaRepoEnhanced({
       // the previous request ever ran shows only in mirror_updated (#493).
       // repoInfo is from the GET before this request, so the value it holds
       // is what this request is measured against next time.
+      const pullCheck = assessMirrorPull({
+        reported: metadataState.pullFailureReported,
+        previous: metadataState.mirrorSyncRequest,
+        repo: repoInfo,
+      });
+      metadataState.pullFailureReported = pullCheck.reported;
       const mirrorSyncCheck = runsCode
         ? assessMirrorSyncRequest({
             previous: metadataState.mirrorSyncRequest,
             mirrorUpdated: repoInfo.mirror_updated,
+            reportsLastSync: lastPullFailed(repoInfo) !== undefined,
           })
         : { next: metadataState.mirrorSyncRequest };
       metadataState.mirrorSyncRequest = mirrorSyncCheck.next;
@@ -1319,6 +1331,42 @@ export async function syncGiteaRepoEnhanced({
         }).catch((activityError) => {
           console.error(
             `[Sync] Failed to record the stalled sync activity for ${repository.name}: ${
+              activityError instanceof Error ? activityError.message : String(activityError)
+            }`
+          );
+        });
+      }
+
+      if (pullCheck.failed) {
+        // The code on the destination is older than the last sync suggested.
+        // Same shape as the stalled warning above.
+        const destination = `${repoOwner}/${repoName}`;
+        const { lastSuccess } = pullCheck.failed;
+        const since = lastSuccess
+          ? `The last pull that worked was ${lastSuccess}.`
+          : "No pull that worked is recorded.";
+        console.warn(`[Sync] Gitea's last pull of ${destination} failed. ${since}`);
+
+        void triggerMirrorPullFailedNotification({
+          userId: config.userId,
+          repositoryName: repository.name,
+          destination,
+          since,
+        });
+
+        await createMirrorJob({
+          kind: "sync",
+          userId: config.userId,
+          repositoryId: repository.id,
+          repositoryName: repository.name,
+          status: "warning",
+          skipNotification: true,
+          skipDuplicateEvent: true,
+          message: `Gitea could not pull ${destination}`,
+          details: `Gitea's last pull from the source failed, so the mirror's code may be out of date. ${since} ${FAILED_PULL_HINT}`,
+        }).catch((activityError) => {
+          console.error(
+            `[Sync] Failed to record the failed pull activity for ${repository.name}: ${
               activityError instanceof Error ? activityError.message : String(activityError)
             }`
           );

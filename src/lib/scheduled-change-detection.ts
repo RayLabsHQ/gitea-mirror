@@ -3,6 +3,7 @@
  * every repository due for a sync, plan each one, and leave out the ones with
  * nothing to do. See change-detection.ts for the rules.
  */
+import { lastPullFailed } from "@/lib/mirror-sync-health";
 import { eq } from "drizzle-orm";
 import { db, organizations, repositories } from "@/lib/db";
 import type { Config } from "@/types/config";
@@ -75,7 +76,10 @@ export interface ChangeDetectionDeps {
   /** Each image's tag count and newest tag in a GitLab project (#749); undefined when not known. */
   gitLabImageSignal: (connection: SourceConnection, project: string) => Promise<string | undefined>;
   probeWiki: (cloneUrl: string, authorization: string | null) => Promise<{ status: number; info: { empty?: true; refsDigest?: string } | null }>;
-  /** Gitea's `mirror_updated` for a mirror, null when it is not a mirror there. */
+  /**
+   * When Gitea last pulled a mirror, null when it is not a mirror there or,
+   * where Gitea says so (1.27 and later), when that pull failed.
+   */
   mirrorUpdated: (config: Partial<Config>, owner: string, name: string) => Promise<string | null>;
   /** Clear the outstanding pull request of a row; returns the new metadata. */
   clearPullRequest: (repositoryId: string, fallbackMetadata: string | null) => Promise<string>;
@@ -103,7 +107,7 @@ const defaultDeps: ChangeDetectionDeps = {
   mirrorUpdated: async (config, owner, name) => {
     const { getGiteaRepoInfo } = await import("@/lib/gitea-enhanced");
     const info = await getGiteaRepoInfo({ config, owner, repoName: name });
-    return info?.mirror ? (info.mirror_updated ?? null) : null;
+    return info?.mirror && !lastPullFailed(info) ? (info.mirror_updated ?? null) : null;
   },
   clearPullRequest: async (repositoryId, fallbackMetadata) => {
     // Read again: a manual sync may have written the row since it was loaded.
@@ -401,7 +405,7 @@ async function readWikiSignals<Row extends RepositoryRow>(candidates: Array<Cand
 
 /**
  * Whether the destination ran the pull it was last asked for (#493): its
- * `mirror_updated` moved past the value read before the request. Then the
+ * last pull worked and is later than the `mirror_updated` read before the request. Then the
  * request is cleared, here and on the row, so the code counts as synced.
  */
 async function confirmMirrorPulled<Row extends RepositoryRow>(

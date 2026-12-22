@@ -21,7 +21,7 @@ Before you start, you need:
 - A Gitea or Forgejo instance you can reach from wherever Gitea Mirror runs, plus an access token for it.
 - Docker with the Compose plugin, or Bun 1.2.9 or newer for a bare metal install.
 
-> **Note:** Gitea itself pulls the code from GitHub, so the Gitea server needs outbound access to GitHub, not just Gitea Mirror. A source on a private network address (a self-hosted GitLab or Forgejo on your LAN) is refused by Gitea with a 422 unless its `app.ini` has `ALLOW_LOCALNETWORKS = true` under `[migrations]`.
+> **Note:** Gitea itself pulls the code from GitHub, so the Gitea server needs outbound access to GitHub, not just Gitea Mirror. A source on a private network address (a self-hosted GitLab or Forgejo on your LAN) is refused by Gitea with a 422 unless its `app.ini` has `ALLOWED_HOST_LIST = private` (`ALLOW_LOCALNETWORKS = true` before Gitea 28 and on Forgejo) under `[migrations]`.
 
 You do not need any of the GitHub or Gitea details at container start time. Gitea Mirror comes up with an empty configuration and you fill it in through the Configuration page.
 

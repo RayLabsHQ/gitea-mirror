@@ -7,7 +7,7 @@ import { sendWebhookNotification } from "./providers/webhook";
 import { db, configs } from "@/lib/db";
 import { eq, sql } from "drizzle-orm";
 import { decrypt } from "@/lib/utils/encryption";
-import { STUCK_MIRROR_QUEUE_HINT } from "./mirror-sync-health";
+import { FAILED_PULL_HINT, STUCK_MIRROR_QUEUE_HINT } from "./mirror-sync-health";
 
 function sanitizeTestNotificationError(error: unknown): string {
   if (!(error instanceof Error)) {
@@ -517,6 +517,55 @@ export async function triggerMirrorSyncStalledNotification(args: {
     await sendNotification(decryptNotificationConfig(notificationConfig), event);
   } catch (error) {
     console.error("[NotificationService] Mirror sync stalled notification failed:", error);
+  }
+}
+
+/** The "Gitea could not pull" event. One cause often fails every repository, so the text says where the rest are. */
+export function buildMirrorPullFailedNotificationEvent({
+  repositoryName,
+  destination,
+  since,
+}: {
+  repositoryName: string;
+  destination: string;
+  /** A sentence on the last pull that worked. */
+  since: string;
+}): NotificationEvent {
+  return {
+    title: `Mirror Pull Failed: ${repositoryName}`,
+    message: [
+      `Gitea could not pull ${destination} from its source, so the mirror's code may be out of date. ${since}`,
+      ` ${FAILED_PULL_HINT}`,
+      " Other repositories with the same problem are listed in the Activity Log.",
+    ].join(""),
+    type: "sync_error",
+  };
+}
+
+/**
+ * Warns that Gitea's last pull failed, at most once per user in the same
+ * window as the stalled alert. Fire-and-forget, so it NEVER throws.
+ */
+export async function triggerMirrorPullFailedNotification(args: {
+  userId: string;
+  repositoryName: string;
+  destination: string;
+  since: string;
+}): Promise<void> {
+  try {
+    const notificationConfig = await loadNotificationConfig(args.userId);
+
+    if (!notificationConfig?.enabled || !notificationConfig.notifyOnSyncError) {
+      return;
+    }
+    // Its own slot, so a stalled queue and a failed pull do not hide each other.
+    if (!claimMirrorSyncStalledNotification(`pull:${args.userId}`)) {
+      return;
+    }
+
+    await sendNotification(decryptNotificationConfig(notificationConfig), buildMirrorPullFailedNotificationEvent(args));
+  } catch (error) {
+    console.error("[NotificationService] Mirror pull failed notification failed:", error);
   }
 }
 
