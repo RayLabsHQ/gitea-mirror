@@ -3,6 +3,7 @@ import {
   currentLogRepository,
   outsideRepositoryLog,
   repositoryTag,
+  currentRepositoryPreviousStatus,
   withRepositoryLog,
 } from "./log-context";
 
@@ -53,6 +54,12 @@ describe("repository log context (#652)", () => {
       expect(repositoryTag("[Discussions] bar/foo: 3 listed")).toBe("");
     });
     expect(repositoryTag("[Scheduler] started")).toBe("");
+  });
+
+  test("the status before the work is known inside it only", () => {
+    expect(withRepositoryLog("x/y", () => currentRepositoryPreviousStatus(), "failed")).toBe("failed");
+    expect(withRepositoryLog("x/y", () => currentRepositoryPreviousStatus())).toBeUndefined();
+    expect(currentRepositoryPreviousStatus()).toBeUndefined();
   });
 
   test("every copy of the module shares one store", () => {

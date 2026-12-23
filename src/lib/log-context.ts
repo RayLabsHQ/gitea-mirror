@@ -18,11 +18,14 @@
  */
 
 import { AsyncLocalStorage } from "node:async_hooks";
+import type { ActivityStatus } from "@/types/Repository";
 
 interface LogContext {
   repository: string;
   /** When the work on it started. */
   startedAt: Date;
+  /** What the repository showed right before that, when it is known. */
+  previousStatus?: ActivityStatus;
   /** Whether the Activity Log has an entry saying it failed. */
   failureRecorded?: boolean;
 }
@@ -36,11 +39,18 @@ function store(): AsyncLocalStorage<LogContext> {
   return (holder[STORE_KEY] ??= new AsyncLocalStorage<LogContext>());
 }
 
-/** Run `work` with its log lines naming `repository`. */
-export function withRepositoryLog<T>(repository: string | null | undefined, work: () => T): T {
+/**
+ * Run `work` with its log lines naming `repository`. A mirror or sync also
+ * gives the status the repository had before it, for the Activity Log (#835).
+ */
+export function withRepositoryLog<T>(
+  repository: string | null | undefined,
+  work: () => T,
+  previousStatus?: ActivityStatus,
+): T {
   const name = repository?.trim();
   if (!name) return work();
-  return store().run({ repository: name, startedAt: new Date() }, work);
+  return store().run({ repository: name, startedAt: new Date(), previousStatus }, work);
 }
 
 /** Run `work` with no repository on its log lines. */
@@ -56,6 +66,11 @@ export function currentLogRepository(): string | undefined {
 /** When the work on the current repository started, for how long it took. */
 export function currentRepositoryWorkStart(): Date | undefined {
   return store().getStore()?.startedAt;
+}
+
+/** What the current repository showed before the work on it started. */
+export function currentRepositoryPreviousStatus(): ActivityStatus | undefined {
+  return store().getStore()?.previousStatus;
 }
 
 /** Note that the Activity Log says the current repository's work failed. */

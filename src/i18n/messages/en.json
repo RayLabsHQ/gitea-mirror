@@ -1538,6 +1538,7 @@
     "showOthers": "{count, plural, one {Show the other one} other {Show the other #}}",
     "showMore": "Show {count} more",
     "alsoHappened": "{what}: {line}",
+    "statusBeforeAfter": "Status before: {before}, after: {after}",
     "subjectCount": "{count, plural, one {# repository} other {# repositories}}",
     "organizationCount": "{count, plural, one {# organization} other {# organizations}}",
     "filterKind": "Kind",

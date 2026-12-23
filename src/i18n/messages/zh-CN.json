@@ -1538,6 +1538,7 @@
     "showOthers": "{count, plural, other {显示其余 # 个}}",
     "showMore": "再显示 {count} 个",
     "alsoHappened": "{what}：{line}",
+    "statusBeforeAfter": "之前的状态：{before}，之后的状态：{after}",
     "subjectCount": "{count, plural, other {# 个仓库}}",
     "organizationCount": "{count, plural, other {# 个组织}}",
     "filterKind": "类型",

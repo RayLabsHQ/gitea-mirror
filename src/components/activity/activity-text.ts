@@ -6,7 +6,7 @@
  */
 import type { useTranslations } from "use-intl";
 import { statusBadgeClass } from "@/components/repositories/status-badge";
-import { STARTED_STATUSES, type ActivityKind } from "@/lib/activity-kinds";
+import { OUTCOME_KINDS, STARTED_STATUSES, type ActivityKind } from "@/lib/activity-kinds";
 import { formatLocale } from "@/i18n/format-locale";
 import type { ActivityEntry, ActivityRow, ActivityRunSummary } from "@/types/activities";
 
@@ -248,6 +248,21 @@ export function runRepositories(entries: ActivityEntry[]): RunRepository[] {
     : 4;
   const name = ({ entry }: RunRepository) => entryName(entry) ?? "";
   return [...byRepository.values()].sort((a, b) => rank(a) - rank(b) || name(a).localeCompare(name(b)));
+}
+
+/**
+ * What the repository showed before the work and after it, or null when that
+ * was not kept. In a run that tried it more than once, "before" is from the
+ * first try: a second one would only say that the first had failed. When the
+ * first try could not tell, nothing can.
+ */
+export function statusChange({ entry, also }: Pick<RunRepository, "entry" | "also">): { before: string; after: string } | null {
+  if (!entry.previousStatus) return null;
+  const first =
+    also.findLast(
+      ({ previousStatus, status, kind }) => previousStatus || (status === "failed" && kind && OUTCOME_KINDS.has(kind)),
+    ) ?? entry;
+  return first.previousStatus ? { before: first.previousStatus, after: entry.status } : null;
 }
 
 /** Kinds the Retry button can do again, while the repository is still failed: it can have worked or been ignored since. */

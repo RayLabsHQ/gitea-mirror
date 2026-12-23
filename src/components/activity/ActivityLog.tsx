@@ -48,6 +48,7 @@ const CSV_COLUMNS: ReadonlyArray<[header: string, value: (entry: ActivityEntry) 
   ["Repository", (entry) => entry.repositoryName], // i18n-ignore
   ["Organization", (entry) => entry.organizationName], // i18n-ignore
   ["Details", (entry) => entry.details], // i18n-ignore
+  ["Previous status", (entry) => entry.previousStatus], // i18n-ignore
 ];
 
 function toCsv(entries: ActivityEntry[]): string {

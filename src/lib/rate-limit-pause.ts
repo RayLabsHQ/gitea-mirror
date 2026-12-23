@@ -73,6 +73,7 @@ export async function recordRateLimitPause({
       message: `${label} paused by the source rate limit: ${repository.name}`,
       details: reason,
       status: "warning",
+      paused: true,
     });
   }
 }

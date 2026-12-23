@@ -11,8 +11,20 @@ import { publishEvent } from "./events";
 import { withKeyedLock } from "./utils/keyed-mutex";
 import { triggerJobNotification } from "./notification-service";
 import { closeActivityRun, currentActivityContext, runOutcome } from "./activity-run";
-import { STARTED_STATUSES, type ActivityKind } from "./activity-kinds";
-import { currentRepositoryWorkStart, noteRepositoryFailureRecorded } from "./log-context";
+import { OUTCOME_KINDS, STARTED_STATUSES, type ActivityKind } from "./activity-kinds";
+import { currentRepositoryPreviousStatus, currentRepositoryWorkStart, noteRepositoryFailureRecorded } from "./log-context";
+import { settledRepositoryStatus } from "./settled-status";
+
+/**
+ * What the repository showed before the work an entry says the end of (#835).
+ * Only when it shows the entry's status now: a warning on the way or a sync
+ * of an archived repository did not change it to that.
+ */
+async function statusBeforeEntry(repositoryId: string, status: ActivityStatus): Promise<ActivityStatus | undefined> {
+  const previous = currentRepositoryPreviousStatus();
+  if (!previous) return undefined;
+  return (await settledRepositoryStatus(repositoryId)) === status ? previous : undefined;
+}
 
 export async function createMirrorJob({
   kind,
@@ -30,6 +42,7 @@ export async function createMirrorJob({
   itemIds,
   inProgress,
   startsRun,
+  paused,
   skipDuplicateEvent,
   skipNotification,
 }: {
@@ -50,6 +63,8 @@ export async function createMirrorJob({
   inProgress?: boolean;
   /** The row of a run that no restart resumes. `closeActivityRun` says how it ended. */
   startsRun?: boolean;
+  /** The work stopped to go on later, so the entry does not say how it ended. */
+  paused?: boolean;
   skipDuplicateEvent?: boolean; // Option to skip event publishing for internal operations
   skipNotification?: boolean; // Option to skip push notifications for specific internal operations
 }) {
@@ -63,6 +78,10 @@ export async function createMirrorJob({
     repositoryId && !inProgress && !(STARTED_STATUSES as readonly string[]).includes(status)
       ? currentRepositoryWorkStart()
       : undefined;
+  const previousStatus =
+    repositoryId && workStartedAt && !paused && OUTCOME_KINDS.has(kind)
+      ? await statusBeforeEntry(repositoryId, status)
+      : undefined;
 
   const job: typeof mirrorJobs.$inferInsert = {
     id: jobId,
@@ -74,6 +93,7 @@ export async function createMirrorJob({
     details,
     message: message,
     status: status,
+    previousStatus,
     timestamp: currentTimestamp,
 
     // New resilience fields

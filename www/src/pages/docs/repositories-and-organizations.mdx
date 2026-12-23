@@ -211,6 +211,8 @@ Click a row to open it. A run lists the repositories that failed first, with the
 - **Retry** tries that repository again. It shows while the repository is still failed.
 - **Server log** opens the [Server log](#server-log) with only the lines about that repository. Only the instance owner has this button.
 
+In a sync or mirror run, each repository also shows its status before the run and after it, like **Failed → Synced**, or **Synced → Synced** when it did not change. **Warning** is a repository whose last run left some parts out. For an entry on a row of its own, open the row to see it. It is left out when the status before is not known, such as when a restart cut the work short and it resumed, when a rate limit paused the work, for a repository that stays **Archived**, and for entries from before this was recorded.
+
 **Problems** shows what failed, finished with a warning or waits for approval, and its number says how many there are. The other filters are a repository or organization, and under **Filters** the kind of activity and the last 24 hours, 7 days or 30 days. Pick a repository to see everything that happened to it, each on its own row, also when it was part of a run. The search finds rows where every word you type appears in the message, the details or a name, inside runs too. Names are searched as on the Repositories page: `apigateway` finds what happened to `api-gateway`, and when nothing in the log has your words, you see the activity of the closest names. Search and filters cover the whole log, not only what is loaded.
 
 **Export as CSV** and **Export as JSON**, in the menu at the end of the row, save the log with one line per entry and the search and filters applied.

@@ -478,6 +478,22 @@ export const repositorySchema = z.object({
   updatedAt: z.coerce.date(),
 });
 
+const mirrorJobStatusEnum = z.enum([
+  "imported",
+  "mirroring",
+  "mirrored",
+  "failed",
+  "skipped",
+  "ignored",  // User explicitly wants to ignore this repository
+  "deleting",
+  "deleted",
+  "syncing",
+  "synced",
+  "archived",
+  "pending-approval",
+  "warning", // Activity-log alert (e.g. release filters emptied a destination); never a repository status
+]);
+
 export const mirrorJobSchema = z.object({
   id: z.string(),
   userId: z.string(),
@@ -486,23 +502,8 @@ export const mirrorJobSchema = z.object({
   organizationId: z.string().optional().nullable(),
   organizationName: z.string().optional().nullable(),
   details: z.string().optional().nullable(),
-  status: z
-    .enum([
-      "imported",
-      "mirroring",
-      "mirrored",
-      "failed",
-      "skipped",
-      "ignored",  // User explicitly wants to ignore this repository
-      "deleting",
-      "deleted",
-      "syncing",
-      "synced",
-      "archived",
-      "pending-approval",
-      "warning", // Activity-log alert (e.g. release filters emptied a destination); never a repository status
-    ])
-    .default("imported"),
+  status: mirrorJobStatusEnum.default("imported"),
+  previousStatus: mirrorJobStatusEnum.optional().nullable(),
   message: z.string(),
   timestamp: z.coerce.date(),
   jobType: z.enum(["mirror", "sync", "cleanup", "import", "restore"]).default("mirror"),
@@ -929,6 +930,9 @@ export const mirrorJobs = sqliteTable("mirror_jobs", {
   // row has none (activity-run.ts).
   kind: text("kind").$type<ActivityKind>(),
   trigger: text("trigger").$type<ActivityTrigger>(),
+  // What the repository showed before the mirror or sync that the entry says
+  // the end of. Null when that is not known, as in older entries (#835).
+  previousStatus: text("previous_status").$type<MirrorJobValues["status"]>(),
 }, (table) => [
   index("idx_mirror_jobs_user_id").on(table.userId),
   index("idx_mirror_jobs_batch_id").on(table.batchId),

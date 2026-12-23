@@ -1538,6 +1538,7 @@
     "showOthers": "{count, plural, one {Das andere anzeigen} other {Die anderen # anzeigen}}",
     "showMore": "{count} weitere anzeigen",
     "alsoHappened": "{what}: {line}",
+    "statusBeforeAfter": "Status vorher: {before}, nachher: {after}",
     "subjectCount": "{count, plural, one {# Repository} other {# Repositories}}",
     "organizationCount": "{count, plural, one {# Organisation} other {# Organisationen}}",
     "filterKind": "Art",

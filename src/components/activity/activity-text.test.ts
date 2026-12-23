@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { createTranslator } from "use-intl/core";
 import { getMessages } from "@/i18n/messages";
 import type { ActivityRow, ActivityRunSummary } from "@/types/activities";
-import { activityBadge, activityDuration, activityLine, activitySubject, activityTitle, formatElapsed, runRepositories } from "./activity-text";
+import { activityBadge, activityDuration, activityLine, activitySubject, activityTitle, formatElapsed, runRepositories, statusChange } from "./activity-text";
 import { mergeNewestPage, rowsToRefresh } from "./useActivityRows";
 
 const t = createTranslator({ locale: "en", messages: getMessages("en"), namespace: "activity" }) as unknown as Parameters<typeof activityTitle>[1];
@@ -68,6 +68,24 @@ test("an opened run lists what failed first, and each repository once", () => {
     entry("2", undefined, "synced"),
   ]);
   expect(list.map(({ key, also }) => [key, also.length])).toEqual([["zeta", 0], ["beta", 1], ["alpha", 0]]);
+});
+
+test("a repository's status before a run and after it (#835)", () => {
+  const entry = (status: ActivityRow["status"], previousStatus?: ActivityRow["previousStatus"]) =>
+    row({ kind: "sync", repositoryId: "alpha", status, previousStatus });
+  const change = (...entries: ActivityRow[]) => statusChange(runRepositories(entries)[0]!);
+  expect(change(entry("synced", "failed"), entry("syncing"))).toEqual({ before: "failed", after: "synced" });
+  expect(change(entry("synced", "synced"))).toEqual({ before: "synced", after: "synced" });
+  // The second try found it failed; before the run it was synced.
+  expect(change(entry("mirrored", "failed"), entry("failed", "synced"))).toEqual({ before: "synced", after: "mirrored" });
+  // The first try could not tell, so the second one's "failed" is not from before the run.
+  expect(change(entry("synced", "failed"), entry("failed"))).toBeNull();
+  expect(change(entry("failed", "failed"), entry("failed", "failed"), entry("failed"))).toBeNull();
+  // A snapshot that failed on the way is not a try.
+  expect(change(entry("synced", "synced"), { ...entry("failed"), kind: "snapshot" })).toEqual({ before: "synced", after: "synced" });
+  // An old entry, and a pause after a failed try: neither says what it ended as.
+  expect(change(entry("synced"))).toBeNull();
+  expect(change(entry("warning"), entry("failed", "synced"))).toBeNull();
 });
 
 test("a refresh reaches down to the last row that can still change", () => {

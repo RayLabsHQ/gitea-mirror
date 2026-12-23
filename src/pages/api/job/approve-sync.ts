@@ -223,7 +223,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
               skipForcePushDetection: true,
               // The row was claimed above, before this background task started.
               alreadyClaimed: true,
-            })
+            }),
+            // What it showed before that claim, for the Activity Log.
+            "pending-approval"
           );
           console.log(`[ApproveSync] Sync completed for approved repository: ${repo.name}`);
         } catch (error) {
