@@ -15,7 +15,7 @@
  */
 import { mkdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
-import { GitCommandError, parseRefList, runGit, type GitCredentials } from "./git";
+import { assertRemoteUrl, GitCommandError, parseRefList, runGit, type GitCredentials } from "./git";
 import { getPushLimiter } from "./limiter";
 import { lockPathFor, withCloneLock } from "./lock";
 import type { PushTarget, PushTargetRepository } from "./targets/types";
@@ -166,6 +166,7 @@ export async function isHealthyBareClone(clonePath: string): Promise<boolean> {
 
 async function configureClone(plan: PushMirrorPlan): Promise<void> {
   const { clonePath, sourceCloneUrl } = plan;
+  assertRemoteUrl(sourceCloneUrl);
   await runGit(["-C", clonePath, "remote", "set-url", "origin", sourceCloneUrl]);
   // Exactly two fetch refspecs, whatever an earlier run left behind.
   await runGit(["-C", clonePath, "config", "--replace-all", "remote.origin.fetch", MIRROR_REFSPECS[0]]);
@@ -178,13 +179,14 @@ async function ensureClone(
 ): Promise<{ cloned: boolean; refsBefore: Map<string, string> }> {
   const { clonePath, sourceCloneUrl, sourceCredentials } = plan;
 
+  assertRemoteUrl(sourceCloneUrl);
   if (!(await isHealthyBareClone(clonePath))) {
     if (await pathExists(clonePath)) {
       log(`removing a half written clone at ${clonePath}`);
       await rm(clonePath, { recursive: true, force: true });
     }
     await mkdir(path.dirname(clonePath), { recursive: true });
-    await runGit(["clone", "--bare", "--quiet", "--no-tags", sourceCloneUrl, clonePath], {
+    await runGit(["clone", "--bare", "--quiet", "--no-tags", "--", sourceCloneUrl, clonePath], {
       credentials: sourceCredentials,
     });
     await configureClone(plan);
@@ -258,12 +260,13 @@ async function pushAll(
   refs: Map<string, string>,
   log: (message: string) => void
 ): Promise<{ pushed: boolean; batches: number }> {
+  assertRemoteUrl(pushUrl);
   const credentials = plan.target.pushCredentials();
   const { clonePath } = plan;
 
   try {
     const { stdout } = await runGit(
-      ["-C", clonePath, "push", "--no-progress", "--prune", "--porcelain", pushUrl, ...MIRROR_REFSPECS],
+      ["-C", clonePath, "push", "--no-progress", "--prune", "--porcelain", "--", pushUrl, ...MIRROR_REFSPECS],
       { credentials }
     );
     const parsed = parsePushPorcelain(stdout);
@@ -282,7 +285,7 @@ async function pushAll(
       const chunk = group.slice(i, i + PUSH_BATCH_SIZE).map((ref) => `+${ref}:${ref}`);
       batches += 1;
       try {
-        await runGit(["-C", clonePath, "push", "--no-progress", "--porcelain", pushUrl, ...chunk], { credentials });
+        await runGit(["-C", clonePath, "push", "--no-progress", "--porcelain", "--", pushUrl, ...chunk], { credentials });
       } catch (error) {
         throw new Error(
           `Pushing to ${pushUrl.replace(/\/\/[^@]*@/, "//")} failed even in batches of ${PUSH_BATCH_SIZE} refs (batch ${batches}): ${
@@ -294,7 +297,7 @@ async function pushAll(
   }
   // The batches only added and updated refs; a final prune removes what the source dropped.
   batches += 1;
-  await runGit(["-C", clonePath, "push", "--no-progress", "--prune", "--porcelain", pushUrl, ...MIRROR_REFSPECS], {
+  await runGit(["-C", clonePath, "push", "--no-progress", "--prune", "--porcelain", "--", pushUrl, ...MIRROR_REFSPECS], {
     credentials,
   });
   return { pushed: true, batches };

@@ -261,7 +261,7 @@ async function runRestore({
     // on the destination.
     const clonePath = path.join(tmpDir, "repo.git");
     try {
-      await runGit(["clone", "--mirror", "--no-hardlinks", snapshot.path, clonePath]);
+      await runGit(["clone", "--mirror", "--no-hardlinks", "--", snapshot.path, clonePath]);
     } catch (error) {
       throw new RestoreStepError(
         `The snapshot could not be unpacked, so nothing was created: ${error instanceof Error ? error.message : String(error)}`
@@ -325,13 +325,13 @@ async function runRestore({
       // The default branch on its own first: the first branch pushed into an
       // empty repository becomes its default.
       await runGit(
-        ["-C", clonePath, "push", "--no-progress", pushUrl, `refs/heads/${defaultBranch}:refs/heads/${defaultBranch}`],
+        ["-C", clonePath, "push", "--no-progress", "--", pushUrl, `refs/heads/${defaultBranch}:refs/heads/${defaultBranch}`],
         { credentials }
       );
       // Branches and tags only, not forced: the snapshot also holds Gitea's
       // own refs, like refs/pull/*, which a push cannot write.
       await runGit(
-        ["-C", clonePath, "push", "--no-progress", pushUrl, "refs/heads/*:refs/heads/*", "refs/tags/*:refs/tags/*"],
+        ["-C", clonePath, "push", "--no-progress", "--", pushUrl, "refs/heads/*:refs/heads/*", "refs/tags/*:refs/tags/*"],
         { credentials }
       );
     } catch (error) {

@@ -17,7 +17,7 @@ import {
   runPushMirror,
   type PushMirrorPlan,
 } from "./engine";
-import { GitCommandError, gitSubcommand, runGit } from "./git";
+import { assertRemoteUrl, GitCommandError, gitSubcommand, runGit } from "./git";
 import { getPushLimiter, resetPushLimiter } from "./limiter";
 import { CloneLockedError, lockPathFor } from "./lock";
 import type {
@@ -68,7 +68,7 @@ class LocalPushTarget implements PushTarget {
     return {
       owner,
       name,
-      pushUrl: `file://${dir}`,
+      pushUrl: `https://fixture.invalid${dir}`,
       htmlUrl: `file://${dir}`,
       isPrivate: this.privateRepositories.has(`${owner}/${name}`),
       archived: this.archived.has(`${owner}/${name}`),
@@ -147,7 +147,7 @@ class LazyPushTarget extends LocalPushTarget {
     return {
       owner: input.owner,
       name: input.name,
-      pushUrl: `file://${dir}`,
+      pushUrl: `https://fixture.invalid${dir}`,
       htmlUrl: `file://${dir}`,
       isPrivate: false,
       archived: false,
@@ -192,7 +192,7 @@ async function createSourceRepo(root: string, name: string): Promise<SourceRepo>
   await runGit([...GIT_IDENTITY, "-C", workDir, "tag", "-a", "v1.0.0", "-m", "first release"]);
   await runGit(["-C", workDir, "remote", "add", "origin", bareDir]);
   await runGit(["-C", workDir, "push", "--quiet", "origin", "main", "feature", "--tags"]);
-  return { bareDir, workDir, url: `file://${bareDir}` };
+  return { bareDir, workDir, url: `https://fixture.invalid${bareDir}` };
 }
 
 let root: string;
@@ -213,11 +213,19 @@ function planFor(source: SourceRepo, name: string, overrides: Partial<PushMirror
   };
 }
 
+const previousGlobalConfig = process.env.GIT_CONFIG_GLOBAL;
+
 beforeAll(async () => {
   root = await mkdtemp(path.join(os.tmpdir(), "push-engine-"));
+  // Keep the engine on HTTPS and let Git map only fixture URLs to disk.
+  const config = path.join(root, "gitconfig");
+  await writeFile(config, '[url "file:///"]\n  insteadOf = https://fixture.invalid/\n');
+  process.env.GIT_CONFIG_GLOBAL = config;
 });
 
 afterAll(async () => {
+  if (previousGlobalConfig === undefined) delete process.env.GIT_CONFIG_GLOBAL;
+  else process.env.GIT_CONFIG_GLOBAL = previousGlobalConfig;
   await rm(root, { recursive: true, force: true });
 });
 
@@ -226,7 +234,63 @@ beforeEach(() => {
   resetPushLimiter(2);
 });
 
+describe("assertRemoteUrl", () => {
+  test("accepts absolute HTTP and HTTPS addresses", () => {
+    assertRemoteUrl("http://localhost:3000/acme/repo.git");
+    assertRemoteUrl("https://[::1]/acme/repo.git");
+  });
+
+  test("rejects other transports, missing authorities and silently normalized input", () => {
+    for (const url of [
+      "/tmp/repo", "../repo", "file:///tmp/repo", "git@host:repo", "ssh://host/repo",
+      "git://host/repo", "--mirror", "//host/repo", "https://", "http:host", "https:///repo",
+      "https://host:bad", " https://host", "https://host ", "https://ho\nst", "http://host/\t",
+      "https://host/\0repo", "http://host/\x7f", "https:\\\\host",
+    ]) {
+      expect(() => assertRemoteUrl(url)).toThrow(/Git remote URL/);
+    }
+  });
+
+  test("parser errors omit the address and never qualify for a retry", () => {
+    try {
+      assertRemoteUrl("https://user:secret@host:bad/repo");
+    } catch (error) {
+      expect(error).toBeInstanceOf(Error);
+      expect(String(error)).not.toContain("user");
+      expect(String(error)).not.toContain("secret");
+      expect(isRetryableInBatches(error)).toBe(false);
+      expect(isTargetNotReady(error)).toBe(false);
+      return;
+    }
+    throw new Error("Expected an invalid port to be refused");
+  });
+});
+
 describe("runPushMirror", () => {
+  test("a refused source or target address leaves the clone reusable", async () => {
+    const source = await createSourceRepo(root, "refusal");
+    const plan = planFor(source, "refusal");
+    await runPushMirror(plan);
+    await runGit(["-C", plan.clonePath, "branch", "local-only", "main"]);
+    const config = Bun.file(path.join(plan.clonePath, "config"));
+    const before = await config.text();
+
+    await expect(runPushMirror({ ...plan, sourceCloneUrl: source.bareDir })).rejects.toThrow(/Git remote URL/);
+    expect(await config.text()).toBe(before);
+    expect((await listRefs(plan.clonePath)).has("refs/heads/local-only")).toBe(true);
+    const lazy = new LazyPushTarget(path.join(root, "refused-target"));
+    const logs: string[] = [];
+    lazy.ensureRepository = async () => ({
+      owner: plan.owner, name: plan.name, created: true, archived: false, isPrivate: false,
+      pushUrl: "file:///tmp/refused", htmlUrl: "https://fixture.invalid/refused",
+    });
+    await expect(runPushMirror({ ...plan, target: lazy, log: message => logs.push(message) }))
+      .rejects.toThrow(/Git remote URL/);
+    expect(lazy.pushAttempts).toBe(0);
+    expect(logs.join(" ")).not.toContain("retrying");
+    expect((await runPushMirror(plan)).cloned).toBe(false);
+  });
+
   test("first run clones the source, creates the target and pushes every branch and tag", async () => {
     const source = await createSourceRepo(root, "first");
     const outcome = await runPushMirror(planFor(source, "first"));

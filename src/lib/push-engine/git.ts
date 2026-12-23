@@ -8,6 +8,26 @@
  * of the repository directory.
  */
 
+/**
+ * Clone and push addresses come from the source's and the destination's API.
+ * Only absolute http and https addresses go to git; anything else throws,
+ * without repeating the address, which can hold a token.
+ */
+export function assertRemoteUrl(url: string): void {
+  if (typeof url !== "string" || url.trim() !== url || /\p{Cc}/u.test(url)) {
+    throw new Error("Git remote URL must be a string without control characters or surrounding whitespace");
+  }
+
+  const parsed = URL.parse(url);
+  // Git needs an explicit authority even where the URL parser infers one.
+  if (!parsed?.hostname || !/^\w+:\/\/[^/\\]/.test(url) || url.includes("\\")) {
+    throw new Error("Git remote URL must be absolute with a host");
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error("Git remote URL must use HTTP or HTTPS");
+  }
+}
+
 export interface GitCredentials {
   username: string;
   token: string;

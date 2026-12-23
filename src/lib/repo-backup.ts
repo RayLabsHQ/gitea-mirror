@@ -323,7 +323,7 @@ export async function createPreSyncBundleBackup({
   try {
     const authCloneUrl = buildAuthenticatedCloneUrl(cloneUrl, giteaToken);
 
-    await runGit(["clone", "--mirror", authCloneUrl, mirrorClonePath], giteaToken);
+    await runGit(["clone", "--mirror", "--", authCloneUrl, mirrorClonePath], giteaToken);
     await runGit(["-C", mirrorClonePath, "bundle", "create", bundlePath, "--all"], giteaToken);
 
     // The info file is a convenience: a snapshot without one can still be
