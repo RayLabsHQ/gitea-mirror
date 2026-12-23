@@ -115,7 +115,7 @@ function summarizeRepository(repo: ApiRepository) {
     status: repo.status,
     lastMirrored: repo.lastMirrored ?? null,
     mirroredLocation: repo.mirroredLocation || null,
-    ...(repo.status === "failed" && repo.errorMessage ? { errorMessage: clip(repo.errorMessage) } : {}),
+    ...(["failed", "synced", "mirrored"].includes(repo.status) && repo.errorMessage ? { errorMessage: clip(repo.errorMessage) } : {}),
   };
 }
 

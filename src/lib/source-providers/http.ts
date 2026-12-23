@@ -252,7 +252,18 @@ async function failed(response: Response, method: string, url: string, quietStat
     const log = quietStatuses.includes(response.status) ? console.debug : console.warn;
     log(`[Source] ${method} ${url} failed with status ${response.status}: ${detail}`);
   }
-  throw new SourceApiError(`Request to ${url} failed with status ${response.status}`, response.status, url, body);
+  // A page only a browser gets past. Nothing here can solve it, so say who can (#832).
+  const message = isCloudflareCheck(response, body)
+    ? `Cloudflare's bot check on ${new URL(url).host} is blocking the API (status ${response.status}). Ask its admin to let /api/ through.`
+    : `Request to ${url} failed with status ${response.status}`;
+  throw new SourceApiError(message, response.status, url, body);
+}
+
+function isCloudflareCheck(response: Response, body: string): boolean {
+  return (
+    response.headers.get("cf-mitigated") === "challenge" ||
+    (response.headers.get("server") === "cloudflare" && /<title>Just a moment\.\.\.<\/title>/i.test(body))
+  );
 }
 
 const HTML_ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };

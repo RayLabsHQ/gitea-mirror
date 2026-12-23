@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { useGiteaConfig } from "@/hooks/useGiteaConfig";
 import type { Repository } from "@/lib/db/schema";
 import { repositoryDestinationLink } from "@/lib/gitea-url";
+import { displayStatus, WARNING_STATUS } from "@/lib/repository-status-filter";
 import { cn, formatDate } from "@/lib/utils";
 import { DashboardList, RowText } from "./DashboardList";
 
@@ -19,7 +20,8 @@ const rowClass =
 /** A check for the ones that are fine, so the others stand out. */
 function RepositoryStatus({ repository }: { repository: Repository }) {
   const t = useTranslations("status");
-  const { status, lastMirrored } = repository;
+  const { lastMirrored } = repository;
+  const status = displayStatus(repository);
   const label = t.has(status) ? t(status) : status;
 
   if (status === "mirrored" || status === "synced") {
@@ -36,8 +38,9 @@ function RepositoryStatus({ repository }: { repository: Repository }) {
       className={cn(
         "flex shrink-0 items-center gap-1.5 text-[13px] text-muted-foreground",
         status === "failed" && "text-red-600 dark:text-red-400",
-        status === "pending-approval" && "text-amber-600 dark:text-amber-400"
+        (status === "pending-approval" || status === WARNING_STATUS) && "text-amber-600 dark:text-amber-400"
       )}
+      title={status === WARNING_STATUS ? repository.errorMessage ?? undefined : undefined}
     >
       {busy && <RefreshCw className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" aria-hidden />}
       {label}

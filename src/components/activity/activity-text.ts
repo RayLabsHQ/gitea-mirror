@@ -152,6 +152,7 @@ const DONE_KINDS: ReadonlySet<ActivityKind> = new Set([
   "source-change",
   "organization",
   "reset",
+  "retry",
 ]);
 
 export function activityBadge(
@@ -174,7 +175,7 @@ export function activityBadge(
     return { label: t("badge.failedCount", { count: run.failed }), variant: "destructive" };
   }
   if (status === "failed") return { label: statusLabel(status), variant: "destructive" };
-  if (status === "warning") return secondary(statusLabel(status), "pending-approval");
+  if (status === "warning") return secondary(statusLabel(status), status);
   // A "started" entry is never updated after it is written (#610), so it does
   // not say the work is still going on.
   if (isStarted(status)) return secondary(t("badge.started"), "default");

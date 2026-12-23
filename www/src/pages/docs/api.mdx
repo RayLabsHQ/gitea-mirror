@@ -87,7 +87,7 @@ Despite the name it lists every repository the account tracks, whatever the conf
 
 Fields with no value, such as `organization`, `lastMirrored` and `errorMessage`, are left out of the entry rather than sent as `null`. The response also carries `destinationOwners`, the destination owner each repository resolves to, and `organizationDestinations`, each organization's destination override.
 
-`status` is one of `imported`, `mirroring`, `mirrored`, `failed`, `syncing`, `synced`, `skipped`, `ignored`, `pending-approval`, `deleting`, `deleted`, `archived`. `ignored` means you chose to skip the repository, and `pending-approval` means force-push protection held a sync until you approve or dismiss it.
+`status` is one of `imported`, `mirroring`, `mirrored`, `failed`, `syncing`, `synced`, `skipped`, `ignored`, `pending-approval`, `deleting`, `deleted`, `archived`. `ignored` means you chose to skip the repository, and `pending-approval` means force-push protection held a sync until you approve or dismiss it. A `synced` or `mirrored` repository with an `errorMessage` is the one the app shows as Warning: the message names the parts its last run could not copy.
 
 `GET /api/repositories/{id}` returns one of them in the same shape as `{ "success": true, "repository": { ... } }`, or `404` when the id is not this account's. Use it to watch a single mirror without fetching the whole list.
 

@@ -72,7 +72,7 @@ Los scripts de shell y las tareas con `git clone --mirror` funcionan hasta que d
 
 - Provoca un fallo revocando temporalmente un PAT; la siguiente ejecución del programador debería marcar el repositorio en el registro de actividad. Restaura el token y usa **Sincronizar repositorio** para confirmar que se recupera.
 - Ejecuta `bun run manage-db check` (o la comprobación de estado de la interfaz) para asegurarte de que las migraciones y las tareas están limpias.
-- Revisa por muestreo la tabla de **Repositorios** o exporta el CSV del registro de actividad para confirmar que las marcas de tiempo `Last mirrored` coinciden con el intervalo configurado.
+- Revisa por muestreo la tabla de **Repositorios** o exporta el CSV del registro de actividad para confirmar que las marcas de tiempo `Last synced` coinciden con el intervalo configurado.
 
 ## Buenas prácticas
 

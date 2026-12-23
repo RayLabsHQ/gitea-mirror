@@ -72,7 +72,7 @@ Shell-Skripte und `git clone --mirror`-Jobs funktionieren, bis sie es nicht mehr
 
 - Erzwinge einen Fehler, indem du ein PAT vorübergehend widerrufst; beim nächsten Lauf des Schedulers sollte das Repository im Aktivitätsprotokoll markiert werden. Stell das Token wieder her und bestätige mit **Repository synchronisieren**, dass es wieder läuft.
 - Führe `bun run manage-db check` aus (oder den Health-Check in der Oberfläche), um sicherzugehen, dass Migrationen und Aufgaben sauber sind.
-- Sieh stichprobenartig in die Tabelle **Repositories** oder exportiere die CSV des Aktivitätsprotokolls, um zu prüfen, ob die Zeitstempel bei `Last mirrored` zu deinem Intervall passen.
+- Sieh stichprobenartig in die Tabelle **Repositories** oder exportiere die CSV des Aktivitätsprotokolls, um zu prüfen, ob die Zeitstempel bei `Last synced` zu deinem Intervall passen.
 
 ## Empfehlungen
 

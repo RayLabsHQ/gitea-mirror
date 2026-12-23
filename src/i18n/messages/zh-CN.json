@@ -1716,7 +1716,7 @@
       "organization": "组织",
       "destination": "目标位置",
       "repositories": "仓库",
-      "lastMirrored": "最近镜像",
+      "lastMirrored": "最近同步",
       "showRepositories": "查看 {name} 的仓库",
       "include": "纳入",
       "mirror": "镜像",
@@ -1883,8 +1883,8 @@
         "updatedAsc": "最早更新",
         "nameAsc": "名称 (A-Z)",
         "nameDesc": "名称 (Z-A)",
-        "mirroredDesc": "最近镜像",
-        "mirroredAsc": "最早镜像",
+        "mirroredDesc": "最近同步",
+        "mirroredAsc": "最早同步",
         "ownerAsc": "所属者 (A-Z)",
         "ownerDesc": "所属者 (Z-A)",
         "organizationAsc": "组织 (A-Z)",
@@ -1907,7 +1907,7 @@
       "columns": {
         "repository": "仓库",
         "owner": "所属者",
-        "lastMirrored": "最近镜像",
+        "lastMirrored": "最近同步",
         "status": "状态",
         "actions": "操作",
         "destination": "目标位置"

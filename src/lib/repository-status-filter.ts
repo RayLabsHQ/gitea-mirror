@@ -31,7 +31,14 @@ export const REPOSITORY_STATUSES: readonly RepoStatus[] = [
  */
 export const QUEUED_STATUS = "queued";
 
-/** What the Repositories filter offers: the repository statuses, with "queued" after the active ones. */
+/**
+ * Shown for a repository whose last run finished but left some parts out
+ * (#832). Not a stored status either: the row says "synced" or "mirrored"
+ * and its error message names the parts.
+ */
+export const WARNING_STATUS = "warning";
+
+/** What the Repositories filter offers: the repository statuses, with "queued" after the active ones and "warning" next to "failed". */
 export const REPOSITORY_FILTER_STATUSES: readonly string[] = [
   "imported",
   "mirroring",
@@ -40,6 +47,7 @@ export const REPOSITORY_FILTER_STATUSES: readonly string[] = [
   QUEUED_STATUS,
   "synced",
   "failed",
+  WARNING_STATUS,
   "pending-approval",
   "skipped",
   "ignored",
@@ -51,9 +59,16 @@ export const REPOSITORY_FILTER_STATUSES: readonly string[] = [
 /** Statuses of work under way, which a queued repository has left. */
 const BUSY_STATUSES = new Set(["mirroring", "syncing", "deleting"]);
 
-/** The status a Repositories row shows: "queued" while it waits, unless work on it is under way. */
-export function displayStatus(status: string, queued: boolean): string {
-  return queued && !BUSY_STATUSES.has(status) ? QUEUED_STATUS : status;
+/**
+ * The status a repository shows: "queued" while it waits, unless work on it
+ * is under way, and "warning" when its last run left some parts out.
+ */
+export function displayStatus<S extends string>(
+  { status, errorMessage }: { status: S; errorMessage?: string | null },
+  queued = false,
+): S | typeof QUEUED_STATUS | typeof WARNING_STATUS {
+  if (queued && !BUSY_STATUSES.has(status)) return QUEUED_STATUS;
+  return errorMessage && (status === "synced" || status === "mirrored") ? WARNING_STATUS : status;
 }
 
 /** What the Activity Log filter offers: the repository statuses, plus "warning", which only activities have. */
