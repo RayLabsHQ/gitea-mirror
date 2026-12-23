@@ -155,7 +155,7 @@ export interface BulkAction {
   destructive?: boolean;
 }
 
-/** What can be done with the selection. It takes the place of the column names, so the rows stay where they are. */
+/** What can be done with the selection. Below the rows on a wide screen, in place of Select all on a narrow one, so the rows stay where they are. */
 export function BulkActionBar({ count, actions, onClear, disabled, compact }: {
   count: number;
   actions: BulkAction[];
