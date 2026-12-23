@@ -345,6 +345,8 @@
     "sponsorOnce": "一次性赞助 25 美元",
     "anyAmount": "或任意金额",
     "sponsorUs": "赞助我们",
+    "justSponsored": "刚刚赞助了？谢谢！",
+    "hideAnyway": "仍然隐藏",
     "sponsored": "我已赞助",
     "notNow": "以后再说",
     "hiddenUnchecked": "提醒已隐藏。由于未保存 GitHub 令牌，未核实赞助情况。",

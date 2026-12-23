@@ -345,6 +345,8 @@
     "sponsorOnce": "Patrocinar 25 US$ una vez",
     "anyAmount": "o cualquier cantidad",
     "sponsorUs": "Patrocínanos",
+    "justSponsored": "¿Acabas de patrocinar? ¡Gracias!",
+    "hideAnyway": "Ocultar de todos modos",
     "sponsored": "Ya patrociné",
     "notNow": "Ahora no",
     "hiddenUnchecked": "Recordatorio oculto. No hay ningún token de GitHub guardado, así que no se comprobó el patrocinio.",

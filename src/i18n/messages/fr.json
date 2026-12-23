@@ -345,6 +345,8 @@
     "sponsorOnce": "Sponsoriser 25 $ une fois",
     "anyAmount": "ou le montant de votre choix",
     "sponsorUs": "Nous soutenir",
+    "justSponsored": "Vous venez de nous soutenir ? Merci !",
+    "hideAnyway": "Masquer quand même",
     "sponsored": "J’ai déjà sponsorisé",
     "notNow": "Plus tard",
     "hiddenUnchecked": "Rappel masqué. Aucun jeton GitHub n’est enregistré, le sponsoring n’a donc pas été vérifié.",

@@ -345,6 +345,8 @@
     "sponsorOnce": "Einmalig 25 $ sponsern",
     "anyAmount": "oder einen beliebigen Betrag",
     "sponsorUs": "Uns unterstützen",
+    "justSponsored": "Gerade gesponsert? Danke!",
+    "hideAnyway": "Trotzdem ausblenden",
     "sponsored": "Ich habe gesponsert",
     "notNow": "Nicht jetzt",
     "hiddenUnchecked": "Erinnerung ausgeblendet. Es ist kein GitHub-Token gespeichert, daher wurde das Sponsoring nicht geprüft.",

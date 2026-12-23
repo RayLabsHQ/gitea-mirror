@@ -345,6 +345,8 @@
     "sponsorOnce": "Sponsor $25 once",
     "anyAmount": "or any amount",
     "sponsorUs": "Sponsor us",
+    "justSponsored": "Just sponsored? Thank you!",
+    "hideAnyway": "Hide it anyway",
     "sponsored": "I've sponsored",
     "notNow": "Not now",
     "hiddenUnchecked": "Reminder hidden. No GitHub token is saved, so the sponsorship was not checked.",

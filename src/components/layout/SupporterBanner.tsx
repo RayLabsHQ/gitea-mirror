@@ -92,13 +92,23 @@ function welcome(before: SupporterState, login: string) {
 /** GitHub can take a minute to list a new sponsorship. */
 const SECOND_LOOK_MS = 60_000;
 
-/** After a visit to the sponsors page from the link: look for a sponsorship, and say nothing without one. */
-async function lookForSponsorship(again = true) {
-  if (!state?.canCheck || state.supporter) return;
+let secondLook: ReturnType<typeof setTimeout> | undefined;
+
+/** Look for a sponsorship without saying so; true when there is one. */
+async function lookForSponsorship(): Promise<boolean> {
+  if (!state?.canCheck || state.supporter) return false;
   const result = await post<CheckResult>({ action: "check" });
-  if (!state || state.supporter) return;
-  if (result?.result === "found") welcome(state, result.login);
-  else if (again) setTimeout(() => void lookForSponsorship(false), SECOND_LOOK_MS);
+  if (result?.result !== "found" || !state || state.supporter) return false;
+  welcome(state, result.login);
+  return true;
+}
+
+/** Take their word for it: the banner and its link go away for good. */
+async function hideForGood() {
+  if (state) {
+    setState({ ...state, banner: false, supporter: { login: null, since: new Date().toISOString() } });
+  }
+  await post({ action: "hide" });
 }
 
 function load() {
@@ -149,26 +159,43 @@ export function SupporterBanner({ isCollapsed }: { isCollapsed: boolean }) {
   const [dialog, setDialog] = useState<"intro" | "check" | null>(null);
   const inFocus = usePageInFocus();
   const visitedSponsors = useRef(false);
-  useEffect(() => {
-    if (!inFocus || !visitedSponsors.current) return;
-    visitedSponsors.current = false;
-    void lookForSponsorship();
-  }, [inFocus]);
-
-  const minimized = !!supporter?.minimized && !supporter.banner && !supporter.supporter;
-  if (!supporter?.banner && !minimized && dialog === null) return null;
 
   const sponsored = async () => {
     if (!supporter?.canCheck) {
-      // Nothing to check with: take their word for it.
-      if (state) setState({ ...state, banner: false });
+      // Nothing to check with.
       setDialog(null);
-      await post({ action: "hide" });
+      await hideForGood();
       toast.success(t("hiddenUnchecked"));
       return;
     }
     setDialog("check");
   };
+
+  useEffect(() => {
+    if (!inFocus || !visitedSponsors.current) return;
+    visitedSponsors.current = false;
+    void lookForSponsorship().then((found) => {
+      if (found) return;
+      // Only someone who was just on the sponsors page is asked.
+      const id = toast(t("justSponsored"), {
+        duration: 10_000,
+        action: {
+          label: t("sponsored"),
+          onClick: () => {
+            clearTimeout(secondLook);
+            void sponsored();
+          },
+        },
+      });
+      clearTimeout(secondLook);
+      secondLook = setTimeout(async () => {
+        if (await lookForSponsorship()) toast.dismiss(id);
+      }, SECOND_LOOK_MS);
+    });
+  }, [inFocus]);
+
+  const minimized = !!supporter?.minimized && !supporter.banner && !supporter.supporter;
+  if (!supporter?.banner && !minimized && dialog === null) return null;
 
   return (
     <>
@@ -432,15 +459,29 @@ function SupporterDialog({
                   {outcome.result === "not-found" ? t("checkAgain") : t("tryAgain")}
                 </Button>
               )}
-              <Button
-                variant="ghost"
-                onClick={() => {
-                  void snooze();
-                  close();
-                }}
-              >
-                {t("notNow")}
-              </Button>
+              {!checking && outcome?.result === "not-found" ? (
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    // Private sponsorships of another account cannot be found.
+                    void hideForGood();
+                    close();
+                    toast.success(t("bannerGone"));
+                  }}
+                >
+                  {t("hideAnyway")}
+                </Button>
+              ) : (
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    void snooze();
+                    close();
+                  }}
+                >
+                  {t("notNow")}
+                </Button>
+              )}
             </DialogFooter>
           </>
         )}
