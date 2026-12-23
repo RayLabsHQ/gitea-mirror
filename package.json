@@ -50,6 +50,7 @@
   },
   "overrides": {
     "@esbuild-kit/esm-loader": "npm:tsx@^4.21.0",
+    "css-select": "^7.0.0",
     "css-what": "^8.1.0"
   },
   "dependencies": {
