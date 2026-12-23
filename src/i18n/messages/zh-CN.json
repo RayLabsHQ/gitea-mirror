@@ -1611,8 +1611,12 @@
       "download": "下载",
       "copied": "{count, plural, other {已复制 # 行}}",
       "copyFailed": "浏览器不允许复制，请改用下载。",
-      "countSince": "自应用启动（{date}）以来 {count, plural, other {# 行}}",
-      "countNewest": "最新的 {count, plural, other {# 行}}",
+      "clear": "清空日志",
+      "clearTitle": "清空服务器日志？",
+      "clearConfirm": "这会删除此处显示的所有内容，包括上次重启之前的内容。容器或服务自己的日志不受影响。",
+      "cleared": "服务器日志已清空",
+      "started": "Gitea Mirror v{version} 已启动，{date}",
+      "countSince": "自 {date} 以来 {count, plural, other {# 行}}",
       "connectionLost": "无法连接服务器，正在重试。",
       "allLevels": "全部级别",
       "warningsAndErrors": "警告和错误",
@@ -1621,7 +1625,7 @@
       "failedDescription": "服务器没有响应，可能正在重启。",
       "emptyTitle": "没有日志",
       "emptyDescription": "日志中没有符合搜索和筛选条件的内容。",
-      "emptyRepository": "自应用启动（{date}）以来没有关于 {name} 的日志。更早的内容在容器或服务的日志中。",
+      "emptyRepository": "自 {date} 以来没有关于 {name} 的日志。更早的内容在容器或服务的日志中。",
       "ownerOnlyTitle": "由实例所有者管理",
       "ownerOnlyDescription": "服务器日志涉及所有账户，因此只有此实例上创建的第一个账户可以查看。"
     }

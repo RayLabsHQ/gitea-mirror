@@ -44,6 +44,7 @@ const port = Number.parseInt(process.env.PORT || "4321", 10);
 // LOG_LEVEL too (#603). Where the file is missing, the middleware does it on
 // the first request.
 await import("../src/lib/log-level-install").catch(() => {});
+await import("../src/lib/server-log-files").then(({ keepServerLogOnDisk }) => keepServerLogOnDisk()).catch(() => {});
 
 process.env.ASTRO_NODE_AUTOSTART = "disabled";
 // Written by the build. Through a variable, so type checking does not need a

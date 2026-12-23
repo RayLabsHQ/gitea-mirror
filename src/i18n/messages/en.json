@@ -1611,8 +1611,12 @@
       "download": "Download",
       "copied": "{count, plural, one {# line copied} other {# lines copied}}",
       "copyFailed": "Your browser did not allow copying. Use Download instead.",
-      "countSince": "{count, plural, one {# line} other {# lines}} since the app started, {date}",
-      "countNewest": "The newest {count, plural, one {# line} other {# lines}}",
+      "clear": "Clear log",
+      "clearTitle": "Clear the server log?",
+      "clearConfirm": "This removes every line shown here, also those from before the last restart. The log of your container or service keeps its own copy.",
+      "cleared": "Server log cleared",
+      "started": "Gitea Mirror v{version} started, {date}",
+      "countSince": "{count, plural, one {# line} other {# lines}} since {date}",
       "connectionLost": "Cannot reach the server, trying again.",
       "allLevels": "All levels",
       "warningsAndErrors": "Warnings and errors",
@@ -1621,7 +1625,7 @@
       "failedDescription": "The server did not answer. It may be restarting.",
       "emptyTitle": "No lines to show",
       "emptyDescription": "Nothing in the log matches your search and filters.",
-      "emptyRepository": "Nothing about {name} since the app started, {date}. Older lines are in the log of your container or service.",
+      "emptyRepository": "Nothing about {name} since {date}. Older lines are in the log of your container or service.",
       "ownerOnlyTitle": "Managed by the instance owner",
       "ownerOnlyDescription": "The server log covers every account, so only the first account created on this instance can read it."
     }

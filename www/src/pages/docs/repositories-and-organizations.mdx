@@ -221,12 +221,12 @@ Warnings show up here too, for example when Gitea has not run a sync it accepted
 
 ### Server log
 
-The **Server log** tab shows what the app itself writes, the same lines as `docker logs` or `journalctl`, as they come in. It works the same in Docker, on Nix and in a plain install. Search it, narrow it to a repository or a level, and pause it while you read. The menu at the end of the row copies or downloads what is shown, to paste into an issue.
+The **Server log** tab shows what the app itself writes, the same lines as `docker logs` or `journalctl`, as they come in. It works the same in Docker, on Nix and in a plain install. Search it, narrow it to a repository or a level, and pause it while you read. The menu at the end of the row copies or downloads what is shown, to paste into an issue, and clears the log.
 
 <img src="/assets/server_log.png" alt="Server log tab with the lines of a sync, and filters for repository and level" class="dark:hidden" />
 <img src="/assets/server_log_dark.png" alt="Server log tab with the lines of a sync, and filters for repository and level" class="hidden dark:block" />
 
-- It keeps the latest 5,000 lines in memory, fewer if they are long, and starts empty when the app restarts. Older lines are in the log of your container or service, see [Logs](/docs/deployment/#logs).
+- It keeps the latest 5,000 lines, fewer if they are long, also after a restart. A divider shows where the app started and on which version. The lines are saved as they are written, in a few small files in `server-log/` next to the database, 6 MB at most. Older lines are in the log of your container or service, see [Logs](/docs/deployment/#logs).
 - The bug at the top of every page sets how much the server writes, and its color shows the level. Pick **Debug** before you repeat something that failed. It applies until the app restarts.
 - Only the instance owner, the first account created, can open it, because it covers every account on the instance.
 - Tokens and passwords the app knows are replaced with `***`. Repository names and addresses are not, so read it through before you post it anywhere public.

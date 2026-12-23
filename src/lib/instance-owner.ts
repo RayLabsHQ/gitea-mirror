@@ -41,7 +41,7 @@ export const OWNER_ONLY_MESSAGE =
   "Only the instance owner (the first account created on this instance) can manage SSO providers and OAuth applications.";
 
 export const SERVER_LOG_OWNER_MESSAGE =
-  "Only the instance owner (the first account created on this instance) can read the server log and change its level.";
+  "Only the instance owner (the first account created on this instance) can read or clear the server log and change its level.";
 
 export function ownerOnlyResponse(message = OWNER_ONLY_MESSAGE): Response {
   return new Response(JSON.stringify({ error: message, code: OWNER_ONLY_CODE }), {

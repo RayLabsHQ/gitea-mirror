@@ -2,7 +2,7 @@ import type { APIRoute } from "astro";
 import { z } from "zod";
 import { requireAuthenticatedUserId } from "@/lib/auth-guards";
 import { isInstanceOwner, ownerOnlyResponse, SERVER_LOG_OWNER_MESSAGE } from "@/lib/instance-owner";
-import { readServerLog } from "@/lib/server-log";
+import { clearServerLog, readServerLog } from "@/lib/server-log";
 import { createSecureErrorResponse, jsonResponse } from "@/lib/utils";
 
 const querySchema = z.object({
@@ -30,5 +30,19 @@ export const GET: APIRoute = async ({ request, locals }) => {
     return jsonResponse({ data: readServerLog(parsed.data) });
   } catch (error) {
     return createSecureErrorResponse(error, "Server log");
+  }
+};
+
+/** DELETE /api/server-log: empty the log, in memory and on disk. The console's own log keeps its lines. */
+export const DELETE: APIRoute = async ({ request, locals }) => {
+  try {
+    const authResult = await requireAuthenticatedUserId({ request, locals });
+    if ("response" in authResult) return authResult.response;
+    if (!(await isInstanceOwner(authResult.userId))) return ownerOnlyResponse(SERVER_LOG_OWNER_MESSAGE);
+
+    clearServerLog(`User ${authResult.userId}`);
+    return jsonResponse({ data: { success: true } });
+  } catch (error) {
+    return createSecureErrorResponse(error, "Clear server log");
   }
 };

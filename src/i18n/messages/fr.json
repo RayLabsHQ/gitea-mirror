@@ -1611,8 +1611,12 @@
       "download": "Télécharger",
       "copied": "{count, plural, one {# ligne copiée} other {# lignes copiées}}",
       "copyFailed": "Votre navigateur n’a pas autorisé la copie. Utilisez Télécharger.",
-      "countSince": "{count, plural, one {# ligne} other {# lignes}} depuis le démarrage de l’application, {date}",
-      "countNewest": "Les {count, plural, one {# ligne} other {# lignes}} les plus récentes",
+      "clear": "Vider le journal",
+      "clearTitle": "Vider le journal du serveur ?",
+      "clearConfirm": "Toutes les lignes affichées ici sont supprimées, y compris celles d’avant le dernier redémarrage. Le journal de votre conteneur ou service garde sa propre copie.",
+      "cleared": "Journal du serveur vidé",
+      "started": "Démarrage de Gitea Mirror v{version}, {date}",
+      "countSince": "{count, plural, one {# ligne} other {# lignes}} depuis {date}",
       "connectionLost": "Serveur injoignable, nouvel essai en cours.",
       "allLevels": "Tous les niveaux",
       "warningsAndErrors": "Avertissements et erreurs",
@@ -1621,7 +1625,7 @@
       "failedDescription": "Le serveur n’a pas répondu. Il redémarre peut-être.",
       "emptyTitle": "Aucune ligne",
       "emptyDescription": "Rien dans le journal ne correspond à votre recherche et à vos filtres.",
-      "emptyRepository": "Rien sur {name} depuis le démarrage de l’application, {date}. Les lignes plus anciennes sont dans le journal de votre conteneur ou service.",
+      "emptyRepository": "Rien sur {name} depuis {date}. Les lignes plus anciennes sont dans le journal de votre conteneur ou service.",
       "ownerOnlyTitle": "Géré par le propriétaire de l’instance",
       "ownerOnlyDescription": "Le journal du serveur concerne tous les comptes : seul le premier compte créé sur cette instance peut le lire."
     }

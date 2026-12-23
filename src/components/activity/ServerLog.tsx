@@ -1,14 +1,15 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ArrowDown, Copy, Download, Pause, Play, ShieldCheck } from "lucide-react";
+import { ArrowDown, Copy, Download, Pause, Play, ShieldCheck, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "use-intl";
 import { FilterField, ListFilters, ListMenu, ListSearch } from "@/components/list/ListToolbar";
 import { Button } from "@/components/ui/button";
-import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { cn, formatDate } from "@/lib/utils";
+import { apiRequest, cn, formatDate, showErrorToast } from "@/lib/utils";
 import { copyText } from "@/lib/utils/copy-text";
 import { downloadText } from "@/lib/utils/download-text";
 import { formatLocale } from "@/i18n/format-locale";
@@ -44,7 +45,10 @@ export function filterLogLines(
 ): ServerLogLine[] {
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
   const name = repository.toLowerCase();
+  const filtered = words.length > 0 || name !== "" || level !== "debug";
   return lines.filter((line) => {
+    // Where the app started only means something between the lines around it.
+    if (line.started) return !filtered;
     if (RANK[line.level] < RANK[level]) return false;
     // Lines about a repository name it when they are not written during its work.
     if (name && line.repository?.toLowerCase() !== name && !line.text.toLowerCase().includes(name)) return false;
@@ -121,6 +125,21 @@ function Lines({ lines, isDesktop }: { lines: ServerLogLine[]; isDesktop: boolea
         <div className="relative w-full" style={{ height }}>
           {virtualizer.getVirtualItems().map((item) => {
             const line = lines[item.index]!;
+            if (line.started) {
+              return (
+                <div
+                  key={item.key}
+                  data-index={item.index}
+                  ref={virtualizer.measureElement}
+                  style={{ transform: `translateY(${item.start}px)` }}
+                  className="absolute left-0 top-0 flex w-full items-center gap-3 px-4 py-2 font-sans text-xs text-muted-foreground"
+                >
+                  <span className="h-px flex-1 bg-border" />
+                  <span className="text-center">{t("started", { version: line.started, date: formatDate(new Date(line.at)) })}</span>
+                  <span className="h-px flex-1 bg-border" />
+                </div>
+              );
+            }
             return (
               <div
                 key={item.key}
@@ -178,6 +197,8 @@ export function ServerLog({
   const tList = useTranslations("list");
   const [paused, setPaused] = useState(false);
   const { lines, startedAt, problem, retry } = useServerLog(paused);
+  const [asking, setAsking] = useState(false);
+  const [clearing, setClearing] = useState(false);
   const [search, setSearch] = useState("");
   const [level, setLevel] = useState<LevelFilter>("debug");
 
@@ -211,6 +232,19 @@ export function ServerLog({
     if (await copyText(asText())) toast.success(t("copied", { count: visible.length }));
     else toast.error(t("copyFailed"));
   };
+  const clear = async () => {
+    setClearing(true);
+    try {
+      await apiRequest("/server-log", { method: "DELETE" });
+      setAsking(false);
+      retry();
+      toast.success(t("cleared"));
+    } catch (error) {
+      showErrorToast(error, toast);
+    } finally {
+      setClearing(false);
+    }
+  };
   const pauseLabel = paused ? t("resume") : t("pause");
   const nameFilter = (className: string) => (
     <ActivityNameCombobox names={names} value={repository} onChange={onRepositoryChange} className={className} />
@@ -239,9 +273,7 @@ export function ServerLog({
           countHint={
             startedAt === null
               ? undefined
-              : (lines[0]?.seq ?? 1) > 1
-                ? t("countNewest", { count: lines.length })
-                : t("countSince", { count: lines.length, date: formatDate(new Date(startedAt)) })
+              : t("countSince", { count: lines.length, date: formatDate(new Date(lines[0]?.at ?? startedAt)) })
           }
           onClear={filtersOn ? clearFilters : undefined}
         />
@@ -278,8 +310,29 @@ export function ServerLog({
             <Download className="mr-2 h-4 w-4" />
             {t("download")}
           </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onClick={() => setAsking(true)} disabled={lines.length === 0} variant="destructive">
+            <Trash2 className="mr-2 h-4 w-4" />
+            {t("clear")}
+          </DropdownMenuItem>
         </ListMenu>
       </ActivityToolbar>
+      <Dialog open={asking} onOpenChange={setAsking}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("clearTitle")}</DialogTitle>
+            <DialogDescription>{t("clearConfirm")}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setAsking(false)}>
+              {tCommon("cancel")}
+            </Button>
+            <Button variant="destructive" onClick={() => void clear()} disabled={clearing}>
+              {t("clear")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <div className="flex min-h-0 flex-1 flex-col gap-3">
         {startedAt !== null && problem === "failed" && (
@@ -302,7 +355,7 @@ export function ServerLog({
             title={t("emptyTitle")}
             text={
               repository
-                ? t("emptyRepository", { name: repository, date: formatDate(new Date(startedAt)) })
+                ? t("emptyRepository", { name: repository, date: formatDate(new Date(lines[0]?.at ?? startedAt)) })
                 : t("emptyDescription")
             }
           />
