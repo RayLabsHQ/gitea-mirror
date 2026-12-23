@@ -54,6 +54,26 @@ function readLines(dir: string): ServerLogLine[] {
 
 function writer(dir: string) {
   let file: { fd: number; bytes: number; lines: number } | null = null;
+  let continued = false;
+
+  /**
+   * The newest file of the run before, while it has room. A file per start
+   * would push out the history of an app that keeps restarting.
+   */
+  const lastFile = (): typeof file => {
+    if (continued) return null;
+    continued = true;
+    const name = filesIn(dir).at(-1);
+    if (!name) return null;
+    const saved = fs.readFileSync(path.join(dir, name), "utf8");
+    const bytes = Buffer.byteLength(saved);
+    const lines = saved.split("\n").length - 1;
+    if (bytes >= MAX_FILE_BYTES || lines >= MAX_FILE_LINES) return null;
+    const fd = fs.openSync(path.join(dir, name), "a", 0o600);
+    // End a line that a crash cut short, so the next one starts on its own.
+    if (saved && !saved.endsWith("\n")) fs.writeSync(fd, "\n");
+    return { fd, bytes, lines };
+  };
 
   const close = () => {
     if (file) fs.closeSync(file.fd);
@@ -63,6 +83,9 @@ function writer(dir: string) {
     append(line: ServerLogLine): void {
       if (!file) {
         fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+        file = lastFile();
+      }
+      if (!file) {
         const fd = fs.openSync(path.join(dir, `${String(line.seq).padStart(12, "0")}.jsonl`), "a", 0o600);
         file = { fd, bytes: 0, lines: 0 };
         for (const old of filesIn(dir).slice(0, -SERVER_LOG_FILES)) fs.rmSync(path.join(dir, old), { force: true });

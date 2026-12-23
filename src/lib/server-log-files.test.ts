@@ -35,6 +35,13 @@ test("lines come back after a restart, behind a line that says the app started",
   expect(lines().map(({ seq }) => seq)).toEqual([1, 2, 3, 4, 5, 6]);
 });
 
+test("an app that keeps restarting does not push out its history", () => {
+  restart();
+  recordServerLog("error", ["the first crash"]);
+  for (let i = 0; i < SERVER_LOG_FILES * 3; i++) restart();
+  expect(lines().map(({ text }) => text)).toContain("the first crash");
+});
+
 test("old files go once the newest lines are in newer ones", () => {
   restart();
   for (let i = 0; i < SERVER_LOG_MAX_LINES * 2; i++) recordServerLog("info", [`line ${i}`]);
