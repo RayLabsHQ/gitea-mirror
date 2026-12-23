@@ -180,6 +180,7 @@ const ENTRY_COLUMNS = {
   organizationName: mirrorJobs.organizationName,
   details: mirrorJobs.details,
   status: mirrorJobs.status,
+  previousStatus: mirrorJobs.previousStatus,
   message: mirrorJobs.message,
   timestamp: mirrorJobs.timestamp,
   jobType: mirrorJobs.jobType,
@@ -237,6 +238,7 @@ export async function listEntries(
       // repoStatusEnum only covers repository statuses, so parsing "warning" with
       // it threw a ZodError and turned the whole feed into a 500.
       status: activityStatusEnum.parse(entry.status),
+      previousStatus: entry.previousStatus ?? undefined,
       details: entry.details ?? undefined,
       kind: entry.kind ?? undefined,
       trigger: entry.trigger ?? undefined,

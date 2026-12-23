@@ -57,7 +57,7 @@ export const REPOSITORY_FILTER_STATUSES: readonly string[] = [
 ];
 
 /** Statuses of work under way, which a queued repository has left. */
-const BUSY_STATUSES = new Set(["mirroring", "syncing", "deleting"]);
+export const BUSY_STATUSES: ReadonlySet<string> = new Set(["mirroring", "syncing", "deleting"]);
 
 /**
  * The status a repository shows: "queued" while it waits, unless work on it

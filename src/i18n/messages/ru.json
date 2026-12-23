@@ -1538,6 +1538,7 @@
     "showOthers": "{count, plural, one {Показать ещё #} few {Показать ещё #} many {Показать ещё #} other {Показать ещё #}}",
     "showMore": "Показать ещё {count}",
     "alsoHappened": "{what}: {line}",
+    "statusBeforeAfter": "Статус до: {before}, после: {after}",
     "subjectCount": "{count, plural, one {# репозиторий} few {# репозитория} many {# репозиториев} other {# репозитория}}",
     "organizationCount": "{count, plural, one {# организация} few {# организации} many {# организаций} other {# организации}}",
     "filterKind": "Тип",

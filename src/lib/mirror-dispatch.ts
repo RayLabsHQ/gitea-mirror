@@ -15,6 +15,7 @@ import { isRepositoryFailureRecorded, withRepositoryLog } from "@/lib/log-contex
 import { isRateLimitError } from "@/lib/rate-limit-gate";
 import { currentBatchQueuedAt, leaveRepositoryQueue } from "@/lib/repository-queue";
 import { ALREADY_DONE_SKIP } from "@/lib/utils/in-flight-skip";
+import type { ActivityStatus } from "@/types/Repository";
 
 export interface MirrorRepositoryArgs {
   config: Partial<Config>;
@@ -46,6 +47,8 @@ export interface MirrorDispatchDeps {
   giteaSync: (args: SyncRepositoryArgs) => Promise<unknown>;
   /** When the repository last finished a mirror or sync, in ms. Without it nothing is skipped. */
   lastMirroredAt?: (repositoryId: string) => Promise<number | null>;
+  /** What the repository shows before the work, for the Activity Log (#835). Never throws. */
+  settledStatus?: (repositoryId: string | undefined) => Promise<ActivityStatus | undefined>;
   /** Write that it failed to the Activity Log. */
   recordFailure?: (args: { config: Partial<Config>; repository: Repository; mode: "mirror" | "sync"; error: unknown }) => Promise<void>;
 }
@@ -91,10 +94,11 @@ export function createMirrorDispatcher(deps: MirrorDispatchDeps) {
    * before it got going, like a repository whose source was removed. Without
    * an entry, the run it is in would end well.
    */
-  function run(
+  async function run(
     { config, repository, mode }: { config: Partial<Config>; repository: Repository; mode: "mirror" | "sync" },
     work: () => Promise<unknown>,
   ): Promise<unknown> {
+    const previousStatus = await deps.settledStatus?.(repository.id);
     return withRepositoryLog(repository.fullName, async () => {
       try {
         return await work();
@@ -106,7 +110,7 @@ export function createMirrorDispatcher(deps: MirrorDispatchDeps) {
         }
         throw error;
       }
-    });
+    }, previousStatus);
   }
 
   return {
@@ -167,6 +171,10 @@ const defaultDispatcher = createMirrorDispatcher({
       .where(eq(repositories.id, repositoryId))
       .limit(1);
     return row?.lastMirrored ? new Date(row.lastMirrored).getTime() : null;
+  },
+  settledStatus: async (repositoryId) => {
+    const { settledRepositoryStatus } = await import("@/lib/settled-status");
+    return settledRepositoryStatus(repositoryId);
   },
   recordFailure: async ({ config, repository, mode, error }) => {
     if (!config.userId) return;

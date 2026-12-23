@@ -37,6 +37,7 @@ import { createMirrorJob } from "@/lib/helpers";
 import { getProcessStart } from "@/lib/process-start";
 import { buildInterruptedJobsCondition, hasExhaustedResumes } from "@/lib/interrupted-job-detection";
 import { formatLogTime } from "@/lib/log-time";
+import { interruptedWorkOf, resumeNote, type InterruptedWork } from "@/lib/resume-note";
 
 export { getProcessStart };
 
@@ -115,16 +116,6 @@ export function buildStuckResetUpdate(
   };
 }
 
-type InterruptedWork = "syncing" | "mirroring";
-
-/** The note on a row an interrupted job is about to pick up again (#620). */
-function resumeNote(doing: InterruptedWork): string {
-  return (
-    `Interrupted by a restart while ${doing}. ` +
-    `The job it was part of resumes on its own; nothing to do.`
-  );
-}
-
 /** errorMessage for a row an interrupted job picks up again (#620). */
 export function buildResumeResetUpdate(
   previousStatus: string,
@@ -147,13 +138,6 @@ export function buildResumeStoppedByRateLimitMessage(doing: InterruptedWork): st
     `Interrupted by a restart while ${doing}, and the resumed job stopped at the source rate limit. ` +
     `The next scheduled run will retry, or you can use Retry once the limit resets.`
   );
-}
-
-/** Which work a row's resume note names, or null when it carries none. */
-function interruptedWorkOf(errorMessage: string | null): InterruptedWork | null {
-  if (errorMessage === resumeNote("syncing")) return "syncing";
-  if (errorMessage === resumeNote("mirroring")) return "mirroring";
-  return null;
 }
 
 /**

@@ -53,3 +53,9 @@ export function isProblemStatus(status: string): boolean {
 
 /** Statuses that say work started. A later entry says how it ended. */
 export const STARTED_STATUSES = ["syncing", "mirroring"] as const;
+
+/**
+ * Kinds of entries that can say how a repository's mirror or sync ended, a
+ * sync held back by a force push among them. The others happen on the way.
+ */
+export const OUTCOME_KINDS: ReadonlySet<ActivityKind> = new Set(["sync", "sync-no-push", "mirror", "force-push"]);

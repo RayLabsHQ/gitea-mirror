@@ -1168,6 +1168,10 @@ const latestUpgradeFixtures: Record<string, UpgradeFixture> = {
     seed: seedPre0041Database,
     verify: verify0041Migration,
   },
+  "0042_activity_previous_status": {
+    seed: seedPre0042Database,
+    verify: verify0042Migration,
+  },
 };
 
 /** One message of each kind the app wrote before entries had a kind. */
@@ -1224,6 +1228,24 @@ function verify0041Migration(db: any) {
   const run = rows.find((row) => row.id === "job-act41-run");
   assert(run?.kind === "sync" && run.trigger === "schedule", `Expected the scheduled run to be labeled, got ${JSON.stringify(run)}`);
   assert(rows.every((row) => row.batch_id === null), "Expected old entries to stay outside any run");
+}
+
+function seedPre0042Database(db: any) {
+  db.run("INSERT INTO users (id, email, username, name) VALUES ('u-act42', 'act42@example.com', 'act42', 'Activity Forty-Two')");
+  db.run(
+    "INSERT INTO mirror_jobs (id, user_id, repository_name, status, message, kind) VALUES ('job-act42', 'u-act42', 'demo', 'synced', 'Synced', 'sync')",
+  );
+}
+
+function verify0042Migration(db: any) {
+  const row = db.query("SELECT status, previous_status FROM mirror_jobs WHERE id = 'job-act42'").get() as {
+    status: string;
+    previous_status: string | null;
+  } | null;
+  assert(
+    row?.status === "synced" && row.previous_status === null,
+    `Expected an old entry to stay without a previous status, got ${JSON.stringify(row)}`,
+  );
 }
 
 function seedPre0040Database(db: any) {

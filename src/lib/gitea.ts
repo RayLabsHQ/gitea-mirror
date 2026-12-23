@@ -59,6 +59,7 @@ import {
 import { multipartFileBody, type MultipartFileBody } from "./utils/multipart-file-body";
 import { createReleaseAssetDir } from "./utils/release-asset-files";
 import { withRepositoryLog } from "./log-context";
+import { settledRepositoryStatus } from "./settled-status";
 import {
   createIssueCommentsLoader,
   createPullRequestDetailsLoader,
@@ -3191,7 +3192,7 @@ export async function mirrorGitHubOrgToGitea({
       await processWithRetry(
         mirrorableOrgRepos,
         // Each repository's lines name it (#652).
-        (repo) => withRepositoryLog(repo.fullName, async () => {
+        async (repo) => withRepositoryLog(repo.fullName, async () => {
           // Prepare repository data
           const repoData = {
             ...repo,
@@ -3252,7 +3253,7 @@ export async function mirrorGitHubOrgToGitea({
 
           // A repository another run already owns was skipped, not mirrored (#744).
           return wasSkippedAsInFlight(outcome) ? null : repo;
-        }),
+        }, await settledRepositoryStatus(repo.id)),
         {
           concurrencyLimit: 3, // Process 3 repositories at a time
           maxRetries: 2,
