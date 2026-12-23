@@ -235,7 +235,7 @@ export default function AddOrganizationDialog({
 
   return (
     <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-      <DialogContent className="w-[calc(100%-2rem)] sm:max-w-[425px] gap-0 gap-y-6 mx-4 sm:mx-0">
+      <DialogContent className="w-[calc(100%-2rem)] sm:max-w-[425px] gap-0 gap-y-6">
         <DialogHeader>
           <DialogTitle>{addsUsers ? t("addDialog.titleOrgOrUser") : t("addDialog.addNoun", { noun: orgNoun })}</DialogTitle>
           <DialogDescription>
