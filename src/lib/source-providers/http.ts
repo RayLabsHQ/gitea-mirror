@@ -14,8 +14,10 @@ export const DEFAULT_SOURCE_TIMEOUT_MS = 30_000;
  * longer stops the run as before, and the next one goes on from there.
  */
 export const MAX_RATE_LIMIT_WAIT_MS = 5 * 60_000;
+/** The wait when a 429 names none (#830). The limits of sources count per minute. */
+const DEFAULT_RATE_LIMIT_WAIT_MS = 60_000;
 /** Waits one request goes through before its 429 is given up on. */
-const MAX_RATE_LIMIT_WAITS = 3;
+const MAX_RATE_LIMIT_WAITS = 5;
 
 export class SourceApiError extends Error {
   constructor(
@@ -166,6 +168,17 @@ const pausedHosts = new Map<string, { until: number; done: Promise<void> }>();
 /** When each host's pause was last logged at info; the ones within the hour after go to debug. */
 const pauseToldAt = new Map<string, number>();
 const PAUSE_TOLD_FOR_MS = 60 * 60_000;
+/** When a 429 of each host was last logged at warn; requests that ran next to it go to debug (#830). */
+const refusalToldAt = new Map<string, number>();
+const REFUSAL_TOLD_FOR_MS = 60_000;
+
+function toldOfRefusal(url: string): boolean {
+  const { host } = new URL(url);
+  const toldAt = refusalToldAt.get(host);
+  if (toldAt !== undefined && Date.now() - toldAt < REFUSAL_TOLD_FOR_MS) return true;
+  refusalToldAt.set(host, Date.now());
+  return false;
+}
 
 /**
  * How long a 429 asks to wait, in milliseconds: Retry-After, in seconds or
@@ -189,8 +202,8 @@ export function rateLimitWaitMs(headers: Headers, now = Date.now()): number | nu
 }
 
 /**
- * safeFetch, waiting when the source answers 429 and says its limit resets
- * within MAX_RATE_LIMIT_WAIT_MS (#735). Every request to that host waits
+ * safeFetch, waiting when the source answers 429, unless it says its limit
+ * resets later than MAX_RATE_LIMIT_WAIT_MS from now (#735). Every request to that host waits
  * with it, so the rest of a sync goes on after the reset instead of
  * stopping until the next run. Anything else comes back as it is.
  */
@@ -201,8 +214,8 @@ async function fetchWaitingOutRateLimit(url: string, init: () => RequestInit): P
     if (pause && pause.until > Date.now()) await pause.done;
     const response = await safeFetch(url, init());
     if (response.status !== 429 || waits >= MAX_RATE_LIMIT_WAITS) return response;
-    const waitMs = rateLimitWaitMs(response.headers);
-    if (waitMs === null || waitMs > MAX_RATE_LIMIT_WAIT_MS) return response;
+    const waitMs = rateLimitWaitMs(response.headers) ?? DEFAULT_RATE_LIMIT_WAIT_MS;
+    if (waitMs > MAX_RATE_LIMIT_WAIT_MS) return response;
     // A small answer; reading it releases the connection.
     await response.text().catch(() => "");
     await pauseHost(host, waitMs + 1000, response.headers);
@@ -235,6 +248,7 @@ function pauseHost(host: string, waitMs: number, headers: Headers): Promise<void
 export function resetSourceRateLimitsForTests(): void {
   pausedHosts.clear();
   pauseToldAt.clear();
+  refusalToldAt.clear();
 }
 
 /** Log a failed answer and throw it as SourceApiError. */
@@ -249,7 +263,8 @@ async function failed(response: Response, method: string, url: string, quietStat
   // never goes into the message, which can reach API clients.
   const detail = summarizeErrorBody(body);
   if (detail) {
-    const log = quietStatuses.includes(response.status) ? console.debug : console.warn;
+    const quiet = quietStatuses.includes(response.status) || (response.status === 429 && toldOfRefusal(url));
+    const log = quiet ? console.debug : console.warn;
     log(`[Source] ${method} ${url} failed with status ${response.status}: ${detail}`);
   }
   // A page only a browser gets past. Nothing here can solve it, so say who can (#832).

@@ -269,17 +269,32 @@ describe("rate limits (#735)", () => {
       globalThis.fetch = (async () => limited(3600)) as unknown as typeof fetch;
       expect(await sourceFetch(LIST).catch((e) => e)).toMatchObject({ status: 429 });
 
-      globalThis.fetch = (async () => new Response("{}", { status: 429 })) as unknown as typeof fetch;
-      expect(await sourceFetch(LIST).catch((e) => e)).toMatchObject({ status: 429 });
-
       let calls = 0;
       globalThis.fetch = (async () => {
         calls += 1;
         return limited();
       }) as unknown as typeof fetch;
       expect(await sourceFetch(LIST).catch((e) => e)).toBeInstanceOf(SourceApiError);
-      expect(calls).toBe(4);
+      expect(calls).toBe(6);
     } finally {
+      logs.restore();
+    }
+  });
+
+  it("waits when a 429 names no time, and warns once when requests side by side give up (#830)", async () => {
+    const logs = quiet();
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      let calls = 0;
+      globalThis.fetch = (async () => (++calls === 1 ? new Response("Slow down", { status: 429 }) : ok())) as unknown as typeof fetch;
+      expect((await sourceFetch(LIST)).data).toEqual([]);
+      expect(calls).toBe(2);
+
+      globalThis.fetch = (async () => limited(3600)) as unknown as typeof fetch;
+      await Promise.all([1, 2, 3].map(() => sourceFetch(LIST).catch((e) => e)));
+      expect(warn).toHaveBeenCalledTimes(1);
+    } finally {
+      warn.mockRestore();
       logs.restore();
     }
   });

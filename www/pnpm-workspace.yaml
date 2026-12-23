@@ -1,4 +1,6 @@
 overrides:
-  # svgo's css-select still asks for css-what 7, which has three advisories
-  # fixed in 8.1.0.
+  # svgo still asks for css-select 6 and css-what 7. css-what has three
+  # advisories fixed in 8.1.0, and css-select 6 brings domutils 3, which has one
+  # fixed in 4.1.0.
+  css-select: ^7.0.0
   css-what: ^8.1.0
