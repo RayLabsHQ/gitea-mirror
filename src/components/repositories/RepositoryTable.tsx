@@ -741,6 +741,8 @@ export default function RepositoryTable({
   // order. The Sort menu shows the same choice (#773).
   const currentSort = parseSort(sortOrder);
   const handleSort = (field: SortField) => {
+    // Its row is somewhere else in the new order, so a Shift click starts over.
+    lastSelectedIndexRef.current = null;
     const desc = currentSort.field === field ? !currentSort.desc : SORT_FIELDS[field].descFirst;
     setFilter({ ...filter, sort: `${field}-${desc ? "desc" : "asc"}` });
   };
@@ -882,7 +884,7 @@ export default function RepositoryTable({
         <div className="flex min-h-0 flex-1 flex-col rounded-md border" style={actionsColumnStyle}>
           <div className="flex h-11 flex-none items-center border-b bg-muted/50 [&>*]:min-w-0">
             <div className="flex w-11 flex-none justify-center">{selectAll}</div>
-            {bulkBar || headerCells}
+            {headerCells}
           </div>
           <RepositoryTableRows
             repositories={visibleRepositories}
@@ -893,6 +895,8 @@ export default function RepositoryTable({
             destinationOwners={destinationOwners}
             context={rowContext}
           />
+          {/* Below the rows: the titles above keep sorting, and no row moves when the selection starts. */}
+          {bulkBar && <div className="flex h-11 flex-none items-center border-t bg-muted/50 pl-3.5">{bulkBar}</div>}
         </div>
       )}
 
