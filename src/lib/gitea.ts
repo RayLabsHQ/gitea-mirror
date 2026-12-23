@@ -133,6 +133,7 @@ import { withRequestLog } from "./utils/request-log";
 import { isMigrateCutOff, waitForGiteaImport } from "./gitea-import-wait";
 import { checkSourcePrivacy } from "./source-visibility";
 import { sourceTokenVersion } from "./mirror-token-version";
+import { notifyPartsLeftOut, PartProblems } from "./partial-sync";
 import type { GiteaRepoInfo } from "./gitea-enhanced";
 import { formatLogTime } from "@/lib/log-time";
 import { destinationMirrorInterval } from "./destination-schedule";
@@ -1107,6 +1108,7 @@ async function copyContainerImages({
   giteaOwner,
   giteaRepoName,
   imageOptions,
+  problems,
 }: {
   config: Partial<Config>;
   octokit: Octokit | null;
@@ -1115,6 +1117,7 @@ async function copyContainerImages({
   giteaOwner: string;
   giteaRepoName: string;
   imageOptions: Parameters<typeof mirrorContainerImagesToGitea>[0]["imageOptions"];
+  problems: PartProblems;
 }): Promise<void> {
   try {
     if (connection.provider === "gitlab") {
@@ -1132,6 +1135,7 @@ async function copyContainerImages({
     }
   } catch (error) {
     if (isRateLimitError(error)) throw error;
+    problems.add("container images", error);
     console.error(
       `[Container images] Failed to copy the container images of ${repository.fullName}: ${
         error instanceof Error ? error.message : String(error)
@@ -1593,6 +1597,7 @@ export const mirrorGithubRepoToGitea = async ({
 
     const metadataState = parseRepositoryMetadataState(repository.metadata);
     let metadataUpdated = false;
+    const problems = new PartProblems();
 
     // Mirror releases if enabled (always allowed to rerun for updates).
     // mirrorOptions already accounts for org/repo overrides and starredCodeOnly.
@@ -1633,6 +1638,7 @@ export const mirrorGithubRepoToGitea = async ({
         // components would run into the same wall: fail the mirror so the
         // scheduler puts the row back and retries after the reset (#437).
         if (isRateLimitError(error)) throw error;
+        problems.add("releases", error);
         console.error(
           `[Metadata] Failed to mirror releases for ${repository.name}: ${
             error instanceof Error ? error.message : String(error)
@@ -1670,6 +1676,7 @@ export const mirrorGithubRepoToGitea = async ({
         // components would run into the same wall: fail the mirror so the
         // scheduler puts the row back and retries after the reset (#437).
         if (isRateLimitError(error)) throw error;
+        problems.add("milestones", error);
         console.error(
           `[Metadata] Failed to mirror milestones for ${repository.name}: ${
             error instanceof Error ? error.message : String(error)
@@ -1735,6 +1742,7 @@ export const mirrorGithubRepoToGitea = async ({
         // components would run into the same wall: fail the mirror so the
         // scheduler puts the row back and retries after the reset (#437).
         if (isRateLimitError(error)) throw error;
+        problems.add("issues", error);
         console.error(
           `[Metadata] Failed to mirror issues for ${repository.name}: ${
             error instanceof Error ? error.message : String(error)
@@ -1795,6 +1803,7 @@ export const mirrorGithubRepoToGitea = async ({
         // components would run into the same wall: fail the mirror so the
         // scheduler puts the row back and retries after the reset (#437).
         if (isRateLimitError(error)) throw error;
+        problems.add("pull requests", error);
         console.error(
           `[Metadata] Failed to mirror pull requests for ${repository.name}: ${
             error instanceof Error ? error.message : String(error)
@@ -1822,6 +1831,7 @@ export const mirrorGithubRepoToGitea = async ({
         // components would run into the same wall: fail the mirror so the
         // scheduler puts the row back and retries after the reset (#437).
         if (isRateLimitError(error)) throw error;
+        problems.add("security advisories", error);
         console.error(
           `[Metadata] Failed to mirror security advisories for ${repository.name}: ${
             error instanceof Error ? error.message : String(error)
@@ -1848,6 +1858,7 @@ export const mirrorGithubRepoToGitea = async ({
         metadataUpdated = true;
       } catch (error) {
         if (isRateLimitError(error)) throw error;
+        problems.add("discussions", error);
         console.error(
           `[Metadata] Failed to mirror discussions for ${repository.fullName}: ${
             error instanceof Error ? error.message : String(error)
@@ -1872,6 +1883,7 @@ export const mirrorGithubRepoToGitea = async ({
         giteaOwner: repoOwner,
         giteaRepoName: targetRepoName,
         imageOptions: mirrorOptions,
+        problems,
       });
     }
 
@@ -1902,6 +1914,7 @@ export const mirrorGithubRepoToGitea = async ({
         // components would run into the same wall: fail the mirror so the
         // scheduler puts the row back and retries after the reset (#437).
         if (isRateLimitError(error)) throw error;
+        problems.add("labels", error);
         console.error(
           `[Metadata] Failed to mirror labels for ${repository.name}: ${
             error instanceof Error ? error.message : String(error)
@@ -1917,6 +1930,8 @@ export const mirrorGithubRepoToGitea = async ({
 
     console.log(`Repository ${repository.name} mirrored successfully as ${targetRepoName}`);
 
+    const problem = problems.message();
+
     // Mark repos as "mirrored" in DB
     await db
       .update(repositories)
@@ -1924,7 +1939,7 @@ export const mirrorGithubRepoToGitea = async ({
         status: repoStatusEnum.parse("mirrored"),
         updatedAt: new Date(),
         lastMirrored: new Date(),
-        errorMessage: null,
+        errorMessage: problem,
         mirroredLocation: `${repoOwner}/${targetRepoName}`,
         ...repositoryDestinationColumns(resolveDestinationIdentity(config)),
         // The mirror was just created with the source's current token.
@@ -1942,9 +1957,10 @@ export const mirrorGithubRepoToGitea = async ({
       repositoryId: repository.id,
       repositoryName: repository.name,
       message: `Successfully mirrored repository: ${repository.name}${targetRepoName !== repository.name ? ` as ${targetRepoName}` : ''}`,
-      details: `Repository ${repository.fullName} was mirrored to Gitea at ${repoOwner}/${targetRepoName}.`,
-      status: "mirrored",
+      details: problem ?? `Repository ${repository.fullName} was mirrored to Gitea at ${repoOwner}/${targetRepoName}.`,
+      status: problem ? "warning" : "mirrored",
     });
+    if (problem) notifyPartsLeftOut(config.userId, repository, problem);
 
     return response.data;
   } catch (error) {
@@ -2558,6 +2574,7 @@ export async function mirrorGitHubRepoToGiteaOrg({
 
     const metadataState = parseRepositoryMetadataState(repository.metadata);
     let metadataUpdated = false;
+    const problems = new PartProblems();
 
     // mirrorOptions already accounts for org/repo overrides and starredCodeOnly.
     // Which source path runs is decided inside mirrorRepositoryReleases (#440).
@@ -2597,6 +2614,7 @@ export async function mirrorGitHubRepoToGiteaOrg({
         // components would run into the same wall: fail the mirror so the
         // scheduler puts the row back and retries after the reset (#437).
         if (isRateLimitError(error)) throw error;
+        problems.add("releases", error);
         console.error(
           `[Metadata] Failed to mirror releases for ${repository.name}: ${
             error instanceof Error ? error.message : String(error)
@@ -2634,6 +2652,7 @@ export async function mirrorGitHubRepoToGiteaOrg({
         // components would run into the same wall: fail the mirror so the
         // scheduler puts the row back and retries after the reset (#437).
         if (isRateLimitError(error)) throw error;
+        problems.add("milestones", error);
         console.error(
           `[Metadata] Failed to mirror milestones for ${repository.name} to org ${orgName}/${targetRepoName}: ${
             error instanceof Error ? error.message : String(error)
@@ -2697,6 +2716,7 @@ export async function mirrorGitHubRepoToGiteaOrg({
         // components would run into the same wall: fail the mirror so the
         // scheduler puts the row back and retries after the reset (#437).
         if (isRateLimitError(error)) throw error;
+        problems.add("issues", error);
         console.error(
           `[Metadata] Failed to mirror issues for ${repository.name} to org ${orgName}/${targetRepoName}: ${
             error instanceof Error ? error.message : String(error)
@@ -2757,6 +2777,7 @@ export async function mirrorGitHubRepoToGiteaOrg({
         // components would run into the same wall: fail the mirror so the
         // scheduler puts the row back and retries after the reset (#437).
         if (isRateLimitError(error)) throw error;
+        problems.add("pull requests", error);
         console.error(
           `[Metadata] Failed to mirror pull requests for ${repository.name} to org ${orgName}/${targetRepoName}: ${
             error instanceof Error ? error.message : String(error)
@@ -2784,6 +2805,7 @@ export async function mirrorGitHubRepoToGiteaOrg({
         // components would run into the same wall: fail the mirror so the
         // scheduler puts the row back and retries after the reset (#437).
         if (isRateLimitError(error)) throw error;
+        problems.add("security advisories", error);
         console.error(
           `[Metadata] Failed to mirror security advisories for ${repository.name}: ${
             error instanceof Error ? error.message : String(error)
@@ -2810,6 +2832,7 @@ export async function mirrorGitHubRepoToGiteaOrg({
         metadataUpdated = true;
       } catch (error) {
         if (isRateLimitError(error)) throw error;
+        problems.add("discussions", error);
         console.error(
           `[Metadata] Failed to mirror discussions for ${repository.fullName}: ${
             error instanceof Error ? error.message : String(error)
@@ -2834,6 +2857,7 @@ export async function mirrorGitHubRepoToGiteaOrg({
         giteaOwner: orgName,
         giteaRepoName: targetRepoName,
         imageOptions: mirrorOptions,
+        problems,
       });
     }
 
@@ -2864,6 +2888,7 @@ export async function mirrorGitHubRepoToGiteaOrg({
         // components would run into the same wall: fail the mirror so the
         // scheduler puts the row back and retries after the reset (#437).
         if (isRateLimitError(error)) throw error;
+        problems.add("labels", error);
         console.error(
           `[Metadata] Failed to mirror labels for ${repository.name} to org ${orgName}/${targetRepoName}: ${
             error instanceof Error ? error.message : String(error)
@@ -2881,6 +2906,8 @@ export async function mirrorGitHubRepoToGiteaOrg({
       `Repository ${repository.name} mirrored successfully to organization ${orgName} as ${targetRepoName}`
     );
 
+    const problem = problems.message();
+
     // Mark repos as "mirrored" in DB
     await db
       .update(repositories)
@@ -2888,7 +2915,7 @@ export async function mirrorGitHubRepoToGiteaOrg({
         status: repoStatusEnum.parse("mirrored"),
         updatedAt: new Date(),
         lastMirrored: new Date(),
-        errorMessage: null,
+        errorMessage: problem,
         mirroredLocation: `${orgName}/${targetRepoName}`,
         ...repositoryDestinationColumns(resolveDestinationIdentity(config)),
         // The mirror was just created with the source's current token.
@@ -2906,9 +2933,10 @@ export async function mirrorGitHubRepoToGiteaOrg({
       repositoryId: repository.id,
       repositoryName: repository.name,
       message: `Repository ${repository.name} mirrored successfully${targetRepoName !== repository.name ? ` as ${targetRepoName}` : ''}`,
-      details: `Repository ${repository.fullName} was mirrored to Gitea at ${orgName}/${targetRepoName}`,
-      status: "mirrored",
+      details: problem ?? `Repository ${repository.fullName} was mirrored to Gitea at ${orgName}/${targetRepoName}`,
+      status: problem ? "warning" : "mirrored",
     });
+    if (problem) notifyPartsLeftOut(config.userId, repository, problem);
 
     return migrateRes.data;
   } catch (error) {

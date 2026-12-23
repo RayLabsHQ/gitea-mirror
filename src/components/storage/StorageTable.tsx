@@ -62,13 +62,13 @@ function isReleaseHeavy({ repository }: StorageRow): boolean {
 const largestTotal = (rows: StorageRow[]) => rows.reduce((largest, { sizes }) => Math.max(largest, sizes.total), 0);
 
 /** One row's bar. All rows share a scale, so the largest one is the longest. */
-function RowBar({ row, max, className }: { row: StorageRow; max: number; className?: string }) {
+function RowBar({ row, max, first, className }: { row: StorageRow; max: number; first: StorageSortField; className?: string }) {
   const { total } = row.sizes;
   return (
     <div className={cn("rounded-full bg-muted", className)}>
       {total > 0 && (
         <div className="h-full" style={{ width: `${Math.max(1, (total / max) * 100)}%` }}>
-          <SplitBar sizes={row.sizes} className="h-full rounded-full" />
+          <SplitBar sizes={row.sizes} first={first} className="h-full rounded-full" />
         </div>
       )}
     </div>
@@ -164,6 +164,7 @@ export function StorageTable({
                     </p>
                   </div>
                   <RowBar
+                    first={sort.field}
                     row={row}
                     max={max}
                     className="order-last col-span-full h-1.5 @4xl:order-none @4xl:col-span-1 @4xl:h-2"
@@ -242,7 +243,7 @@ function RowName({ row }: { row: StorageRow }) {
 }
 
 /** The same rows on a phone, with the sizes in a sheet from the bottom. */
-export function StorageList({ rows, kinds, emptyMessage, header }: Omit<StorageTableProps, "nameColumn" | "sort" | "onSort"> & { header: ReactNode }) {
+export function StorageList({ rows, kinds, emptyMessage, sort, header }: Omit<StorageTableProps, "nameColumn" | "onSort"> & { header: ReactNode }) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const openRow = rows.find((row) => row.id === openId);
@@ -282,7 +283,7 @@ export function StorageList({ rows, kinds, emptyMessage, header }: Omit<StorageT
                 <span className="shrink-0 text-sm font-semibold tabular-nums">{formatBytes(row.sizes.total)}</span>
               </span>
               <span className="block truncate text-xs text-muted-foreground">{row.detail}</span>
-              <RowBar row={row} max={max} className="mt-2 h-1.5" />
+              <RowBar row={row} max={max} first={sort.field} className="mt-2 h-1.5" />
             </button>
           );
         })}

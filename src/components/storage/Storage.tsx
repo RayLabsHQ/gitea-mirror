@@ -343,6 +343,7 @@ export function Storage() {
           rows={rows}
           kinds={kinds}
           emptyMessage={emptyMessage}
+          sort={sort}
           header={
             <>
               {viewSwitch}

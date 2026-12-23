@@ -20,16 +20,19 @@ test("the filter lists every repository status once", () => {
 });
 
 test("the Repositories filter adds queued to the repository statuses (#733)", () => {
-  expect([...REPOSITORY_FILTER_STATUSES].sort()).toEqual([...repoStatusEnum.options, "queued"].sort());
+  expect([...REPOSITORY_FILTER_STATUSES].sort()).toEqual([...repoStatusEnum.options, "queued", "warning"].sort());
   expect(parseStatusFilter("queued,failed", REPOSITORY_FILTER_STATUSES)).toEqual(["queued", "failed"]);
 });
 
 test("a waiting repository shows as queued until work on it starts (#733)", () => {
-  expect(displayStatus("synced", true)).toBe("queued");
-  expect(displayStatus("failed", true)).toBe("queued");
-  expect(displayStatus("syncing", true)).toBe("syncing");
-  expect(displayStatus("mirroring", true)).toBe("mirroring");
-  expect(displayStatus("synced", false)).toBe("synced");
+  expect(displayStatus({ status: "synced" }, true)).toBe("queued");
+  expect(displayStatus({ status: "failed" }, true)).toBe("queued");
+  expect(displayStatus({ status: "syncing" }, true)).toBe("syncing");
+  expect(displayStatus({ status: "mirroring" }, true)).toBe("mirroring");
+  expect(displayStatus({ status: "synced" }, false)).toBe("synced");
+  // Parts were left out (#832).
+  expect(displayStatus({ status: "synced", errorMessage: "Not copied: issues" })).toBe("warning");
+  expect(displayStatus({ status: "failed", errorMessage: "Gone" })).toBe("failed");
 });
 
 describe("parseStatusFilter", () => {

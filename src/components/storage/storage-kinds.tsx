@@ -43,11 +43,12 @@ export function percent(part: number, whole: number): number {
   return whole > 0 ? Math.round((part / whole) * 100) : 0;
 }
 
-/** The sizes next to each other, each as wide as its share. */
-export function SplitBar({ sizes, className }: { sizes: StorageSizes; className?: string }) {
+/** The sizes next to each other, each as wide as its share. `first` starts the bar, so rows line up on it (#833). */
+export function SplitBar({ sizes, first, className }: { sizes: StorageSizes; first?: string; className?: string }) {
+  const kinds = [...STORAGE_KINDS].sort((a, b) => Number(b.id === first) - Number(a.id === first));
   return (
     <div className={cn("flex h-2 gap-0.5 overflow-hidden", className)} aria-hidden>
-      {STORAGE_KINDS.map(({ id, size, color }) =>
+      {kinds.map(({ id, size, color }) =>
         sizes[size] ? <div key={id} className={cn("min-w-0.5", color)} style={{ flex: `${sizes[size]} 1 0` }} /> : null
       )}
     </div>

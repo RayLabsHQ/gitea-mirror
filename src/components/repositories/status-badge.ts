@@ -1,4 +1,4 @@
-import { QUEUED_STATUS } from "@/lib/repository-status-filter";
+import { QUEUED_STATUS, WARNING_STATUS } from "@/lib/repository-status-filter";
 
 /** The badge colours of a shown status. */
 export function statusBadgeClass(status: string): string {
@@ -20,6 +20,7 @@ export function statusBadgeClass(status: string): string {
     case "skipped":
       return "bg-orange-500/10 text-orange-600 hover:bg-orange-500/20 dark:text-orange-400";
     case "pending-approval":
+    case WARNING_STATUS:
       return "bg-amber-500/10 text-amber-600 hover:bg-amber-500/20 dark:text-amber-400";
     default:
       return "bg-muted hover:bg-muted/80";

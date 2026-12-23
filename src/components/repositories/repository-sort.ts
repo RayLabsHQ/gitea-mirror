@@ -33,5 +33,5 @@ export function waitingPosition(
   positions: ReadonlyMap<string, number>,
 ): number | undefined {
   const position = positions.get(repo.id ?? "");
-  return displayStatus(repo.status, position !== undefined) === QUEUED_STATUS ? position : undefined;
+  return displayStatus(repo, position !== undefined) === QUEUED_STATUS ? position : undefined;
 }

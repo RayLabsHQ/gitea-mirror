@@ -72,7 +72,7 @@ Les scripts shell et les tâches `git clone --mirror` fonctionnent jusqu’au jo
 
 - Provoquez un échec en révoquant temporairement un PAT ; la prochaine exécution du planificateur devrait signaler le dépôt dans le Journal d’activité. Rétablissez le jeton et utilisez **Synchroniser le dépôt** pour confirmer le retour à la normale.
 - Lancez `bun run manage-db check` (ou le contrôle de santé de l’interface) pour vous assurer que les migrations et les tâches sont propres.
-- Contrôlez quelques lignes du tableau **Dépôts** ou exportez le CSV du Journal d’activité pour vérifier que les horodatages `Last mirrored` correspondent à l’intervalle configuré.
+- Contrôlez quelques lignes du tableau **Dépôts** ou exportez le CSV du Journal d’activité pour vérifier que les horodatages `Last synced` correspondent à l’intervalle configuré.
 
 ## Bonnes pratiques
 

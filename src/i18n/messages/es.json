@@ -1716,7 +1716,7 @@
       "organization": "Organización",
       "destination": "Destino",
       "repositories": "Repositorios",
-      "lastMirrored": "Última réplica",
+      "lastMirrored": "Actualizada",
       "showRepositories": "Ver los repositorios de {name}",
       "include": "Incluir",
       "mirror": "Replicar",
@@ -1883,8 +1883,8 @@
         "updatedAsc": "Actualizados hace más tiempo",
         "nameAsc": "Nombre (A-Z)",
         "nameDesc": "Nombre (Z-A)",
-        "mirroredDesc": "Replicados recientemente",
-        "mirroredAsc": "Replicados hace más tiempo",
+        "mirroredDesc": "Sincronizados recientemente",
+        "mirroredAsc": "Sincronizados hace más tiempo",
         "ownerAsc": "Propietario (A-Z)",
         "ownerDesc": "Propietario (Z-A)",
         "organizationAsc": "Organización (A-Z)",
@@ -1907,7 +1907,7 @@
       "columns": {
         "repository": "Repositorio",
         "owner": "Propietario",
-        "lastMirrored": "Última réplica",
+        "lastMirrored": "Actualizado",
         "status": "Estado",
         "actions": "Acciones",
         "destination": "Destino"

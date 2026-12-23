@@ -1716,7 +1716,7 @@
       "organization": "Organization",
       "destination": "Destination",
       "repositories": "Repositories",
-      "lastMirrored": "Last mirrored",
+      "lastMirrored": "Last synced",
       "showRepositories": "Show the repositories of {name}",
       "include": "Include",
       "mirror": "Mirror",
@@ -1883,8 +1883,8 @@
         "updatedAsc": "Oldest Updated",
         "nameAsc": "Name (A-Z)",
         "nameDesc": "Name (Z-A)",
-        "mirroredDesc": "Recently Mirrored",
-        "mirroredAsc": "Oldest Mirrored",
+        "mirroredDesc": "Recently Synced",
+        "mirroredAsc": "Oldest Synced",
         "ownerAsc": "Owner (A-Z)",
         "ownerDesc": "Owner (Z-A)",
         "organizationAsc": "Organization (A-Z)",
@@ -1907,7 +1907,7 @@
       "columns": {
         "repository": "Repository",
         "owner": "Owner",
-        "lastMirrored": "Last mirrored",
+        "lastMirrored": "Last synced",
         "status": "Status",
         "actions": "Actions",
         "destination": "Destination"

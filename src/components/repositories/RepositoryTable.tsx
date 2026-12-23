@@ -46,6 +46,7 @@ import { BulkActionBar, QueueButton, RepositoryToolbar, type BulkAction } from "
 import {
   QUEUED_STATUS,
   REPOSITORY_FILTER_STATUSES,
+  WARNING_STATUS,
   countStatuses,
   displayStatus,
   isStatusFilterActive,
@@ -498,7 +499,7 @@ export default function RepositoryTable({
       {
         id: "status",
         // "queued" while the row waits in a batch (#733).
-        accessorFn: (row) => displayStatus(row.status, Boolean(row.id && queuePositions.has(row.id))),
+        accessorFn: (row) => displayStatus(row, Boolean(row.id && queuePositions.has(row.id))),
         // Any of the picked statuses (#580).
         filterFn: (row, columnId, value: string[]) => matchesStatusFilter(row.getValue<string>(columnId), value),
         sortFn: (a, b, columnId) =>
@@ -577,7 +578,7 @@ export default function RepositoryTable({
   const statusCounts = useMemo(
     () =>
       countStatuses(
-        repositories.map((repo) => ({ status: displayStatus(repo.status, Boolean(repo.id && queuePositions.has(repo.id))) }))
+        repositories.map((repo) => ({ status: displayStatus(repo, Boolean(repo.id && queuePositions.has(repo.id))) }))
       ),
     [repositories, queuePositions]
   );
@@ -681,7 +682,7 @@ export default function RepositoryTable({
   // here, which React would remount on every render.
   const renderPhoneRow = (repo: Repository, index: number) => {
     const position = queuePositions.get(repo.id ?? "");
-    const shownStatus = displayStatus(repo.status, position !== undefined);
+    const shownStatus = displayStatus(repo, position !== undefined);
     return (
       <div className="flex items-start gap-3 border-b py-3 pl-3 pr-1">
         <div
@@ -1054,7 +1055,7 @@ const RepositoryTableRow = memo(function RepositoryTableRow({
   context: RepositoryRowContext;
 }) {
   const t = useTranslations("repositories.table");
-  const shownStatus = displayStatus(repo.status, position !== undefined);
+  const shownStatus = displayStatus(repo, position !== undefined);
   const link = context.getDestinationLink(repo);
   const linkTitle = destinationLinkTitle(t, context, repo, link);
   return (
@@ -1189,7 +1190,7 @@ function RepositoryStatus({ repo, shownStatus, position }: { repo: Repository; s
       </TooltipProvider>
     );
   }
-  if (shownStatus !== "failed" || !repo.errorMessage) {
+  if ((shownStatus !== "failed" && shownStatus !== WARNING_STATUS) || !repo.errorMessage) {
     return (
       <Badge className={cn(statusBadgeClass(shownStatus), "whitespace-normal text-center leading-tight")} variant="secondary">
         {statusLabel(shownStatus)}
@@ -1200,8 +1201,12 @@ function RepositoryStatus({ repo, shownStatus, position }: { repo: Repository; s
     <TooltipProvider>
       <Tooltip>
         <TooltipTrigger asChild>
-          <Badge variant="destructive" tabIndex={0} className="cursor-help whitespace-normal text-center leading-tight">
-            {statusLabel(repo.status)}
+          <Badge
+            variant={shownStatus === "failed" ? "destructive" : "secondary"}
+            tabIndex={0}
+            className={cn(shownStatus !== "failed" && statusBadgeClass(shownStatus), "cursor-help whitespace-normal text-center leading-tight")}
+          >
+            {statusLabel(shownStatus)}
           </Badge>
         </TooltipTrigger>
         <TooltipContent className="max-w-xs">

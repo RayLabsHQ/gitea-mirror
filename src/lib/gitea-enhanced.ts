@@ -34,6 +34,7 @@ import type { Octokit } from "@octokit/rest";
 import { createGitHubClient, createPublicGitHubClient } from "./github";
 import { createMirrorJob } from "./helpers";
 import { recordRateLimitPause } from "./rate-limit-pause";
+import { notifyPartsLeftOut, PartProblems } from "./partial-sync";
 import { usesPushEngine } from "./destination-connection";
 import { ensureRepositoryOnConfiguredDestination } from "./destination-relink";
 import { decryptConfigTokens } from "./utils/config-encryption";
@@ -671,6 +672,7 @@ export async function syncGiteaRepoEnhanced({
   const runsCode = runsStep(plan, "code");
   // Steps that ran and failed; the others that ran succeeded.
   const failedSteps = new Set<SyncStep>();
+  const problems = new PartProblems();
   // Status "archived" means archived by cleanup, and nothing else (#801): a
   // repository archived only on its source keeps syncing like any other.
   const startedArchived = repository.status === "archived";
@@ -1670,6 +1672,7 @@ export async function syncGiteaRepoEnhanced({
           // retries after the reset instead of running the next component (#437).
           if (isRateLimitError(releaseError)) throw releaseError;
           failedSteps.add("releases");
+          problems.add("releases", releaseError);
           console.error(
             `[Sync] Failed to mirror releases for ${repository.name}: ${
               releaseError instanceof Error
@@ -1725,6 +1728,7 @@ export async function syncGiteaRepoEnhanced({
             // retries after the reset instead of running the next component (#437).
             if (isRateLimitError(milestoneError)) throw milestoneError;
             failedSteps.add("other");
+            problems.add("milestones", milestoneError);
             console.error(
               `[Sync] Failed to mirror milestones for ${repository.name}: ${
                 milestoneError instanceof Error
@@ -1774,6 +1778,7 @@ export async function syncGiteaRepoEnhanced({
             // retries after the reset instead of running the next component (#437).
             if (isRateLimitError(issueError)) throw issueError;
             failedSteps.add("issues");
+            problems.add("issues", issueError);
             console.error(
               `[Sync] Failed to mirror issues for ${repository.name}: ${
                 issueError instanceof Error
@@ -1841,6 +1846,7 @@ export async function syncGiteaRepoEnhanced({
             // retries after the reset instead of running the next component (#437).
             if (isRateLimitError(prError)) throw prError;
             failedSteps.add("pullRequests");
+            problems.add("pull requests", prError);
             console.error(
               `[Sync] Failed to mirror pull requests for ${repository.name}: ${
                 prError instanceof Error ? prError.message : String(prError)
@@ -1877,6 +1883,7 @@ export async function syncGiteaRepoEnhanced({
             // retries after the reset instead of running the next component (#437).
             if (isRateLimitError(advisoryError)) throw advisoryError;
             failedSteps.add("other");
+            problems.add("security advisories", advisoryError);
             console.error(
               `[Sync] Failed to mirror security advisories for ${repository.name}: ${
                 advisoryError instanceof Error ? advisoryError.message : String(advisoryError)
@@ -1913,6 +1920,7 @@ export async function syncGiteaRepoEnhanced({
           } catch (discussionError) {
             if (isRateLimitError(discussionError)) throw discussionError;
             failedSteps.add("discussions");
+            problems.add("discussions", discussionError);
             console.error(
               `[Sync] Failed to mirror discussions for ${repository.fullName}: ${
                 discussionError instanceof Error ? discussionError.message : String(discussionError)
@@ -1949,6 +1957,7 @@ export async function syncGiteaRepoEnhanced({
           } catch (imageError) {
             if (isRateLimitError(imageError)) throw imageError;
             failedSteps.add("images");
+            problems.add("container images", imageError);
             console.error(
               `[Container images] Failed to copy the container images of ${repository.fullName}: ${
                 imageError instanceof Error ? imageError.message : String(imageError)
@@ -1978,6 +1987,7 @@ export async function syncGiteaRepoEnhanced({
           } catch (imageError) {
             if (isRateLimitError(imageError)) throw imageError;
             failedSteps.add("images");
+            problems.add("container images", imageError);
             console.error(
               `[Container images] Failed to copy the container images of ${repository.fullName}: ${
                 imageError instanceof Error ? imageError.message : String(imageError)
@@ -2012,6 +2022,7 @@ export async function syncGiteaRepoEnhanced({
             // retries after the reset instead of running the next component (#437).
             if (isRateLimitError(labelError)) throw labelError;
             failedSteps.add("other");
+            problems.add("labels", labelError);
             console.error(
               `[Sync] Failed to mirror labels for ${repository.name}: ${
                 labelError instanceof Error
@@ -2042,6 +2053,8 @@ export async function syncGiteaRepoEnhanced({
         signals: plan?.signals,
       });
 
+      const problem = problems.message();
+
       // Mark repo as "synced" in DB, unless cleanup archived it. The documented
       // contract (AutomationSettings.tsx: "Archive ... disables automatic
       // syncs ... use Sync on the Repositories page to refresh") means a manual Sync
@@ -2057,7 +2070,7 @@ export async function syncGiteaRepoEnhanced({
             : repoStatusEnum.parse("synced"),
           updatedAt: new Date(),
           lastMirrored: new Date(),
-          ...(startedArchived ? {} : { errorMessage: null }),
+          ...(startedArchived ? {} : { errorMessage: problem }),
           mirroredLocation: `${repoOwner}/${repoName}`,
           metadata: serializeRepositoryMetadataState(metadataState),
           // From the GET that resolved the target, so before this sync's
@@ -2082,8 +2095,9 @@ export async function syncGiteaRepoEnhanced({
               message: `Synced ${describeSyncSteps(ranSteps)} for repository: ${repository.name}`,
               details: `No push since the last sync, so ${repoOwner}/${repoName} was not asked to pull.`,
             }),
-        status: "synced",
+        ...(problem ? { status: "warning" as const, details: problem } : { status: "synced" as const }),
       });
+      if (problem) notifyPartsLeftOut(config.userId, repository, problem);
 
       console.debug(
         response

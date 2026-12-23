@@ -59,7 +59,7 @@ async function render(selected: string[]) {
 
 /** The column titles that sort when clicked. */
 const sortTitles = (html: string) =>
-  ["Repository", "Destination", "Status", "Last Mirrored"].filter((title) =>
+  ["Repository", "Destination", "Status", "Last Synced"].filter((title) =>
     new RegExp(`<button[^>]*><span class="truncate">${title}</span>`, "i").test(html)
   );
 

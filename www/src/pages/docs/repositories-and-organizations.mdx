@@ -81,6 +81,8 @@ Each run takes the first waiting repository that belongs to it. Several can star
 
 The status filter takes any number of statuses: tick the ones to show, such as Mirrored, Syncing and Synced. To show everything except one status, click **Select all** and untick it. Each status shows how many repositories have it, and nothing ticked shows every repository.
 
+**Warning** means the last run finished but some parts were not copied, such as issues or releases. Point at the badge to see which parts and why; the Activity Log has the same text. Those parts are tried again on the next run, and the badge goes back to Synced once everything was copied. **Failed** means the sync itself did not work. **Last synced** is when the last run finished, also when it ended with a warning.
+
 Search, filters and sort are kept in the page address, so a filtered view can be bookmarked or shared with someone on the same instance. Clicking an organization's name on the Organizations page opens the Repositories page filtered to it.
 
 ### Moving a mirror to another owner

@@ -72,7 +72,7 @@ Scripts de shell e jobs com `git clone --mirror` funcionam até o dia em que dei
 
 - Force uma falha revogando temporariamente um PAT; a próxima execução do agendador deve marcar o repositório no Registro de atividades. Restaure o token e use **Sincronizar repositório** para confirmar a recuperação.
 - Rode `bun run manage-db check` (ou a verificação de saúde da interface) para garantir que as migrações e as tarefas estão em ordem.
-- Confira por amostragem a tabela **Repositórios** ou exporte o CSV do Registro de atividades para confirmar que os horários de `Last mirrored` batem com o intervalo configurado.
+- Confira por amostragem a tabela **Repositórios** ou exporte o CSV do Registro de atividades para confirmar que os horários de `Last synced` batem com o intervalo configurado.
 
 ## Boas práticas
 
