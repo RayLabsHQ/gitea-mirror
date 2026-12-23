@@ -1620,6 +1620,7 @@
       "countSince": "{count, plural, one {# línea} other {# líneas}} desde {date}",
       "connectionLost": "No se puede conectar con el servidor, reintentando.",
       "allLevels": "Todos los niveles",
+      "withoutDebug": "Sin depuración",
       "warningsAndErrors": "Avisos y errores",
       "errorsOnly": "Solo errores",
       "failedTitle": "No se pudo cargar el registro del servidor",

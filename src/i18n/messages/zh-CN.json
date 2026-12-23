@@ -1620,6 +1620,7 @@
       "countSince": "自 {date} 以来 {count, plural, other {# 行}}",
       "connectionLost": "无法连接服务器，正在重试。",
       "allLevels": "全部级别",
+      "withoutDebug": "不含调试",
       "warningsAndErrors": "警告和错误",
       "errorsOnly": "仅错误",
       "failedTitle": "无法加载服务器日志",

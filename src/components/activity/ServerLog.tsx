@@ -1,6 +1,6 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ArrowDown, Copy, Download, Pause, Play, ShieldCheck, Trash2 } from "lucide-react";
+import { ArrowDown, ChevronRight, Copy, Download, Pause, Play, ShieldCheck, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "use-intl";
 import { FilterField, ListFilters, ListMenu, ListSearch } from "@/components/list/ListToolbar";
@@ -20,14 +20,14 @@ import { ActivityToolbar } from "./ActivityToolbar";
 import { useServerLog } from "./useServerLog";
 
 /** The least serious level each choice of the level filter shows. */
-type LevelFilter = "debug" | "warn" | "error";
+type LevelFilter = "debug" | "info" | "warn" | "error";
 const RANK: Record<LogLevel, number> = { debug: 0, info: 1, warn: 2, error: 3 };
 
 const LEVEL_CLASS: Record<LogLevel, string> = {
-  debug: "text-muted-foreground",
-  info: "text-muted-foreground",
-  warn: "text-amber-600 dark:text-amber-400",
-  error: "text-red-600 dark:text-red-400",
+  debug: "bg-muted text-muted-foreground",
+  info: "bg-blue-500/10 text-blue-600 dark:text-blue-400",
+  warn: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
+  error: "bg-red-500/10 text-red-600 dark:text-red-400",
 };
 
 /** Scrolled this close to the end counts as following the log. */
@@ -45,7 +45,7 @@ export function filterLogLines(
 ): ServerLogLine[] {
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
   const name = repository.toLowerCase();
-  const filtered = words.length > 0 || name !== "" || level !== "debug";
+  const filtered = words.length > 0 || name !== "" || RANK[level] > RANK.info;
   return lines.filter((line) => {
     // Where the app started only means something between the lines around it.
     if (line.started) return !filtered;
@@ -69,16 +69,32 @@ function Notice({ icon, title, text, children }: { icon?: ReactNode; title: stri
   );
 }
 
+async function copyLines(lines: ServerLogLine[], t: ReturnType<typeof useTranslations<"activity.serverLog">>) {
+  if (await copyText(`${lines.map(logLineAsText).join("\n")}\n`)) toast.success(t("copied", { count: lines.length }));
+  else toast.error(t("copyFailed"));
+}
+
 function Lines({ lines, isDesktop }: { lines: ServerLogLine[]; isDesktop: boolean }) {
   const t = useTranslations("activity.serverLog");
   const tActivity = useTranslations("activity");
+  const tCommon = useTranslations("common");
   const parentRef = useRef<HTMLDivElement>(null);
   const [following, setFollowing] = useState(true);
+  const [open, setOpen] = useState<ReadonlySet<number>>(new Set());
+  const toggle = (seq: number) => {
+    // Following the end would scroll the line that was just opened away.
+    if (!open.has(seq)) setFollowing(false);
+    setOpen((before) => {
+      const next = new Set(before);
+      if (!next.delete(seq)) next.add(seq);
+      return next;
+    });
+  };
   const getItemKey = useCallback((index: number) => lines[index]?.seq ?? index, [lines]);
   const virtualizer = useVirtualizer({
     count: lines.length,
     getScrollElement: () => parentRef.current,
-    estimateSize: () => (isDesktop ? 28 : 72),
+    estimateSize: () => (isDesktop ? 28 : 61),
     getItemKey,
     overscan: 20,
   });
@@ -89,6 +105,8 @@ function Lines({ lines, isDesktop }: { lines: ServerLogLine[]; isDesktop: boolea
     const box = parentRef.current;
     if (following && box) box.scrollTop = box.scrollHeight;
   }, [following, height, lines]);
+  // An opened line stops the following, also while the newest one is still in view.
+  const below = height - (virtualizer.scrollOffset ?? 0) - (virtualizer.scrollRect?.height ?? height);
 
   const time = useMemo(
     () =>
@@ -105,7 +123,8 @@ function Lines({ lines, isDesktop }: { lines: ServerLogLine[]; isDesktop: boolea
   return (
     <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border">
       <div className="hidden min-h-[45px] shrink-0 items-center border-b bg-muted/50 text-sm font-medium lg:flex">
-        <span className="w-[130px] shrink-0 pl-4">{t("columnTime")}</span>
+        <span className="w-10 shrink-0" />
+        <span className="w-[115px] shrink-0">{t("columnTime")}</span>
         <span className="w-[80px] shrink-0">{t("columnLevel")}</span>
         <span className="w-[230px] shrink-0">{tActivity("columnRepository")}</span>
         <span>{t("columnMessage")}</span>
@@ -140,35 +159,76 @@ function Lines({ lines, isDesktop }: { lines: ServerLogLine[]; isDesktop: boolea
                 </div>
               );
             }
+            const isOpen = open.has(line.seq);
             return (
               <div
                 key={item.key}
                 data-index={item.index}
                 ref={virtualizer.measureElement}
                 style={{ transform: `translateY(${item.start}px)` }}
+                onClick={() => {
+                  // Selecting text ends with a click too.
+                  if (window.getSelection()?.isCollapsed !== false) toggle(line.seq);
+                }}
                 className={cn(
-                  "absolute left-0 top-0 flex w-full flex-wrap items-start gap-x-3 px-3 py-0.5 max-lg:border-b max-lg:py-2 lg:flex-nowrap lg:gap-x-0 lg:px-0",
-                  line.level === "error" && "bg-red-500/5",
+                  "absolute left-0 top-0 flex w-full cursor-pointer flex-wrap items-start gap-x-2 px-3 py-0.5 max-lg:border-b max-lg:py-2 lg:flex-nowrap lg:gap-x-0 lg:px-0",
+                  line.level === "error" ? "bg-red-500/5 hover:bg-red-500/10" : isOpen ? "bg-muted/50" : "hover:bg-muted/50",
                 )}
               >
-                <span className="shrink-0 tabular-nums text-muted-foreground lg:w-[130px] lg:pl-4" title={formatDate(new Date(line.at))}>
+                <span className="flex h-5 shrink-0 items-center lg:h-6 lg:w-10 lg:justify-center">
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
+                    aria-label={tActivity("openRow", { title: line.text.slice(0, 80) })}
+                    className="cursor-pointer rounded-sm text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    <ChevronRight className={cn("h-3.5 w-3.5 transition-transform", isOpen && "rotate-90")} />
+                  </button>
+                </span>
+                <span className="shrink-0 tabular-nums text-muted-foreground lg:w-[115px]" title={formatDate(new Date(line.at))}>
                   {time.format(line.at)}
                 </span>
-                <span className={cn("shrink-0 lg:w-[80px]", LEVEL_CLASS[line.level])}>{line.level.toUpperCase()}</span>
+                <span className="flex h-5 shrink-0 items-center lg:h-6 lg:w-[80px]">
+                  <span className={cn("rounded px-1.5 text-[11px] font-medium leading-[18px]", LEVEL_CLASS[line.level])}>
+                    {line.level.toUpperCase()}
+                  </span>
+                </span>
                 <span className="min-w-0 truncate max-lg:flex-1 lg:w-[230px] lg:shrink-0 lg:pr-4" title={line.repository}>
                   {line.repository}
                 </span>
-                <span className="min-w-0 whitespace-pre-wrap break-words max-lg:basis-full lg:flex-1 lg:pr-4">{line.text}</span>
+                <span
+                  className={cn(
+                    "min-w-0 max-lg:order-last max-lg:basis-full lg:flex-1 lg:pr-4",
+                    isOpen ? "cursor-text whitespace-pre-wrap break-words" : "truncate",
+                  )}
+                >
+                  {line.text}
+                </span>
+                {isOpen && (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-6 w-6 shrink-0 text-muted-foreground max-lg:-my-0.5 lg:mr-3"
+                    title={tCommon("copy")}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      void copyLines([line], t);
+                    }}
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                    <span className="sr-only">{tCommon("copy")}</span>
+                  </Button>
+                )}
               </div>
             );
           })}
         </div>
       </div>
-      {!following && (
+      {!following && below > FOLLOW_PX / 2 && (
         <Button
           variant="outline"
           size="sm"
-          className="absolute bottom-3 left-1/2 -translate-x-1/2 shadow-md"
+          className="absolute bottom-3 left-1/2 -translate-x-1/2 shadow-md dark:bg-background dark:hover:bg-accent"
           onClick={() => setFollowing(true)}
         >
           <ArrowDown className="h-4 w-4" />
@@ -228,10 +288,6 @@ export function ServerLog({
     );
   }
 
-  const copy = async () => {
-    if (await copyText(asText())) toast.success(t("copied", { count: visible.length }));
-    else toast.error(t("copyFailed"));
-  };
   const clear = async () => {
     setClearing(true);
     try {
@@ -256,6 +312,7 @@ export function ServerLog({
       </SelectTrigger>
       <SelectContent>
         <SelectItem value="debug">{t("allLevels")}</SelectItem>
+        <SelectItem value="info">{t("withoutDebug")}</SelectItem>
         <SelectItem value="warn">{t("warningsAndErrors")}</SelectItem>
         <SelectItem value="error">{t("errorsOnly")}</SelectItem>
       </SelectContent>
@@ -299,7 +356,7 @@ export function ServerLog({
           <span className="sr-only">{pauseLabel}</span>
         </Button>
         <ListMenu>
-          <DropdownMenuItem onClick={copy} disabled={visible.length === 0}>
+          <DropdownMenuItem onClick={() => void copyLines(visible, t)} disabled={visible.length === 0}>
             <Copy className="mr-2 h-4 w-4" />
             {tCommon("copy")}
           </DropdownMenuItem>

@@ -1620,6 +1620,7 @@
       "countSince": "{count, plural, one {# Zeile} other {# Zeilen}} seit {date}",
       "connectionLost": "Server nicht erreichbar, neuer Versuch läuft.",
       "allLevels": "Alle Stufen",
+      "withoutDebug": "Ohne Debug",
       "warningsAndErrors": "Warnungen und Fehler",
       "errorsOnly": "Nur Fehler",
       "failedTitle": "Server-Log konnte nicht geladen werden",
