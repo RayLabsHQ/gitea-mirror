@@ -113,7 +113,8 @@ function StatusChange({ repository, className }: { repository: Pick<RunRepositor
   const t = useTranslations("activity");
   const statusLabel = useStatusLabel();
   const change = statusChange(repository);
-  if (!change) return null;
+  // The same status again would repeat on nearly every repository and hide the ones that changed.
+  if (!change || change.before === change.after) return null;
   const badge = (status: string) => (
     <Badge variant="secondary" className={statusBadgeClass(status)}>
       {statusLabel(status)}

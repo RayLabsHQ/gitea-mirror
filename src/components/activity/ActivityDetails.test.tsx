@@ -28,6 +28,8 @@ test("an entry without the status before shows its text alone", () => {
   const shown = render({});
   expect(shown).toContain("Synced alpha");
   expect(shown).not.toContain('data-slot="badge"');
+  // Nor does one whose status stayed the same.
+  expect(render({ previousStatus: "synced" })).not.toContain('data-slot="badge"');
 });
 
 test("each repository of an opened run shows its own, with a problem or without (#835)", () => {
