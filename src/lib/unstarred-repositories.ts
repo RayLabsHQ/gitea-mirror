@@ -46,19 +46,17 @@ export async function clearStarsRemovedOnSource({
       if (await sourceProvider.isRepositoryStarred(repo.fullName.slice(0, slash), repo.fullName.slice(slash + 1))) {
         continue;
       }
+      await db
+        .update(repositories)
+        .set({ isStarred: false, updatedAt: new Date() })
+        .where(eq(repositories.id, row.id));
+      console.log(`[Stars] ${repo.fullName} is no longer starred on the source`);
     } catch (error) {
       console.warn(
-        `[Stars] Could not check whether ${repo.fullName} is still starred, leaving it as starred: ${
+        `[Stars] Could not clear the star flag of ${repo.fullName}, leaving it as starred: ${
           error instanceof Error ? error.message : String(error)
         }`
       );
-      continue;
     }
-
-    await db
-      .update(repositories)
-      .set({ isStarred: false, updatedAt: new Date() })
-      .where(eq(repositories.id, row.id));
-    console.log(`[Stars] ${repo.fullName} is no longer starred on the source`);
   }
 }
