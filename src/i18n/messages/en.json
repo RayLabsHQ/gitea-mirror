@@ -1620,6 +1620,7 @@
       "countSince": "{count, plural, one {# line} other {# lines}} since {date}",
       "connectionLost": "Cannot reach the server, trying again.",
       "allLevels": "All levels",
+      "withoutDebug": "Without debug",
       "warningsAndErrors": "Warnings and errors",
       "errorsOnly": "Errors only",
       "failedTitle": "Could not load the server log",

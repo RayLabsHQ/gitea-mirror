@@ -1620,6 +1620,7 @@
       "countSince": "{count, plural, one {# ligne} other {# lignes}} depuis {date}",
       "connectionLost": "Serveur injoignable, nouvel essai en cours.",
       "allLevels": "Tous les niveaux",
+      "withoutDebug": "Sans débogage",
       "warningsAndErrors": "Avertissements et erreurs",
       "errorsOnly": "Erreurs seulement",
       "failedTitle": "Impossible de charger le journal du serveur",

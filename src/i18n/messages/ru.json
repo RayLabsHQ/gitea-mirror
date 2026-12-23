@@ -1620,6 +1620,7 @@
       "countSince": "{count, plural, one {# строка} few {# строки} many {# строк} other {# строки}} с {date}",
       "connectionLost": "Сервер недоступен, повторяю попытку.",
       "allLevels": "Все уровни",
+      "withoutDebug": "Без отладки",
       "warningsAndErrors": "Предупреждения и ошибки",
       "errorsOnly": "Только ошибки",
       "failedTitle": "Не удалось загрузить журнал сервера",
