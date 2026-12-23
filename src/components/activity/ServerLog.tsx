@@ -74,16 +74,115 @@ async function copyLines(lines: ServerLogLine[], t: ReturnType<typeof useTransla
   else toast.error(t("copyFailed"));
 }
 
-function Lines({ lines, isDesktop }: { lines: ServerLogLine[]; isDesktop: boolean }) {
+/**
+ * One entry on one line. Only an entry with more to read than fits can be
+ * opened. Pointing at any of them shows its copy button; a phone has no
+ * pointer, so there a tap does.
+ */
+function Line({
+  line,
+  time,
+  isOpen,
+  isDesktop,
+  onToggle,
+}: {
+  line: ServerLogLine;
+  time: string;
+  isOpen: boolean;
+  isDesktop: boolean;
+  onToggle: (seq: number, hasMore: boolean) => void;
+}) {
   const t = useTranslations("activity.serverLog");
   const tActivity = useTranslations("activity");
   const tCommon = useTranslations("common");
+  const textRef = useRef<HTMLSpanElement>(null);
+  const [isCut, setIsCut] = useState(false);
+  const hasMore = isCut || line.text.includes("\n");
+
+  // Open, the text wraps and fits, so what was measured before still counts.
+  useLayoutEffect(() => {
+    const box = textRef.current;
+    if (isOpen || !box) return;
+    const measure = () => setIsCut(box.scrollWidth > box.clientWidth);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [isOpen, line.text]);
+
+  const canToggle = hasMore || !isDesktop;
+  return (
+    <div
+      onClick={() => {
+        // Selecting text ends with a click too.
+        if (canToggle && window.getSelection()?.isCollapsed !== false) onToggle(line.seq, hasMore);
+      }}
+      className={cn(
+        "group flex flex-wrap items-start gap-x-2 px-3 py-0.5 max-lg:border-b max-lg:py-2 lg:flex-nowrap lg:gap-x-0 lg:px-0",
+        canToggle && "cursor-pointer",
+        line.level === "error" ? "bg-red-500/5 hover:bg-red-500/10" : isOpen ? "bg-muted/50" : "hover:bg-muted/50",
+      )}
+    >
+      <span className="flex h-5 shrink-0 items-center max-lg:order-2 lg:h-6 lg:w-10 lg:justify-center">
+        {hasMore && (
+          <button
+            type="button"
+            aria-expanded={isOpen}
+            aria-label={tActivity("openRow", { title: line.text.slice(0, 80) })}
+            className="cursor-pointer rounded-sm text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <ChevronRight className={cn("h-3.5 w-3.5 transition-transform", isOpen && "rotate-90")} />
+          </button>
+        )}
+      </span>
+      <span className="shrink-0 tabular-nums text-muted-foreground lg:w-[115px]" title={formatDate(new Date(line.at))}>
+        {time}
+      </span>
+      <span className="flex h-5 shrink-0 items-center lg:h-6 lg:w-[80px]">
+        <span className={cn("rounded px-1.5 text-[11px] font-medium leading-[18px]", LEVEL_CLASS[line.level])}>
+          {line.level.toUpperCase()}
+        </span>
+      </span>
+      <span className="min-w-0 truncate max-lg:flex-1 lg:w-[230px] lg:shrink-0 lg:pr-4" title={line.repository}>
+        {line.repository}
+      </span>
+      <span
+        ref={textRef}
+        className={cn(
+          "min-w-0 max-lg:order-3 max-lg:basis-full lg:flex-1",
+          isOpen ? "cursor-text whitespace-pre-wrap break-words" : "truncate",
+        )}
+      >
+        {line.text}
+      </span>
+      {(isDesktop || isOpen) && (
+        <Button
+          variant="ghost"
+          size="icon"
+          className="h-6 w-6 shrink-0 text-muted-foreground max-lg:order-1 max-lg:-my-0.5 lg:mx-3 lg:opacity-0 lg:focus-visible:opacity-100 lg:group-hover:opacity-100 lg:[@media(hover:none)]:opacity-100"
+          title={tCommon("copy")}
+          onClick={(event) => {
+            event.stopPropagation();
+            void copyLines([line], t);
+          }}
+        >
+          <Copy className="h-3.5 w-3.5" />
+          <span className="sr-only">{tCommon("copy")}</span>
+        </Button>
+      )}
+    </div>
+  );
+}
+
+function Lines({ lines, isDesktop }: { lines: ServerLogLine[]; isDesktop: boolean }) {
+  const t = useTranslations("activity.serverLog");
+  const tActivity = useTranslations("activity");
   const parentRef = useRef<HTMLDivElement>(null);
   const [following, setFollowing] = useState(true);
   const [open, setOpen] = useState<ReadonlySet<number>>(new Set());
-  const toggle = (seq: number) => {
+  const toggle = (seq: number, hasMore: boolean) => {
     // Following the end would scroll the line that was just opened away.
-    if (!open.has(seq)) setFollowing(false);
+    if (hasMore && !open.has(seq)) setFollowing(false);
     setOpen((before) => {
       const next = new Set(before);
       if (!next.delete(seq)) next.add(seq);
@@ -159,66 +258,15 @@ function Lines({ lines, isDesktop }: { lines: ServerLogLine[]; isDesktop: boolea
                 </div>
               );
             }
-            const isOpen = open.has(line.seq);
             return (
               <div
                 key={item.key}
                 data-index={item.index}
                 ref={virtualizer.measureElement}
                 style={{ transform: `translateY(${item.start}px)` }}
-                onClick={() => {
-                  // Selecting text ends with a click too.
-                  if (window.getSelection()?.isCollapsed !== false) toggle(line.seq);
-                }}
-                className={cn(
-                  "absolute left-0 top-0 flex w-full cursor-pointer flex-wrap items-start gap-x-2 px-3 py-0.5 max-lg:border-b max-lg:py-2 lg:flex-nowrap lg:gap-x-0 lg:px-0",
-                  line.level === "error" ? "bg-red-500/5 hover:bg-red-500/10" : isOpen ? "bg-muted/50" : "hover:bg-muted/50",
-                )}
+                className="absolute left-0 top-0 w-full"
               >
-                <span className="flex h-5 shrink-0 items-center lg:h-6 lg:w-10 lg:justify-center">
-                  <button
-                    type="button"
-                    aria-expanded={isOpen}
-                    aria-label={tActivity("openRow", { title: line.text.slice(0, 80) })}
-                    className="cursor-pointer rounded-sm text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                  >
-                    <ChevronRight className={cn("h-3.5 w-3.5 transition-transform", isOpen && "rotate-90")} />
-                  </button>
-                </span>
-                <span className="shrink-0 tabular-nums text-muted-foreground lg:w-[115px]" title={formatDate(new Date(line.at))}>
-                  {time.format(line.at)}
-                </span>
-                <span className="flex h-5 shrink-0 items-center lg:h-6 lg:w-[80px]">
-                  <span className={cn("rounded px-1.5 text-[11px] font-medium leading-[18px]", LEVEL_CLASS[line.level])}>
-                    {line.level.toUpperCase()}
-                  </span>
-                </span>
-                <span className="min-w-0 truncate max-lg:flex-1 lg:w-[230px] lg:shrink-0 lg:pr-4" title={line.repository}>
-                  {line.repository}
-                </span>
-                <span
-                  className={cn(
-                    "min-w-0 max-lg:order-last max-lg:basis-full lg:flex-1 lg:pr-4",
-                    isOpen ? "cursor-text whitespace-pre-wrap break-words" : "truncate",
-                  )}
-                >
-                  {line.text}
-                </span>
-                {isOpen && (
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="h-6 w-6 shrink-0 text-muted-foreground max-lg:-my-0.5 lg:mr-3"
-                    title={tCommon("copy")}
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      void copyLines([line], t);
-                    }}
-                  >
-                    <Copy className="h-3.5 w-3.5" />
-                    <span className="sr-only">{tCommon("copy")}</span>
-                  </Button>
-                )}
+                <Line line={line} time={time.format(line.at)} isOpen={open.has(line.seq)} isDesktop={isDesktop} onToggle={toggle} />
               </div>
             );
           })}
