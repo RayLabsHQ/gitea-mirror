@@ -22,6 +22,7 @@ import {
   dedupeRepositoriesByIdentity,
 } from '@/lib/repo-utils';
 import { selectNewRepositories } from '@/lib/repository-renames';
+import { clearStarsRemovedOnSource } from '@/lib/unstarred-repositories';
 import { isMirrorableGitHubRepo } from '@/lib/repo-eligibility';
 import { loadOrganizationForkPolicies, orgForkSkipDecision } from '@/lib/utils/mirror-overrides';
 import { createQueuePicker } from '@/lib/repository-queue';
@@ -232,6 +233,9 @@ async function importRepositoriesFromSources(
 
   const existingRepos = await db
     .select({
+      id: repositories.id,
+      sourceId: repositories.sourceId,
+      isStarred: repositories.isStarred,
       normalizedFullName: repositories.normalizedFullName,
       sourceProvider: repositories.sourceProvider,
       sourceUrl: repositories.sourceUrl,
@@ -290,6 +294,15 @@ async function importRepositoriesFromSources(
       const newRepos = reposToInsert;
       if (alreadyTracked.length > 0) {
         console.debug(`[Scheduler] ${alreadyTracked.length} repositories listed by source ${source.name} are already tracked for user ${userId} on the same host; not adding them again`);
+      }
+      if (config.githubConfig?.includeStarred) {
+        await clearStarsRemovedOnSource({
+          sourceId: source.id,
+          sourceProvider,
+          listed: alreadyTracked,
+          starred: starredRepos,
+          tracked: existingRepos,
+        });
       }
 
       if (newRepos.length > 0) {
