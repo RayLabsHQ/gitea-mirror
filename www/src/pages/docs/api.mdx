@@ -432,6 +432,8 @@ Every endpoint below takes the key the same way. Ids are the ones the list endpo
 | `POST /api/activities/cleanup` | Clears the activity log, except work still running. Stops nothing. |
 | `GET /api/server-log` | The latest lines the server wrote: `lines` with `seq`, `at`, `level`, `text` and `repository`, and when the app started. Pass the last `seq` as `after` for newer lines, or the first one as `before` for older ones. `limit` is 1000 unless you ask for up to 5000. Only for the instance owner. |
 | `GET /api/rate-limit` | GitHub's rate limit as last seen. Add `?refresh=true` to ask GitHub now. |
+| `GET /api/server-log` | The newest lines of the server log, oldest first. `limit` (1,000 by default, 5,000 at most), `before` and `after` take a line's `seq` to page. Only for the instance owner. |
+| `DELETE /api/server-log` | Clears the log in the app, including the lines saved from before a restart. Only for the instance owner. |
 | `GET /api/log-level` | The level the server log is written at (`level`), the one picked in the app or `null` (`chosen`), and what `LOG_LEVEL` asked for (`startup`). Only for the instance owner. |
 | `POST /api/log-level` | Body: `{ "level": "debug" }`, or `info`, `warn`, `error`, or `null` to go back to `LOG_LEVEL`. Applies to the whole server until it restarts, see [Logs](/docs/deployment/#logs). Only for the instance owner. |
 | `GET /api/snapshots` | Force-push protection's snapshots, see [above](#snapshots). |

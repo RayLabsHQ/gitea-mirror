@@ -1611,8 +1611,12 @@
       "download": "Baixar",
       "copied": "{count, plural, one {# linha copiada} other {# linhas copiadas}}",
       "copyFailed": "O navegador não permitiu copiar. Use Baixar.",
-      "countSince": "{count, plural, one {# linha} other {# linhas}} desde o início do app, {date}",
-      "countNewest": "As {count, plural, one {# linha} other {# linhas}} mais recentes",
+      "clear": "Limpar log",
+      "clearTitle": "Limpar o log do servidor?",
+      "clearConfirm": "Isso remove todas as linhas mostradas aqui, inclusive as de antes da última reinicialização. O log do seu contêiner ou serviço mantém a própria cópia.",
+      "cleared": "Log do servidor limpo",
+      "started": "Gitea Mirror v{version} iniciado, {date}",
+      "countSince": "{count, plural, one {# linha} other {# linhas}} desde {date}",
       "connectionLost": "Não foi possível acessar o servidor, tentando de novo.",
       "allLevels": "Todos os níveis",
       "warningsAndErrors": "Avisos e erros",
@@ -1621,7 +1625,7 @@
       "failedDescription": "O servidor não respondeu. Talvez esteja reiniciando.",
       "emptyTitle": "Nenhuma linha",
       "emptyDescription": "Nada no log corresponde à busca e aos filtros.",
-      "emptyRepository": "Nada sobre {name} desde o início do app, {date}. As linhas mais antigas estão no log do seu contêiner ou serviço.",
+      "emptyRepository": "Nada sobre {name} desde {date}. As linhas mais antigas estão no log do seu contêiner ou serviço.",
       "ownerOnlyTitle": "Gerenciado pelo proprietário da instância",
       "ownerOnlyDescription": "O log do servidor abrange todas as contas, então só a primeira conta criada nesta instância pode lê-lo."
     }

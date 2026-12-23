@@ -63,7 +63,7 @@ The website in `www/` uses pnpm, not Bun. See `www/CLAUDE.md`.
   - `scheduler-service.ts`, `repository-cleanup-service.ts`, `cleanup-service.ts`: background work.
   - `activity-log.ts`: the queries behind the Activity Log. `activity-run.ts` ties entries to the run they are part of, `activity-kinds.ts` lists the kinds.
   - `fuzzy-search.ts`: the search on the Repositories and Organizations pages, and for names in the Activity Log.
-  - `server-log.ts`: the latest console lines, kept in memory for the Server log tab, with secrets taken out.
+  - `server-log.ts`: the latest console lines for the Server log tab, with secrets taken out. `server-log-files.ts` saves them in `server-log/` next to the database, so they survive a restart.
   - `env-config-loader.ts`: copies environment variables into the stored config on the first start, then only the ones whose value changed (`configs.env_applied` keeps an HMAC-SHA256 of each value applied, keyed with the encryption secret), so the database stays the source of truth.
   - `auth.ts`: Better Auth setup (email and password, SSO, header auth, API keys, OAuth provider).
   - `db/`: `schema.ts` (Drizzle tables and Zod schemas) and `index.ts` (connection and migrations). `adapter.ts` is not imported anywhere.

@@ -1611,8 +1611,12 @@
       "download": "Herunterladen",
       "copied": "{count, plural, one {# Zeile kopiert} other {# Zeilen kopiert}}",
       "copyFailed": "Dein Browser hat das Kopieren nicht erlaubt. Nutze stattdessen Herunterladen.",
-      "countSince": "{count, plural, one {# Zeile} other {# Zeilen}} seit dem Start der App, {date}",
-      "countNewest": "Die neuesten {count, plural, one {# Zeile} other {# Zeilen}}",
+      "clear": "Log leeren",
+      "clearTitle": "Server-Log leeren?",
+      "clearConfirm": "Das entfernt alle Zeilen, die hier stehen, auch die von vor dem letzten Neustart. Das Log deines Containers oder Dienstes behält seine eigene Kopie.",
+      "cleared": "Server-Log geleert",
+      "started": "Gitea Mirror v{version} gestartet, {date}",
+      "countSince": "{count, plural, one {# Zeile} other {# Zeilen}} seit {date}",
       "connectionLost": "Server nicht erreichbar, neuer Versuch läuft.",
       "allLevels": "Alle Stufen",
       "warningsAndErrors": "Warnungen und Fehler",
@@ -1621,7 +1625,7 @@
       "failedDescription": "Der Server hat nicht geantwortet. Vielleicht startet er gerade neu.",
       "emptyTitle": "Keine Zeilen",
       "emptyDescription": "Nichts im Log passt zu deiner Suche und den Filtern.",
-      "emptyRepository": "Nichts zu {name} seit dem Start der App, {date}. Ältere Zeilen stehen im Log deines Containers oder Dienstes.",
+      "emptyRepository": "Nichts zu {name} seit {date}. Ältere Zeilen stehen im Log deines Containers oder Dienstes.",
       "ownerOnlyTitle": "Verwaltet vom Instanzinhaber",
       "ownerOnlyDescription": "Das Server-Log betrifft alle Konten, daher kann es nur das zuerst erstellte Konto dieser Instanz lesen."
     }

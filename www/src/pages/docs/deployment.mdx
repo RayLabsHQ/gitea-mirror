@@ -174,7 +174,7 @@ Docker keeps a container's log forever unless told otherwise. The compose files 
         max-file: "3"
 ```
 
-With `docker run`, add `--log-opt max-size=10m --log-opt max-file=3`. The latest 5,000 lines are also in the app, on the [Server log](/docs/repositories-and-organizations/#server-log) tab of the Activity Log page. The activity on that page is a separate record kept in the database, trimmed by Database Maintenance; see [Cleanup and Reconcile](/docs/cleanup-and-reconcile/#database-maintenance).
+With `docker run`, add `--log-opt max-size=10m --log-opt max-file=3`. The latest 5,000 lines are also in the app, kept across restarts, on the [Server log](/docs/repositories-and-organizations/#server-log) tab of the Activity Log page. The activity on that page is a separate record kept in the database, trimmed by Database Maintenance; see [Cleanup and Reconcile](/docs/cleanup-and-reconcile/#database-maintenance).
 
 ### Upgrading
 

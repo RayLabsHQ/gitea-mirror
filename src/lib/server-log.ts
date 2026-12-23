@@ -1,11 +1,12 @@
 /**
- * The newest lines of the server log, kept in memory for the Activity Log's
- * Server log tab.
+ * The newest lines of the server log, for the Activity Log's Server log tab.
+ * They are read from memory; server-log-files.ts also saves them, so they are
+ * still there after a restart (#828).
  *
  * Docker, systemd and a terminal each keep the log somewhere else, and people
  * who are asked for it often cannot get at any of them. The console filter in
  * log-level.ts puts every line it writes in here as well, so the tab shows
- * the same lines at the same level. Nothing is stored: a restart starts over.
+ * the same lines at the same level.
  *
  * Lines go to a browser from here and from there into bug reports, so secrets
  * are taken out before a line is kept.
@@ -16,7 +17,7 @@ import { currentLogRepository } from "./log-context";
 import type { LogLevel } from "./log-level";
 
 export interface ServerLogLine {
-  /** Counts up from 1 since the start. */
+  /** Counts up, across restarts too. */
   seq: number;
   /** Milliseconds since the epoch. */
   at: number;
@@ -24,10 +25,20 @@ export interface ServerLogLine {
   /** The repository whose work wrote the line. */
   repository?: string;
   text: string;
+  /** The app started here: the version that did. */
+  started?: string;
+}
+
+/** Where lines are saved, and the ones saved there before. */
+export interface ServerLogStore {
+  earlier: ServerLogLine[];
+  version: string;
+  append(line: ServerLogLine): void;
+  clear(): void;
 }
 
 export interface ServerLogPage {
-  /** When this process started keeping lines. */
+  /** When this process started keeping lines, or the log was last cleared: a page that sees it change reads again. */
   startedAt: number;
   /** Oldest first. */
   lines: ServerLogLine[];
@@ -48,6 +59,8 @@ interface LogBuffer {
   chars: number;
   nextSeq: number;
   secrets: Set<string>;
+  /** Null when the lines cannot be saved, undefined before that was tried. */
+  store?: ServerLogStore | null;
 }
 
 // The server entry, the middleware and the startup scripts can each carry a
@@ -132,15 +145,78 @@ export function recordServerLog(level: LogLevel, args: unknown[]): void {
     const text = clean.length > MAX_LINE_CHARS ? `${cut(clean, MAX_LINE_CHARS)}...` : clean;
     const log = buffer();
     const repository = currentLogRepository();
-    log.lines.push({ seq: log.nextSeq++, at: Date.now(), level, ...(repository ? { repository } : {}), text });
+    const line: ServerLogLine = { seq: log.nextSeq++, at: Date.now(), level, ...(repository ? { repository } : {}), text };
+    log.lines.push(line);
     log.chars += text.length;
-    let drop = Math.max(0, log.lines.length - SERVER_LOG_MAX_LINES);
-    for (let i = 0; i < drop; i++) log.chars -= log.lines[i]!.text.length;
-    while (log.chars > MAX_CHARS && drop < log.lines.length - 1) log.chars -= log.lines[drop++]!.text.length;
-    if (drop > 0) log.lines.splice(0, drop);
+    dropOldest(log);
+    save(log, [line]);
   } catch {
     // The console still has the line.
   }
+}
+
+function dropOldest(log: LogBuffer): void {
+  let drop = Math.max(0, log.lines.length - SERVER_LOG_MAX_LINES);
+  for (let i = 0; i < drop; i++) log.chars -= log.lines[i]!.text.length;
+  while (log.chars > MAX_CHARS && drop < log.lines.length - 1) log.chars -= log.lines[drop++]!.text.length;
+  if (drop > 0) log.lines.splice(0, drop);
+}
+
+/** After one line that cannot be saved, on a full disk for example, the rest stay in memory only. */
+function save(log: LogBuffer, lines: ServerLogLine[]): void {
+  if (!log.store) return;
+  try {
+    for (const line of lines) log.store.append(line);
+  } catch (error) {
+    stopSaving(log, error);
+  }
+}
+
+function stopSaving(log: LogBuffer, error: unknown): void {
+  log.store = null;
+  console.warn(
+    `[Logs] Could not save the server log, so its lines will be gone after a restart: ${error instanceof Error ? error.message : String(error)}`
+  );
+}
+
+/**
+ * Put the lines of earlier runs in front of the ones written so far, with a
+ * line between them that says the app started, and save every line from here
+ * on. Does something once per process, and never throws.
+ */
+export function saveServerLogTo(open: () => ServerLogStore): void {
+  const log = buffer();
+  if (log.store !== undefined) return;
+  try {
+    const store = open();
+    const last = store.earlier.at(-1)?.seq ?? 0;
+    const started: ServerLogLine = {
+      seq: last + 1,
+      at: log.startedAt,
+      level: "info",
+      text: `Gitea Mirror v${store.version} started`,
+      started: store.version,
+    };
+    const current = [started, ...log.lines.map((line) => ({ ...line, seq: line.seq + last + 1 }))];
+    log.nextSeq += last + 1;
+    log.lines = [...store.earlier, ...current];
+    log.chars = log.lines.reduce((sum, { text }) => sum + text.length, 0);
+    dropOldest(log);
+    log.store = store;
+    save(log, current);
+  } catch (error) {
+    stopSaving(log, error);
+  }
+}
+
+/** Forget every line, the saved ones too. */
+export function clearServerLog(clearedBy: string): void {
+  const log = buffer();
+  log.store?.clear();
+  log.lines = [];
+  log.chars = 0;
+  log.startedAt = Date.now();
+  console.log(`[Logs] ${clearedBy} cleared the server log.`);
 }
 
 /**

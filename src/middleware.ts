@@ -14,6 +14,7 @@ import { initializeConfigFromEnv } from './lib/env-config-loader';
 import { db, users } from './lib/db';
 import { asc } from 'drizzle-orm';
 import { startAutoLogLevel } from './lib/log-level';
+import { keepServerLogOnDisk } from './lib/server-log-files';
 import { getBasePath } from './lib/base-path';
 import { apiNotFoundResponse, isApiNotFoundPage } from './lib/api-not-found';
 import { refuseReadOnlyApiKey } from './lib/api-key-access';
@@ -62,6 +63,10 @@ export const onRequest = defineMiddleware(async (context, next) => {
   // Auto log level: full detail for the first day after setup, then info.
   // Runs once per process and does nothing when LOG_LEVEL is set.
   startAutoLogLevel(firstAccountCreatedAt);
+
+  // The runtime server did this already; the dev server and dist/server/entry.mjs
+  // started on its own do it here. Once per process.
+  if (process.env.NODE_ENV !== 'test') keepServerLogOnDisk();
 
   // Set-Cookie headers we mint during the header-auth bridge below.
   // Forwarded onto the outbound response after `next()` so the browser

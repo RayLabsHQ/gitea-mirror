@@ -66,7 +66,7 @@ export function useServerLog(paused: boolean): ServerLogState & { retry: () => v
     const readNew = async () => {
       const page = await read(`after=${linesRef.current.at(-1)?.seq ?? 0}&limit=${NEXT_PAGE}`);
       if (!page) return;
-      // The server restarted, so its lines count from 1 again.
+      // The server restarted, or somebody cleared the log.
       if (page.startedAt !== startedAtRef.current) return readNewest();
       if (page.lines.length > 0) show([...linesRef.current, ...page.lines], page.startedAt);
       else setState((before) => (before.problem ? { ...before, problem: null } : before));
