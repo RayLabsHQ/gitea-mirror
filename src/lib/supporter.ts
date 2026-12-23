@@ -12,8 +12,6 @@
 
 /** The GitHub account sponsorships go to (.github/FUNDING.yml). */
 export const SPONSORED_LOGIN = "arunavo4";
-/** How long "Not now" hides the banner. */
-export const SNOOZE_DAYS = 15;
 /** A new account sees no banner while it is being set up. */
 export const GRACE_DAYS = 7;
 
@@ -26,6 +24,7 @@ export const GITHUB_LOGIN = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}$
 export interface SupporterRow {
   createdAt: Date | null;
   supporterSince: Date | null;
+  /** When "Not now" was picked; up to v3.96.1, when the banner was to come back. */
   supporterSnoozedUntil: Date | null;
   supporterCheckedAt?: Date | null;
 }
@@ -33,7 +32,7 @@ export interface SupporterRow {
 /** Whether the account should see the banner now. */
 export function bannerVisible(row: SupporterRow, now = new Date()): boolean {
   if (row.supporterSince) return false;
-  if (row.supporterSnoozedUntil && row.supporterSnoozedUntil > now) return false;
+  if (row.supporterSnoozedUntil) return false;
   if (row.createdAt && now.getTime() - row.createdAt.getTime() < GRACE_DAYS * DAY) return false;
   return true;
 }
@@ -46,8 +45,9 @@ export function quietCheckDue(row: SupporterRow, hasToken: boolean, now = new Da
   return hasToken && !row.supporterCheckedAt && bannerVisible(row, now);
 }
 
-export function snoozeUntil(now = new Date()): Date {
-  return new Date(now.getTime() + SNOOZE_DAYS * DAY);
+/** "Not now" leaves a link in the banner's place, for good. */
+export function bannerMinimized(row: SupporterRow): boolean {
+  return !row.supporterSince && !!row.supporterSnoozedUntil;
 }
 
 /** Runs a GraphQL query with one saved token. */

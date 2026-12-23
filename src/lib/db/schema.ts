@@ -601,7 +601,7 @@ export const users = sqliteTable("users", {
   // The support banner (supporter.ts). supporterSince is when the account
   // became a supporter, supporterLogin the GitHub account whose sponsorship
   // was found (null when it said so with no token to check), and
-  // supporterSnoozedUntil how long "Not now" hides the banner, and
+  // supporterSnoozedUntil when "Not now" was picked, and
   // supporterCheckedAt when GitHub was last asked, so the quiet check for
   // past sponsors runs once.
   supporterSince: integer("supporter_since", { mode: "timestamp" }),

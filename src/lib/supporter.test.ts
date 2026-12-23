@@ -1,11 +1,10 @@
 import { describe, expect, test } from "bun:test";
 import {
   GITHUB_LOGIN,
-  SNOOZE_DAYS,
+  bannerMinimized,
   bannerVisible,
   checkSponsorship,
   quietCheckDue,
-  snoozeUntil,
   type GraphQL,
 } from "./supporter";
 
@@ -30,14 +29,12 @@ describe("bannerVisible", () => {
     expect(bannerVisible({ ...row, supporterSince: daysAgo(400) }, now)).toBe(false);
   });
 
-  test("hides until a snooze runs out", () => {
-    expect(bannerVisible({ ...row, supporterSnoozedUntil: new Date(now.getTime() + DAY) }, now)).toBe(false);
-    expect(bannerVisible({ ...row, supporterSnoozedUntil: daysAgo(1) }, now)).toBe(true);
-  });
-
-  test("Not now lasts 15 days", () => {
-    expect(SNOOZE_DAYS).toBe(15);
-    expect(snoozeUntil(now).getTime() - now.getTime()).toBe(15 * DAY);
+  test("Not now turns it into a link for good, until a sponsorship is found", () => {
+    const notNow = { ...row, supporterSnoozedUntil: daysAgo(400) };
+    expect(bannerVisible(notNow, now)).toBe(false);
+    expect(bannerMinimized(notNow)).toBe(true);
+    expect(bannerMinimized(row)).toBe(false);
+    expect(bannerMinimized({ ...notNow, supporterSince: daysAgo(1) })).toBe(false);
   });
 });
 

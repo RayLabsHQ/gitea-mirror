@@ -7,7 +7,7 @@ import { createSecureErrorResponse, jsonResponse } from "@/lib/utils";
 import { createGitHubClient } from "@/lib/github";
 import { isGitHubAppCredential } from "@/lib/github-app-credentials";
 import { decryptSourceToken, listSources, resolveGitHubApiBaseUrl } from "@/lib/sources";
-import { GITHUB_LOGIN, bannerVisible, checkSponsorship, quietCheckDue, snoozeUntil, type GraphQL } from "@/lib/supporter";
+import { GITHUB_LOGIN, bannerMinimized, bannerVisible, checkSponsorship, quietCheckDue, type GraphQL } from "@/lib/supporter";
 
 const actionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("snooze") }),
@@ -56,7 +56,7 @@ async function supporterRow(userId: string) {
 }
 
 /**
- * Whether to show the banner, and the supporter mark. quietCheck asks the
+ * Whether to show the banner or the link in its place, and the supporter mark. quietCheck asks the
  * page to run the one check the app makes on its own before the banner
  * shows, so a past sponsor is thanked instead of asked.
  */
@@ -68,11 +68,13 @@ export const GET: APIRoute = async ({ request, locals }) => {
     const row = await supporterRow(authResult.userId);
     if (!row) return jsonResponse({ data: { error: "Account not found" }, status: 404 });
     const banner = bannerVisible(row);
-    const canCheck = banner ? (await githubTokens(authResult.userId)).length > 0 : false;
+    const minimized = bannerMinimized(row);
+    const canCheck = banner || minimized ? (await githubTokens(authResult.userId)).length > 0 : false;
     const quietCheck = quietCheckDue(row, canCheck);
     return jsonResponse({
       data: {
         banner: banner && !quietCheck,
+        minimized,
         quietCheck,
         supporter: row.supporterSince ? { login: row.supporterLogin, since: row.supporterSince } : null,
         canCheck,
@@ -98,9 +100,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
     const body = parsed.data;
 
     if (body.action === "snooze") {
-      const until = snoozeUntil();
-      await db.update(users).set({ supporterSnoozedUntil: until }).where(eq(users.id, userId));
-      return jsonResponse({ data: { snoozedUntil: until } });
+      await db.update(users).set({ supporterSnoozedUntil: new Date() }).where(eq(users.id, userId));
+      return jsonResponse({ data: { minimized: true } });
     }
 
     if (body.action === "hide") {

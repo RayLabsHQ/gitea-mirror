@@ -1,8 +1,9 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ExternalLink, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "use-intl";
 import { formatLocale } from "@/i18n/format-locale";
+import { usePageInFocus } from "@/hooks/usePageInFocus";
 import { withBase } from "@/lib/base-path";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -16,6 +17,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SidebarLink } from "./SidebarLink";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 /** The $25 one-time tier on GitHub Sponsors. */
@@ -26,6 +28,8 @@ export const SPONSORS_URL = "https://github.com/sponsors/arunavo4";
 export interface SupporterState {
   /** Whether this account should see the banner now. */
   banner: boolean;
+  /** "Not now" was picked: a link takes the banner's place. */
+  minimized?: boolean;
   /** The first time the banner is due, ask GitHub once before showing it. */
   quietCheck?: boolean;
   /** Set once the account is a supporter; login is null when it said so with no token to check. */
@@ -70,17 +74,41 @@ async function loadState() {
   if (!data?.quietCheck) return setState(data);
   // A past sponsor is thanked instead of asked; anyone else gets the banner.
   const result = await post<CheckResult>({ action: "check", quiet: true });
-  if (result?.result === "found") {
-    setState({
-      ...data,
-      banner: false,
-      quietCheck: false,
-      supporter: { login: result.login, since: new Date().toISOString() },
-      welcome: true,
-    });
-  } else {
-    setState({ ...data, banner: true, quietCheck: false });
+  if (result?.result === "found") welcome(data, result.login);
+  else setState({ ...data, banner: true, quietCheck: false });
+}
+
+/** A sponsorship nobody asked the app to look for: say thank you. */
+function welcome(before: SupporterState, login: string) {
+  setState({
+    ...before,
+    banner: false,
+    quietCheck: false,
+    supporter: { login, since: new Date().toISOString() },
+    welcome: true,
+  });
+}
+
+/** GitHub can take a minute to list a new sponsorship. */
+const SECOND_LOOK_MS = 60_000;
+
+let secondLook: ReturnType<typeof setTimeout> | undefined;
+
+/** Look for a sponsorship without saying so; true when there is one. */
+async function lookForSponsorship(): Promise<boolean> {
+  if (!state?.canCheck || state.supporter) return false;
+  const result = await post<CheckResult>({ action: "check" });
+  if (result?.result !== "found" || !state || state.supporter) return false;
+  welcome(state, result.login);
+  return true;
+}
+
+/** Take their word for it: the banner and its link go away for good. */
+async function hideForGood() {
+  if (state) {
+    setState({ ...state, banner: false, supporter: { login: null, since: new Date().toISOString() } });
   }
+  await post({ action: "hide" });
 }
 
 function load() {
@@ -103,7 +131,7 @@ export function useSupporter(): SupporterState | null {
 }
 
 async function snooze() {
-  if (state) setState({ ...state, banner: false });
+  if (state) setState({ ...state, banner: false, minimized: true });
   await post({ action: "snooze" });
 }
 
@@ -122,30 +150,67 @@ export function SponsorHeart({ className }: { className?: string }) {
 
 /**
  * Asks for a sponsorship, above the documentation link in the sidebar.
- * Nothing in the app depends on it: "Not now" hides it for 15 days, and a
- * sponsorship found on GitHub hides it for good, per account.
+ * Nothing in the app depends on it: "Not now" turns it into a link for good,
+ * and a sponsorship found on GitHub removes both, per account.
  */
 export function SupporterBanner({ isCollapsed }: { isCollapsed: boolean }) {
   const t = useTranslations("supporter");
   const supporter = useSupporter();
   const [dialog, setDialog] = useState<"intro" | "check" | null>(null);
-
-  if (!supporter?.banner && dialog === null) return null;
+  const inFocus = usePageInFocus();
+  const visitedSponsors = useRef(false);
 
   const sponsored = async () => {
     if (!supporter?.canCheck) {
-      // Nothing to check with: take their word for it.
-      if (state) setState({ ...state, banner: false });
+      // Nothing to check with.
       setDialog(null);
-      await post({ action: "hide" });
+      await hideForGood();
       toast.success(t("hiddenUnchecked"));
       return;
     }
     setDialog("check");
   };
 
+  useEffect(() => {
+    if (!inFocus || !visitedSponsors.current) return;
+    visitedSponsors.current = false;
+    void lookForSponsorship().then((found) => {
+      if (found) return;
+      // Only someone who was just on the sponsors page is asked.
+      const id = toast(t("justSponsored"), {
+        duration: 10_000,
+        action: {
+          label: t("sponsored"),
+          onClick: () => {
+            clearTimeout(secondLook);
+            void sponsored();
+          },
+        },
+      });
+      clearTimeout(secondLook);
+      secondLook = setTimeout(async () => {
+        if (await lookForSponsorship()) toast.dismiss(id);
+      }, SECOND_LOOK_MS);
+    });
+  }, [inFocus]);
+
+  const minimized = !!supporter?.minimized && !supporter.banner && !supporter.supporter;
+  if (!supporter?.banner && !minimized && dialog === null) return null;
+
   return (
     <>
+      {minimized && (
+        <SidebarLink
+          href={SPONSORS_URL}
+          label={t("sponsorUs")}
+          icon={SponsorHeart}
+          iconClassName="text-sponsors"
+          isCollapsed={isCollapsed}
+          onClick={() => {
+            visitedSponsors.current = true;
+          }}
+        />
+      )}
       {supporter?.banner && (
         <div className={cn("mb-3 space-y-3 rounded-md border p-3", isCollapsed ? "md:hidden xl:block" : "block")}>
           <div className="space-y-1">
@@ -155,7 +220,7 @@ export function SupporterBanner({ isCollapsed }: { isCollapsed: boolean }) {
           <SponsorButtons />
           <div className="flex items-center justify-between border-t pt-2">
             <QuietButton onClick={sponsored}>{t("sponsored")}</QuietButton>
-            <QuietButton onClick={snooze} title={t("hideFor15Days")}>
+            <QuietButton onClick={snooze}>
               {t("notNow")}
             </QuietButton>
           </div>
@@ -332,7 +397,6 @@ function SupporterDialog({
                   void snooze();
                   close();
                 }}
-                title={t("hideFor15Days")}
               >
                 {t("notNow")}
               </QuietButton>
@@ -395,15 +459,29 @@ function SupporterDialog({
                   {outcome.result === "not-found" ? t("checkAgain") : t("tryAgain")}
                 </Button>
               )}
-              <Button
-                variant="ghost"
-                onClick={() => {
-                  void snooze();
-                  close();
-                }}
-              >
-                {t("notNow")}
-              </Button>
+              {!checking && outcome?.result === "not-found" ? (
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    // Private sponsorships of another account cannot be found.
+                    void hideForGood();
+                    close();
+                    toast.success(t("bannerGone"));
+                  }}
+                >
+                  {t("hideAnyway")}
+                </Button>
+              ) : (
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    void snooze();
+                    close();
+                  }}
+                >
+                  {t("notNow")}
+                </Button>
+              )}
             </DialogFooter>
           </>
         )}
