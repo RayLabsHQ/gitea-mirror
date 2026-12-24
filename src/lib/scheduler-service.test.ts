@@ -249,6 +249,7 @@ const mockListRepositories = mock(async (_config?: any, options?: any) => {
   return personalRepoListings;
 });
 const mockListStarredRepositories = mock(async () => starredRepoListings);
+const mockIsRepositoryStarred = mock(async (_owner: string, _name: string) => false);
 const orgRepoListings = new Map<string, any[]>();
 const mockListOrganizationRepositories = mock(async (name: string) =>
   orgRepoListings.get(name) ?? []
@@ -260,7 +261,9 @@ const planEverything = async ({ rows }: { rows: any[] }) => ({
   skipped: [] as any[],
 });
 const mockPlanChangedRepositories = mock(planEverything);
-const mockCreateSourceProviderFromSource = mock(() => ({
+const mockCreateSourceProviderFromSource = mock((source?: any) => ({
+  connection: { token: source?.token ?? "" },
+  isRepositoryStarred: mockIsRepositoryStarred,
   listRepositories: mockListRepositories,
   listStarredRepositories: mockListStarredRepositories,
   listOrganizationRepositories: mockListOrganizationRepositories,
@@ -669,6 +672,110 @@ describe.skipIf(!isChild)("Scheduler public-only sources (WP4)", () => {
         repositoryNames: ["other-org/starred-gamma", "another-user/starred-delta"],
       })
     );
+  });
+
+  describe("own repositories that were unstarred (#845)", () => {
+    const own = (overrides: Record<string, any> = {}) =>
+      makeGitRepo("app", { owner: "me", organization: null, fullName: "me/app", ...overrides });
+    const starFlagUpdates = () => repoUpdates.filter((data) => "isStarred" in data);
+
+    beforeEach(() => {
+      sourceRows = [personalSource];
+      orgRows = [];
+      configRows = [
+        { ...makeSchedulerConfig(), githubConfig: { token: "encrypted-token", includeStarred: true } },
+      ];
+      repoRows = [
+        {
+          id: "repo-app",
+          userId: "user-1",
+          sourceId: "source-personal",
+          fullName: "me/app",
+          normalizedFullName: "me/app",
+          sourceProvider: "github",
+          sourceUrl: "https://github.com",
+          isStarred: true,
+          status: "ignored",
+        },
+      ];
+      personalRepoListings = [own()];
+      mockIsRepositoryStarred.mockClear();
+      mockIsRepositoryStarred.mockImplementation(async () => false);
+      mockListStarredRepositories.mockImplementation(async () => starredRepoListings);
+    });
+
+    test("the star flag is cleared once the source confirms the star is gone", async () => {
+      await schedulerLoop();
+
+      expect(mockIsRepositoryStarred).toHaveBeenCalledWith("me", "app");
+      expect(starFlagUpdates()).toEqual([expect.objectContaining({ isStarred: false })]);
+      expect(repoInsertAttempts).toBe(0);
+    });
+
+    test("a repository still in the star listing keeps its flag, whatever its size", async () => {
+      configRows[0].githubConfig.starredMaxSizeMb = 1;
+      starredRepoListings = [own({ isStarred: true, size: 500_000 })];
+
+      await schedulerLoop();
+
+      expect(mockIsRepositoryStarred).not.toHaveBeenCalled();
+      expect(starFlagUpdates()).toEqual([]);
+    });
+
+    test("a star the listing left out but the source still reports keeps the flag", async () => {
+      mockIsRepositoryStarred.mockImplementation(async () => true);
+
+      await schedulerLoop();
+
+      expect(starFlagUpdates()).toEqual([]);
+    });
+
+    test("a failed star listing changes nothing", async () => {
+      mockListStarredRepositories.mockImplementation(async () => {
+        throw new Error("listing failed");
+      });
+
+      await schedulerLoop();
+
+      expect(starFlagUpdates()).toEqual([]);
+    });
+
+    test("a failed star check changes nothing", async () => {
+      mockIsRepositoryStarred.mockImplementation(async () => {
+        throw new Error("check failed");
+      });
+
+      await schedulerLoop();
+
+      expect(starFlagUpdates()).toEqual([]);
+    });
+
+    test("a row that came in through another source keeps its flag", async () => {
+      repoRows[0].sourceId = "source-other";
+
+      await schedulerLoop();
+
+      expect(starFlagUpdates()).toEqual([]);
+    });
+
+    test("with starred repositories turned off nothing is checked", async () => {
+      configRows[0].githubConfig.includeStarred = false;
+
+      await schedulerLoop();
+
+      expect(mockIsRepositoryStarred).not.toHaveBeenCalled();
+      expect(starFlagUpdates()).toEqual([]);
+    });
+
+    test("a GitHub App source, which has no stars to list, changes nothing", async () => {
+      sourceRows = [
+        { ...personalSource, token: `github-app:v1:${JSON.stringify({ appId: "1", installationId: "2", privateKey: "not-a-key" })}` },
+      ];
+
+      await schedulerLoop();
+
+      expect(starFlagUpdates()).toEqual([]);
+    });
   });
 
   describe("repositories that turned private (GHSA-xwcj-2r6m-pxrh)", () => {

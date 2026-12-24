@@ -13,6 +13,7 @@ import {
   repositoryIdentityKeys,
 } from "@/lib/repo-utils";
 import { selectNewRepositories } from "@/lib/repository-renames";
+import { clearStarsRemovedOnSource } from "@/lib/unstarred-repositories";
 import { loadOrganizationForkPolicies } from "@/lib/utils/mirror-overrides";
 import { requireAuthenticatedUserId } from "@/lib/auth-guards";
 import { isMirrorableGitHubRepo } from "@/lib/repo-eligibility";
@@ -188,11 +189,17 @@ export const POST: APIRoute = async ({ request, locals }) => {
         let pinnedOrgNames: string[] = [];
         let clearedOrgNames: string[] = [];
 
+        let trackedRepos: Parameters<typeof clearStarsRemovedOnSource>[0]["tracked"] = [];
+        let alreadyTrackedRepos: typeof newRepos = [];
+
         // Transaction to insert only new items
         await db.transaction(async (tx) => {
           const [existingRepos, existingOrgs] = await Promise.all([
             tx
               .select({
+                id: repositories.id,
+                sourceId: repositories.sourceId,
+                isStarred: repositories.isStarred,
                 normalizedFullName: repositories.normalizedFullName,
                 sourceProvider: repositories.sourceProvider,
                 sourceUrl: repositories.sourceUrl,
@@ -213,15 +220,16 @@ export const POST: APIRoute = async ({ request, locals }) => {
           const existingRepoKeys = repositoryIdentityKeys(existingRepos);
           const existingOrgMap = new Map(existingOrgs.map((o) => [o.normalizedName, o.status]));
 
-          insertedRepos = (
-            await selectNewRepositories(
-              newRepos.filter(
-                (r) => !r.organization || !ignoredOrgNames.has(r.organization.toLowerCase())
-              ),
-              existingRepoKeys,
-              { userId }
-            )
-          ).fresh;
+          const selection = await selectNewRepositories(
+            newRepos.filter(
+              (r) => !r.organization || !ignoredOrgNames.has(r.organization.toLowerCase())
+            ),
+            existingRepoKeys,
+            { userId }
+          );
+          insertedRepos = selection.fresh;
+          alreadyTrackedRepos = selection.alreadyTracked;
+          trackedRepos = existingRepos;
           insertedOrgs = newOrgs.filter((o) => !existingOrgMap.has(o.normalizedName));
 
           // Update previously failed orgs that now succeeded. The pin must
@@ -322,6 +330,16 @@ export const POST: APIRoute = async ({ request, locals }) => {
         }
         for (const normalizedName of clearedOrgNames) {
           pinnedThisRun.delete(normalizedName);
+        }
+
+        if (config.githubConfig?.includeStarred) {
+          await clearStarsRemovedOnSource({
+            sourceId: source.id,
+            sourceProvider,
+            listed: alreadyTrackedRepos,
+            starred: starredRepos,
+            tracked: trackedRepos,
+          });
         }
 
         // Activity entries only for newly inserted items
