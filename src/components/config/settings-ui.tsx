@@ -1,8 +1,9 @@
-import type { ComponentType, ReactNode } from "react";
+import { useState, type ComponentType, type ReactNode } from "react";
 type IconComponent = ComponentType<{ className?: string }>;
-import { CircleCheck, Info } from "lucide-react";
+import { ChevronDown, CircleCheck, Info, TriangleAlert } from "lucide-react";
 import { useLocale, useTranslations } from "use-intl";
 import { cn } from "@/lib/utils";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Switch } from "@/components/ui/switch";
 import {
   Tooltip,
@@ -417,4 +418,48 @@ export function CardSection({
   className?: string;
 }) {
   return <div className={cn("space-y-4 p-6", className)}>{children}</div>;
+}
+
+interface SettingsFoldProps {
+  /** What is set now, in a few words. The parts are joined into one line. */
+  summary: (string | false | null | undefined)[];
+  title?: string;
+  /** Something the settings inside delete: it shows while folded too. */
+  warning?: string | false;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  className?: string;
+  children: ReactNode;
+}
+
+/** Settings most people set once: folded, one line says what they are set to. */
+export function SettingsFold({ summary, title, warning, open, onOpenChange, className, children }: SettingsFoldProps) {
+  const locale = useLocale();
+  const [ownOpen, setOwnOpen] = useState(false);
+  return (
+    <Collapsible
+      open={open ?? ownOpen}
+      onOpenChange={onOpenChange ?? setOwnOpen}
+      className={cn("rounded-lg border border-border bg-muted/30", className)}
+    >
+      <CollapsibleTrigger className="group flex w-full items-center gap-3 rounded-lg px-4 py-2.5 text-left outline-none transition-colors hover:bg-muted/60 focus-visible:ring-[3px] focus-visible:ring-ring/50">
+        <span className="min-w-0 flex-1 space-y-0.5">
+          {title && <span className="block text-sm font-medium">{title}</span>}
+          <span className="block break-words text-[13px] text-muted-foreground">
+            {summary.filter(Boolean).join(locale === "zh-CN" ? "，" : ", ")}
+          </span>
+          {warning && (
+            <span className="flex items-center gap-1.5 text-[13px] text-amber-700 dark:text-amber-500">
+              <TriangleAlert className="h-3.5 w-3.5 shrink-0" />
+              {warning}
+            </span>
+          )}
+        </span>
+        <ChevronDown className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-data-[state=open]:rotate-180 motion-reduce:transition-none" />
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <div className="@container/fold border-t border-border p-4">{children}</div>
+      </CollapsibleContent>
+    </Collapsible>
+  );
 }

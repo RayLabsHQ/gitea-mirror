@@ -564,6 +564,20 @@
         "removeCopiesStarted": "Kopien über {limit} MB werden entfernt",
         "removeCopiesFailed": "Das Entfernen der Kopien konnte nicht gestartet werden",
         "removeCopiesResult": "{removed, plural, one {# Kopie} other {# Kopien}} entfernt ({size}){kept, plural, =0 {} other {, # behalten, deren Original nicht gefunden wurde}}{failed, plural, =0 {} other {, # fehlgeschlagen und behalten}}"
+      },
+      "summary": {
+        "mirroredAutomatically": "automatisch gespiegelt",
+        "importedOnly": "nur importiert",
+        "codeOnly": "nur Code",
+        "sizeLimit": "bis {count} MB",
+        "keepLatest": "Die neuesten {count} behalten",
+        "noPrereleases": "keine Pre-Releases",
+        "prereleaseLimit": "{count, plural, one {höchstens # Pre-Release} other {höchstens # Pre-Releases}}",
+        "assetLimit": "{count, plural, =0 {keine Assets} other {Assets für #}}",
+        "tagRules": "{count, plural, one {# Tag-Regel} other {# Tag-Regeln}}",
+        "oldAssetsDeleted": "Alte Release-Assets werden gelöscht",
+        "tagsSkipped": "einige Tags übersprungen",
+        "oldTagsDeleted": "Alte Tags werden gelöscht"
       }
     },
     "tabs": {
@@ -852,6 +866,7 @@
           "description": "Repositories mit Stern landen dort, wo Mirror-Strategie und Zieleinstellungen jedes andere Repository ablegen"
         }
       },
+      "starredOrgNamed": "Eigene Organisation: {name}",
       "ownRepos": "Eigene Repositories",
       "ownReposTooltip": "Wohin „Struktur beibehalten“ die Repositories des Quellkontos selbst legt",
       "ownReposModes": {

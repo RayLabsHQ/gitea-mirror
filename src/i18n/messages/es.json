@@ -564,6 +564,20 @@
         "removeCopiesStarted": "Quitando las copias de más de {limit} MB",
         "removeCopiesFailed": "No se pudo empezar a quitar las copias",
         "removeCopiesResult": "{removed, plural, one {Se quitó # copia} other {Se quitaron # copias}} ({size}){kept, plural, =0 {} one {, se conservó # cuyo original no se encontró} other {, se conservaron # cuyos originales no se encontraron}}{failed, plural, =0 {} other {, # fallaron y se quedan}}"
+      },
+      "summary": {
+        "mirroredAutomatically": "replicados automáticamente",
+        "importedOnly": "solo importados",
+        "codeOnly": "solo código",
+        "sizeLimit": "hasta {count} MB",
+        "keepLatest": "Conservar los últimos {count}",
+        "noPrereleases": "sin prelanzamientos",
+        "prereleaseLimit": "{count, plural, one {hasta # prelanzamiento} other {hasta # prelanzamientos}}",
+        "assetLimit": "{count, plural, =0 {sin archivos} other {archivos para #}}",
+        "tagRules": "{count, plural, one {# regla de tags} other {# reglas de tags}}",
+        "oldAssetsDeleted": "Los archivos de lanzamientos antiguos se eliminan",
+        "tagsSkipped": "algunos tags omitidos",
+        "oldTagsDeleted": "Los tags antiguos se eliminan"
       }
     },
     "tabs": {
@@ -852,6 +866,7 @@
           "description": "Los repositorios con estrella van donde la estrategia de réplica y los ajustes de destino colocan cualquier otro repositorio"
         }
       },
+      "starredOrgNamed": "Organización dedicada: {name}",
       "ownRepos": "Tus propios repositorios",
       "ownReposTooltip": "Dónde coloca Conservar estructura los repositorios de la propia cuenta de origen",
       "ownReposModes": {

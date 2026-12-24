@@ -12,6 +12,7 @@ import {
 import { cn } from "@/lib/utils";
 import type { MirrorStrategy, GiteaOrgVisibility, StarredReposMode } from "@/types/config";
 import { normalizeStarredReposMode } from "@/lib/utils/starred-destination";
+import { SettingsFold } from "./settings-ui";
 
 /**
  * The three places starred repositories can go (#551). "Preserve source owner"
@@ -84,25 +85,21 @@ export const OrganizationConfiguration: React.FC<OrganizationConfigurationProps>
 
   return (
     <div className="space-y-4">
-      <span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
+      <span className="block text-xs font-semibold uppercase tracking-widest text-muted-foreground">
         {t("heading")}
       </span>
 
-      <div className="space-y-2">
-        <Label className="text-xs font-medium text-muted-foreground flex items-center gap-2">
-          {t("starredDestination")}
-          <TooltipProvider>
-            <Tooltip>
-              <TooltipTrigger>
-                <Info className="h-3.5 w-3.5 text-muted-foreground" />
-              </TooltipTrigger>
-              <TooltipContent>
-                <p>{t("starredDestinationTooltip")}</p>
-              </TooltipContent>
-            </Tooltip>
-          </TooltipProvider>
-        </Label>
-        <div className="flex w-full gap-1 rounded-lg bg-muted p-1" role="tablist">
+      <SettingsFold
+        title={t("starredDestination")}
+        summary={[
+          activeStarredOption &&
+            (showStarredReposOrgInput
+              ? t("starredOrgNamed", { name: starredReposOrg || "starred" })
+              : t(`starredModes.${activeStarredOption.messageKey}.label`)),
+        ]}
+      >
+        <div className="space-y-3">
+        <div className="flex w-full flex-col gap-1 rounded-lg bg-muted p-1 @min-[24rem]/fold:flex-row" role="tablist">
           {STARRED_MODE_OPTIONS.map((option) => (
             <button
               key={option.value}
@@ -124,12 +121,7 @@ export const OrganizationConfiguration: React.FC<OrganizationConfigurationProps>
         <p className="text-[11px] text-muted-foreground/80">
           {activeStarredOption && t(`starredModes.${activeStarredOption.messageKey}.description`)}
         </p>
-      </div>
-
-      {/* First row - Organization inputs */}
-      {(showStarredReposOrgInput || showDestinationOrgInput) && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {showStarredReposOrgInput ? (
+          {showStarredReposOrgInput && (
             <div className="space-y-1">
               <Label htmlFor="starredReposOrg" className="text-sm font-normal flex items-center gap-2">
                 <Star className="h-3.5 w-3.5" />
@@ -156,11 +148,11 @@ export const OrganizationConfiguration: React.FC<OrganizationConfigurationProps>
                 {t("starredReposOrgHelp")}
               </p>
             </div>
-          ) : (
-            <div className="hidden md:block" />
           )}
+        </div>
+      </SettingsFold>
 
-          {showDestinationOrgInput ? (
+      {showDestinationOrgInput && (
           <div className="space-y-1">
             <Label htmlFor="destinationOrg" className="text-sm font-normal flex items-center gap-2">
               {strategy === "mixed" ? t("personalReposOrg") : t("destinationOrg")}
@@ -188,10 +180,6 @@ export const OrganizationConfiguration: React.FC<OrganizationConfigurationProps>
               {strategy === "mixed" ? t("personalReposOrgHelp") : t("destinationOrgHelp")}
             </p>
           </div>
-          ) : (
-            <div className="hidden md:block" />
-          )}
-        </div>
       )}
 
       {strategy === "preserve" && (
