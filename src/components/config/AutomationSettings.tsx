@@ -226,8 +226,8 @@ export function AutomationSettings({
   // The next maintenance run is worked out by the server when the settings
   // are saved (#548), and the page shows it from the saved config.
 
-  // Run now on both cleanup cards (#547). Database maintenance reports in its
-  // Run now row, repository cleanup in its footer line; the divider above each
+  // Run now on both cleanup cards (#547). Log cleanup reports in its
+  // Clean up now row, repository cleanup in its footer line; the divider above each
   // shows progress while a run is going.
   const maintenanceRun = useDatabaseMaintenanceRun(onCleanupRunRecorded);
   const repositoryRun = useRepositoryCleanupRun();
@@ -437,7 +437,7 @@ export function AutomationSettings({
           )}
         </SettingsCard>
 
-        {/* Database Maintenance */}
+        {/* Log Cleanup */}
         <SettingsCard
           icon={Database}
           title={t("databaseMaintenance")}
@@ -575,26 +575,30 @@ export function AutomationSettings({
           <>
             <CardSection>
               <SectionTitle>{t("whenSourceGone")}</SectionTitle>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                {orphanActions(Boolean(cleanupConfig.deleteFromGitea)).map((action) => (
-                  <OptionTile
-                    key={action.value}
-                    icon={action.icon}
-                    label={action.label}
-                    description={action.description}
-                    info={action.info}
-                    selected={
-                      (cleanupConfig.orphanedRepoAction ?? "archive") ===
-                      action.value
-                    }
-                    onSelect={() =>
-                      onCleanupChange({
-                        ...cleanupConfig,
-                        orphanedRepoAction: action.value,
-                      })
-                    }
-                  />
-                ))}
+              {/* Side by side only where the longest title fits next to its info
+                  icon and the check mark. */}
+              <div className="@container">
+                <div className="grid grid-cols-1 gap-3 @min-[40rem]:grid-cols-3">
+                  {orphanActions(Boolean(cleanupConfig.deleteFromGitea)).map((action) => (
+                    <OptionTile
+                      key={action.value}
+                      icon={action.icon}
+                      label={action.label}
+                      description={action.description}
+                      info={action.info}
+                      selected={
+                        (cleanupConfig.orphanedRepoAction ?? "archive") ===
+                        action.value
+                      }
+                      onSelect={() =>
+                        onCleanupChange({
+                          ...cleanupConfig,
+                          orphanedRepoAction: action.value,
+                        })
+                      }
+                    />
+                  ))}
+                </div>
               </div>
               {/* Part of the choice above, so it sits right under it and is
                   named after the action (#601). Off, the action still

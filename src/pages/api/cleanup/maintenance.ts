@@ -5,7 +5,7 @@ import { createSecureErrorResponse } from "@/lib/utils";
 
 /**
  * Run database maintenance for the current user now: the Run now button on
- * the Database Maintenance card (#547). Activity log entries and events older
+ * the Log Cleanup card (#547). Activity log entries and events older
  * than the saved retention period are removed, and the next scheduled run
  * moves to a full interval from now.
  */

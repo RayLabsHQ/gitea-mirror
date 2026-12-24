@@ -157,7 +157,7 @@ const es: SiteText = {
       'Cubre los orígenes de GitHub y las sincronizaciones que ejecuta Gitea Mirror. Gitea y Forgejo también actualizan cada réplica según su propia programación, y una reescritura que ellos traigan primero no se detecta. Un ajuste [desactiva esa programación](/docs/force-push-protection/#turning-off-giteas-own-schedule).',
     unchecked:
       'Si la comprobación no puede completarse, por un límite de solicitudes o un error de red, la sincronización sigue adelante. [Cómo funciona la detección](/docs/force-push-protection/)',
-    alt: 'La tarjeta Protección contra actualizaciones destructivas en la app, con cuatro opciones para los force push en GitHub: Desactivado, Respaldar siempre, Inteligente y Bloquear y aprobar. Inteligente está seleccionada.',
+    alt: 'La tarjeta Protección contra los force push en la app, con cuatro opciones para los force push en GitHub: Desactivado, Respaldar siempre, Inteligente y Bloquear y aprobar. Inteligente está seleccionada.',
     caption: 'El ajuste en la app, en Configuración, Automatización.',
     restore: {
       title: 'Recupera el historial anterior',

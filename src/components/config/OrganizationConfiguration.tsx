@@ -238,7 +238,7 @@ export const OrganizationConfiguration: React.FC<OrganizationConfigurationProps>
       )}
 
       {/* Second row - Organization Visibility (always shown) */}
-      <div className="space-y-2">
+      <div className="@container space-y-2">
         <Label className="text-sm font-normal flex items-center gap-2">
           {t("visibility")}
           <TooltipProvider>
@@ -272,7 +272,7 @@ export const OrganizationConfiguration: React.FC<OrganizationConfigurationProps>
                           : "text-muted-foreground hover:text-foreground"
                       )}
                     >
-                      <Icon className="h-3 w-3" />
+                      <Icon className="hidden h-3 w-3 @min-[20rem]:block" />
                       {option.value === "limited" ? t("visibilityLimited") : tc(option.value)}
                     </button>
                   </TooltipTrigger>

@@ -80,7 +80,7 @@ interface GitHubConfigFormProps {
   /** Whether automatic syncing is on, which turning off the destination's own schedule needs (#731). */
   scheduleEnabled?: boolean;
   /** Which card to render: the connection card, Repository Selection (the
-   *  Mirroring tab), Destructive Update Protection (the Automation tab), or
+   *  Mirroring tab), Force-Push Protection (the Automation tab), or
    *  both of the last two stacked. */
   part?: "connection" | "selection" | "protection" | "settings";
 }

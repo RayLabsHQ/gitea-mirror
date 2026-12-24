@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { AlertTriangle, Building2, Info, PlugZap, UploadCloud } from "lucide-react";
@@ -52,6 +52,8 @@ interface GiteaConfigFormProps {
   destinationLock?: ConfigLockState["destination"];
   /** Which card to render: the connection card or the organization card. */
   part?: "connection" | "organization";
+  /** The section with the names mirrors get, last in the Organization Structure card. */
+  naming?: React.ReactNode;
 }
 
 const destinationProviders: {
@@ -72,7 +74,7 @@ const destinationProviders: {
 /** The public instance URLs a hosted target is prefilled with. */
 const HOSTED_DEFAULT_URLS = new Set(Object.values(DESTINATION_PROVIDER_DEFAULT_URLS));
 
-export function GiteaConfigForm({ config, setConfig, onAutoSave, githubUsername, destinationLock, part = "connection" }: GiteaConfigFormProps) {
+export function GiteaConfigForm({ config, setConfig, onAutoSave, githubUsername, destinationLock, part = "connection", naming }: GiteaConfigFormProps) {
   const t = useTranslations("config.destination");
   const tCommon = useTranslations("common");
   const [isLoading, setIsLoading] = useState(false);
@@ -114,15 +116,13 @@ export function GiteaConfigForm({ config, setConfig, onAutoSave, githubUsername,
     return "flat-user";
   };
 
-  const [mirrorStrategy, setMirrorStrategy] = useState<MirrorStrategy>(getMirrorStrategy());
+  const mirrorStrategy = getMirrorStrategy();
 
-  // Update config when strategy changes. Only the organization instance runs
-  // this effect so a second (connection) instance can't double-fire autosave.
-  useEffect(() => {
-    if (part !== "organization") return;
+  const handleStrategyChange = (strategy: MirrorStrategy) => {
+    if (strategy === mirrorStrategy) return;
     const newConfig = { ...config };
 
-    switch (mirrorStrategy) {
+    switch (strategy) {
       case "preserve":
         newConfig.preserveOrgStructure = true;
         newConfig.mirrorStrategy = "preserve";
@@ -159,7 +159,7 @@ export function GiteaConfigForm({ config, setConfig, onAutoSave, githubUsername,
     if (onAutoSave) {
       onAutoSave(newConfig);
     }
-  }, [mirrorStrategy]);
+  };
 
   const handleChange = (
     e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>
@@ -493,7 +493,7 @@ export function GiteaConfigForm({ config, setConfig, onAutoSave, githubUsername,
             starredReposOrg={config.starredReposOrg}
             starredReposMode={config.starredReposMode}
             ownReposInOrg={config.ownReposInOrg}
-            onStrategyChange={setMirrorStrategy}
+            onStrategyChange={handleStrategyChange}
             githubUsername={githubUsername}
             giteaUsername={config.username}
           />
@@ -536,6 +536,7 @@ export function GiteaConfigForm({ config, setConfig, onAutoSave, githubUsername,
             }}
           />
         </CardSection>
+        {naming}
       </SettingsCard>
     </>
   );

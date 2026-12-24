@@ -62,9 +62,11 @@ Cleanup is careful about what it calls an orphan, because the cost of a false po
 - If the source API cannot be reached at all, or answers 403 or 404 for the account itself, that source is skipped until the next run.
 - Repositories imported from a previous source, and rows mirrored to a previous destination, are not touched.
 
-## Database maintenance
+<span id="database-maintenance"></span>
 
-The **Database Maintenance** card above cleanup is a different thing: it trims the activity log and has nothing to do with repositories. Entries older than the retention period (`CLEANUP_RETENTION_DAYS`) are removed. Jobs that are still running are kept. **Clear history** in the same card removes all of it at once, also with maintenance turned off.
+## Log cleanup
+
+The **Log Cleanup** card at the top of the tab is a different thing: it trims the activity log and has nothing to do with repositories. Entries older than the retention period (`CLEANUP_RETENTION_DAYS`) are removed. Jobs that are still running are kept. **Clear history** in the same card removes all of it at once, also with the card turned off.
 
 How often it runs depends on the retention period:
 
@@ -78,7 +80,7 @@ How often it runs depends on the retention period:
 
 The card shows the last and next run. When you shorten the retention period, the next run moves forward to match the new schedule: going from 3 months to 1 day means a run within 6 hours, not a week later. Lengthening it never pushes back a run that is already due.
 
-**Run now**, at the bottom of the card, trims the log right away and says how many entries it removed. The next run is then counted from that moment. The same run is available as `POST /api/cleanup/maintenance`.
+**Run now** next to **Clean up now**, near the bottom of the card, trims the log right away and says how many entries it removed. The next run is then counted from that moment. The same run is available as `POST /api/cleanup/maintenance`.
 
 ## Reconcile
 

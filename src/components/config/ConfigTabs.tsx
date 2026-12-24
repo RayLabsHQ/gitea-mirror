@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, useCallback, useRef } from 'react';
 import { GitHubConfigForm } from './GitHubConfigForm';
 import { GiteaConfigForm } from './GiteaConfigForm';
 import { MirrorPlacementBar, MirrorPlacementProvider } from './MirrorPlacement';
+import { MirrorNaming } from './MirrorNaming';
 import { SourcesCard } from './SourcesCard';
 import { GitHubMirrorSettings } from './GitHubMirrorSettings';
 import { AutomationSettings } from './AutomationSettings';
@@ -656,7 +657,20 @@ export function ConfigTabs() {
               <GitHubConfigForm {...githubFormProps} part="selection" />
               {mirrorContent}
             </div>
-            <GiteaConfigForm {...giteaFormProps} part="organization" />
+            <GiteaConfigForm
+              {...giteaFormProps}
+              part="organization"
+              naming={
+                <MirrorNaming
+                  githubConfig={config.githubConfig}
+                  destinationProvider={config.giteaConfig.provider}
+                  onChange={(githubConfig) => {
+                    setConfig(prev => ({ ...prev, githubConfig }));
+                    autoSaveGitHubConfig(githubConfig);
+                  }}
+                />
+              }
+            />
           </div>
         </TabsContent>
 

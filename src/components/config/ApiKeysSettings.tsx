@@ -197,9 +197,9 @@ export function ApiKeysSettings() {
 
   return (
     <div className="flex flex-col overflow-hidden rounded-xl border border-border bg-card">
-      <div className="flex items-center justify-between gap-3 px-6 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-6 py-3">
         <div className="flex items-center gap-3">
-          <Key className="h-5 w-5 text-muted-foreground" />
+          <Key className="h-5 w-5 shrink-0 text-muted-foreground" />
           <h3 className="text-base font-semibold">{t('title')}</h3>
         </div>
         <Dialog open={dialogOpen} onOpenChange={handleDialogChange}>

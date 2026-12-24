@@ -68,7 +68,7 @@ function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
-/** The state and the run for Database Maintenance's Run now. */
+/** The state and the run for Log Cleanup's Clean up now. */
 export function useDatabaseMaintenanceRun(
   onRecorded?: (times: { lastRun: Date; nextRun: Date }) => void
 ) {
@@ -449,7 +449,7 @@ function RunNowButton({ running, onClick }: { running: boolean; onClick: () => v
 }
 
 /**
- * Database Maintenance's Run now row (#547), laid out like the switch rows on
+ * Log Cleanup's Clean up now row (#547), laid out like the switch rows on
  * the other cards. Its description turns into the run's status.
  */
 export function DatabaseMaintenanceRunRow({
