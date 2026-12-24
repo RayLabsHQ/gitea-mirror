@@ -21,7 +21,7 @@ import {
   parseGitHubUpload,
   type DestinationAttachment,
 } from "./issue-uploads";
-import { createDefaultMetadataState } from "./metadata-state";
+import { createDefaultMetadataState, parseRepositoryMetadataState, serializeRepositoryMetadataState } from "./metadata-state";
 import type { Config } from "@/types/config";
 import { runsIsolated } from "@/tests/isolated";
 
@@ -690,10 +690,11 @@ describe.skipIf(!isChild)("the sweep", () => {
     expect(state.uploadsRetry).toEqual({
       issues: [1],
       comments: [],
-      waits: { i1: { attempts: 1, failedAt: expect.any(String) } },
+      waits: { i1: { attempts: 1, failedAt: expect.any(String), failures: [expect.any(String)] } },
     });
     expect(logs.warn).toEqual([
-      "[Uploads] 1 file could not be copied this time because GitHub had a problem on its side (500 Internal Server Error); trying again later. LOG_LEVEL=debug lists each file",
+      "[Uploads] 1 file could not be copied this time because GitHub had a problem on its side (500 Internal Server Error); trying again later. Not reported before: " +
+        `${UPLOAD_A}. LOG_LEVEL=debug lists each file`,
     ]);
     expect(logs.log).toEqual([]);
     expect(logs.debug).toContain(
@@ -710,13 +711,62 @@ describe.skipIf(!isChild)("the sweep", () => {
     expect(logs.warn).toEqual([]);
     expect(state.uploadsRetry).toEqual({ issues: [1], comments: [], waits: { i1: firstWait } });
 
-    // An hour later GitHub answers. The issue is older than the sweep's
-    // window, so only the retry list brings it back.
-    state.uploadsRetry!.waits!.i1 = { attempts: 1, failedAt: new Date(Date.now() - 61 * 60_000).toISOString() };
+    // The same failure an hour later is info; another reason is a warning again (#852).
+    const hourAgo = new Date(Date.now() - 61 * 60_000).toISOString();
+    const due = () => (state.uploadsRetry!.waits!.i1 = { ...state.uploadsRetry!.waits!.i1, attempts: 1, failedAt: hourAgo });
+    due();
+    await (await copierFor(world)).sweep(parseRepositoryMetadataState(serializeRepositoryMetadataState(state)));
+    expect(logs.warn).toEqual([]);
+    expect(logs.log).toHaveLength(1);
+    uploads[UUID_A].status = 403;
+    due();
+    await (await copierFor(world)).sweep(state);
+    expect(logs.warn).toHaveLength(1);
+
+    // Then GitHub answers. The issue is older than the sweep's window, so
+    // only the retry list brings it back.
+    due();
     delete uploads[UUID_A].status;
     await (await copierFor(world)).sweep(state);
 
     expect(world.issues[0].body).toBe(`![a](/attachments/${world.issues[0].assets[0].uuid})`);
+    expect(state.uploadsRetry).toBeUndefined();
+  });
+
+  it("waits out a rate limit, and leaves the rest for the next sync when it stays (#830)", async () => {
+    const refused = { times: 1 };
+    const uploads: Record<string, FakeUpload> = { [UUID_A]: {}, [UUID_B]: {} };
+    const now = Date.now();
+    const world = fakeWorld({
+      uploads,
+      issues: [
+        { number: 1, title: "[PR #1] Fix", body: `![a](${UPLOAD_A})`, assets: [], updatedAt: now },
+        { number: 2, title: "[PR #2] Fix", body: `![b](${UPLOAD_B})`, assets: [], updatedAt: now },
+      ],
+    });
+    const answer = world.handler as typeof fetch;
+    let asked = 0;
+    world.handler = (async (input: string | URL | Request, init?: RequestInit) => {
+      if (String(input instanceof Request ? input.url : input).includes("user-attachments")) {
+        asked += 1;
+        if (refused.times-- > 0) return new Response("Slow down", { status: 429 });
+      }
+      return answer(input as string, init);
+    }) as typeof world.handler;
+    const logs = captureLogs();
+    const state = createDefaultMetadataState();
+
+    refused.times = Infinity;
+    await (await copierFor(world)).sweep(state);
+    // One file asked for until the waits run out, the other not at all.
+    expect(asked).toBe(6);
+    expect(logs.warn).toEqual([]);
+    expect(logs.log).toContain("[Uploads] 2 files wait for the next sync because github.com is limiting requests");
+    expect(state.uploadsRetry).toEqual({ issues: [1, 2], comments: [] });
+
+    refused.times = 1;
+    await (await copierFor(world)).sweep(state);
+    expect(world.issues.every((item) => item.assets.length === 1)).toBe(true);
     expect(state.uploadsRetry).toBeUndefined();
   });
 });
@@ -764,6 +814,14 @@ describe.skipIf(!isChild)("the summary line", () => {
         "(2 because GitHub had a problem on its side (502 Bad Gateway), 1 because the download from GitHub stalled or took too long); " +
         "trying again later. LOG_LEVEL=debug lists each file"
     );
+    // Many at once: a few examples, one for each reason first.
+    const files = (n: number, why: string) => Array.from({ length: n }, (_, i) => ({ what: `${why}-${i}`, why }));
+    expect(
+      describeUploadCounts(
+        { ...none, failed: 300 },
+        { destination: "Gitea", failures: new Map([["x", 299], ["y", 1]]), newFailures: [...files(299, "x"), ...files(1, "y")] }
+      )
+    ).toContain("Not reported before: x-0, y-0, x-1 and 297 more. ");
     expect(describeUploadCounts({ ...none, attachmentsOff: 1 }, { destination: "Gitea" })).toBe(
       "1 file stays linked to GitHub: 1 because attachments are turned off on Gitea. LOG_LEVEL=debug lists each file"
     );
