@@ -188,6 +188,7 @@ export async function processWithRetry<T, R>(
     isShuttingDown?: () => boolean;
     jobId?: string; // Optional job ID for checkpointing
     getItemId?: (item: T) => string; // Function to get a unique ID for each item
+    getItemName?: (item: T) => string; // What the log calls an item, instead of its ID
     /**
      * Called once for EVERY completed item, so a resume knows exactly what is
      * done. `publish` is true every `checkpointInterval` items: the callback
@@ -209,6 +210,7 @@ export async function processWithRetry<T, R>(
     isShuttingDown,
     jobId,
     getItemId,
+    getItemName = getItemId,
     onCheckpoint,
     checkpointInterval = 1 // Default to checkpointing after each item
   } = options;
@@ -262,7 +264,7 @@ export async function processWithRetry<T, R>(
           if (!rateLimitError) {
             rateLimitError = error;
             console.warn(
-              `[Batch] Rate limit hit on ${getItemId ? getItemId(item) : "an item"}; not retrying and not starting the remaining items`
+              `[Batch] Rate limit hit on ${getItemName ? getItemName(item) : "an item"}; not retrying and not starting the remaining items`
             );
           }
           throw lastError;
@@ -279,7 +281,7 @@ export async function processWithRetry<T, R>(
         } else {
           // One line per failed item; the stack is detail.
           console.error(
-            `[Batch] ${getItemId ? getItemId(item) : "An item"} failed after ${maxRetries + 1} attempt(s): ${describeError(lastError)}`
+            `[Batch] ${getItemName ? getItemName(item) : "An item"} failed after ${maxRetries + 1} attempt(s): ${describeError(lastError)}`
           );
           if (lastError.message.includes('JSON')) {
             console.error("[Batch] That is a JSON parsing error: Gitea answered with something other than JSON.");
@@ -503,6 +505,7 @@ export async function processWithResilience<T, R>(
         isShuttingDown,
         jobId,
         getItemId,
+        getItemName,
         onCheckpoint,
         checkpointInterval,
       }

@@ -18,6 +18,7 @@ import { createGitHubClient, createPublicGitHubClient } from "@/lib/github";
 import { repoStatusEnum, repositoryVisibilityEnum } from "@/types/Repository";
 import type { RetryRepoRequest, RetryRepoResponse } from "@/types/retry";
 import { processWithResilience } from "@/lib/utils/concurrency";
+import { withRepositoryLog } from "@/lib/log-context";
 import { runInBackground } from "@/lib/utils/background-task";
 import { createSecureErrorResponse } from "@/lib/utils";
 import { requireAuthenticatedUserId } from "@/lib/auth-guards";
@@ -221,7 +222,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
             console.debug(`Retry progress: ${percentComplete}% (${completed}/${total})`);
 
             if (result) {
-              console.log(`Successfully processed repository: ${result.name}`);
+              withRepositoryLog(result.fullName, () => console.log(`Successfully processed repository: ${result.fullName}`));
             }
           },
           onRetry: (repo, error, attempt) => {

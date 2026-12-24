@@ -28,6 +28,7 @@ import { loadOrganizationForkPolicies, orgForkSkipDecision } from '@/lib/utils/m
 import { createQueuePicker } from '@/lib/repository-queue';
 import { startResumableRun, type ResumableRun } from '@/lib/resumable-run';
 import { withActivityTrigger } from '@/lib/activity-run';
+import { withRepositoryLog } from '@/lib/log-context';
 import { recordImports } from '@/lib/import-activity';
 import { rediscoverRepositoriesForOrganization } from '@/lib/organization-discovery';
 import { withoutBlockedOrganizations } from '@/lib/organization-block';
@@ -998,14 +999,14 @@ async function syncSingleRepository(config: any, repo: any, run?: ResumableRun, 
     // Skipped because another run owns it: that run syncs it, and the skip
     // was logged where it happened (#744).
     if (!wasSkippedAsInFlight(outcome)) {
-      console.log(`[Scheduler] Successfully synced repository ${repo.fullName}`);
+      withRepositoryLog(repo.fullName, () => console.log(`[Scheduler] Successfully synced repository ${repo.fullName}`));
     }
   } catch (error) {
     // A rate limit is not the repository's fault: the sync put the row back
     // where it was and logged it (#660), and the run after the reset retries.
     if (isRateLimitError(error)) return;
 
-    console.error(`[Scheduler] Failed to sync repository ${repo.fullName}:`, error);
+    withRepositoryLog(repo.fullName, () => console.error(`[Scheduler] Failed to sync repository ${repo.fullName}:`, error));
     
     // Update repository status to failed
     await db.update(repositories).set({

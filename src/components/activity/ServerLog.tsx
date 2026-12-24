@@ -477,14 +477,14 @@ export function ServerLog({
           <DropdownMenuSeparator />
           <DropdownMenuItem onClick={() => void copyLines(visible, t)} disabled={visible.length === 0}>
             <Copy className="mr-2 h-4 w-4" />
-            {t("copyLog")}
+            {t(filtersOn ? "copyFilteredLog" : "copyLog")}
           </DropdownMenuItem>
           <DropdownMenuItem
             onClick={() => downloadText(asText(), "text/plain;charset=utf-8", "gitea_mirror_log", "txt")}
             disabled={visible.length === 0}
           >
             <Download className="mr-2 h-4 w-4" />
-            {t("download")}
+            {t(filtersOn ? "downloadFiltered" : "download")}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem onClick={() => setAsking(true)} disabled={lines.length === 0} variant="destructive">
