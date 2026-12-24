@@ -17,17 +17,19 @@ Use a **classic** personal access token (GitHub, Settings, Developer settings, P
 | `repo` | Read your private repositories and the private repositories of your organizations. |
 | `read:org` | List the organizations you belong to. The hint in the app asks for `admin:org`, which includes `read:org`; the app only reads organizations. |
 | `read:packages` | Only for container images that are private or not named after their repository. GitHub lists a repository's packages only for this scope; the public image named after the repository is found without it. |
+| `read:project` | Only for project boards. Without it, public boards are still copied, checked every six hours. |
 
 A few things to know:
 
 - **Fine-grained tokens do not see organizations.** GitHub answers the organization listing with an empty list for them, so organization discovery finds nothing. Use a classic token, or a GitHub App.
 - **Container images under other names, or private ones, need a classic token.** GitHub's packages API takes no fine-grained token and no GitHub App. A source using one, or no token, still gets the public image named after the repository, since public images pull without a token.
+- **Boards of your own account need a classic token.** Fine-grained tokens and GitHub Apps can only be allowed to read the **Projects** of an organization.
 - **Organizations with SAML single sign-on** refuse a token until it is authorized for that organization. On the token's page in GitHub, use **Configure SSO** and authorize it for each such organization.
 - **GitHub Enterprise Server** works the same way; enter the server's address as the source's Instance URL. See [Sources](/docs/sources/#choosing-a-source).
 
 ### GitHub App instead of a token
 
-A GitHub source can authenticate as a GitHub App installation instead. Create a GitHub App with read access to repository **Contents** and **Metadata**, plus **Issues** and **Pull requests** if you mirror that metadata, **Repository security advisories** to mirror the advisories of private repositories, and **Discussions** to mirror discussions. Install it on the repositories you want, then in the source editor set **Authentication** to **GitHub App installation** and enter the installation's account or organization as the username, the App ID, the installation ID and the PEM private key.
+A GitHub source can authenticate as a GitHub App installation instead. Create a GitHub App with read access to repository **Contents** and **Metadata**, plus **Issues** and **Pull requests** if you mirror that metadata, **Repository security advisories** to mirror the advisories of private repositories, **Discussions** to mirror discussions, and the organization permission **Projects** to mirror its boards. Install it on the repositories you want, then in the source editor set **Authentication** to **GitHub App installation** and enter the installation's account or organization as the username, the App ID, the installation ID and the PEM private key.
 
 - The App sees only the repositories selected for its installation. It cannot see your starred repositories or star lists; use a token for those.
 - The private key is encrypted when it is saved and is never sent back by the API.
@@ -58,7 +60,7 @@ The token belongs to the user who owns the mirrors (the username on the destinat
 | --- | --- |
 | `write:repository` | Create the mirrors, start syncs, set descriptions and topics, create releases and upload their assets, move mirrors to another owner, and archive or delete them during cleanup. |
 | `write:organization` | Create the destination organizations your mirror strategy needs, and read the ones that exist. |
-| `read:user` | Read the account the token belongs to. |
+| `read:user` | Read the account the token belongs to. Project boards that go to your own user, not to an organization, need `write:user`. |
 | `write:issue` | Only when you mirror issues, pull requests, labels, milestones or security advisories. Gitea files all of them under its issue scope. |
 | `write:package` | Only when you copy container images: store them in the registry, attach them to their mirror and, with Remove old tags on, delete old tags. |
 

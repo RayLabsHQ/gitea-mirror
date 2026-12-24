@@ -493,6 +493,9 @@
         "discussions": "Diskussionen",
         "discussionsInfoTitle": "Diskussionen werden als Issues gespiegelt",
         "discussionsInfoBody": "Gitea hat keine Diskussionen, daher wird jede GitHub-Diskussion zu einem Issue mit dem Titel [GH-DISCUSSION #Nummer], dem Label discussion und ihrer Kategorie, samt Kommentaren und Antworten. Geschlossene Diskussionen schließen ihr Issue.",
+        "projectBoards": "Projektboards",
+        "projectBoardsInfoTitle": "Für Gitea 28 und neuer, nicht für Forgejo",
+        "projectBoardsInfoBody": "Jedes offene GitHub-Projects-Board deines Kontos und deiner gespiegelten Organisationen wird ein Board auf Gitea. Die Status-Optionen sind die Spalten, die gespiegelten Issues und Pull Requests die Karten. Private Boards brauchen den Scope read:project.",
         "wiki": "Wiki"
       },
       "content": {
@@ -1590,6 +1593,7 @@
       "restored": "Snapshot wiederhergestellt",
       "heldBack": "Synchronisierung angehalten",
       "heldBackAnswered": "Force-Push verworfen",
+      "projectBoard": "Projektboard",
       "move": "Verschiebung am Ziel",
       "sourceChange": "An der Quelle geändert",
       "organization": "Organisation am Ziel",

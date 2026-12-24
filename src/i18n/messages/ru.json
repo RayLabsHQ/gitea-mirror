@@ -493,6 +493,9 @@
         "discussions": "Обсуждения",
         "discussionsInfoTitle": "Обсуждения зеркалируются как задачи",
         "discussionsInfoBody": "В Gitea нет обсуждений, поэтому каждое обсуждение GitHub становится задачей с заголовком [GH-DISCUSSION #номер], меткой discussion и его категорией, вместе с комментариями и ответами. Закрытые обсуждения закрывают свою задачу.",
+        "projectBoards": "Доски проектов",
+        "projectBoardsInfoTitle": "Для Gitea 28 и новее, не для Forgejo",
+        "projectBoardsInfoBody": "Каждая открытая доска GitHub Projects вашего аккаунта и зеркалируемых организаций становится доской в Gitea. Варианты Status — это столбцы, а скопированные issues и pull requests — карточки. Для приватных досок нужен scope read:project.",
         "wiki": "Вики"
       },
       "content": {
@@ -1590,6 +1593,7 @@
       "restored": "Снимок восстановлен",
       "heldBack": "Синхронизация на паузе",
       "heldBackAnswered": "Принудительный push отклонён",
+      "projectBoard": "Доска проекта",
       "move": "Перенос в месте назначения",
       "sourceChange": "Изменение в источнике",
       "organization": "Организация в месте назначения",

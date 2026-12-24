@@ -1,3 +1,4 @@
+import { mirrorProjectBoards } from "@/lib/project-boards";
 import type { APIRoute } from "astro";
 import { db, configs, organizations } from "@/lib/db";
 import { and, eq, notInArray, sql } from "drizzle-orm";
@@ -109,7 +110,10 @@ export const POST: APIRoute = async ({ request, locals }) => {
 
     // Fire the sync without blocking the response, the way mirror-org does.
     setTimeout(() => {
-      withActivityTrigger("user", () => runOrganizationSync({ config, userId, organization })).catch((error) => {
+      withActivityTrigger("user", async () => {
+        await runOrganizationSync({ config, userId, organization });
+        await mirrorProjectBoards(userId);
+      }).catch((error) => {
         console.error(`Organization sync for ${organization.name} ended unexpectedly:`, error);
       });
     }, 0);

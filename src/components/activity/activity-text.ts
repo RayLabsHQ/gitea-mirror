@@ -26,6 +26,7 @@ type TitleKey =
   | "restored"
   | "heldBack"
   | "heldBackAnswered"
+  | "projectBoard"
   | "move"
   | "sourceChange"
   | "organization"
@@ -46,6 +47,8 @@ function titleKey({ kind, trigger, status }: Pick<ActivityEntry, "kind" | "trigg
       return status === "synced" ? "restored" : "restore";
     case "force-push":
       return status === "pending-approval" ? "heldBack" : "heldBackAnswered";
+    case "project-board":
+      return "projectBoard";
     case "source-change":
       return "sourceChange";
     case "retry":
@@ -148,6 +151,7 @@ const DONE_KINDS: ReadonlySet<ActivityKind> = new Set([
   "snapshot",
   "restore",
   "force-push",
+  "project-board",
   "move",
   "source-change",
   "organization",

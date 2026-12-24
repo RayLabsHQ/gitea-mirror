@@ -302,6 +302,13 @@
       "when": 1798036095496,
       "tag": "0042_activity_previous_status",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "6",
+      "when": 1798082588020,
+      "tag": "0043_project_boards",
+      "breakpoints": true
     }
   ]
 }

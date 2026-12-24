@@ -140,6 +140,8 @@ export interface MirrorOptions {
     securityAdvisories?: boolean;
     /** GitHub discussions, mirrored as issues (#632). */
     discussions?: boolean;
+    /** GitHub Projects boards, on Gitea 28 and later (#824). */
+    projectBoards?: boolean;
     wiki: boolean;
   };
   /** Which source issues are listed: all, open only, or closed only. */

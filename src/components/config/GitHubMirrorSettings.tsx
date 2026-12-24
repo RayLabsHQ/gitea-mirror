@@ -31,6 +31,7 @@ import {
   FileText,
   MessageSquare,
   MessagesSquare,
+  SquareKanban,
   Paperclip,
   Target,
   ShieldAlert,
@@ -169,8 +170,12 @@ export function GitHubMirrorSettings({
   const isImageSource = hasImageSource && !isPushTarget;
   // Advisories and discussions only exist on GitHub, so Select all leaves
   // them as they are for other sources.
+  // Project boards also need Gitea: Forgejo has no API for them (#824).
+  const boardsAvailable = isGithubSource && (destinationProvider ?? "gitea") === "gitea";
   const metadataSelectable = (key: string) =>
-    isGithubSource || (key !== "securityAdvisories" && key !== "discussions");
+    key === "projectBoards"
+      ? boardsAvailable
+      : isGithubSource || (key !== "securityAdvisories" && key !== "discussions");
   const allMetadataSelected = Object.entries(mirrorOptions.metadataComponents)
     .filter(([key]) => metadataSelectable(key))
     .every(([, on]) => Boolean(on));
@@ -548,7 +553,7 @@ export function GitHubMirrorSettings({
           <ChevronDown className="ml-2 h-3 w-3 opacity-50" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-72">
+      <PopoverContent align="end" className="max-h-(--radix-popover-content-available-height) w-72 overflow-y-auto">
         <div className="space-y-3">
           <div className="flex items-center justify-between">
             <div className="text-sm font-medium">{t("metadata.title")}</div>
@@ -572,6 +577,7 @@ export function GitHubMirrorSettings({
                       ? newValue
                       : mirrorOptions.metadataComponents.securityAdvisories,
                     discussions: isGithubSource ? newValue : mirrorOptions.metadataComponents.discussions,
+                    projectBoards: boardsAvailable ? newValue : mirrorOptions.metadataComponents.projectBoards,
                     wiki: newValue,
                   },
                 });
@@ -798,6 +804,35 @@ export function GitHubMirrorSettings({
                       <div className="space-y-2">
                         <p className="font-semibold">{t("metadata.discussionsInfoTitle")}</p>
                         <p className="text-xs">{t("metadata.discussionsInfoBody")}</p>
+                      </div>
+                    </TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
+              </Label>
+            </div>
+
+            <div className="flex items-center space-x-3 py-1 px-1 rounded hover:bg-accent">
+              <Checkbox
+                id="metadata-boards-popup"
+                disabled={!boardsAvailable}
+                checked={mirrorOptions.metadataComponents.projectBoards ?? false}
+                onCheckedChange={(checked) => handleMetadataComponentChange('projectBoards', !!checked)}
+              />
+              <Label
+                htmlFor="metadata-boards-popup"
+                className="text-sm font-normal cursor-pointer flex items-center gap-2 flex-1"
+              >
+                <SquareKanban className="h-3.5 w-3.5 text-muted-foreground" />
+                {t("metadata.projectBoards")}
+                <TooltipProvider>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Info className="h-3 w-3 text-muted-foreground" />
+                    </TooltipTrigger>
+                    <TooltipContent side="right" className="max-w-sm">
+                      <div className="space-y-2">
+                        <p className="font-semibold">{t("metadata.projectBoardsInfoTitle")}</p>
+                        <p className="text-xs">{t("metadata.projectBoardsInfoBody")}</p>
                       </div>
                     </TooltipContent>
                   </Tooltip>

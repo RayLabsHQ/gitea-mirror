@@ -17,6 +17,7 @@ import { mirrorGitHubOrgToGitea } from "@/lib/gitea";
 import { type MembershipRole } from "@/types/organizations";
 import { createSecureErrorResponse } from "@/lib/utils";
 import { processWithResilience } from "@/lib/utils/concurrency";
+import { mirrorProjectBoards } from "@/lib/project-boards";
 import { runInBackground } from "@/lib/utils/background-task";
 import { requireAuthenticatedUserId } from "@/lib/auth-guards";
 import { isBlockReason } from "@/lib/organization-block";
@@ -189,6 +190,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       );
 
       console.log("All organization mirroring tasks completed");
+      await mirrorProjectBoards(userId);
     });
 
     const responsePayload: MirrorOrgResponse = {

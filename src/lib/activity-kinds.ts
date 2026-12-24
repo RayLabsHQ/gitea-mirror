@@ -16,6 +16,8 @@ export const ACTIVITY_KINDS = [
   "restore",
   /** A force push held a sync back, or somebody answered it. */
   "force-push",
+  /** A GitHub Projects board was copied, updated or closed (#824). */
+  "project-board",
   /** A mirror moved on the destination. */
   "move",
   /** The source renamed the repository or changed who can see it. */
@@ -30,7 +32,7 @@ export type ActivityKind = (typeof ACTIVITY_KINDS)[number];
 
 /** What the page's kind filter offers, and the kinds each choice covers. */
 export const ACTIVITY_KIND_GROUPS = {
-  sync: ["sync", "sync-no-push", "retry"],
+  sync: ["sync", "sync-no-push", "retry", "project-board"],
   mirror: ["mirror"],
   import: ["import"],
   snapshot: ["snapshot", "restore"],

@@ -26,6 +26,7 @@ import {
   runRepoJob,
   saveConfig,
 } from "./helpers";
+import { supportsProjectBoards } from "../../src/lib/project-board-support";
 import {
   ASSET_NAME,
   COMMENTED_ISSUES,
@@ -214,5 +215,62 @@ test.describe("E2E: Metadata", () => {
     expect(edited.state).toBe("closed");
     expect(edited.body).toContain("Edited body of issue 7.");
     expect(await snapshot()).toEqual(afterFirst);
+  });
+
+  test("Step 5: a project board holds the mirrored issues (Gitea 28 and later)", async ({ request }) => {
+    const { version } = await giteaApi.getJson("/version");
+    test.skip(!supportsProjectBoards(version), `${version} has no API for project boards`);
+
+    const option = (id: string, name: string) => ({ id, name: { raw: name, html: name }, color: "GREEN" });
+    const item = (number: number, status: string | null) => ({
+      id: number,
+      content_type: "Issue",
+      archived_at: null,
+      content: { number, repository_url: `${FAKE_GITHUB_URL}/repos/${TRACKER_OWNER}/${TRACKER_REPO}` },
+      fields: [{ id: 5, name: "Status", data_type: "single_select", value: status ? { id: status } : null }],
+    });
+    const setBoard = (updated_at: string, items: unknown[]) =>
+      fakeGitHub(request, "POST", "/boards/e2e-test-user", [
+        {
+          board: { node_id: "PVT_e2e", number: 1, title: "E2E roadmap", short_description: "", public: true, state: "open", updated_at },
+          options: [option("a", "Todo"), option("b", "Done")],
+          items,
+        },
+      ]);
+    const columns = async () => {
+      const board = (await giteaApi.listAll(`/orgs/${GITEA_MIRROR_ORG}/projects`)).find((b: any) => b.title === "E2E roadmap");
+      if (!board) return null;
+      const path = `/orgs/${GITEA_MIRROR_ORG}/projects/${board.id}/columns`;
+      return Promise.all(
+        (await giteaApi.listAll(path)).map(async (column: any) => [
+          column.title,
+          (await giteaApi.listAll(`${path}/${column.id}/issues`)).map((issue: any) => issue.title),
+        ]),
+      );
+    };
+    const sync = async () => {
+      const row = await runRepoJob(request, cookies, repoId, "sync-repo", { timeout: 180_000 });
+      expect(row.status, row.errorMessage ?? "").toBe("synced");
+    };
+
+    await setBoard("2026-01-01T00:00:00Z", [item(3, "a"), item(1, "a"), item(2, null)]);
+    await saveConfig(request, await giteaApi.createToken(), cookies, {
+      mirrorOptions: { ...METADATA_ON, metadataComponents: { ...METADATA_ON.metadataComponents, projectBoards: true } },
+    });
+    await sync();
+    // Boards follow once the sync is done.
+    await expect.poll(columns, { timeout: 60_000 }).toEqual([
+      ["No status", [mirroredTitle(2)]],
+      ["Todo", [mirroredTitle(3), mirroredTitle(1)]],
+      ["Done", []],
+    ]);
+
+    await setBoard("2026-01-02T00:00:00Z", [item(1, "a"), item(3, "b")]);
+    await sync();
+    await expect.poll(columns, { timeout: 60_000 }).toEqual([
+      ["No status", []],
+      ["Todo", [mirroredTitle(1)]],
+      ["Done", [mirroredTitle(3)]],
+    ]);
   });
 });

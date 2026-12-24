@@ -253,6 +253,9 @@ export const giteaConfigSchema = z.object({
   mirrorSecurityAdvisories: z.boolean().default(false),
   // GitHub discussions as issues (#632).
   mirrorDiscussions: z.boolean().default(false),
+  // GitHub Projects boards, on Gitea 28 and later (#824). They span
+  // repositories, so organizations and repositories have no option for them.
+  mirrorProjectBoards: z.boolean().default(false),
   // Copies of the images and files uploaded to issues, pull requests,
   // discussions and advisories, attached to the mirrored issue or comment
   // (#682). Larger uploads keep their GitHub link.
@@ -887,6 +890,44 @@ export const destinationIssueNumbers = sqliteTable("destination_issue_numbers", 
   incomplete: integer("incomplete", { mode: "boolean" }).notNull().default(false),
 }, (table) => [
   primaryKey({ columns: [table.repositoryId, table.kind, table.sourceNumber] }),
+]);
+
+/** What a copied project board holds on the destination (#824). */
+export interface ProjectBoardState {
+  /** Column ids by the Status option they stand for. */
+  columns: Record<string, number>;
+  /** The cards copied, with the issue's id and the mirror and number it was read from. */
+  cards: Record<string, { id: number; at: string }>;
+  /** Items whose issue was not mirrored yet. */
+  missing: string[];
+}
+
+/** GitHub Projects boards copied to the destination (#824); see project-boards.ts. */
+export const projectBoards = sqliteTable("project_boards", {
+  id: text("id").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  sourceId: text("source_id").notNull(),
+  /** GitHub's own id for the board. */
+  boardId: text("board_id").notNull(),
+  ownerLogin: text("owner_login").notNull(),
+  ownerKind: text("owner_kind").$type<"org" | "user">().notNull(),
+  number: integer("number").notNull(),
+  title: text("title").notNull(),
+  /** Where the copy is: the address its owner's boards are under. */
+  destination: text("destination").notNull(),
+  projectId: integer("project_id"),
+  /** The board's update time on GitHub when it was last read. */
+  sourceUpdatedAt: text("source_updated_at"),
+  closed: integer("closed", { mode: "boolean" }).notNull().default(false),
+  state: text("state", { mode: "json" }).$type<ProjectBoardState>(),
+  syncedAt: integer("synced_at", { mode: "timestamp" }),
+  updatedAt: integer("updated_at", { mode: "timestamp" })
+    .notNull()
+    .default(sql`(unixepoch())`),
+}, (table) => [
+  uniqueIndex("uniq_project_boards_user_board").on(table.userId, table.boardId),
 ]);
 
 export const mirrorJobs = sqliteTable("mirror_jobs", {

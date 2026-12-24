@@ -130,6 +130,7 @@ export function ConfigTabs() {
         milestones: false,
         securityAdvisories: false,
         discussions: false,
+        projectBoards: false,
         wiki: false,
       },
       issueState: "all",

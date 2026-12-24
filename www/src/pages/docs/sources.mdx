@@ -89,7 +89,7 @@ The code itself is copied by the destination: Gitea and Forgejo pull from the so
 | Add a single repository by URL | yes | yes | yes | yes | yes |
 | Issues, pull requests, labels, milestones | yes | yes | yes | no | no |
 | Uploaded images and files in issues | yes | yes | yes | no | no |
-| Security advisories, discussions | yes | no | no | no | no |
+| Security advisories, discussions, project boards | yes | no | no | no | no |
 | Releases with assets | yes | no | yes | yes | no |
 | Container images | yes | yes | no | no | no |
 | Star lists | yes | no | no | no | no |
@@ -157,6 +157,6 @@ These variables set up the first source, and create it when there is none. Add m
 
 ## Not yet
 
-- Issues and pull requests are read from GitHub, GitLab, Gitea, Forgejo and Codeberg, not from Gitee. Security advisories and discussions are read from GitHub only, and container images from GitHub and GitLab.
+- Issues and pull requests are read from GitHub, GitLab, Gitea, Forgejo and Codeberg, not from Gitee. Security advisories, discussions and project boards are read from GitHub only, and container images from GitHub and GitLab.
 - Releases from GitLab are not mirrored. Gitea, Forgejo, Codeberg and Gitee sources do mirror releases.
 - The import filters on the card apply to all sources at once, and when one GitHub source hits its rate limit, the other GitHub sources of the same user pause with it.
