@@ -397,7 +397,7 @@ export const OrganizationStrategy: React.FC<OrganizationStrategyProps> = ({
               aria-checked={isSelected}
               onClick={() => onStrategyChange(key)}
               className={cn(
-                "flex items-start gap-3 rounded-lg border p-3.5 text-left transition-colors",
+                "relative flex items-start gap-3 rounded-lg border p-3.5 text-left transition-colors",
                 isSelected
                   ? selectedTile
                   : "border-border hover:border-muted-foreground/40"
@@ -415,7 +415,8 @@ export const OrganizationStrategy: React.FC<OrganizationStrategyProps> = ({
               </span>
 
               <span className="flex-1 min-w-0 space-y-1">
-                <span className="flex items-center gap-1.5">
+                {/* Its right end is kept free for the check mark. */}
+                <span className="flex items-center gap-1.5 pr-6">
                   <span
                     className={cn(
                       "text-[13px] font-medium leading-none",
@@ -456,7 +457,7 @@ export const OrganizationStrategy: React.FC<OrganizationStrategyProps> = ({
               </span>
 
               {isSelected && (
-                <CircleCheck className="h-4 w-4 shrink-0 text-foreground" />
+                <CircleCheck className="absolute top-3.5 right-3.5 h-4 w-4 text-foreground" />
               )}
             </button>
           );

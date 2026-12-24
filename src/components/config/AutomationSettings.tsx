@@ -575,26 +575,30 @@ export function AutomationSettings({
           <>
             <CardSection>
               <SectionTitle>{t("whenSourceGone")}</SectionTitle>
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                {orphanActions(Boolean(cleanupConfig.deleteFromGitea)).map((action) => (
-                  <OptionTile
-                    key={action.value}
-                    icon={action.icon}
-                    label={action.label}
-                    description={action.description}
-                    info={action.info}
-                    selected={
-                      (cleanupConfig.orphanedRepoAction ?? "archive") ===
-                      action.value
-                    }
-                    onSelect={() =>
-                      onCleanupChange({
-                        ...cleanupConfig,
-                        orphanedRepoAction: action.value,
-                      })
-                    }
-                  />
-                ))}
+              {/* Side by side only where the longest title fits next to its info
+                  icon and the check mark. */}
+              <div className="@container">
+                <div className="grid grid-cols-1 gap-3 @min-[40rem]:grid-cols-3">
+                  {orphanActions(Boolean(cleanupConfig.deleteFromGitea)).map((action) => (
+                    <OptionTile
+                      key={action.value}
+                      icon={action.icon}
+                      label={action.label}
+                      description={action.description}
+                      info={action.info}
+                      selected={
+                        (cleanupConfig.orphanedRepoAction ?? "archive") ===
+                        action.value
+                      }
+                      onSelect={() =>
+                        onCleanupChange({
+                          ...cleanupConfig,
+                          orphanedRepoAction: action.value,
+                        })
+                      }
+                    />
+                  ))}
+                </div>
               </div>
               {/* Part of the choice above, so it sits right under it and is
                   named after the action (#601). Off, the action still
