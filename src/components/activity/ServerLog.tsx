@@ -1,12 +1,12 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { ArrowDown, ChevronRight, Copy, Download, Pause, Play, ShieldCheck, Trash2 } from "lucide-react";
+import { ArrowDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Copy, Download, Pause, Play, ShieldCheck, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "use-intl";
 import { FilterField, ListFilters, ListMenu, ListSearch } from "@/components/list/ListToolbar";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
+import { DropdownMenuCheckboxItem, DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { apiRequest, cn, formatDate, showErrorToast } from "@/lib/utils";
@@ -19,8 +19,7 @@ import { ActivityNameCombobox } from "./ActivityNameCombobox";
 import { ActivityToolbar } from "./ActivityToolbar";
 import { useServerLog } from "./useServerLog";
 
-/** The least serious level each choice of the level filter shows. */
-type LevelFilter = "debug" | "info" | "warn" | "error";
+const LEVELS: LogLevel[] = ["debug", "info", "warn", "error"];
 const RANK: Record<LogLevel, number> = { debug: 0, info: 1, warn: 2, error: 3 };
 
 const LEVEL_CLASS: Record<LogLevel, string> = {
@@ -33,29 +32,59 @@ const LEVEL_CLASS: Record<LogLevel, string> = {
 /** Scrolled this close to the end counts as following the log. */
 const FOLLOW_PX = 40;
 
-/** The line as the server's own output shows it. */
-export function logLineAsText({ at, level, repository, text }: ServerLogLine): string {
+/** Which lines are open: the ones in `except` are the other way round. */
+interface OpenLines {
+  all: boolean;
+  except: ReadonlySet<number>;
+}
+const NONE_OPEN: OpenLines = { all: false, except: new Set() };
+const ALL_OPEN: OpenLines = { all: true, except: new Set() };
+
+/** The line as the server's own output shows it. Where the app started stands out, as on the page. */
+export function logLineAsText({ at, level, repository, text, started }: ServerLogLine): string {
+  if (started) return `===== ${text}, ${new Date(at).toISOString()} =====`;
   const names = repository && !text.toLowerCase().includes(repository.toLowerCase()) ? `[${repository}] ` : "";
   return `${new Date(at).toISOString()} ${level.toUpperCase().padEnd(5)} ${names}${text}`;
 }
 
 export function filterLogLines(
   lines: ServerLogLine[],
-  { search, repository, level }: { search: string; repository: string; level: LevelFilter },
+  { search, repository, level, lastStart }: { search: string; repository: string; level: LogLevel; lastStart: boolean },
 ): ServerLogLine[] {
   const words = search.toLowerCase().split(/\s+/).filter(Boolean);
   const name = repository.toLowerCase();
-  const filtered = words.length > 0 || name !== "" || RANK[level] > RANK.info;
-  return lines.filter((line) => {
-    // Where the app started only means something between the lines around it.
-    if (line.started) return !filtered;
+  const matches = (line: ServerLogLine): boolean => {
     if (RANK[line.level] < RANK[level]) return false;
     // Lines about a repository name it when they are not written during its work.
     if (name && line.repository?.toLowerCase() !== name && !line.text.toLowerCase().includes(name)) return false;
     if (words.length === 0) return true;
     const text = `${line.repository ?? ""} ${line.text}`.toLowerCase();
     return words.every((word) => text.includes(word));
-  });
+  };
+
+  // Without a start, all of the lines are from after the last one.
+  const newest = lines.findLastIndex((line) => line.started);
+  const shown: ServerLogLine[] = [];
+  let start: ServerLogLine | null = null;
+  let found = false;
+  for (let i = lastStart ? Math.max(0, newest) : 0; i < lines.length; i++) {
+    const line = lines[i]!;
+    if (line.started) {
+      start = line;
+      // Always there, so that nothing below it means nothing since then.
+      if (i === newest) {
+        shown.push(line);
+        start = null;
+      }
+    } else if (matches(line)) {
+      // An earlier start is there when something from that run is.
+      if (start) shown.push(start);
+      start = null;
+      shown.push(line);
+      found = true;
+    }
+  }
+  return found || (words.length === 0 && !name) ? shown : [];
 }
 
 function Notice({ icon, title, text, children }: { icon?: ReactNode; title: string; text: string; children?: ReactNode }) {
@@ -99,11 +128,12 @@ function Line({
   const [isCut, setIsCut] = useState(false);
   const hasMore = isCut || line.text.includes("\n");
 
-  // Open, the text wraps and fits, so what was measured before still counts.
   useLayoutEffect(() => {
     const box = textRef.current;
-    if (isOpen || !box) return;
-    const measure = () => setIsCut(box.scrollWidth > box.clientWidth);
+    if (!box) return;
+    // Open, the text wraps: it is longer than fits when it takes a second line.
+    const measure = () =>
+      setIsCut(isOpen ? box.clientHeight > 1.5 * parseFloat(getComputedStyle(box).lineHeight) : box.scrollWidth > box.clientWidth);
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(box);
@@ -120,7 +150,7 @@ function Line({
       className={cn(
         "group flex flex-wrap items-start gap-x-2 px-3 py-0.5 max-lg:border-b max-lg:py-2 lg:flex-nowrap lg:gap-x-0 lg:px-0",
         canToggle && "cursor-pointer",
-        line.level === "error" ? "bg-red-500/5 hover:bg-red-500/10" : isOpen ? "bg-muted/50" : "hover:bg-muted/50",
+        line.level === "error" ? "bg-red-500/5 hover:bg-red-500/10" : isOpen && canToggle ? "bg-muted/50" : "hover:bg-muted/50",
       )}
     >
       <span className="flex h-5 shrink-0 items-center max-lg:order-2 lg:h-6 lg:w-10 lg:justify-center">
@@ -174,19 +204,32 @@ function Line({
   );
 }
 
-function Lines({ lines, isDesktop }: { lines: ServerLogLine[]; isDesktop: boolean }) {
+function Lines({
+  lines,
+  isDesktop,
+  open,
+  onOpenChange,
+}: {
+  lines: ServerLogLine[];
+  isDesktop: boolean;
+  open: OpenLines;
+  onOpenChange: (change: (before: OpenLines) => OpenLines) => void;
+}) {
   const t = useTranslations("activity.serverLog");
   const tActivity = useTranslations("activity");
   const parentRef = useRef<HTMLDivElement>(null);
   const [following, setFollowing] = useState(true);
-  const [open, setOpen] = useState<ReadonlySet<number>>(new Set());
+  const isOpen = (seq: number) => open.all !== open.except.has(seq);
+  /** The entry last opened or closed by hand. */
+  const toggled = useRef<number | null>(null);
   const toggle = (seq: number, hasMore: boolean) => {
+    toggled.current = seq;
     // Following the end would scroll the line that was just opened away.
-    if (hasMore && !open.has(seq)) setFollowing(false);
-    setOpen((before) => {
-      const next = new Set(before);
+    if (hasMore && !isOpen(seq)) setFollowing(false);
+    onOpenChange(({ all, except }) => {
+      const next = new Set(except);
       if (!next.delete(seq)) next.add(seq);
-      return next;
+      return { all, except: next };
     });
   };
   const getItemKey = useCallback((index: number) => lines[index]?.seq ?? index, [lines]);
@@ -196,7 +239,15 @@ function Lines({ lines, isDesktop }: { lines: ServerLogLine[]; isDesktop: boolea
     estimateSize: () => (isDesktop ? 28 : 61),
     getItemKey,
     overscan: 20,
+    // Here rather than on the box, so positions and the scroll offset agree.
+    paddingStart: 8,
+    paddingEnd: 8,
   });
+  // Expand all changes the entries above the view too, one of them perhaps
+  // partly in it. Scroll along, so what is being read stays where it is. An
+  // entry opened by hand grows down from its first line instead.
+  virtualizer.shouldAdjustScrollPositionOnItemSizeChange = (item, _delta, { scrollOffset }) =>
+    item.start < (scrollOffset ?? 0) && (item.key !== toggled.current || item.end <= (scrollOffset ?? 0));
 
   // Measuring rows changes the height after the scroll, so follow the height too.
   const height = virtualizer.getTotalSize();
@@ -238,7 +289,7 @@ function Lines({ lines, isDesktop }: { lines: ServerLogLine[]; isDesktop: boolea
           const box = event.currentTarget;
           setFollowing(box.scrollHeight - box.scrollTop - box.clientHeight < FOLLOW_PX);
         }}
-        className="min-h-0 flex-1 overflow-y-auto py-2 font-mono text-xs leading-5 focus-visible:outline-none lg:text-[13px] lg:leading-6"
+        className="min-h-0 flex-1 overflow-y-auto font-mono text-xs leading-5 focus-visible:outline-none lg:text-[13px] lg:leading-6"
       >
         <div className="relative w-full" style={{ height }}>
           {virtualizer.getVirtualItems().map((item) => {
@@ -266,7 +317,7 @@ function Lines({ lines, isDesktop }: { lines: ServerLogLine[]; isDesktop: boolea
                 style={{ transform: `translateY(${item.start}px)` }}
                 className="absolute left-0 top-0 w-full"
               >
-                <Line line={line} time={time.format(line.at)} isOpen={open.has(line.seq)} isDesktop={isDesktop} onToggle={toggle} />
+                <Line line={line} time={time.format(line.at)} isOpen={isOpen(line.seq)} isDesktop={isDesktop} onToggle={toggle} />
               </div>
             );
           })}
@@ -308,18 +359,23 @@ export function ServerLog({
   const [asking, setAsking] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [search, setSearch] = useState("");
-  const [level, setLevel] = useState<LevelFilter>("debug");
+  const [level, setLevel] = useState<LogLevel>("debug");
+  const [lastStart, setLastStart] = useState(false);
+  const [open, setOpen] = useState(NONE_OPEN);
 
-  const visible = useMemo(() => filterLogLines(lines, { search, repository, level }), [lines, search, repository, level]);
+  const visible = useMemo(() => filterLogLines(lines, { search, repository, level, lastStart }), [lines, search, repository, level, lastStart]);
+  // Where the app started is not a line of the log.
+  const count = (of: ServerLogLine[]) => of.reduce((sum, line) => sum + (line.started ? 0 : 1), 0);
   const names = useMemo(
     () => [...new Set([...lines.flatMap((line) => line.repository ?? []), ...(repository ? [repository] : [])])],
     [lines, repository],
   );
-  const filtersOn = search !== "" || repository !== "" || level !== "debug";
+  const filtersOn = search !== "" || repository !== "" || level !== "debug" || lastStart;
   const clearFilters = () => {
     setSearch("");
     onRepositoryChange("");
     setLevel("debug");
+    setLastStart(false);
   };
   const asText = () => `${visible.map(logLineAsText).join("\n")}\n`;
 
@@ -354,15 +410,17 @@ export function ServerLog({
     <ActivityNameCombobox names={names} value={repository} onChange={onRepositoryChange} className={className} />
   );
   const levelFilter = (className: string) => (
-    <Select value={level} onValueChange={(value) => setLevel(value as LevelFilter)}>
+    <Select value={level} onValueChange={(value) => setLevel(value as LogLevel)}>
       <SelectTrigger className={cn("h-10", className)} aria-label={t("columnLevel")}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
-        <SelectItem value="debug">{t("allLevels")}</SelectItem>
-        <SelectItem value="info">{t("withoutDebug")}</SelectItem>
-        <SelectItem value="warn">{t("warningsAndErrors")}</SelectItem>
-        <SelectItem value="error">{t("errorsOnly")}</SelectItem>
+        {/* As on the lines themselves, which are not translated either. */}
+        {LEVELS.map((name) => (
+          <SelectItem key={name} value={name}>
+            {`${name[0]!.toUpperCase()}${name.slice(1)}+`}
+          </SelectItem>
+        ))}
       </SelectContent>
     </Select>
   );
@@ -374,18 +432,18 @@ export function ServerLog({
           value={search}
           onChange={setSearch}
           placeholder={t("searchPlaceholder")}
-          count={startedAt !== null && (filtersOn ? tList("countOf", { visible: visible.length, total: lines.length }) : lines.length)}
+          count={startedAt !== null && (filtersOn ? tList("countOf", { visible: count(visible), total: count(lines) }) : count(lines))}
           countHint={
             startedAt === null
               ? undefined
-              : t("countSince", { count: lines.length, date: formatDate(new Date(lines[0]?.at ?? startedAt)) })
+              : t("countSince", { count: count(lines), date: formatDate(new Date(lines[0]?.at ?? startedAt)) })
           }
           onClear={filtersOn ? clearFilters : undefined}
         />
         {isDesktop ? (
           <>
             {nameFilter("lg:w-40 xl:w-50")}
-            {levelFilter("w-36 xl:w-44")}
+            {levelFilter("w-28")}
           </>
         ) : (
           <ListFilters isDesktop={false} title={tCommon("filters")} picked={(repository ? 1 : 0) + (level !== "debug" ? 1 : 0)}>
@@ -404,9 +462,22 @@ export function ServerLog({
           <span className="sr-only">{pauseLabel}</span>
         </Button>
         <ListMenu>
+          <DropdownMenuItem onClick={() => setOpen(ALL_OPEN)} disabled={open.all && open.except.size === 0}>
+            <ChevronsUpDown className="mr-2 h-4 w-4" />
+            {t("expandAll")}
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => setOpen(NONE_OPEN)} disabled={!open.all && open.except.size === 0}>
+            <ChevronsDownUp className="mr-2 h-4 w-4" />
+            {t("collapseAll")}
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuCheckboxItem className="pl-10" checked={lastStart} onCheckedChange={setLastStart}>
+            {t("sinceLastStart")}
+          </DropdownMenuCheckboxItem>
+          <DropdownMenuSeparator />
           <DropdownMenuItem onClick={() => void copyLines(visible, t)} disabled={visible.length === 0}>
             <Copy className="mr-2 h-4 w-4" />
-            {tCommon("copy")}
+            {t("copyLog")}
           </DropdownMenuItem>
           <DropdownMenuItem
             onClick={() => downloadText(asText(), "text/plain;charset=utf-8", "gitea_mirror_log", "txt")}
@@ -465,7 +536,7 @@ export function ServerLog({
             }
           />
         ) : (
-          <Lines lines={visible} isDesktop={isDesktop} />
+          <Lines lines={visible} isDesktop={isDesktop} open={open} onOpenChange={setOpen} />
         )}
       </div>
     </>
