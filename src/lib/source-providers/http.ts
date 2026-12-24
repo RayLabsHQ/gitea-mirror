@@ -210,16 +210,46 @@ export function rateLimitWaitMs(headers: Headers, now = Date.now()): number | nu
 async function fetchWaitingOutRateLimit(url: string, init: () => RequestInit): Promise<Response> {
   const host = new URL(url).host;
   for (let waits = 0; ; waits += 1) {
-    const pause = pausedHosts.get(host);
-    if (pause && pause.until > Date.now()) await pause.done;
+    await rateLimitPauseOver(host);
     const response = await safeFetch(url, init());
-    if (response.status !== 429 || waits >= MAX_RATE_LIMIT_WAITS) return response;
-    const waitMs = rateLimitWaitMs(response.headers) ?? DEFAULT_RATE_LIMIT_WAIT_MS;
-    if (waitMs > MAX_RATE_LIMIT_WAIT_MS) return response;
+    if (response.status !== 429) return response;
+    const wait = waitAfterRefusal(host, response.headers, waits);
+    if ("gaveUp" in wait) {
+      gaveUpBecause.set(response, wait.gaveUp);
+      return response;
+    }
     // A small answer; reading it releases the connection.
     await response.text().catch(() => "");
-    await pauseHost(host, waitMs + 1000, response.headers);
+    await wait.done;
   }
+}
+
+/** Why a 429 was handed back instead of waited out, for its error message. */
+const gaveUpBecause = new WeakMap<Response, string>();
+
+/**
+ * Wait until no pause holds requests to `host`. Looks again after each one:
+ * a request refused meanwhile may have started a longer pause (#830).
+ */
+export async function rateLimitPauseOver(host: string): Promise<void> {
+  for (let pause = pausedHosts.get(host); pause; pause = pausedHosts.get(host)) await pause.done;
+}
+
+/**
+ * What to do after a 429 from `host` that already waited `waits` times:
+ * a pause every request to the host shares, or why waiting is no use.
+ */
+export function waitAfterRefusal(
+  host: string,
+  headers: Headers,
+  waits: number
+): { done: Promise<void> } | { gaveUp: string } {
+  if (waits >= MAX_RATE_LIMIT_WAITS) return { gaveUp: `still refused after waiting ${waits} times` };
+  const waitMs = rateLimitWaitMs(headers) ?? DEFAULT_RATE_LIMIT_WAIT_MS;
+  if (waitMs > MAX_RATE_LIMIT_WAIT_MS) {
+    return { gaveUp: `the limit resets in ${Math.ceil(waitMs / 60_000)} minutes, too long to wait for` };
+  }
+  return { done: pauseHost(host, waitMs + 1000, headers) };
 }
 
 /** Hold every request to `host` for `waitMs`, saying so once per pause. */
@@ -227,7 +257,7 @@ function pauseHost(host: string, waitMs: number, headers: Headers): Promise<void
   const until = Date.now() + waitMs;
   const current = pausedHosts.get(host);
   // Requests that ran in parallel hit the same limit: one pause covers them.
-  if (current && current.until >= until - 2000) return current.done;
+  if (current && current.until >= until - 1000) return current.done;
   const limit = headers.get("ratelimit-limit");
   const unauthenticated = /unauthenticated/i.test(headers.get("ratelimit-name") ?? "");
   const toldAt = pauseToldAt.get(host);
@@ -261,7 +291,8 @@ async function failed(response: Response, method: string, url: string, quietStat
   }
   // The body stays on the error for logs and callers that inspect it and
   // never goes into the message, which can reach API clients.
-  const detail = summarizeErrorBody(body);
+  const gaveUp = gaveUpBecause.get(response);
+  const detail = [summarizeErrorBody(body), gaveUp && `gave up, ${gaveUp}`].filter(Boolean).join("; ");
   if (detail) {
     const quiet = quietStatuses.includes(response.status) || (response.status === 429 && toldOfRefusal(url));
     const log = quiet ? console.debug : console.warn;
@@ -270,7 +301,7 @@ async function failed(response: Response, method: string, url: string, quietStat
   // A page only a browser gets past. Nothing here can solve it, so say who can (#832).
   const message = isCloudflareCheck(response, body)
     ? `Cloudflare's bot check on ${new URL(url).host} is blocking the API (status ${response.status}). Ask its admin to let /api/ through.`
-    : `Request to ${url} failed with status ${response.status}`;
+    : `Request to ${url} failed with status ${response.status}${gaveUp ? ` (${gaveUp})` : ""}`;
   throw new SourceApiError(message, response.status, url, body);
 }
 

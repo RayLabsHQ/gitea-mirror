@@ -8,6 +8,7 @@
 import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import { OutboundUrlError } from "@/lib/utils/outbound-url";
 import {
+  rateLimitPauseOver,
   rateLimitWaitMs,
   resetSourceRateLimitsForTests,
   sourceFetch,
@@ -15,6 +16,7 @@ import {
   SourceApiError,
   SourceTooLargeError,
   summarizeErrorBody,
+  waitAfterRefusal,
 } from "./http";
 
 const realFetch = globalThis.fetch;
@@ -249,6 +251,27 @@ describe("rate limits (#735)", () => {
     }
   });
 
+  it("keeps a waiting request back when another refusal makes the pause longer (#830)", async () => {
+    const timers: Array<() => void> = [];
+    const timeout = spyOn(globalThis, "setTimeout").mockImplementation(((run: () => void) => timers.push(run)) as never);
+    const logs = quiet();
+    try {
+      const host = "192.168.1.10:3000";
+      waitAfterRefusal(host, new Headers({ "retry-after": "30" }), 0);
+      let over = false;
+      const waiting = rateLimitPauseOver(host).then(() => (over = true));
+      waitAfterRefusal(host, new Headers({ "retry-after": "90" }), 0);
+      timers[0]();
+      await Bun.sleep(1);
+      expect(over).toBe(false);
+      timers[1]();
+      await waiting;
+    } finally {
+      timeout.mockRestore();
+      logs.restore();
+    }
+  });
+
   it("logs a later pause within the hour at debug", async () => {
     let calls = 0;
     globalThis.fetch = (async () => (++calls % 2 === 1 ? limited() : ok())) as unknown as typeof fetch;
@@ -267,14 +290,19 @@ describe("rate limits (#735)", () => {
     const logs = quiet();
     try {
       globalThis.fetch = (async () => limited(3600)) as unknown as typeof fetch;
-      expect(await sourceFetch(LIST).catch((e) => e)).toMatchObject({ status: 429 });
+      expect(await sourceFetch(LIST).catch((e) => e)).toMatchObject({
+        status: 429,
+        message: expect.stringMatching(/the limit resets in \d+ minutes, too long to wait for/),
+      });
 
       let calls = 0;
       globalThis.fetch = (async () => {
         calls += 1;
         return limited();
       }) as unknown as typeof fetch;
-      expect(await sourceFetch(LIST).catch((e) => e)).toBeInstanceOf(SourceApiError);
+      const error = await sourceFetch(LIST).catch((e) => e);
+      expect(error).toBeInstanceOf(SourceApiError);
+      expect(error.message).toContain("still refused after waiting 5 times");
       expect(calls).toBe(6);
     } finally {
       logs.restore();

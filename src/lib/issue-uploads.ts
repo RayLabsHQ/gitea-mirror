@@ -57,6 +57,7 @@
  * along the same way: for a private repository, to its own host only, and so
  * does a GitLab source's.
  */
+import { createHash } from "node:crypto";
 import path from "node:path";
 import { STATUS_CODES } from "node:http";
 import { rm } from "node:fs/promises";
@@ -73,6 +74,7 @@ import { createReleaseAssetDir } from "@/lib/utils/release-asset-files";
 import type { RepositoryMetadataState } from "@/lib/metadata-state";
 import { INCREMENTAL_SYNC_SAFETY_MARGIN_MS } from "@/lib/metadata-state";
 import { DEFAULT_UPLOAD_MAX_SIZE_MB, normalizeUploadMaxSizeMb } from "@/lib/utils/upload-settings";
+import { rateLimitPauseOver, waitAfterRefusal } from "@/lib/source-providers/http";
 import { capRetryWaits, isRetryDue, noteRetryFailure, type RetryWaits } from "@/lib/retry-wait";
 import { addAttachmentCopy, countAttachments, setAttachmentTotals } from "@/lib/attachment-totals";
 
@@ -565,6 +567,10 @@ export interface UploadSummaryDetails {
   edited?: number;
   /** Why copies failed, in words, with how many failed for each reason. */
   failures?: Map<string, number>;
+  /** The failures no earlier sweep reported, each with its reason (#852). */
+  newFailures?: Array<{ what: string; why: string }>;
+  /** Files left for the next sync because a host is limiting requests, by host (#830). */
+  limited?: Map<string, number>;
   /** The sweep could not list everything, so it looks again next sync. */
   incomplete?: boolean;
   /** The size limit copies ran under, as text. */
@@ -577,7 +583,16 @@ export interface UploadSummaryDetails {
  */
 export function describeUploadCounts(
   counts: UploadCopyCounts,
-  { destination, source = "GitHub", edited = 0, failures = new Map(), incomplete = false, sizeLimit }: UploadSummaryDetails
+  {
+    destination,
+    source = "GitHub",
+    edited = 0,
+    failures = new Map(),
+    newFailures = [],
+    limited = new Map(),
+    incomplete = false,
+    sizeLimit,
+  }: UploadSummaryDetails
 ): string | null {
   const parts: string[] = [];
   const items = edited === 1 ? "1 issue or comment" : `${edited} issues and comments`;
@@ -611,6 +626,16 @@ export function describeUploadCounts(
           ? ` (${reasons.map(([reason, n]) => `${n} because ${reason}`).join(", ")})`
           : "";
     parts.push(`${countOf(counts.failed)} could not be copied this time${why}; trying again later`);
+    if (newFailures.length > 0) {
+      const examples = exampleFailures(newFailures);
+      const more = newFailures.length - examples.length;
+      parts.push(
+        `Not reported before: ${examples.map(({ what }) => what).join(", ")}${more > 0 ? ` and ${more} more` : ""}`
+      );
+    }
+  }
+  for (const [host, n] of limited) {
+    parts.push(`${countOf(n)} ${n === 1 ? "waits" : "wait"} for the next sync because ${host} is limiting requests`);
   }
   if (incomplete) {
     parts.push(`Could not read every issue and comment on ${destination}; looking again next sync`);
@@ -618,6 +643,12 @@ export function describeUploadCounts(
   if (parts.length === 0) return null;
   if (keptTotal > 0 || counts.failed > 0) parts.push("LOG_LEVEL=debug lists each file");
   return parts.join(". ");
+}
+
+/** A few of the failures, with one for each reason before a second for any. */
+function exampleFailures(failures: Array<{ what: string; why: string }>) {
+  const firsts = failures.filter(({ why }, i) => failures.findIndex((other) => other.why === why) === i);
+  return [...firsts, ...failures.filter((failure) => !firsts.includes(failure))].slice(0, 3);
 }
 
 export interface UploadCopier {
@@ -748,13 +779,40 @@ export async function createUploadCopier({
   const retry = { issues: new Set<number>(), comments: new Set<number>() };
   /** Why copies failed, for the summary. */
   const failures = new Map<string, number>();
-  /** Records a failure that may pass: `why` groups it in the summary, `detail` is its debug line. */
-  const failed = (target: UploadTarget, why: string, detail: string) => {
-    counts.failed++;
-    failures.set(why, (failures.get(why) ?? 0) + 1);
+  /** What failed for each issue and comment, by fingerprint, to tell a new failure from a known one (#852). */
+  const failedItems = new Map<string, Map<string, { what: string; why: string }>>();
+  const targetKey = (target: UploadTarget) => (target.kind === "issue" ? `i${target.number}` : `c${target.id}`);
+  const tryAgain = (target: UploadTarget) => {
     if (target.kind === "issue") retry.issues.add(target.number);
     else retry.comments.add(target.id);
+  };
+  /**
+   * Records a failure that may pass: `why` groups it in the summary, `detail`
+   * is its debug line, `code` is the kind of failure without wording that
+   * changes from try to try, and `url` the file, when it is about one.
+   */
+  const failed = (target: UploadTarget, code: string, why: string, detail: string, url?: string) => {
+    counts.failed++;
+    failures.set(why, (failures.get(why) ?? 0) + 1);
+    tryAgain(target);
+    const key = targetKey(target);
+    const items = failedItems.get(key) ?? new Map<string, { what: string; why: string }>();
+    failedItems.set(key, items);
+    items.set(createHash("sha256").update(`${code} ${url ?? ""}`).digest("hex").slice(0, 12), {
+      what: url ?? describeTarget(target),
+      why,
+    });
     console.debug(`[Uploads] ${detail}. Trying again later`);
+  };
+  /** Hosts that kept refusing after waiting: not asked again by this copier, with the files left for the next sync (#830). */
+  const limitedHosts = new Map<string, Set<string>>();
+  /** Issues and comments with such a file. */
+  const limitedTargets = new Set<string>();
+  const leaveForNextSync = (target: UploadTarget, host: string, url: string) => {
+    limitedHosts.set(host, (limitedHosts.get(host) ?? new Set()).add(`${targetKey(target)} ${url}`));
+    limitedTargets.add(targetKey(target));
+    tryAgain(target);
+    console.debug(`[Uploads] Left ${url} for the next sync: ${host} is limiting requests`);
   };
   /** Uploads already found impossible this run, so a second link to one costs nothing. */
   const skipped = new Map<string, SkipReason>();
@@ -782,6 +840,9 @@ export async function createUploadCopier({
     sizeLimit = maxBytes;
     const from = upload.from ?? "GitHub";
     const authorization = uploadSource.authorization(upload);
+    // A GitLab upload has two addresses to try, on one host.
+    const urls = upload.downloadUrls?.length ? upload.downloadUrls : [upload.url];
+    const { host } = new URL(urls[0]);
 
     let tempDir: string | undefined;
     let body: MultipartFileBody | undefined;
@@ -789,64 +850,82 @@ export async function createUploadCopier({
       tempDir = await createReleaseAssetDir("upload-");
       const filePath = path.join(tempDir, "upload");
       let name = upload.key;
-      const download = await downloadWithLimits(
-        async (signal) => {
-          // A GitLab upload has two addresses to try; the first that is
-          // not a 404 answers.
-          const urls = upload.downloadUrls?.length ? upload.downloadUrls : [upload.url];
-          let response!: Response;
-          for (const [index, url] of urls.entries()) {
-            response = await guardedFetch(
-              url,
-              {
-                headers: { Accept: "*/*", ...(authorization ? { Authorization: authorization } : {}) },
-                signal,
-              },
-              { fetchImpl: doFetch }
-            );
-            if (response.status !== 404 || index === urls.length - 1) break;
-            await response.body?.cancel().catch(() => {});
+      const start = async (signal: AbortSignal) => {
+        // The first address that is not a 404 answers.
+        let response!: Response;
+        for (const [index, url] of urls.entries()) {
+          response = await guardedFetch(
+            url,
+            {
+              headers: { Accept: "*/*", ...(authorization ? { Authorization: authorization } : {}) },
+              signal,
+            },
+            { fetchImpl: doFetch }
+          );
+          if (response.status !== 404 || index === urls.length - 1) break;
+          await response.body?.cancel().catch(() => {});
+        }
+        if (response.status === 429) refusal = response.headers;
+        if (!response.ok) return response;
+        const contentType = response.headers.get("content-type") ?? "";
+        if (!upload.hasExtension) {
+          let finalPath = "";
+          try {
+            finalPath = new URL(response.url || upload.url).pathname;
+          } catch {
+            // No usable URL: the type decides.
           }
-          if (!response.ok) return response;
-          const contentType = response.headers.get("content-type") ?? "";
-          if (!upload.hasExtension) {
-            let finalPath = "";
-            try {
-              finalPath = new URL(response.url || upload.url).pathname;
-            } catch {
-              // No usable URL: the type decides.
-            }
-            const extension =
-              finalPath.match(EXTENSION)?.[0].toLowerCase() ??
-              EXTENSION_BY_TYPE[contentType.split(";")[0].trim().toLowerCase()] ??
-              dispositionExtension(response.headers.get("content-disposition"));
-            if (!extension) {
-              throw new UploadSkipped(
-                "notAllowed",
-                `${from} did not say what kind of file it is (${contentType || "no type given"}), so it would have no file extension on ${destinationName}`
-              );
-            }
-            name = `${upload.key}${extension}`;
-          }
-          const extension = name.match(EXTENSION)?.[0] ?? "";
-          if (!attachmentTypeAllowed(destination.allowedTypes, extension, contentType)) {
+          const extension =
+            finalPath.match(EXTENSION)?.[0].toLowerCase() ??
+            EXTENSION_BY_TYPE[contentType.split(";")[0].trim().toLowerCase()] ??
+            dispositionExtension(response.headers.get("content-disposition"));
+          if (!extension) {
             throw new UploadSkipped(
               "notAllowed",
-              `${destinationName} does not accept ${extension || "these"} files (ALLOWED_TYPES under [attachment] in its app.ini)`
+              `${from} did not say what kind of file it is (${contentType || "no type given"}), so it would have no file extension on ${destinationName}`
             );
           }
-          return response;
-        },
-        { ...DOWNLOAD_LIMITS, maxBytes },
-        filePath
-      );
+          name = `${upload.key}${extension}`;
+        }
+        const extension = name.match(EXTENSION)?.[0] ?? "";
+        if (!attachmentTypeAllowed(destination.allowedTypes, extension, contentType)) {
+          throw new UploadSkipped(
+            "notAllowed",
+            `${destinationName} does not accept ${extension || "these"} files (ALLOWED_TYPES under [attachment] in its app.ini)`
+          );
+        }
+        return response;
+      };
+      // A limit on requests is waited out between tries, outside the
+      // download's own time limits, along with everything else that asks
+      // this host (#830).
+      let refusal: Headers | undefined;
+      let download!: Awaited<ReturnType<typeof downloadWithLimits>>;
+      for (let waits = 0; ; waits += 1) {
+        await rateLimitPauseOver(host);
+        if (limitedHosts.has(host)) {
+          leaveForNextSync(target, host, upload.url);
+          return null;
+        }
+        refusal = undefined;
+        download = await downloadWithLimits(start, { ...DOWNLOAD_LIMITS, maxBytes }, filePath);
+        if (!refusal) break;
+        const wait = waitAfterRefusal(host, refusal, waits);
+        if ("gaveUp" in wait) {
+          console.debug(`[Uploads] Not asking ${host} for more files in this run: ${wait.gaveUp}`);
+          leaveForNextSync(target, host, upload.url);
+          return null;
+        }
+        await wait.done;
+      }
       if (!download.ok) {
         const unavailable = unavailableAt(download.status, from);
         if (unavailable) {
           skip(upload, unavailable.reason, unavailable.words);
         } else {
           const why = downloadFailure(download.status, from);
-          failed(target, why, `Could not download ${upload.url}: ${why}`);
+          const code = download.status >= 500 ? "source-5xx" : `source-${download.status}`;
+          failed(target, code, why, `Could not download ${upload.url}: ${why}`, upload.url);
         }
         return null;
       }
@@ -870,8 +949,10 @@ export async function createUploadCopier({
         } else {
           failed(
             target,
+            response.status >= 500 ? "destination-5xx" : `destination-${response.status}`,
             `${destinationName} did not take the file (${response.status})`,
-            `${destinationName} did not take ${name} for ${describeTarget(target)} (${why})`
+            `${destinationName} did not take ${name} for ${describeTarget(target)} (${why})`,
+            upload.url
           );
         }
         return null;
@@ -895,7 +976,8 @@ export async function createUploadCopier({
           error instanceof DownloadLimitError
             ? `the download from ${from} stalled or took too long`
             : `of an error (${message})`;
-        failed(target, why, `Could not copy ${upload.url}: ${message}`);
+        const code = error instanceof DownloadLimitError ? "stalled" : "error";
+        failed(target, code, why, `Could not copy ${upload.url}: ${message}`, upload.url);
       }
       return null;
     } finally {
@@ -919,6 +1001,7 @@ export async function createUploadCopier({
       if (!assets) {
         failed(
           target,
+          "list",
           `${destinationName} did not list the attachments already there`,
           `Could not list the attachments of ${describeTarget(target)} on ${destinationName}`
         );
@@ -950,18 +1033,28 @@ export async function createUploadCopier({
     const seen = { issues: new Set<number>(), comments: new Set<number>() };
     let edited = 0;
 
-    /** The one line per sync: a warning when something failed, else info, else debug. */
+    /** The failures of this run that the last try of the same item did not have. */
+    const newFailures = () =>
+      [...failedItems].flatMap(([key, items]) => {
+        const known = new Set(pending?.waits?.[key]?.failures);
+        return [...items].filter(([fingerprint]) => !known.has(fingerprint)).map(([, failure]) => failure);
+      });
+
+    /** The one line per sync: a warning when something failed that did not before, else info, else debug. */
     const summarize = (pointed = 0, incomplete = false) => {
+      const fresh = newFailures();
       const summary = describeUploadCounts(counts, {
         destination: destinationName,
         source: uploadSource.name,
         edited: pointed,
         failures,
+        newFailures: fresh,
+        limited: new Map([...limitedHosts].map(([host, files]) => [host, files.size])),
         incomplete,
         sizeLimit: sizeLimit === undefined ? undefined : formatSize(sizeLimit),
       });
       if (!summary) console.debug("[Uploads] Nothing new to copy");
-      else if (counts.failed > 0 || incomplete) console.warn(`[Uploads] ${summary}`);
+      else if (fresh.length > 0 || incomplete) console.warn(`[Uploads] ${summary}`);
       else console.log(`[Uploads] ${summary}`);
     };
 
@@ -1000,6 +1093,7 @@ export async function createUploadCopier({
       } catch (error) {
         failed(
           target,
+          "save",
           `${destinationName} did not save the new links`,
           `Could not point ${describeTarget(target)} on ${destinationName} at the copies (${
             error instanceof Error ? error.message : String(error)
@@ -1070,17 +1164,36 @@ export async function createUploadCopier({
     }
 
     const complete = issues.complete && comments.complete;
-    if (complete) state.uploadsCheckedAt = startedAt.toISOString();
+    // More left for the next sync than the lists below hold: the time stays
+    // where it was, so the next sweep finds the rest in the listings (#830).
+    const overflow =
+      limitedTargets.size > 0 && Math.max(retry.issues.size, retry.comments.size) > MAX_UPLOAD_RETRIES;
+    if (complete && !overflow) state.uploadsCheckedAt = startedAt.toISOString();
     // A sweep that listed everything, the first one, counts the attachments
     // over, the copies it just made included (#785).
     if (complete && !since) await setAttachmentTotals(source.id, countAttachments([...issues.items, ...comments.items]));
     if (retry.issues.size > 0 || retry.comments.size > 0) {
-      const issueIds = [...retry.issues].slice(0, MAX_UPLOAD_RETRIES);
-      const commentIds = [...retry.comments].slice(0, MAX_UPLOAD_RETRIES);
+      // Those already on the lists go first: the listings may not bring them back.
+      const oldestFirst = (ids: Set<number>, listed: number[] = []) =>
+        [...new Set([...listed.filter((id) => ids.has(id)), ...ids])].slice(0, MAX_UPLOAD_RETRIES);
+      const issueIds = oldestFirst(retry.issues, pending?.issues);
+      const commentIds = oldestFirst(retry.comments, pending?.comments);
       const nextWaits: RetryWaits = {};
       for (const key of [...issueIds.map((n) => `i${n}`), ...commentIds.map((id) => `c${id}`)]) {
-        if (waiting.has(key) && waits[key]) nextWaits[key] = waits[key];
-        else nextWaits[key] = noteRetryFailure(waits, key, startedAt);
+        const before = waits[key];
+        const found = [...(failedItems.get(key)?.keys() ?? [])];
+        if (waiting.has(key) && before) {
+          nextWaits[key] = before;
+        } else if (limitedTargets.has(key) && found.length === 0) {
+          // Not tried, so due again next sync, still knowing what failed before.
+          if (before) nextWaits[key] = before;
+        } else {
+          // An item that was not read, or only in part, keeps what it knew.
+          const partly = found.length === 0 || limitedTargets.has(key);
+          nextWaits[key] = noteRetryFailure(waits, key, startedAt, [
+            ...new Set([...found, ...(partly ? (before?.failures ?? []) : [])]),
+          ]);
+        }
       }
       const kept = capRetryWaits(nextWaits);
       state.uploadsRetry = { issues: issueIds, comments: commentIds, ...(kept ? { waits: kept } : {}) };

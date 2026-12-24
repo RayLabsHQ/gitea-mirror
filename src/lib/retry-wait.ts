@@ -14,6 +14,8 @@
 export interface RetryWait {
   attempts: number;
   failedAt: string;
+  /** What failed, as short fingerprints, so the same failure is not reported as new again (#852). */
+  failures?: string[];
 }
 
 /** Waits by item: a GitHub number, or a prefixed id where kinds share a map. */
@@ -28,6 +30,9 @@ const RETRY_WAIT_SLACK_MS = 10 * 60 * 1000;
 
 /** How many waits one map keeps; the oldest failures are dropped first. */
 const MAX_RETRY_WAITS = 1000;
+
+/** How many failures one item remembers. */
+const MAX_FAILURES_PER_ITEM = 100;
 
 /** The wait after `attempts` failures in a row. */
 export function retryWaitMs(attempts: number): number {
@@ -54,9 +59,10 @@ export function isRetryDue(wait: RetryWait | undefined, now: Date, changedAt?: s
 }
 
 /** Record one more failure in a row for `key`. */
-export function noteRetryFailure(waits: RetryWaits, key: string | number, now: Date): RetryWait {
+export function noteRetryFailure(waits: RetryWaits, key: string | number, now: Date, failures?: string[]): RetryWait {
   const id = String(key);
-  const wait = { attempts: (waits[id]?.attempts ?? 0) + 1, failedAt: now.toISOString() };
+  const wait: RetryWait = { attempts: (waits[id]?.attempts ?? 0) + 1, failedAt: now.toISOString() };
+  if (failures?.length) wait.failures = failures.slice(0, MAX_FAILURES_PER_ITEM);
   waits[id] = wait;
   return wait;
 }
@@ -74,10 +80,11 @@ export function parseRetryWaits(raw: unknown): RetryWaits | undefined {
   const entries: Array<[string, RetryWait]> = [];
   for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
     if (!value || typeof value !== "object") continue;
-    const { attempts, failedAt } = value as { attempts?: unknown; failedAt?: unknown };
+    const { attempts, failedAt, failures } = value as { attempts?: unknown; failedAt?: unknown; failures?: unknown };
     if (typeof attempts !== "number" || !Number.isInteger(attempts) || attempts < 1) continue;
     if (typeof failedAt !== "string" || !Number.isFinite(Date.parse(failedAt))) continue;
-    entries.push([key, { attempts, failedAt }]);
+    const known = Array.isArray(failures) ? failures.filter((f): f is string => typeof f === "string") : [];
+    entries.push([key, { attempts, failedAt, ...(known.length > 0 ? { failures: known } : {}) }]);
   }
   return entries.length > 0 ? capRetryWaits(Object.fromEntries(entries)) : undefined;
 }
