@@ -156,7 +156,7 @@ const zhCN: SiteText = {
     scope:
       '它适用于 GitHub 源平台和 Gitea Mirror 自己运行的同步。Gitea 和 Forgejo 还会按各自的定时计划拉取每个镜像，如果它们先拉到了改写后的历史，就不会被发现。有一项设置可以[关闭这个定时计划](/docs/force-push-protection/#turning-off-giteas-own-schedule)。',
     unchecked: '如果因为速率限制或网络错误而无法完成检查，同步会照常进行。[检测原理](/docs/force-push-protection/)',
-    alt: '应用中的“强制推送与破坏性更新保护”卡片，针对 GitHub 上的强制推送有四个选项：“关闭”“始终备份”“智能”和“阻止并审批”。当前选中“智能”。',
+    alt: '应用中的“强制推送保护”卡片，针对 GitHub 上的强制推送有四个选项：“关闭”“始终备份”“智能”和“阻止并审批”。当前选中“智能”。',
     caption: '应用中的这项设置，位于“配置”的“自动化”标签页。',
     restore: {
       title: '找回旧的历史',

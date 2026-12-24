@@ -10,7 +10,7 @@ A GitHub repository can be force-pushed at any time, rewriting history, dropping
 
 > **Warning:** Protection only covers the syncs Gitea Mirror runs. Gitea and Forgejo also pull each mirror on their own schedule, set to your mirror interval (8h by default). If Gitea pulls a rewrite before Gitea Mirror checks the repository, both sides already match, so nothing is detected and no snapshot is taken. With automatic syncing on, you can [turn that schedule off](#turning-off-giteas-own-schedule).
 
-Configure it under **Configuration > Automation > Destructive Update Protection**.
+Configure it under **Configuration > Automation > Force-Push Protection**.
 
 ## How detection works
 
@@ -91,7 +91,7 @@ Newer snapshots also have a small `<timestamp>.bundle.json` file next to them, r
 
 A mirror on Gitea or Forgejo is read-only, so a snapshot never goes back into it. Restoring creates a new repository next to the mirror, with the snapshot's branches and tags.
 
-Open a repository's snapshots from its menu on the Repositories page (**Snapshots**), or every snapshot with **Browse snapshots** at the bottom of the Destructive Update Protection card, on the Automation tab of the Configuration page. That second list also has the snapshots of repositories no longer in Gitea Mirror. Each snapshot shows when it was taken, its size, how many branches and tags it holds, and why it was taken.
+Open a repository's snapshots from its menu on the Repositories page (**Snapshots**), or every snapshot with **Browse snapshots** at the bottom of the Force-Push Protection card, on the Automation tab of the Configuration page. That second list also has the snapshots of repositories no longer in Gitea Mirror. Each snapshot shows when it was taken, its size, how many branches and tags it holds, and why it was taken.
 
 <img src="/assets/snapshots.png" alt="The Snapshots dialog for one repository, with the date, size, branches and tags of each snapshot and a Restore button" class="dark:hidden" />
 <img src="/assets/snapshots_dark.png" alt="The Snapshots dialog for one repository, with the date, size, branches and tags of each snapshot and a Restore button" class="hidden dark:block" />

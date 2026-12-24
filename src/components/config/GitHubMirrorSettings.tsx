@@ -39,13 +39,12 @@ import {
   ChevronDown,
   Building,
   HardDrive,
-  FileCode2,
   Plus,
   Users,
   UserX,
   X,
 } from "lucide-react";
-import type { GitHubConfig, MirrorOptions, AdvancedOptions, DuplicateNameStrategy, DestinationProvider } from "@/types/config";
+import type { GitHubConfig, MirrorOptions, AdvancedOptions, DestinationProvider } from "@/types/config";
 import { DESTINATION_PROVIDER_LABELS, isPushDestinationKind } from "@/lib/destination-kinds";
 import {
   Select,
@@ -1050,41 +1049,6 @@ export function GitHubMirrorSettings({
                 }
               />
             </div>
-          )}
-
-          <SwitchRow
-            icon={FileCode2}
-            label={t("selection.addOwnerLabel")}
-            description={t("selection.addOwnerDescription")}
-            disabled={isPushTarget}
-            checked={githubConfig.addOwnerToMirrorName ?? false}
-            onCheckedChange={(checked) => handleGitHubChange('addOwnerToMirrorName', checked)}
-          />
-
-          {(githubConfig.mirrorStarred || githubConfig.addOwnerToMirrorName) && (
-            <OptionRow
-              icon={FileCode2}
-              label={t("selection.collisionLabel")}
-              description={t("selection.collisionDescription")}
-              right={
-                <Select
-                  value={githubConfig.starredDuplicateStrategy || "suffix"}
-                  onValueChange={(value) => handleGitHubChange('starredDuplicateStrategy', value as DuplicateNameStrategy)}
-                >
-                  <SelectTrigger className="h-8 w-full text-xs @min-[24rem]/row:w-[150px]">
-                    <SelectValue placeholder={t("selection.selectStrategy")} />
-                  </SelectTrigger>
-                  <SelectContent align="end">
-                    <SelectItem value="suffix" className="text-xs">
-                      <span className="font-mono">repo-owner</span>
-                    </SelectItem>
-                    <SelectItem value="prefix" className="text-xs">
-                      <span className="font-mono">owner-repo</span>
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
-              }
-            />
           )}
         </CardSection>
 

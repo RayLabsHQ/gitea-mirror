@@ -226,8 +226,8 @@ export function AutomationSettings({
   // The next maintenance run is worked out by the server when the settings
   // are saved (#548), and the page shows it from the saved config.
 
-  // Run now on both cleanup cards (#547). Database maintenance reports in its
-  // Run now row, repository cleanup in its footer line; the divider above each
+  // Run now on both cleanup cards (#547). Log cleanup reports in its
+  // Clean up now row, repository cleanup in its footer line; the divider above each
   // shows progress while a run is going.
   const maintenanceRun = useDatabaseMaintenanceRun(onCleanupRunRecorded);
   const repositoryRun = useRepositoryCleanupRun();
@@ -243,304 +243,189 @@ export function AutomationSettings({
 
   return (
     <div className="flex flex-col gap-6">
-      {/* The two schedules side by side at the same height, then the two
-          full width cards that decide what happens when the source changes:
-          history rewritten, or the repository gone. A card that is switched
-          off shrinks to its header and footer, so the pair only shares a row
-          when both are on or both are off; otherwise the off card would be
-          stretched into an empty box. */}
-      <div
-        className={cn(
-          "grid grid-cols-1 items-stretch gap-6",
-          scheduleConfig.enabled === cleanupConfig.enabled && "lg:grid-cols-2"
-        )}
-      >
-        {/* Automatic Syncing */}
-        <SettingsCard
-          icon={RefreshCw}
-          title={t("automaticSyncing")}
-          enabled={scheduleConfig.enabled}
-          onEnabledChange={(checked) =>
-            onScheduleChange({
-              ...scheduleConfig,
-              enabled: checked,
-              timezone: checked ? browserTimezone : scheduleConfig.timezone,
-              startTime: scheduleConfig.startTime || "22:00",
-              clockFrequencyHours: scheduleConfig.clockFrequencyHours || 24,
-              scheduleMode: "clock",
-            })
-          }
-          headerAction={
-            <>
-              <PushSyncPill enabled={pushSyncEnabled} />
-            </>
-          }
-          footer={
-            <RunTimesFooter>
+      {/* When a sync runs, what happens when the source changed: its history
+          rewritten, or the repository gone. Housekeeping comes last. */}
+      {/* Automatic Syncing */}
+      <SettingsCard
+        icon={RefreshCw}
+        title={t("automaticSyncing")}
+        enabled={scheduleConfig.enabled}
+        onEnabledChange={(checked) =>
+          onScheduleChange({
+            ...scheduleConfig,
+            enabled: checked,
+            timezone: checked ? browserTimezone : scheduleConfig.timezone,
+            startTime: scheduleConfig.startTime || "22:00",
+            clockFrequencyHours: scheduleConfig.clockFrequencyHours || 24,
+            scheduleMode: "clock",
+          })
+        }
+        headerAction={
+          <>
+            <PushSyncPill enabled={pushSyncEnabled} />
+          </>
+        }
+        footer={
+          <RunTimesFooter>
+            <StatusFooterItem
+              icon={History}
+              label={t("lastSync")}
+              value={
+                scheduleConfig.lastRun
+                  ? formatDate(scheduleConfig.lastRun)
+                  : tCommon("never")
+              }
+            />
+            {scheduleConfig.enabled ? (
               <StatusFooterItem
-                icon={History}
-                label={t("lastSync")}
+                icon={Calendar}
+                label={t("nextSync")}
                 value={
-                  scheduleConfig.lastRun
-                    ? formatDate(scheduleConfig.lastRun)
-                    : tCommon("never")
+                  scheduleConfig.nextRun
+                    ? formatDate(scheduleConfig.nextRun)
+                    : nextScheduledRun
+                      ? formatDate(nextScheduledRun)
+                      : t("calculating")
                 }
+                valueClassName="text-foreground"
               />
-              {scheduleConfig.enabled ? (
-                <StatusFooterItem
-                  icon={Calendar}
-                  label={t("nextSync")}
-                  value={
-                    scheduleConfig.nextRun
-                      ? formatDate(scheduleConfig.nextRun)
-                      : nextScheduledRun
-                        ? formatDate(nextScheduledRun)
-                        : t("calculating")
-                  }
-                  valueClassName="text-foreground"
-                />
-              ) : (
-                <span className="text-xs text-muted-foreground/70">
-                  {t("syncingOffHint")}
-                </span>
-              )}
-            </RunTimesFooter>
-          }
-        >
-          {scheduleConfig.enabled && (
-            <>
-              <CardSection>
-                <SectionTitle
-                  action={
-                    timezoneDiffers ? (
-                      <button
-                        type="button"
-                        onClick={switchToBrowserTimezone}
-                        title={t("switchTimezone", { timezone: browserTimezone })}
-                        className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-[11px] text-muted-foreground hover:bg-muted/70 hover:text-foreground"
-                      >
-                        <Globe className="h-3 w-3" />
-                        {effectiveTimezone}
-                        <span className="text-muted-foreground/60">· {t("useTimezone", { timezone: browserTimezone })}</span>
-                      </button>
-                    ) : (
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-[11px] text-muted-foreground">
-                        <Globe className="h-3 w-3" />
-                        {effectiveTimezone}
-                      </span>
-                    )
-                  }
-                >
-                  {t("schedule")}
-                </SectionTitle>
-
-                {isIntervalSchedule && (
-                  <p className="flex items-start gap-2 rounded-md border border-dashed border-border px-3 py-2 text-xs text-muted-foreground">
-                    <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                    <span>
-                      {t("intervalSyncing", { unit: interval.unit, count: interval.count })}
-                      {" "}{t("intervalSource")}
-                      {" "}{t("intervalSwitch")}
-                    </span>
-                  </p>
-                )}
-
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="space-y-1.5">
-                    <Label
-                      htmlFor="clock-frequency"
-                      className="text-xs font-medium text-muted-foreground"
+            ) : (
+              <span className="text-xs text-muted-foreground/70">
+                {t("syncingOffHint")}
+              </span>
+            )}
+          </RunTimesFooter>
+        }
+      >
+        {scheduleConfig.enabled && (
+          <>
+            <CardSection>
+              <SectionTitle
+                action={
+                  timezoneDiffers ? (
+                    <button
+                      type="button"
+                      onClick={switchToBrowserTimezone}
+                      title={t("switchTimezone", { timezone: browserTimezone })}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-[11px] text-muted-foreground hover:bg-muted/70 hover:text-foreground"
                     >
-                      {t("frequency")}
-                    </Label>
-                    <Select
-                      value={isIntervalSchedule ? "" : String(scheduleConfig.clockFrequencyHours || 24)}
-                      onValueChange={(value) =>
+                      <Globe className="h-3 w-3" />
+                      {effectiveTimezone}
+                      <span className="text-muted-foreground/60">· {t("useTimezone", { timezone: browserTimezone })}</span>
+                    </button>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 text-[11px] text-muted-foreground">
+                      <Globe className="h-3 w-3" />
+                      {effectiveTimezone}
+                    </span>
+                  )
+                }
+              >
+                {t("schedule")}
+              </SectionTitle>
+
+              {isIntervalSchedule && (
+                <p className="flex items-start gap-2 rounded-md border border-dashed border-border px-3 py-2 text-xs text-muted-foreground">
+                  <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    {t("intervalSyncing", { unit: interval.unit, count: interval.count })}
+                    {" "}{t("intervalSource")}
+                    {" "}{t("intervalSwitch")}
+                  </span>
+                </p>
+              )}
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1.5">
+                  <Label
+                    htmlFor="clock-frequency"
+                    className="text-xs font-medium text-muted-foreground"
+                  >
+                    {t("frequency")}
+                  </Label>
+                  <Select
+                    value={isIntervalSchedule ? "" : String(scheduleConfig.clockFrequencyHours || 24)}
+                    onValueChange={(value) =>
+                      onScheduleChange({
+                        ...scheduleConfig,
+                        scheduleMode: "clock",
+                        clockFrequencyHours: parseInt(value, 10),
+                        startTime: scheduleConfig.startTime || "22:00",
+                        timezone: effectiveTimezone,
+                      })
+                    }
+                  >
+                    <SelectTrigger id="clock-frequency" className="w-full">
+                      <SelectValue placeholder={t("chooseFrequency")} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {clockFrequencies.map((hours) => (
+                        <SelectItem
+                          key={hours}
+                          value={hours.toString()}
+                        >
+                          {hours === 24 ? t("daily") : t("everyHours", { hours })}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label
+                    htmlFor="clock-start-time"
+                    className="text-xs font-medium text-muted-foreground"
+                  >
+                    {t("startTime")}
+                  </Label>
+                  <div className="relative">
+                    <div className="text-muted-foreground pointer-events-none absolute inset-y-0 left-0 flex items-center justify-center pl-3">
+                      <Clock className="size-4" />
+                    </div>
+                    <Input
+                      id="clock-start-time"
+                      type="time"
+                      value={isIntervalSchedule ? "" : scheduleConfig.startTime || "22:00"}
+                      onChange={(event) =>
                         onScheduleChange({
                           ...scheduleConfig,
                           scheduleMode: "clock",
-                          clockFrequencyHours: parseInt(value, 10),
-                          startTime: scheduleConfig.startTime || "22:00",
+                          startTime: event.target.value,
+                          clockFrequencyHours:
+                            scheduleConfig.clockFrequencyHours || 24,
                           timezone: effectiveTimezone,
                         })
                       }
-                    >
-                      <SelectTrigger id="clock-frequency" className="w-full">
-                        <SelectValue placeholder={t("chooseFrequency")} />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {clockFrequencies.map((hours) => (
-                          <SelectItem
-                            key={hours}
-                            value={hours.toString()}
-                          >
-                            {hours === 24 ? t("daily") : t("everyHours", { hours })}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <Label
-                      htmlFor="clock-start-time"
-                      className="text-xs font-medium text-muted-foreground"
-                    >
-                      {t("startTime")}
-                    </Label>
-                    <div className="relative">
-                      <div className="text-muted-foreground pointer-events-none absolute inset-y-0 left-0 flex items-center justify-center pl-3">
-                        <Clock className="size-4" />
-                      </div>
-                      <Input
-                        id="clock-start-time"
-                        type="time"
-                        value={isIntervalSchedule ? "" : scheduleConfig.startTime || "22:00"}
-                        onChange={(event) =>
-                          onScheduleChange({
-                            ...scheduleConfig,
-                            scheduleMode: "clock",
-                            startTime: event.target.value,
-                            clockFrequencyHours:
-                              scheduleConfig.clockFrequencyHours || 24,
-                            timezone: effectiveTimezone,
-                          })
-                        }
-                        className="appearance-none pl-9 dark:bg-input/30 [&::-webkit-calendar-picker-indicator]:hidden [&::-webkit-calendar-picker-indicator]:appearance-none"
-                      />
-                    </div>
+                      className="appearance-none pl-9 dark:bg-input/30 [&::-webkit-calendar-picker-indicator]:hidden [&::-webkit-calendar-picker-indicator]:appearance-none"
+                    />
                   </div>
                 </div>
-              </CardSection>
-              <CardDivider />
-              <CardSection>
-                <SwitchRow
-                  label={t("autoImport")}
-                  description={t("autoImportDescription")}
-                  info={t("autoImportInfo")}
-                  checked={scheduleConfig.autoImport !== false}
-                  onCheckedChange={(checked) =>
-                    onScheduleChange({ ...scheduleConfig, autoImport: checked })
-                  }
-                />
-                <SwitchRow
-                  label={t("autoMirror")}
-                  description={t("autoMirrorDescription")}
-                  info={t("autoMirrorInfo")}
-                  checked={scheduleConfig.autoMirror ?? false}
-                  onCheckedChange={(checked) =>
-                    onScheduleChange({ ...scheduleConfig, autoMirror: checked })
-                  }
-                />
-              </CardSection>
-            </>
-          )}
-        </SettingsCard>
-
-        {/* Database Maintenance */}
-        <SettingsCard
-          icon={Database}
-          title={t("databaseMaintenance")}
-          enabled={cleanupConfig.enabled}
-          onEnabledChange={(checked) =>
-            onCleanupChange({ ...cleanupConfig, enabled: checked })
-          }
-          className="md:h-full"
-          footer={
-            <RunTimesFooter>
-              <StatusFooterItem
-                icon={History}
-                label={t("lastRun")}
-                value={
-                  cleanupConfig.lastRun
-                    ? formatDate(cleanupConfig.lastRun)
-                    : tCommon("never")
+              </div>
+            </CardSection>
+            <CardDivider />
+            <CardSection>
+              <SwitchRow
+                label={t("autoImport")}
+                description={t("autoImportDescription")}
+                info={t("autoImportInfo")}
+                checked={scheduleConfig.autoImport !== false}
+                onCheckedChange={(checked) =>
+                  onScheduleChange({ ...scheduleConfig, autoImport: checked })
                 }
               />
-              {cleanupConfig.enabled && cleanupConfig.nextRun ? (
-                <StatusFooterItem
-                  icon={Calendar}
-                  label={t("nextRun")}
-                  value={formatDate(cleanupConfig.nextRun)}
-                  valueClassName="text-foreground"
-                />
-              ) : (
-                <span className="text-xs text-muted-foreground/70">
-                  {cleanupConfig.enabled
-                    ? t("maintenanceOnHint")
-                    : t("maintenanceOffHint")}
-                </span>
-              )}
-            </RunTimesFooter>
-          }
-        >
-          {cleanupConfig.enabled && (
-            <>
-              <CardSection>
-                <SectionTitle>{t("dataRetention")}</SectionTitle>
-                {/* The period and how often it is applied, then what it does,
-                    after a line where both fit next to each other. */}
-                <div className="@container">
-                  <div className="flex flex-col gap-3 @min-[24rem]:flex-row @min-[24rem]:gap-5">
-                    <div className="w-44 shrink-0 space-y-2">
-                      <Select
-                        value={cleanupConfig.retentionDays.toString()}
-                        onValueChange={(value) =>
-                          onCleanupChange({
-                            ...cleanupConfig,
-                            retentionDays: parseInt(value, 10),
-                          })
-                        }
-                      >
-                        <SelectTrigger id="retention-period" className="w-full">
-                          <SelectValue />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {retentionPeriods.map((option) => (
-                            <SelectItem
-                              key={option.value}
-                              value={option.value.toString()}
-                            >
-                              {t("retentionPeriod", { unit: option.unit, count: option.count })}
-                            </SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      <p className="text-xs text-muted-foreground">
-                        {t("cleanupRuns", { unit: cleanupRuns.unit, count: cleanupRuns.count })}
-                      </p>
-                    </div>
-                    <div className="flex min-w-0 flex-1 items-center @min-[24rem]:border-l @min-[24rem]:pl-5">
-                      <p className="text-[13px] leading-relaxed text-muted-foreground">
-                        {t("retentionHelp")}
-                      </p>
-                    </div>
-                  </div>
-                </div>
-              </CardSection>
-              {/* Sits at the bottom of the card, above the footer, like the rows on
-                  the syncing card next to it. */}
-              <div className="mt-auto">
-                <CardDivider busy={maintenanceRun.state.kind === "running"} />
-                <CardSection>
-                  <DatabaseMaintenanceRunRow
-                    state={maintenanceRun.state}
-                    retentionAge={retentionAge}
-                    onRun={() => maintenanceRun.run(retentionAge)}
-                  />
-                  <ClearHistoryRow />
-                </CardSection>
-              </div>
-            </>
-          )}
-          {/* Clearing by hand does not need the automatic cleanup. */}
-          {!cleanupConfig.enabled && (
-            <CardSection>
-              <ClearHistoryRow />
+              <SwitchRow
+                label={t("autoMirror")}
+                description={t("autoMirrorDescription")}
+                info={t("autoMirrorInfo")}
+                checked={scheduleConfig.autoMirror ?? false}
+                onCheckedChange={(checked) =>
+                  onScheduleChange({ ...scheduleConfig, autoMirror: checked })
+                }
+              />
             </CardSection>
-          )}
-        </SettingsCard>
-      </div>
+          </>
+        )}
+      </SettingsCard>
 
       {protectionCard}
 
@@ -660,6 +545,105 @@ export function AutomationSettings({
               />
             </CardSection>
           </>
+        )}
+      </SettingsCard>
+
+      {/* Log Cleanup */}
+      <SettingsCard
+        icon={Database}
+        title={t("databaseMaintenance")}
+        enabled={cleanupConfig.enabled}
+        onEnabledChange={(checked) =>
+          onCleanupChange({ ...cleanupConfig, enabled: checked })
+        }
+        footer={
+          <RunTimesFooter>
+            <StatusFooterItem
+              icon={History}
+              label={t("lastRun")}
+              value={
+                cleanupConfig.lastRun
+                  ? formatDate(cleanupConfig.lastRun)
+                  : tCommon("never")
+              }
+            />
+            {cleanupConfig.enabled && cleanupConfig.nextRun ? (
+              <StatusFooterItem
+                icon={Calendar}
+                label={t("nextRun")}
+                value={formatDate(cleanupConfig.nextRun)}
+                valueClassName="text-foreground"
+              />
+            ) : (
+              <span className="text-xs text-muted-foreground/70">
+                {cleanupConfig.enabled
+                  ? t("maintenanceOnHint")
+                  : t("maintenanceOffHint")}
+              </span>
+            )}
+          </RunTimesFooter>
+        }
+      >
+        {cleanupConfig.enabled && (
+          <>
+            <CardSection>
+              <SectionTitle>{t("dataRetention")}</SectionTitle>
+              {/* The period and how often it is applied, then what it does,
+                  after a line where both fit next to each other. */}
+              <div className="@container">
+                <div className="flex flex-col gap-3 @min-[24rem]:flex-row @min-[24rem]:gap-5">
+                  <div className="w-44 shrink-0 space-y-2">
+                    <Select
+                      value={cleanupConfig.retentionDays.toString()}
+                      onValueChange={(value) =>
+                        onCleanupChange({
+                          ...cleanupConfig,
+                          retentionDays: parseInt(value, 10),
+                        })
+                      }
+                    >
+                      <SelectTrigger id="retention-period" className="w-full">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {retentionPeriods.map((option) => (
+                          <SelectItem
+                            key={option.value}
+                            value={option.value.toString()}
+                          >
+                            {t("retentionPeriod", { unit: option.unit, count: option.count })}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <p className="text-xs text-muted-foreground">
+                      {t("cleanupRuns", { unit: cleanupRuns.unit, count: cleanupRuns.count })}
+                    </p>
+                  </div>
+                  <div className="flex min-w-0 flex-1 items-center @min-[24rem]:border-l @min-[24rem]:pl-5">
+                    <p className="text-[13px] leading-relaxed text-muted-foreground">
+                      {t("retentionHelp")}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </CardSection>
+            <CardDivider busy={maintenanceRun.state.kind === "running"} />
+            <CardSection>
+              <DatabaseMaintenanceRunRow
+                state={maintenanceRun.state}
+                retentionAge={retentionAge}
+                onRun={() => maintenanceRun.run(retentionAge)}
+              />
+              <ClearHistoryRow />
+            </CardSection>
+          </>
+        )}
+        {/* Clearing by hand does not need the automatic cleanup. */}
+        {!cleanupConfig.enabled && (
+          <CardSection>
+            <ClearHistoryRow />
+          </CardSection>
         )}
       </SettingsCard>
     </div>

@@ -159,7 +159,7 @@ export function withEveryStar<T extends { githubConfig?: unknown }>(config: T): 
 /**
  * Identify orphaned repositories for a user
  * These are repositories that exist in our database (and likely in Gitea)
- * but are no longer in GitHub based on current criteria
+ * but are no longer on the source based on current criteria
  */
 /**
  * Split a stored full name into the owner path and repository name the
@@ -626,8 +626,8 @@ async function handleOrphanedRepository(
       const dbUpdate: Record<string, any> = {
         status: 'archived',
         errorMessage: plan.gitea === 'archive'
-          ? 'Repository archived - no longer in GitHub'
-          : 'Repository archived in gitea-mirror - no longer in GitHub (Gitea copy untouched)',
+          ? 'Repository archived - no longer on the source'
+          : 'Repository archived in gitea-mirror - no longer on the source (Gitea copy untouched)',
         updatedAt: new Date(),
       };
 
@@ -661,7 +661,7 @@ async function handleOrphanedRepository(
           destinationNote = leftAloneNote(target);
           if (target.kind === 'not-ours') leftAloneLine = leftAloneListLine(target);
           console.log(`[Repository Cleanup] ${repoFullName}: ${destinationNote}`);
-          dbUpdate.errorMessage = `Repository archived in gitea-mirror - no longer in GitHub. ${destinationNote}`;
+          dbUpdate.errorMessage = `Repository archived in gitea-mirror - no longer on the source. ${destinationNote}`;
         }
       } else {
         console.log(`[Repository Cleanup] Marking orphaned repository ${repoFullName} archived in gitea-mirror (deleteFromGitea disabled; Gitea copy untouched)`);
@@ -677,9 +677,9 @@ async function handleOrphanedRepository(
           type: 'repository.archived',
           message: plan.gitea === 'archive'
             ? destinationNote
-              ? `Repository ${repoFullName} marked archived in gitea-mirror (no longer in GitHub). ${destinationNote}`
-              : `Repository ${repoFullName} archived (no longer in GitHub)`
-            : `Repository ${repoFullName} marked archived in gitea-mirror (no longer in GitHub; Gitea copy untouched)`,
+              ? `Repository ${repoFullName} marked archived in gitea-mirror (no longer on the source). ${destinationNote}`
+              : `Repository ${repoFullName} archived (no longer on the source)`
+            : `Repository ${repoFullName} marked archived in gitea-mirror (no longer on the source; Gitea copy untouched)`,
           metadata: {
             repositoryId: repo.id,
             repositoryName: repo.name,
@@ -727,9 +727,9 @@ async function handleOrphanedRepository(
           type: 'repository.deleted',
           message: plan.gitea === 'delete'
             ? destinationNote
-              ? `Repository ${repoFullName} removed from gitea-mirror (no longer in GitHub). ${destinationNote}`
-              : `Repository ${repoFullName} deleted (no longer in GitHub)`
-            : `Repository ${repoFullName} removed from gitea-mirror (no longer in GitHub; Gitea copy untouched)`,
+              ? `Repository ${repoFullName} removed from gitea-mirror (no longer on the source). ${destinationNote}`
+              : `Repository ${repoFullName} deleted (no longer on the source)`
+            : `Repository ${repoFullName} removed from gitea-mirror (no longer on the source; Gitea copy untouched)`,
           metadata: {
             repositoryId: repo.id,
             repositoryName: repo.name,

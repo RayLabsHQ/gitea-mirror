@@ -37,7 +37,7 @@ If your Gitea instance is reachable at one URL from the Gitea Mirror process and
 
 ### Mirroring
 
-This tab decides what is mirrored and where it goes. On the left, **Repository Selection** picks which repositories are imported, and **Mirror Content** picks what travels with the code. On the right, **Organization Structure** holds the mirror strategy, the destination organization, where starred repositories go and the visibility of new organizations, described under [Mirror strategies](#mirror-strategies) below.
+This tab decides what is mirrored and where it goes. On the left, **Repository Selection** picks which repositories are imported, and **Mirror Content** picks what travels with the code. On the right, **Organization Structure** holds the mirror strategy, the destination organization, where starred repositories go, the visibility of new organizations and the names mirrors get, described under [Mirror strategies](#mirror-strategies) below.
 
 **Private repositories** and **Archived repositories**, in Repository Selection, import private (and internal) repositories and repositories archived on the source along with the rest. Both are on by default. Turned off, imports, organizations and starred repositories leave those repositories out; ones already added stay, keep their mirrors and still sync. Repository cleanup reads every repository either way, so a source you left out is never taken for deleted. In the environment they are `INCLUDE_PRIVATE` and `INCLUDE_ARCHIVED`, and `INCLUDE_PUBLIC=false` leaves public repositories out, to mirror only private ones.
 
@@ -84,7 +84,7 @@ A tag the destination already has costs one request on each sync, and a tag that
 
 ### Automation
 
-This tab controls scheduled mirroring, what a sync does when the source rewrote history, and cleanup. **Automatic Syncing** and **Database Maintenance** sit side by side at the top, then **Destructive Update Protection** (see [Force-push protection](/docs/force-push-protection/)) and **Repository Cleanup** across the full width below them.
+This tab controls scheduled mirroring, what a sync does when the source rewrote history, and cleanup. From top to bottom it has **Automatic Syncing**, **Force-Push Protection** (see [Force-push protection](/docs/force-push-protection/)), **Repository Cleanup** and **Log Cleanup**, which removes old activity.
 
 Scheduled syncing runs on an interval or a cron schedule. When enabled it re-syncs existing mirrors, and optionally discovers newly created GitHub repositories and mirrors them without any manual action. Two switches on the schedule card govern that: **Auto-import new repositories** decides whether new repositories are discovered and added to the database, and **Auto-mirror new repositories** decides whether they are then actually mirrored to Gitea. With auto-import off, syncs only update the repositories you already have, and **Import repositories** on the Sources card brings in new ones when you want them.
 
@@ -163,7 +163,7 @@ Splits the difference. Your personal repositories go into a single named organiz
 
 ### Owner in mirror names
 
-Repositories from many owners can land in one owner: the starred organization, or any repository under single-org, flat-user or mixed. **Add the owner to mirror names** (`ADD_OWNER_TO_MIRROR_NAME`) then always puts the source owner in the name, the way `STARRED_DUPLICATE_STRATEGY` says: `prefix` gives `OctoOrg-widget`, `suffix` gives `widget-OctoOrg`. Your own repositories and repositories placed under their own owner keep their names. A repository mirrored for the first time reuses an existing mirror of the same source under its owner, even under another name that contains the repository's name, and existing mirrors are never renamed. Gitea and Forgejo only; GitHub and GitLab destinations do not use it.
+Repositories from many owners can land in one owner: the starred organization, or any repository under single-org, flat-user or mixed. **Add the owner to mirror names** (`ADD_OWNER_TO_MIRROR_NAME`), under **Mirror names** in the **Organization Structure** card, then always puts the source owner in the name, the way `STARRED_DUPLICATE_STRATEGY` says: `prefix` gives `OctoOrg-widget`, `suffix` gives `widget-OctoOrg`. Your own repositories and repositories placed under their own owner keep their names. A repository mirrored for the first time reuses an existing mirror of the same source under its owner, even under another name that contains the repository's name, and existing mirrors are never renamed. Gitea and Forgejo only; GitHub and GitLab destinations do not use it.
 
 ### Moving existing mirrors after a change
 

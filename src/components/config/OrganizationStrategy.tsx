@@ -312,8 +312,8 @@ export const OrganizationStrategy: React.FC<OrganizationStrategyProps> = ({
   const t = useTranslations("config.strategy");
   return (
     <div className="space-y-4">
-      <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
-        <div className="flex-1">
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div>
           <span className="text-xs font-semibold uppercase tracking-widest text-muted-foreground">
             {t("heading")}
           </span>

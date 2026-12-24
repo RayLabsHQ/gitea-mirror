@@ -157,7 +157,7 @@ const fr: SiteText = {
       'Cela couvre les sources GitHub et les synchronisations lancées par Gitea Mirror. Gitea et Forgejo récupèrent aussi chaque miroir selon leur propre planification, et une réécriture qu’ils récupèrent en premier n’est pas détectée. Un réglage [désactive cette planification](/docs/force-push-protection/#turning-off-giteas-own-schedule).',
     unchecked:
       'Si la vérification ne peut pas aboutir, à cause d’une limite de débit ou d’une erreur réseau, la synchronisation a quand même lieu. [Fonctionnement de la détection](/docs/force-push-protection/)',
-    alt: 'La carte Protection contre les mises à jour destructives de l’application, avec quatre choix pour les force-push sur GitHub : Désactivé, Toujours sauvegarder, Intelligent et Bloquer et approuver. Intelligent est sélectionné.',
+    alt: 'La carte Protection contre les force-push de l’application, avec quatre choix pour les force-push sur GitHub : Désactivé, Toujours sauvegarder, Intelligent et Bloquer et approuver. Intelligent est sélectionné.',
     caption: 'Le réglage dans l’application, sous Configuration, Automatisation.',
     restore: {
       title: 'Retrouver l’ancien historique',

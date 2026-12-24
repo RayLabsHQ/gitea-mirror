@@ -161,7 +161,7 @@ const de: SiteText = {
       'Das gilt für GitHub-Quellen und für die Synchronisierungen, die Gitea Mirror ausführt. Gitea und Forgejo ziehen jeden Mirror außerdem nach ihrem eigenen Zeitplan, und eine Umschreibung, die sie zuerst ziehen, wird nicht erkannt. Eine Einstellung [schaltet diesen Zeitplan ab](/docs/force-push-protection/#turning-off-giteas-own-schedule).',
     unchecked:
       'Kann die Prüfung wegen eines Ratenlimits oder eines Netzwerkfehlers nicht abgeschlossen werden, läuft die Synchronisierung trotzdem. [So funktioniert die Erkennung](/docs/force-push-protection/)',
-    alt: 'Die Karte Schutz vor destruktiven Updates in der App, mit vier Optionen für Force-Pushes auf GitHub: Deaktiviert, Immer sichern, Smart und Blockieren & freigeben. Smart ist ausgewählt.',
+    alt: 'Die Karte Force-Push-Schutz in der App, mit vier Optionen für Force-Pushes auf GitHub: Deaktiviert, Immer sichern, Smart und Blockieren & freigeben. Smart ist ausgewählt.',
     caption: 'Die Einstellung in der App, unter Konfiguration, Automatisierung.',
     restore: {
       title: 'Die alte Historie zurückholen',

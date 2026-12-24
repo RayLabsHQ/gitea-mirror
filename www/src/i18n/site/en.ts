@@ -168,7 +168,7 @@ const en = {
       'It covers GitHub sources and the syncs Gitea Mirror runs. Gitea and Forgejo also pull each mirror on their own schedule, and a rewrite they pull first is not caught. One setting [turns that schedule off](/docs/force-push-protection/#turning-off-giteas-own-schedule).',
     unchecked:
       "If the check can't complete, because of a rate limit or a network error, the sync goes ahead. [How detection works](/docs/force-push-protection/)",
-    alt: 'The Destructive Update Protection card in the app, with four choices for force pushes on GitHub: Disabled, Always Backup, Smart and Block & Approve. Smart is selected.',
+    alt: 'The Force-Push Protection card in the app, with four choices for force pushes on GitHub: Disabled, Always Backup, Smart and Block & Approve. Smart is selected.',
     caption: 'The setting in the app, under Configuration, Automation.',
     restore: {
       title: 'Get the old history back',

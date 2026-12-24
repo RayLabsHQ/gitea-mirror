@@ -15,7 +15,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { MultiSelect } from '@/components/ui/multi-select';
 import { withBase } from '@/lib/base-path';
-import { SwitchRow } from './settings-ui';
+import { OptionRow } from './settings-ui';
 import { domainIsIssuerHost } from '@/lib/sso/domain-check';
 
 function isTrustedIssuer(issuer: string, allowedHosts: string[]): boolean {
@@ -336,6 +336,12 @@ export function SSOSettings() {
     );
   }
 
+  const methodStatus = (on: boolean) => (
+    <Badge variant={on ? 'secondary' : 'outline'} className={on ? undefined : 'text-muted-foreground'}>
+      {on ? tCommon('on') : tCommon('off')}
+    </Badge>
+  );
+
   return (
     <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-2">
       {/* Authentication Methods Overview */}
@@ -346,9 +352,9 @@ export function SSOSettings() {
         </div>
         <div className="border-t border-border" />
         <div className="flex-1 divide-y divide-border p-6">
-          {/* These methods are not toggleable from the UI, so the switches
-              reflect real state and explain where each is controlled. */}
-          <SwitchRow
+          {/* None of these is switched here, so each shows whether it is on
+              and explains where it is set. */}
+          <OptionRow
             className="py-4 first:pt-0 last:pb-0"
             label={t('emailPassword')}
             badge={emailPasswordEnabled ? t('defaultBadge') : undefined}
@@ -371,11 +377,9 @@ export function SSOSettings() {
                 </p>
               ) : undefined
             }
-            checked={emailPasswordEnabled}
-            disabled
-            onCheckedChange={() => {}}
+            aside={methodStatus(emailPasswordEnabled)}
           />
-          <SwitchRow
+          <OptionRow
             className="py-4 first:pt-0 last:pb-0"
             label={t('ssoOidc')}
             description={t('ssoOidcDescription')}
@@ -386,18 +390,14 @@ export function SSOSettings() {
                 ? t('providersConfigured', { count: providers.length })
                 : t('ssoOidcEmpty')
             }
-            checked={providers.length > 0}
-            disabled
-            onCheckedChange={() => {}}
+            aside={methodStatus(providers.length > 0)}
           />
-          <SwitchRow
+          <OptionRow
             className="py-4 first:pt-0 last:pb-0"
             label={t('headerAuth')}
             description={t('headerAuthDescription')}
             info={t('headerAuthInfo')}
-            checked={headerAuthEnabled}
-            disabled
-            onCheckedChange={() => {}}
+            aside={methodStatus(headerAuthEnabled)}
           />
         </div>
         <div className="border-t border-border" />
@@ -411,9 +411,9 @@ export function SSOSettings() {
       <div className="flex flex-col overflow-hidden rounded-xl border border-border bg-card">
         {/* py-3 rather than py-4: the h-8 button makes this row 56px tall,
             matching the Sign-in Methods header so both dividers line up. */}
-        <div className="flex items-center justify-between gap-3 px-6 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 px-6 py-3">
           <div className="flex items-center gap-3">
-            <ShieldCheck className="h-5 w-5 text-muted-foreground" />
+            <ShieldCheck className="h-5 w-5 shrink-0 text-muted-foreground" />
             <h3 className="text-base font-semibold">{t('identityProviders')}</h3>
           </div>
           <Dialog open={showProviderDialog} onOpenChange={setShowProviderDialog}>
@@ -721,12 +721,6 @@ export function SSOSettings() {
               <p className="mt-2 text-sm text-muted-foreground max-w-sm mx-auto">
                 {t('emptyDescription')}
               </p>
-              <div className="mt-6">
-                <Button onClick={() => setShowProviderDialog(true)}>
-                  <Plus className="h-4 w-4" />
-                  {t('addFirstProvider')}
-                </Button>
-              </div>
             </div>
           ) : (
             <div className="space-y-3">

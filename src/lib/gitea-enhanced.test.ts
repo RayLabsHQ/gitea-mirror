@@ -2813,7 +2813,7 @@ describe("Enhanced Gitea Operations", () => {
         isArchived: true,
         visibility: "public",
         userId: "user123",
-        errorMessage: "Repository archived - no longer in GitHub",
+        errorMessage: "Repository archived - no longer on the source",
         createdAt: new Date(),
         updatedAt: new Date(),
       } as Repository;
@@ -2901,7 +2901,7 @@ describe("Enhanced Gitea Operations", () => {
         row({
           status: repoStatusEnum.parse("archived"),
           isArchived: true,
-          errorMessage: "Repository archived - no longer in GitHub",
+          errorMessage: "Repository archived - no longer on the source",
           ...overrides,
         });
 
