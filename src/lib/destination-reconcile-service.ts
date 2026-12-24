@@ -143,15 +143,18 @@ async function listDestinationOwnerRepos(
   for (const kind of ["orgs", "users"] as const) {
     const repos: DestinationRepo[] = [];
     let page = 1;
+    let listed = 0;
     let found = true;
     while (page <= MAX_PAGES) {
       let data: GiteaRepoJson[];
+      let total = NaN;
       try {
         const response = await httpGet<GiteaRepoJson[]>(
           `${baseUrl}/api/v1/${kind}/${encodeURIComponent(owner)}/repos?page=${page}&limit=${PAGE_SIZE}`,
           headers
         );
         data = Array.isArray(response.data) ? response.data : [];
+        total = Number(response.headers.get("x-total-count") || NaN);
       } catch (error) {
         if (error instanceof HttpError && error.status === 404 && page === 1) {
           found = false;
@@ -163,7 +166,9 @@ async function listDestinationOwnerRepos(
         const repo = toDestinationRepo(json);
         if (repo) repos.push(repo);
       }
-      if (data.length < PAGE_SIZE) break;
+      listed += data.length;
+      // The server can give fewer on a page than asked for (MAX_RESPONSE_ITEMS).
+      if (data.length === 0 || (Number.isFinite(total) ? listed >= total : data.length < PAGE_SIZE)) break;
       page += 1;
     }
     if (found) return repos;
