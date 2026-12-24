@@ -567,7 +567,7 @@
     },
     "tabs": {
       "title": "Configuration",
-      "subtitle": "Connectez vos sources et votre destination, et configurez la mise en miroir automatique.",
+      "importSettings": "Importer les paramètres",
       "exportSettings": "Exporter les paramètres",
       "exportTooltip": "Télécharger les paramètres au format JSON, sans jetons ni mots de passe",
       "tabConnections": "Connexions",
@@ -1121,7 +1121,6 @@
       "importFailed": "L’import a échoué.",
       "importedToast": "Paramètres importés",
       "importedToastLeftToDo": "Il reste quelques actions à faire, listées dans la fenêtre.",
-      "buttonTitle": "Restaurer les paramètres depuis un fichier créé avec Exporter les paramètres",
       "title": "Importer les paramètres",
       "description": "Restaurez les paramètres, les sources et les choix d’organisations et de dépôts depuis un fichier créé avec Exporter les paramètres. Vous verrez les changements avant tout enregistrement. Les jetons ne sont pas dans le fichier : vous devrez les saisir à nouveau.",
       "chooseFile": "Choisir un fichier de paramètres",

@@ -785,7 +785,7 @@ export function SourcesCard({ sources, onRefresh, importAction, matchHeight = fa
                           </span>
                         )}
                       </div>
-                      <p className="truncate text-[13px] text-muted-foreground">
+                      <p className="wrap-anywhere text-[13px] text-muted-foreground">
                         {[
                           sourceHost(source),
                           source.username,

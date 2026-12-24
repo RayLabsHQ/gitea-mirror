@@ -567,7 +567,7 @@
     },
     "tabs": {
       "title": "Konfiguration",
-      "subtitle": "Verbinde deine Quellen und dein Ziel und richte automatisches Spiegeln ein.",
+      "importSettings": "Einstellungen importieren",
       "exportSettings": "Einstellungen exportieren",
       "exportTooltip": "Einstellungen als JSON herunterladen, ohne Tokens und Passwörter",
       "tabConnections": "Verbindungen",
@@ -1121,7 +1121,6 @@
       "importFailed": "Der Import ist fehlgeschlagen.",
       "importedToast": "Einstellungen importiert",
       "importedToastLeftToDo": "Ein paar Dinge sind noch zu tun, sie stehen im Dialog.",
-      "buttonTitle": "Einstellungen aus einer mit „Einstellungen exportieren“ erstellten Datei wiederherstellen",
       "title": "Einstellungen importieren",
       "description": "Stelle Einstellungen, Quellen sowie die Auswahl für Organisationen und Repositories aus einer mit „Einstellungen exportieren“ erstellten Datei wieder her. Du siehst die Änderungen, bevor etwas gespeichert wird. Tokens sind nicht in der Datei, die gibst du erneut ein.",
       "chooseFile": "Einstellungsdatei wählen",
