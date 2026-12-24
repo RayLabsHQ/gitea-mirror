@@ -187,7 +187,10 @@ function parseCronField(
         aliases,
         allowSevenAsSunday
       );
-      addRangeValues(values, start, end, step, min, max);
+      // A range that ends on Sunday, such as 5-7 or fri-sun, runs up to day 7.
+      const endsOnSunday = allowSevenAsSunday && end === 0 && startRaw !== endRaw;
+      addRangeValues(values, start, endsOnSunday ? 7 : end, step, min, endsOnSunday ? 7 : max);
+      if (endsOnSunday && values.delete(7)) values.add(0);
       continue;
     }
 
@@ -198,7 +201,12 @@ function parseCronField(
       aliases,
       allowSevenAsSunday
     );
-    values.add(value);
+    if (stepPart) {
+      // 2/6 is 2-23/6: every sixth hour from 2.
+      addRangeValues(values, value, max, step, min, max);
+    } else {
+      values.add(value);
+    }
   }
 
   return { wildcard: false, values };

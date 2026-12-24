@@ -94,6 +94,57 @@ describe("getNextCronOccurrence around clock changes", () => {
   });
 });
 
+describe("cron ranges that end on Sunday and steps from a value", () => {
+  /** The days (or hours) a schedule runs in the week from Monday 2026-03-16, in UTC. */
+  const runs = (cron: string, format: "weekday" | "hour") => {
+    const found: string[] = [];
+    let at = new Date("2026-03-15T23:59:00Z");
+    while ((at = getNextCronOccurrence(cron, at, "UTC")) < new Date("2026-03-23T00:00:00Z")) {
+      found.push(
+        format === "hour"
+          ? String(at.getUTCHours())
+          : at.toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" })
+      );
+    }
+    return found.join(" ");
+  };
+
+  test.each([
+    ["5-7", "Fri Sat Sun"],
+    ["fri-sun", "Fri Sat Sun"],
+    ["1-7", "Mon Tue Wed Thu Fri Sat Sun"],
+    ["0-7", "Mon Tue Wed Thu Fri Sat Sun"],
+    ["1-7/2", "Mon Wed Fri Sun"],
+    ["7", "Sun"],
+    ["7-7", "Sun"],
+    ["0-0", "Sun"],
+    ["0-2", "Mon Tue Sun"],
+    ["7-2", "Mon Tue Sun"],
+    ["2/2", "Tue Thu Sat"],
+    ["*/3", "Wed Sat Sun"],
+  ])("weekday %s runs on %s", (weekday, days) => {
+    expect(runs(`0 2 * * ${weekday}`, "weekday")).toBe(days);
+  });
+
+  test("a step after a single value repeats up to the end of the field", () => {
+    expect(runs("0 2/6 * * 1", "hour")).toBe("2 8 14 20");
+    expect(runs("0 5,20/2 * * 1", "hour")).toBe("5 20 22");
+    expect(runsMoreThanHourly("0/15 * * * *")).toBe(true);
+    expect(runsMoreThanHourly("30/30 * * * *")).toBe(false);
+  });
+
+  test("7 stays 7 in the other fields", () => {
+    expect(runs("0 5-7 * * 1", "hour")).toBe("5 6 7");
+    expect(runs("0 7/8 * * 1", "hour")).toBe("7 15 23");
+  });
+
+  test("still refuses a range that goes backwards", () => {
+    for (const cron of ["0 2 * * 5-1", "0 22-6 * * *", "0 2 * * 5-8"]) {
+      expect(() => getNextCronOccurrence(cron, new Date("2026-03-16T00:00:00Z"), "UTC")).toThrow();
+    }
+  });
+});
+
 test("getNextScheduledRun - handles interval and cron schedules", () => {
   const from = new Date("2026-03-18T00:00:00.000Z");
   const intervalNext = getNextScheduledRun("8h", from, "UTC");
