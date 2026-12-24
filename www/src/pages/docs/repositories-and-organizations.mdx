@@ -223,12 +223,19 @@ Warnings show up here too, for example when Gitea has not run a sync it accepted
 
 ### Server log
 
-The **Server log** tab shows what the app itself writes, the same lines as `docker logs` or `journalctl`, as they come in. It works the same in Docker, on Nix and in a plain install. Each entry takes one line. One that is cut off has an arrow: click it to read all of it. Point at an entry, or tap it on a phone, to copy just that one. Search the log, narrow it to a repository or a level, or leave out the debug lines, and pause it while you read. The menu at the end of the row copies or downloads what is shown, to paste into an issue, and clears the log.
+The **Server log** tab shows what the app itself writes, the same lines as `docker logs` or `journalctl`, as they come in. It works the same in Docker, on Nix and in a plain install. Each entry takes one line. One that is cut off has an arrow: click it to read all of it. Point at an entry, or tap it on a phone, to copy just that one. Search the log, narrow it to a repository, and pause it while you read. The level filter shows a level and everything more serious: **Warn+** is warnings and errors.
+
+The menu at the end of the row has the rest:
+
+- **Expand all** and **Collapse all** open or close every entry that is cut off.
+- **Only since last start** leaves out the lines from before the app last started.
+- **Copy log** and **Download log** take the lines that are shown, in full, to paste into an issue or search with `grep`.
+- **Clear log** removes every line.
 
 <img src="/assets/server_log.png" alt="Server log tab with the lines of a sync, a failed one opened, and filters for repository and level" class="dark:hidden" />
 <img src="/assets/server_log_dark.png" alt="Server log tab with the lines of a sync, a failed one opened, and filters for repository and level" class="hidden dark:block" />
 
-- It keeps the latest 5,000 lines, fewer if they are long, also after a restart. A divider shows where the app started and on which version. The lines are saved as they are written, in a few small files in `server-log/` next to the database, 6 MB at most. Older lines are in the log of your container or service, see [Logs](/docs/deployment/#logs).
+- It keeps the latest 5,000 lines, fewer if they are long, also after a restart. A divider shows where the app started and on which version, also in a copy or a download. Pick **Error+** and the last start stays in place, so nothing below it means no errors since then. The lines are saved as they are written, in a few small files in `server-log/` next to the database, 6 MB at most. Older lines are in the log of your container or service, see [Logs](/docs/deployment/#logs).
 - The bug at the top of every page sets how much the server writes, and its color shows the level. Pick **Debug** before you repeat something that failed. It applies until the app restarts.
 - Only the instance owner, the first account created, can open it, because it covers every account on the instance.
 - Tokens and passwords the app knows are replaced with `***`. Repository names and addresses are not, so read it through before you post it anywhere public.
