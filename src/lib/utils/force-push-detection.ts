@@ -61,7 +61,9 @@ function skippedResult(reason: string): ForcePushDetectionResult {
 // ---- Branch fetching ----
 
 /**
- * Fetch all branches from a Gitea repository (paginated).
+ * Fetch all branches from a Gitea repository (paginated). The server can give
+ * fewer branches on a page than asked for (MAX_RESPONSE_ITEMS), so the listing
+ * ends once `X-Total-Count` is reached; without that header, on a short page.
  */
 export async function fetchGiteaBranches({
   giteaUrl,
@@ -91,7 +93,9 @@ export async function fetchGiteaBranches({
       branches.push({ name: b.name, sha: b.commit.id });
     }
 
-    if (response.data.length < perPage) break;
+    const totalHeader = response.headers?.get?.("x-total-count");
+    const total = totalHeader ? Number(totalHeader) : NaN;
+    if (Number.isFinite(total) ? branches.length >= total : response.data.length < perPage) break;
     page++;
   }
 
