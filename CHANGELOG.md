@@ -148,6 +148,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Pages keep what they last showed in this browser tab. Going back to the Dashboard, Repositories, Organizations, Storage or Activity Log shows that data at once and refreshes it in the background, instead of starting from a skeleton and waiting for the whole list again. Nothing is written to browser storage; a reload or a new tab starts fresh
 
 ### Fixed
+- **Adding a repository by an SSH address with a port**, such as `ssh://git@git.example.org:2222/acme/app.git`, took the port for part of the owner.
 - **Scheduled syncs took a failed pull for a finished one**, so they did not ask Gitea for the code again until the next push or full sync. On Gitea 1.27 and later they now ask again.
 - **Scheduled syncs skipped new container image tags of images listed in Image names** that GitHub does not link to the repository (#822). The check that decides what a scheduled sync runs only looked at the linked packages, so those tags waited for the next full sync. It now covers the same images as the copy.
 - **The Mirrored bar on the Dashboard stopped just before its end** with every repository mirrored, and ignored repositories counted as not mirrored yet, so it never filled up with one of them.
