@@ -19,6 +19,7 @@ import { wasSkippedAsInFlight } from "@/lib/utils/in-flight-skip";
 import { createGitHubClient, createPublicGitHubClient } from "@/lib/github";
 import { processWithResilience } from "@/lib/utils/concurrency";
 import { mirrorProjectBoards } from "@/lib/project-boards";
+import { withRepositoryLog } from "@/lib/log-context";
 import { runInBackground } from "@/lib/utils/background-task";
 import { createSecureErrorResponse } from "@/lib/utils";
 import { requireAuthenticatedUserId } from "@/lib/auth-guards";
@@ -190,7 +191,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
             );
 
             if (result) {
-              console.log(`Successfully mirrored repository: ${result.name}`);
+              withRepositoryLog(result.fullName, () => console.log(`Successfully mirrored repository: ${result.fullName}`));
             }
           },
           onRetry: (repo, error, attempt) => {
