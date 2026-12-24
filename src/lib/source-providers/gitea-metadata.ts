@@ -367,9 +367,10 @@ class MetadataReader {
     let count = 0;
     let previousFirst: unknown;
     const serverPage = await this.pageSize();
+    // The same size for every page: the server finds page N at (N - 1) * size,
+    // so a smaller last page would start inside the pages already read.
+    const limit = maxItems === undefined ? serverPage : Math.min(serverPage, maxItems);
     for (let page = 1; page <= MAX_PAGES; page += 1) {
-      const limit = maxItems === undefined ? serverPage : Math.min(serverPage, maxItems - count);
-      if (limit <= 0) break;
       const { data, response } = await this.get<T[]>(path, { ...query, limit, page }, quietStatuses, true);
       if (!Array.isArray(data) || data.length === 0) break;
       // Some lists, like an issue's comments, ignore paging and answer
@@ -380,6 +381,7 @@ class MetadataReader {
       visit(maxItems === undefined ? data : data.slice(0, maxItems - count));
       count += data.length;
       const total = Number(response.headers.get("x-total-count") ?? Number.NaN);
+      if (maxItems !== undefined && count >= maxItems) break;
       if (Number.isFinite(total) ? count >= total : data.length < limit) break;
     }
     return maxItems === undefined ? count : Math.min(count, maxItems);
