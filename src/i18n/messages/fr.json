@@ -564,6 +564,20 @@
         "removeCopiesStarted": "Suppression des copies de plus de {limit} Mo",
         "removeCopiesFailed": "Impossible de lancer la suppression des copies",
         "removeCopiesResult": "{removed, plural, one {# copie supprimée} other {# copies supprimées}} ({size}){kept, plural, =0 {} one {, # gardée car son original est introuvable} other {, # gardées car leur original est introuvable}}{failed, plural, =0 {} other {, # en échec et gardées}}"
+      },
+      "summary": {
+        "mirroredAutomatically": "mis en miroir automatiquement",
+        "importedOnly": "importés seulement",
+        "codeOnly": "code seul",
+        "sizeLimit": "jusqu'à {count} Mo",
+        "keepLatest": "Garder les {count} dernières",
+        "noPrereleases": "sans préversions",
+        "prereleaseLimit": "{count, plural, one {# préversion au plus} other {# préversions au plus}}",
+        "assetLimit": "{count, plural, =0 {sans fichiers} other {fichiers pour #}}",
+        "tagRules": "{count, plural, one {# règle de tags} other {# règles de tags}}",
+        "oldAssetsDeleted": "Les anciens fichiers de publication sont supprimés",
+        "tagsSkipped": "certains tags ignorés",
+        "oldTagsDeleted": "Les anciens tags sont supprimés"
       }
     },
     "tabs": {
@@ -852,6 +866,7 @@
           "description": "Les dépôts étoilés vont là où la stratégie de miroir et les paramètres de destination placent n’importe quel autre dépôt"
         }
       },
+      "starredOrgNamed": "Organisation dédiée : {name}",
       "ownRepos": "Vos propres dépôts",
       "ownReposTooltip": "Où Conserver la structure place les dépôts du compte source lui-même",
       "ownReposModes": {

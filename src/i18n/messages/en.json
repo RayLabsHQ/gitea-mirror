@@ -564,6 +564,20 @@
         "removeCopiesStarted": "Removing copies over {limit} MB",
         "removeCopiesFailed": "Could not start removing copies",
         "removeCopiesResult": "Removed {removed, plural, one {# copy} other {# copies}} ({size}){kept, plural, =0 {} one {, kept # whose original could not be found} other {, kept # whose originals could not be found}}{failed, plural, =0 {} other {, # failed and stay}}"
+      },
+      "summary": {
+        "mirroredAutomatically": "mirrored automatically",
+        "importedOnly": "imported only",
+        "codeOnly": "code only",
+        "sizeLimit": "up to {count} MB",
+        "keepLatest": "Keep the latest {count}",
+        "noPrereleases": "no pre-releases",
+        "prereleaseLimit": "{count, plural, one {up to # pre-release} other {up to # pre-releases}}",
+        "assetLimit": "{count, plural, =0 {no assets} other {assets for #}}",
+        "tagRules": "{count, plural, one {# tag rule} other {# tag rules}}",
+        "oldAssetsDeleted": "Old release assets are deleted",
+        "tagsSkipped": "some tags skipped",
+        "oldTagsDeleted": "Old tags are deleted"
       }
     },
     "tabs": {
@@ -852,6 +866,7 @@
           "description": "Starred repositories go wherever the mirror strategy and destination settings put any other repository"
         }
       },
+      "starredOrgNamed": "Dedicated organization: {name}",
       "ownRepos": "Your own repositories",
       "ownReposTooltip": "Where Preserve Structure puts the repositories of the source account itself",
       "ownReposModes": {

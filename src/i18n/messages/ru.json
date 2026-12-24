@@ -564,6 +564,20 @@
         "removeCopiesStarted": "Удаление копий больше {limit} МБ",
         "removeCopiesFailed": "Не удалось начать удаление копий",
         "removeCopiesResult": "Удалено {removed, plural, one {# копия} few {# копии} many {# копий} other {# копии}} ({size}){kept, plural, =0 {} one {, # оставлена: оригинал не найден} few {, # оставлены: оригиналы не найдены} many {, # оставлено: оригиналы не найдены} other {, # оставлено: оригиналы не найдены}}{failed, plural, =0 {} one {, # не удалось удалить} few {, # не удалось удалить} many {, # не удалось удалить} other {, # не удалось удалить}}"
+      },
+      "summary": {
+        "mirroredAutomatically": "автозеркалирование",
+        "importedOnly": "только импорт",
+        "codeOnly": "только код",
+        "sizeLimit": "до {count} МБ",
+        "keepLatest": "Хранить последние: {count}",
+        "noPrereleases": "без пререлизов",
+        "prereleaseLimit": "пререлизов не больше {count}",
+        "assetLimit": "файлы у последних: {count}",
+        "tagRules": "{count, plural, one {# правило тегов} few {# правила тегов} many {# правил тегов} other {# правила тегов}}",
+        "oldAssetsDeleted": "Старые файлы релизов удаляются",
+        "tagsSkipped": "часть тегов пропускается",
+        "oldTagsDeleted": "Старые теги удаляются"
       }
     },
     "tabs": {
@@ -852,6 +866,7 @@
           "description": "Репозитории со звездой размещаются так же, как любой другой репозиторий по стратегии зеркалирования и настройкам назначения"
         }
       },
+      "starredOrgNamed": "Отдельная организация: {name}",
       "ownRepos": "Ваши репозитории",
       "ownReposTooltip": "Куда «Сохранить структуру» помещает репозитории самой исходной учётной записи",
       "ownReposModes": {

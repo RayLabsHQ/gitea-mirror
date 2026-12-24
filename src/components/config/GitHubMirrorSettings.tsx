@@ -87,6 +87,7 @@ import {
 } from "@/lib/source-providers/kinds";
 import {
   SettingsCard,
+  SettingsFold,
   SectionTitle,
   SwitchRow,
   OptionRow,
@@ -195,6 +196,11 @@ export function GitHubMirrorSettings({
   // and regex syntax, and the fact that a now-unmatching release is deleted
   // from Gitea, both need room to explain themselves.
   const [tagRulesOpen, setTagRulesOpen] = React.useState(false);
+  // Folded until opened. Switching something on opens its settings, which is
+  // when they are likely to be looked at.
+  const [starredOpen, setStarredOpen] = React.useState(false);
+  const [releasesOpen, setReleasesOpen] = React.useState(false);
+  const [imagesOpen, setImagesOpen] = React.useState(false);
   // What is typed in the All releases / Keep latest box while it has focus.
   // That box always needs a number (#595): clearing it while typing used to
   // snap straight back to 10, so the draft can be empty and only a whole
@@ -867,188 +873,204 @@ export function GitHubMirrorSettings({
             label={t("selection.starredLabel")}
             description={t("selection.starredDescription", { source: sourceLabel })}
             checked={githubConfig.mirrorStarred}
-            onCheckedChange={(checked) => handleGitHubChange('mirrorStarred', checked)}
+            onCheckedChange={(checked) => {
+              setStarredOpen(checked);
+              handleGitHubChange('mirrorStarred', checked);
+            }}
           />
 
           {githubConfig.mirrorStarred && (
-            <div className="space-y-4 rounded-lg border border-border bg-muted/30 p-4">
-              <SwitchRow
-                label={t("selection.autoMirrorLabel")}
-                description={t("selection.autoMirrorDescription")}
-                info={t("selection.autoMirrorInfo")}
-                checked={advancedOptions.autoMirrorStarred ?? false}
-                onCheckedChange={(checked) => handleAdvancedChange('autoMirrorStarred', checked)}
-              />
+            <SettingsFold
+              open={starredOpen}
+              onOpenChange={setStarredOpen}
+              summary={[
+                selectedStarLists.length === 0
+                  ? t("selection.allStarred")
+                  : t("selection.listsSelected", { count: selectedStarLists.length }),
+                advancedOptions.autoMirrorStarred ? t("summary.mirroredAutomatically") : t("summary.importedOnly"),
+                advancedOptions.starredCodeOnly && t("summary.codeOnly"),
+                !!githubConfig.starredMaxSizeMb && t("summary.sizeLimit", { count: githubConfig.starredMaxSizeMb }),
+              ]}
+            >
+              <div className="space-y-4">
+                <SwitchRow
+                  label={t("selection.autoMirrorLabel")}
+                  description={t("selection.autoMirrorDescription")}
+                  info={t("selection.autoMirrorInfo")}
+                  checked={advancedOptions.autoMirrorStarred ?? false}
+                  onCheckedChange={(checked) => handleAdvancedChange('autoMirrorStarred', checked)}
+                />
 
-              <OptionRow
-                label={t("starred.title")}
-                description={t("selection.starredContentDescription")}
-                right={starredContentPopover}
-              />
+                <OptionRow
+                  label={t("starred.title")}
+                  description={t("selection.starredContentDescription")}
+                  right={starredContentPopover}
+                />
 
-              {isGithubSource && (
-              <div className="space-y-2">
-                <Label className="text-xs font-medium text-muted-foreground">
-                  {t("selection.starListsLabel")}
-                </Label>
-                <Popover open={starListsOpen} onOpenChange={setStarListsOpen}>
-                  <PopoverTrigger asChild>
+                {isGithubSource && (
+                <div className="space-y-2">
+                  <Label className="text-xs font-medium text-muted-foreground">
+                    {t("selection.starListsLabel")}
+                  </Label>
+                  <Popover open={starListsOpen} onOpenChange={setStarListsOpen}>
+                    <PopoverTrigger asChild>
+                      <Button
+                        variant="outline"
+                        role="combobox"
+                        aria-expanded={starListsOpen}
+                        className="w-full justify-between h-9 text-xs font-normal"
+                      >
+                        <span className="truncate text-left">
+                          {selectedStarLists.length === 0
+                            ? t("selection.allStarred")
+                            : t("selection.listsSelected", { count: selectedStarLists.length })}
+                        </span>
+                        <ChevronDown className="ml-2 h-3 w-3 opacity-50 shrink-0" />
+                      </Button>
+                    </PopoverTrigger>
+                    <PopoverContent className="w-[360px] p-0" align="start">
+                      <Command>
+                        <CommandInput
+                          value={starListSearch}
+                          onValueChange={setStarListSearch}
+                          placeholder={t("selection.searchStarLists")}
+                        />
+                        <CommandList>
+                          <CommandEmpty>
+                            {loadingStarLists ? t("selection.loadingStarLists") : t("selection.noMatchingLists")}
+                          </CommandEmpty>
+                          <CommandGroup>
+                            {allKnownStarLists.map((list) => {
+                              const isSelected = selectedStarLists.some(
+                                (selected) => selected.toLowerCase() === list.toLowerCase(),
+                              );
+
+                              return (
+                                <CommandItem
+                                  key={list}
+                                  value={list}
+                                  onSelect={() => {
+                                    if (isSelected) {
+                                      setSelectedStarLists(
+                                        selectedStarLists.filter(
+                                          (selected) => selected.toLowerCase() !== list.toLowerCase(),
+                                        ),
+                                      );
+                                    } else {
+                                      setSelectedStarLists([...selectedStarLists, list]);
+                                    }
+                                  }}
+                                >
+                                  <Check
+                                    className={cn(
+                                      "mr-2 h-4 w-4",
+                                      isSelected ? "opacity-100" : "opacity-0",
+                                    )}
+                                  />
+                                  <span className="truncate">{list}</span>
+                                </CommandItem>
+                              );
+                            })}
+                          </CommandGroup>
+                        </CommandList>
+                      </Command>
+
+                      {canAddSearchAsStarList && (
+                        <div className="border-t p-2">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="w-full justify-start text-xs"
+                            onClick={() => {
+                              setSelectedStarLists([...selectedStarLists, normalizedStarListSearch]);
+                              setStarListSearch("");
+                            }}
+                          >
+                            <Plus className="mr-2 h-3.5 w-3.5" />
+                            {t("selection.addList", { name: normalizedStarListSearch })}
+                          </Button>
+                        </div>
+                      )}
+                    </PopoverContent>
+                  </Popover>
+
+                  <p className="text-[11px] text-muted-foreground/80">
+                    {t("selection.starListsHint")}
+                  </p>
+
+                  {selectedStarLists.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {selectedStarLists.map((list) => (
+                        <Badge key={list} variant="secondary" className="gap-1">
+                          <span>{list}</span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSelectedStarLists(
+                                selectedStarLists.filter(
+                                  (selected) => selected.toLowerCase() !== list.toLowerCase(),
+                                ),
+                              )
+                            }
+                            className="rounded-sm hover:text-foreground/80"
+                            aria-label={t("selection.removeList", { name: list })}
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </Badge>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="flex items-center gap-2">
+                    <Input
+                      value={customStarListName}
+                      onChange={(event) => setCustomStarListName(event.target.value)}
+                      placeholder={t("selection.customListPlaceholder")}
+                      className="h-8 text-xs"
+                    />
                     <Button
+                      type="button"
                       variant="outline"
-                      role="combobox"
-                      aria-expanded={starListsOpen}
-                      className="w-full justify-between h-9 text-xs font-normal"
+                      size="sm"
+                      className="h-8"
+                      onClick={addCustomStarList}
+                      disabled={!customStarListName.trim()}
                     >
-                      <span className="truncate text-left">
-                        {selectedStarLists.length === 0
-                          ? t("selection.allStarred")
-                          : t("selection.listsSelected", { count: selectedStarLists.length })}
-                      </span>
-                      <ChevronDown className="ml-2 h-3 w-3 opacity-50 shrink-0" />
+                      {tCommon("add")}
                     </Button>
-                  </PopoverTrigger>
-                  <PopoverContent className="w-[360px] p-0" align="start">
-                    <Command>
-                      <CommandInput
-                        value={starListSearch}
-                        onValueChange={setStarListSearch}
-                        placeholder={t("selection.searchStarLists")}
-                      />
-                      <CommandList>
-                        <CommandEmpty>
-                          {loadingStarLists ? t("selection.loadingStarLists") : t("selection.noMatchingLists")}
-                        </CommandEmpty>
-                        <CommandGroup>
-                          {allKnownStarLists.map((list) => {
-                            const isSelected = selectedStarLists.some(
-                              (selected) => selected.toLowerCase() === list.toLowerCase(),
-                            );
-
-                            return (
-                              <CommandItem
-                                key={list}
-                                value={list}
-                                onSelect={() => {
-                                  if (isSelected) {
-                                    setSelectedStarLists(
-                                      selectedStarLists.filter(
-                                        (selected) => selected.toLowerCase() !== list.toLowerCase(),
-                                      ),
-                                    );
-                                  } else {
-                                    setSelectedStarLists([...selectedStarLists, list]);
-                                  }
-                                }}
-                              >
-                                <Check
-                                  className={cn(
-                                    "mr-2 h-4 w-4",
-                                    isSelected ? "opacity-100" : "opacity-0",
-                                  )}
-                                />
-                                <span className="truncate">{list}</span>
-                              </CommandItem>
-                            );
-                          })}
-                        </CommandGroup>
-                      </CommandList>
-                    </Command>
-
-                    {canAddSearchAsStarList && (
-                      <div className="border-t p-2">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="w-full justify-start text-xs"
-                          onClick={() => {
-                            setSelectedStarLists([...selectedStarLists, normalizedStarListSearch]);
-                            setStarListSearch("");
-                          }}
-                        >
-                          <Plus className="mr-2 h-3.5 w-3.5" />
-                          {t("selection.addList", { name: normalizedStarListSearch })}
-                        </Button>
-                      </div>
-                    )}
-                  </PopoverContent>
-                </Popover>
-
-                <p className="text-[11px] text-muted-foreground/80">
-                  {t("selection.starListsHint")}
-                </p>
-
-                {selectedStarLists.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5">
-                    {selectedStarLists.map((list) => (
-                      <Badge key={list} variant="secondary" className="gap-1">
-                        <span>{list}</span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setSelectedStarLists(
-                              selectedStarLists.filter(
-                                (selected) => selected.toLowerCase() !== list.toLowerCase(),
-                              ),
-                            )
-                          }
-                          className="rounded-sm hover:text-foreground/80"
-                          aria-label={t("selection.removeList", { name: list })}
-                        >
-                          <X className="h-3 w-3" />
-                        </button>
-                      </Badge>
-                    ))}
                   </div>
+                </div>
                 )}
 
-                <div className="flex items-center gap-2">
-                  <Input
-                    value={customStarListName}
-                    onChange={(event) => setCustomStarListName(event.target.value)}
-                    placeholder={t("selection.customListPlaceholder")}
-                    className="h-8 text-xs"
-                  />
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    className="h-8"
-                    onClick={addCustomStarList}
-                    disabled={!customStarListName.trim()}
-                  >
-                    {tCommon("add")}
-                  </Button>
-                </div>
+                <OptionRow
+                  icon={HardDrive}
+                  label={t("selection.sizeLimitLabel")}
+                  description={t("selection.sizeLimitDescription")}
+                  info={t("selection.sizeLimitInfo")}
+                  right={
+                    <div className="flex items-center gap-1.5">
+                      <Input
+                        id="starred-max-size"
+                        type="number"
+                        inputMode="numeric"
+                        min={1}
+                        step={1}
+                        placeholder={t("selection.noLimit")}
+                        aria-label={t("selection.sizeLimitAria")}
+                        value={githubConfig.starredMaxSizeMb ?? ''}
+                        onChange={(e) => {
+                          const value = parseOptionalCount(e.target.value);
+                          handleGitHubChange('starredMaxSizeMb', value && value >= 1 ? value : null);
+                        }}
+                        className="h-8 w-24 text-xs tabular-nums"
+                      />
+                      <span className="text-xs text-muted-foreground">{t("megabytes")}</span>
+                    </div>
+                  }
+                />
               </div>
-              )}
-
-              <OptionRow
-                icon={HardDrive}
-                label={t("selection.sizeLimitLabel")}
-                description={t("selection.sizeLimitDescription")}
-                info={t("selection.sizeLimitInfo")}
-                right={
-                  <div className="flex items-center gap-1.5">
-                    <Input
-                      id="starred-max-size"
-                      type="number"
-                      inputMode="numeric"
-                      min={1}
-                      step={1}
-                      placeholder={t("selection.noLimit")}
-                      aria-label={t("selection.sizeLimitAria")}
-                      value={githubConfig.starredMaxSizeMb ?? ''}
-                      onChange={(e) => {
-                        const value = parseOptionalCount(e.target.value);
-                        handleGitHubChange('starredMaxSizeMb', value && value >= 1 ? value : null);
-                      }}
-                      className="h-8 w-24 text-xs tabular-nums"
-                    />
-                    <span className="text-xs text-muted-foreground">{t("megabytes")}</span>
-                  </div>
-                }
-              />
-            </div>
+            </SettingsFold>
           )}
         </CardSection>
 
@@ -1176,138 +1198,153 @@ export function GitHubMirrorSettings({
             }
             disabled={!isReleaseCapableSource}
             checked={mirrorOptions.mirrorReleases}
-            onCheckedChange={(checked) => handleMirrorChange('mirrorReleases', checked)}
-            subContent={
-              mirrorOptions.mirrorReleases ? (
-                <div className="space-y-2 pt-2">
-                  {/* The four release numbers in one table: how many to keep and
-                      how many of those get assets, for all releases and for
-                      pre-releases (#311, #560, #588). Empty boxes mean no limit. */}
-                  <div className="max-w-md rounded-lg border bg-muted/30 p-3">
-                    <div className="grid grid-cols-[max-content_3.25rem_3.25rem] items-center gap-x-2 gap-y-2 sm:grid-cols-[max-content_5rem_5rem] sm:gap-x-3">
-                      <span className="text-[11px] font-medium text-muted-foreground sm:pr-4">{t("content.perRepository")}</span>
-                      <span className="text-[11px] font-medium text-muted-foreground">{t("content.keepLatest")}</span>
-                      <span className="text-[11px] font-medium text-muted-foreground">{t("content.withAssets")}</span>
+            onCheckedChange={(checked) => {
+              setReleasesOpen(checked);
+              handleMirrorChange('mirrorReleases', checked);
+            }}
+          />
+          {mirrorOptions.mirrorReleases && (
+                <SettingsFold
+                  open={releasesOpen}
+                  onOpenChange={setReleasesOpen}
+                  summary={[
+                    t("summary.keepLatest", { count: mirrorOptions.releaseLimit || 10 }),
+                    mirrorOptions.releaseType === "stable"
+                      ? t("summary.noPrereleases")
+                      : mirrorOptions.prereleaseLimit != null && t("summary.prereleaseLimit", { count: mirrorOptions.prereleaseLimit }),
+                    mirrorOptions.releaseAssetLimit != null && t("summary.assetLimit", { count: mirrorOptions.releaseAssetLimit }),
+                    tagPatternCount > 0 && t("summary.tagRules", { count: tagPatternCount }),
+                  ]}
+                  warning={mirrorOptions.pruneOldReleaseAssets === true && t("summary.oldAssetsDeleted")}
+                >
+                  <div className="space-y-3">
+                    {/* The four release numbers in one table: how many to keep and
+                        how many of those get assets, for all releases and for
+                        pre-releases (#311, #560, #588). Empty boxes mean no limit. */}
+                    <div>
+                      <div className="grid grid-cols-[minmax(0,1fr)_3.75rem_3.75rem] items-end gap-2 @min-[21rem]/fold:grid-cols-[max-content_5rem_5rem] @min-[21rem]/fold:gap-x-3">
+                        <span className="text-[11px] font-medium text-muted-foreground @min-[21rem]/fold:pr-4">{t("content.perRepository")}</span>
+                        <span className="break-words text-[11px] font-medium text-muted-foreground">{t("content.keepLatest")}</span>
+                        <span className="break-words text-[11px] font-medium text-muted-foreground">{t("content.withAssets")}</span>
 
-                      <span className="whitespace-nowrap text-[13px] sm:pr-4">{t("content.allReleases")}</span>
-                      <input
-                        id="release-limit"
-                        type="number"
-                        min="1"
-                        aria-label={t("content.releasesToKeep")}
-                        title={t("content.releaseLimitTitle")}
-                        value={releaseLimitDraft ?? String(mirrorOptions.releaseLimit || 10)}
-                        onChange={(e) => {
-                          setReleaseLimitDraft(e.target.value);
-                          const value = Number(e.target.value);
-                          if (e.target.value.trim() !== '' && Number.isInteger(value) && value >= 1) {
-                            handleMirrorChange('releaseLimit', value);
-                          }
-                        }}
-                        onBlur={() => setReleaseLimitDraft(null)}
-                        className={releaseNumberInput}
-                      />
-                      <input
-                        id="release-asset-limit"
-                        type="number"
-                        min="0"
-                        placeholder={t("content.allPlaceholder")}
-                        aria-label={t("content.releasesWithAssets")}
-                        title={t("content.releaseAssetLimitTitle")}
-                        value={mirrorOptions.releaseAssetLimit ?? ''}
-                        onChange={(e) => handleMirrorChange('releaseAssetLimit', parseOptionalCount(e.target.value))}
-                        className={releaseNumberInput}
-                      />
-
-                      <label
-                        className="flex items-center gap-2 whitespace-nowrap text-[13px] sm:pr-4"
-                        title={
-                          !isReleaseCapableSource
-                            ? t("content.releaseFilterNeedsSource")
-                            : t("content.prereleasesTitle")
-                        }
-                      >
-                        <Checkbox
-                          id="include-prereleases"
-                          checked={mirrorOptions.releaseType !== "stable"}
-                          disabled={!isReleaseCapableSource}
-                          onCheckedChange={(checked) => handleMirrorChange('releaseType', checked === true ? "all" : "stable")}
+                        <span className="self-center text-[13px] @min-[21rem]/fold:whitespace-nowrap @min-[21rem]/fold:pr-4">{t("content.allReleases")}</span>
+                        <input
+                          id="release-limit"
+                          type="number"
+                          min="1"
+                          aria-label={t("content.releasesToKeep")}
+                          title={t("content.releaseLimitTitle")}
+                          value={releaseLimitDraft ?? String(mirrorOptions.releaseLimit || 10)}
+                          onChange={(e) => {
+                            setReleaseLimitDraft(e.target.value);
+                            const value = Number(e.target.value);
+                            if (e.target.value.trim() !== '' && Number.isInteger(value) && value >= 1) {
+                              handleMirrorChange('releaseLimit', value);
+                            }
+                          }}
+                          onBlur={() => setReleaseLimitDraft(null)}
+                          className={releaseNumberInput}
                         />
-                        {t("content.prereleases")}
+                        <input
+                          id="release-asset-limit"
+                          type="number"
+                          min="0"
+                          placeholder={t("content.allPlaceholder")}
+                          aria-label={t("content.releasesWithAssets")}
+                          title={t("content.releaseAssetLimitTitle")}
+                          value={mirrorOptions.releaseAssetLimit ?? ''}
+                          onChange={(e) => handleMirrorChange('releaseAssetLimit', parseOptionalCount(e.target.value))}
+                          className={releaseNumberInput}
+                        />
+
+                        <label
+                          className="flex min-w-0 items-center gap-2 self-center text-[13px] @min-[21rem]/fold:whitespace-nowrap @min-[21rem]/fold:pr-4"
+                          title={
+                            !isReleaseCapableSource
+                              ? t("content.releaseFilterNeedsSource")
+                              : t("content.prereleasesTitle")
+                          }
+                        >
+                          <Checkbox
+                            id="include-prereleases"
+                            checked={mirrorOptions.releaseType !== "stable"}
+                            disabled={!isReleaseCapableSource}
+                            onCheckedChange={(checked) => handleMirrorChange('releaseType', checked === true ? "all" : "stable")}
+                          />
+                          {t("content.prereleases")}
+                        </label>
+                        {mirrorOptions.releaseType !== "stable" ? (
+                          <>
+                            <input
+                              id="prerelease-limit"
+                              type="number"
+                              min="0"
+                              placeholder={t("content.allPlaceholder")}
+                              aria-label={t("content.prereleasesToKeep")}
+                              title={t("content.prereleaseLimitTitle")}
+                              value={mirrorOptions.prereleaseLimit ?? ''}
+                              onChange={(e) => handleMirrorChange('prereleaseLimit', parseOptionalCount(e.target.value))}
+                              className={releaseNumberInput}
+                            />
+                            <input
+                              id="prerelease-asset-limit"
+                              type="number"
+                              min="0"
+                              placeholder={t("content.allPlaceholder")}
+                              aria-label={t("content.prereleasesWithAssets")}
+                              title={t("content.prereleaseAssetLimitTitle")}
+                              value={mirrorOptions.prereleaseAssetLimit ?? ''}
+                              onChange={(e) => handleMirrorChange('prereleaseAssetLimit', parseOptionalCount(e.target.value))}
+                              className={releaseNumberInput}
+                            />
+                          </>
+                        ) : (
+                          <span className="col-span-2 flex h-8 items-center text-xs text-muted-foreground">{t("content.skipped")}</span>
+                        )}
+                      </div>
+                      <p className="mt-2 text-xs text-muted-foreground">
+                        {mirrorOptions.releaseType !== "stable"
+                          ? t("content.releaseLimitsHelp")
+                          : t("content.prereleasesSkippedHelp")}
+                      </p>
+                      {/* Deleting what a lowered number already uploaded is
+                          destructive, so it stays off until asked for. It acts on
+                          the "With assets" column, so it sits under it. */}
+                      <label className="mt-3 flex items-start gap-2 border-t pt-3 text-[13px]">
+                        <Checkbox
+                          id="prune-old-release-assets"
+                          className="mt-0.5"
+                          checked={mirrorOptions.pruneOldReleaseAssets === true}
+                          disabled={!isReleaseCapableSource}
+                          onCheckedChange={(checked) => handleMirrorChange('pruneOldReleaseAssets', checked === true)}
+                        />
+                        <span className="space-y-0.5">
+                          <span className="block">{t("content.pruneAssetsLabel")}</span>
+                          <span className="block text-xs text-muted-foreground">
+                            {t("content.pruneAssetsDescription")}
+                          </span>
+                        </span>
                       </label>
-                      {mirrorOptions.releaseType !== "stable" ? (
-                        <>
-                          <input
-                            id="prerelease-limit"
-                            type="number"
-                            min="0"
-                            placeholder={t("content.allPlaceholder")}
-                            aria-label={t("content.prereleasesToKeep")}
-                            title={t("content.prereleaseLimitTitle")}
-                            value={mirrorOptions.prereleaseLimit ?? ''}
-                            onChange={(e) => handleMirrorChange('prereleaseLimit', parseOptionalCount(e.target.value))}
-                            className={releaseNumberInput}
-                          />
-                          <input
-                            id="prerelease-asset-limit"
-                            type="number"
-                            min="0"
-                            placeholder={t("content.allPlaceholder")}
-                            aria-label={t("content.prereleasesWithAssets")}
-                            title={t("content.prereleaseAssetLimitTitle")}
-                            value={mirrorOptions.prereleaseAssetLimit ?? ''}
-                            onChange={(e) => handleMirrorChange('prereleaseAssetLimit', parseOptionalCount(e.target.value))}
-                            className={releaseNumberInput}
-                          />
-                        </>
-                      ) : (
-                        <span className="col-span-2 flex h-8 items-center text-xs text-muted-foreground">{t("content.skipped")}</span>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        type="button"
+                        variant="link"
+                        size="sm"
+                        className="h-auto whitespace-normal p-0 text-left text-[13px] font-normal"
+                        onClick={() => setTagRulesOpen(true)}
+                      >
+                        {t("content.customTagRules")}
+                      </Button>
+                      {tagPatternCount > 0 && (
+                        <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
+                          {t("content.patternCount", { count: tagPatternCount })}
+                        </span>
                       )}
                     </div>
-                    <p className="mt-2 text-xs text-muted-foreground">
-                      {mirrorOptions.releaseType !== "stable"
-                        ? t("content.releaseLimitsHelp")
-                        : t("content.prereleasesSkippedHelp")}
-                    </p>
-                    {/* Deleting what a lowered number already uploaded is
-                        destructive, so it stays off until asked for. It acts on
-                        the "With assets" column, so it sits under it. */}
-                    <label className="mt-3 flex items-start gap-2 border-t pt-3 text-[13px]">
-                      <Checkbox
-                        id="prune-old-release-assets"
-                        className="mt-0.5"
-                        checked={mirrorOptions.pruneOldReleaseAssets === true}
-                        disabled={!isReleaseCapableSource}
-                        onCheckedChange={(checked) => handleMirrorChange('pruneOldReleaseAssets', checked === true)}
-                      />
-                      <span className="space-y-0.5">
-                        <span className="block">{t("content.pruneAssetsLabel")}</span>
-                        <span className="block text-xs text-muted-foreground">
-                          {t("content.pruneAssetsDescription")}
-                        </span>
-                      </span>
-                    </label>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      type="button"
-                      variant="link"
-                      size="sm"
-                      className="h-auto p-0 text-[13px] font-normal"
-                      onClick={() => setTagRulesOpen(true)}
-                    >
-                      {t("content.customTagRules")}
-                    </Button>
-                    {tagPatternCount > 0 && (
-                      <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-semibold text-muted-foreground">
-                        {t("content.patternCount", { count: tagPatternCount })}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              ) : undefined
-            }
-          />
+                </SettingsFold>
+          )}
 
           <SwitchRow
             icon={Container}
@@ -1324,88 +1361,99 @@ export function GitHubMirrorSettings({
             }
             disabled={!isImageSource}
             checked={!!mirrorOptions.mirrorContainerImages}
-            onCheckedChange={(checked) => handleMirrorChange('mirrorContainerImages', checked)}
-            subContent={
-              mirrorOptions.mirrorContainerImages && isImageSource ? (
-                <div className="max-w-md space-y-3 rounded-lg border bg-muted/30 p-3 pt-2">
-                  <div className="flex items-center justify-between gap-3">
-                    <label htmlFor="container-image-limit" className="text-[13px]">
-                      {t("content.keepLatest")}
-                    </label>
-                    <input
-                      id="container-image-limit"
-                      type="number"
-                      min="0"
-                      max={MAX_CONTAINER_IMAGE_LIMIT}
-                      title={t("content.containerImageLimitTitle")}
-                      value={imageLimitDraft ?? String(mirrorOptions.containerImageLimit ?? DEFAULT_CONTAINER_IMAGE_LIMIT)}
-                      onChange={(e) => {
-                        setImageLimitDraft(e.target.value);
-                        const value = normalizeContainerImageLimit(e.target.value);
-                        if (value !== undefined) handleMirrorChange('containerImageLimit', value);
-                      }}
-                      onBlur={() => setImageLimitDraft(null)}
-                      className={`${releaseNumberInput} max-w-20`}
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label htmlFor="container-image-keep-tags" className="block text-[13px]">
-                      {t("content.alwaysCopy")}
-                    </label>
-                    <Input
-                      id="container-image-keep-tags"
-                      className="h-8 text-[13px]"
-                      placeholder="latest"
-                      value={imageKeepDraft ?? (mirrorOptions.containerImageKeepTags ?? DEFAULT_CONTAINER_IMAGE_KEEP_TAGS).join(", ")}
-                      onChange={(e) => {
-                        setImageKeepDraft(e.target.value);
-                        handleMirrorChange(
-                          'containerImageKeepTags',
-                          normalizeContainerImageTags(splitContainerImageTags(e.target.value)) ?? []
-                        );
-                      }}
-                      onBlur={() => setImageKeepDraft(null)}
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <label htmlFor="container-image-skip-tags" className="block text-[13px]">
-                      {t("content.skipTags")}
-                    </label>
-                    <Input
-                      id="container-image-skip-tags"
-                      className="h-8 text-[13px]"
-                      placeholder="pr-*, nightly-*"
-                      value={imageSkipDraft ?? (mirrorOptions.containerImageSkipTags ?? []).join(", ")}
-                      onChange={(e) => {
-                        setImageSkipDraft(e.target.value);
-                        handleMirrorChange('containerImageSkipTags', splitReleaseTagEntries(e.target.value));
-                      }}
-                      onBlur={() => setImageSkipDraft(null)}
-                    />
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    {t("content.containerImagesHelp", { destination: destinationLabel })}
-                  </p>
-                  {/* Deleting tags is destructive, so it stays off until asked
-                      for (#745), like Remove old release assets. */}
-                  <label className="flex items-start gap-2 border-t pt-3 text-[13px]">
-                    <Checkbox
-                      id="prune-old-container-image-tags"
-                      className="mt-0.5"
-                      checked={mirrorOptions.pruneOldContainerImageTags === true}
-                      onCheckedChange={(checked) => handleMirrorChange('pruneOldContainerImageTags', checked === true)}
-                    />
-                    <span className="space-y-0.5">
-                      <span className="block">{t("content.pruneImageTagsLabel")}</span>
-                      <span className="block text-xs text-muted-foreground">
-                        {t("content.pruneImageTagsDescription", { destination: destinationLabel })}
-                      </span>
-                    </span>
-                  </label>
-                </div>
-              ) : undefined
-            }
+            onCheckedChange={(checked) => {
+              setImagesOpen(checked);
+              handleMirrorChange('mirrorContainerImages', checked);
+            }}
           />
+          {mirrorOptions.mirrorContainerImages && isImageSource && (
+                <SettingsFold
+                  open={imagesOpen}
+                  onOpenChange={setImagesOpen}
+                  summary={[
+                    t("summary.keepLatest", { count: mirrorOptions.containerImageLimit ?? DEFAULT_CONTAINER_IMAGE_LIMIT }),
+                    !!mirrorOptions.containerImageSkipTags?.length && t("summary.tagsSkipped"),
+                  ]}
+                  warning={mirrorOptions.pruneOldContainerImageTags === true && t("summary.oldTagsDeleted")}
+                >
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-3">
+                      <label htmlFor="container-image-limit" className="text-[13px]">
+                        {t("content.keepLatest")}
+                      </label>
+                      <input
+                        id="container-image-limit"
+                        type="number"
+                        min="0"
+                        max={MAX_CONTAINER_IMAGE_LIMIT}
+                        title={t("content.containerImageLimitTitle")}
+                        value={imageLimitDraft ?? String(mirrorOptions.containerImageLimit ?? DEFAULT_CONTAINER_IMAGE_LIMIT)}
+                        onChange={(e) => {
+                          setImageLimitDraft(e.target.value);
+                          const value = normalizeContainerImageLimit(e.target.value);
+                          if (value !== undefined) handleMirrorChange('containerImageLimit', value);
+                        }}
+                        onBlur={() => setImageLimitDraft(null)}
+                        className={`${releaseNumberInput} max-w-20`}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label htmlFor="container-image-keep-tags" className="block text-[13px]">
+                        {t("content.alwaysCopy")}
+                      </label>
+                      <Input
+                        id="container-image-keep-tags"
+                        className="h-8 text-[13px]"
+                        placeholder="latest"
+                        value={imageKeepDraft ?? (mirrorOptions.containerImageKeepTags ?? DEFAULT_CONTAINER_IMAGE_KEEP_TAGS).join(", ")}
+                        onChange={(e) => {
+                          setImageKeepDraft(e.target.value);
+                          handleMirrorChange(
+                            'containerImageKeepTags',
+                            normalizeContainerImageTags(splitContainerImageTags(e.target.value)) ?? []
+                          );
+                        }}
+                        onBlur={() => setImageKeepDraft(null)}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label htmlFor="container-image-skip-tags" className="block text-[13px]">
+                        {t("content.skipTags")}
+                      </label>
+                      <Input
+                        id="container-image-skip-tags"
+                        className="h-8 text-[13px]"
+                        placeholder="pr-*, nightly-*"
+                        value={imageSkipDraft ?? (mirrorOptions.containerImageSkipTags ?? []).join(", ")}
+                        onChange={(e) => {
+                          setImageSkipDraft(e.target.value);
+                          handleMirrorChange('containerImageSkipTags', splitReleaseTagEntries(e.target.value));
+                        }}
+                        onBlur={() => setImageSkipDraft(null)}
+                      />
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      {t("content.containerImagesHelp", { destination: destinationLabel })}
+                    </p>
+                    {/* Deleting tags is destructive, so it stays off until asked
+                        for (#745), like Remove old release assets. */}
+                    <label className="flex items-start gap-2 border-t pt-3 text-[13px]">
+                      <Checkbox
+                        id="prune-old-container-image-tags"
+                        className="mt-0.5"
+                        checked={mirrorOptions.pruneOldContainerImageTags === true}
+                        onCheckedChange={(checked) => handleMirrorChange('pruneOldContainerImageTags', checked === true)}
+                      />
+                      <span className="space-y-0.5">
+                        <span className="block">{t("content.pruneImageTagsLabel")}</span>
+                        <span className="block text-xs text-muted-foreground">
+                          {t("content.pruneImageTagsDescription", { destination: destinationLabel })}
+                        </span>
+                      </span>
+                    </label>
+                  </div>
+                </SettingsFold>
+          )}
 
           <SwitchRow
             icon={HardDrive}

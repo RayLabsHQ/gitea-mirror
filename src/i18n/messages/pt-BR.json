@@ -564,6 +564,20 @@
         "removeCopiesStarted": "Removendo as cópias acima de {limit} MB",
         "removeCopiesFailed": "Não foi possível começar a remover as cópias",
         "removeCopiesResult": "{removed, plural, one {# cópia removida} other {# cópias removidas}} ({size}){kept, plural, =0 {} one {, # mantida porque o original não foi encontrado} other {, # mantidas porque o original não foi encontrado}}{failed, plural, =0 {} other {, # falharam e ficam}}"
+      },
+      "summary": {
+        "mirroredAutomatically": "espelhados automaticamente",
+        "importedOnly": "só importados",
+        "codeOnly": "só código",
+        "sizeLimit": "até {count} MB",
+        "keepLatest": "Manter as {count} mais recentes",
+        "noPrereleases": "sem pré-releases",
+        "prereleaseLimit": "{count, plural, one {até # pré-release} other {até # pré-releases}}",
+        "assetLimit": "{count, plural, =0 {sem arquivos} other {arquivos para #}}",
+        "tagRules": "{count, plural, one {# regra de tags} other {# regras de tags}}",
+        "oldAssetsDeleted": "Arquivos de releases antigas são excluídos",
+        "tagsSkipped": "algumas tags ignoradas",
+        "oldTagsDeleted": "Tags antigas são excluídas"
       }
     },
     "tabs": {
@@ -852,6 +866,7 @@
           "description": "Os repositórios com estrela vão para onde a estratégia de espelhamento e as configurações de destino colocam qualquer outro repositório"
         }
       },
+      "starredOrgNamed": "Organização dedicada: {name}",
       "ownRepos": "Seus próprios repositórios",
       "ownReposTooltip": "Onde Preservar estrutura coloca os repositórios da própria conta de origem",
       "ownReposModes": {
