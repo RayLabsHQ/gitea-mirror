@@ -567,7 +567,7 @@
     },
     "tabs": {
       "title": "Configuration",
-      "subtitle": "Connect your sources and destination, and set up automatic mirroring.",
+      "importSettings": "Import settings",
       "exportSettings": "Export settings",
       "exportTooltip": "Download the settings as JSON, without tokens or passwords",
       "tabConnections": "Connections",
@@ -1121,7 +1121,6 @@
       "importFailed": "The import failed.",
       "importedToast": "Settings imported",
       "importedToastLeftToDo": "Some things are left to do, listed in the dialog.",
-      "buttonTitle": "Restore settings from a file made with Export settings",
       "title": "Import settings",
       "description": "Restore settings, sources and organization and repository choices from a file made with Export settings. You will see what changes before anything is saved. Tokens are not in the file, so you enter those again.",
       "chooseFile": "Choose a settings file",

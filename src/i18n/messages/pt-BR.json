@@ -567,7 +567,7 @@
     },
     "tabs": {
       "title": "Configuração",
-      "subtitle": "Conecte suas origens e seu destino e configure o espelhamento automático.",
+      "importSettings": "Importar configurações",
       "exportSettings": "Exportar configurações",
       "exportTooltip": "Baixar as configurações em JSON, sem tokens nem senhas",
       "tabConnections": "Conexões",
@@ -1121,7 +1121,6 @@
       "importFailed": "A importação falhou.",
       "importedToast": "Configurações importadas",
       "importedToastLeftToDo": "Ainda há algumas coisas a fazer, listadas na janela.",
-      "buttonTitle": "Restaurar configurações de um arquivo criado com Exportar configurações",
       "title": "Importar configurações",
       "description": "Restaure configurações, origens e escolhas de organizações e repositórios de um arquivo criado com Exportar configurações. Você verá o que muda antes de qualquer coisa ser salva. Os tokens não estão no arquivo, então você os digita de novo.",
       "chooseFile": "Escolha um arquivo de configurações",

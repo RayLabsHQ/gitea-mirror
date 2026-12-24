@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import { CircleCheck, FileJson, LoaderCircle, TriangleAlert, Upload } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { CircleCheck, FileJson, LoaderCircle, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "use-intl";
 import { Button } from "@/components/ui/button";
@@ -182,6 +182,8 @@ function SummaryView({ summary, applied }: { summary: SettingsImportSummary; app
 }
 
 interface ImportSettingsDialogProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   /** Called after an import changed something, to reload the page's settings. */
   onImported: () => void | Promise<void>;
 }
@@ -191,10 +193,9 @@ interface ImportSettingsDialogProps {
  * see what would change, then apply it. The server does the work and the
  * checks; the dialog only shows the preview and the result.
  */
-export function ImportSettingsDialog({ onImported }: ImportSettingsDialogProps) {
+export function ImportSettingsDialog({ open, onOpenChange, onImported }: ImportSettingsDialogProps) {
   const t = useTranslations("config.importSettings");
   const tc = useTranslations("common");
-  const [open, setOpen] = useState(false);
   const [fileName, setFileName] = useState<string | null>(null);
   const [file, setFile] = useState<unknown>(null);
   const [summary, setSummary] = useState<SettingsImportSummary | null>(null);
@@ -213,6 +214,11 @@ export function ImportSettingsDialog({ onImported }: ImportSettingsDialogProps) 
     setConfirmDestination(false);
     if (inputRef.current) inputRef.current.value = "";
   };
+
+  // Every opening starts over, and closing keeps the content while it fades.
+  useEffect(() => {
+    if (open) reset();
+  }, [open]);
 
   const preview = async (picked: File) => {
     reset();
@@ -276,24 +282,11 @@ export function ImportSettingsDialog({ onImported }: ImportSettingsDialogProps) 
 
   return (
     <>
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        title={t("buttonTitle")}
-        onClick={() => {
-          reset();
-          setOpen(true);
-        }}
-      >
-        <Upload className="mr-2 h-4 w-4" />
-        {t("title")}
-      </Button>
       <Dialog
         open={open}
         onOpenChange={(next) => {
           if (loading) return;
-          setOpen(next);
+          onOpenChange(next);
         }}
       >
         {/* Header and buttons stay in view; only the middle scrolls. */}
@@ -402,12 +395,12 @@ export function ImportSettingsDialog({ onImported }: ImportSettingsDialogProps) 
 
           <DialogFooter>
             {applied ? (
-              <Button type="button" onClick={() => setOpen(false)}>
+              <Button type="button" onClick={() => onOpenChange(false)}>
                 {tc("done")}
               </Button>
             ) : (
               <>
-                <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={loading}>
+                <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={loading}>
                   {tc("cancel")}
                 </Button>
                 <Button type="button" onClick={() => void apply()} disabled={loading || !canApply}>

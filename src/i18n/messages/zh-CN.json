@@ -567,7 +567,7 @@
     },
     "tabs": {
       "title": "系统配置",
-      "subtitle": "配置源平台与目标平台连接，并设置自动镜像策略。",
+      "importSettings": "导入配置",
       "exportSettings": "导出配置",
       "exportTooltip": "将当前配置导出为 JSON（不包含令牌与密码）",
       "tabConnections": "连接配置",
@@ -1121,7 +1121,6 @@
       "importFailed": "导入失败。",
       "importedToast": "配置已导入",
       "importedToastLeftToDo": "还有一些事项待处理，已在对话框中列出。",
-      "buttonTitle": "从“导出配置”生成的文件恢复配置",
       "title": "导入配置",
       "description": "从“导出配置”生成的文件中恢复配置、源平台以及组织和仓库的选择。保存前您会看到将发生的更改。文件中不含令牌，需要重新输入。",
       "chooseFile": "选择配置文件",

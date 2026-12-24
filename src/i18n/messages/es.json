@@ -567,7 +567,7 @@
     },
     "tabs": {
       "title": "Configuración",
-      "subtitle": "Conecta tus orígenes y tu destino, y configura la réplica automática.",
+      "importSettings": "Importar ajustes",
       "exportSettings": "Exportar ajustes",
       "exportTooltip": "Descargar los ajustes en JSON, sin tokens ni contraseñas",
       "tabConnections": "Conexiones",
@@ -1121,7 +1121,6 @@
       "importFailed": "La importación falló.",
       "importedToast": "Ajustes importados",
       "importedToastLeftToDo": "Quedan algunas cosas por hacer, listadas en el diálogo.",
-      "buttonTitle": "Restaurar ajustes desde un archivo creado con Exportar ajustes",
       "title": "Importar ajustes",
       "description": "Restaura ajustes, orígenes y las elecciones de organizaciones y repositorios desde un archivo creado con Exportar ajustes. Verás qué cambia antes de guardar nada. Los tokens no están en el archivo, así que tendrás que volver a introducirlos.",
       "chooseFile": "Elige un archivo de ajustes",

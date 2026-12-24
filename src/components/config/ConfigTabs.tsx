@@ -26,12 +26,16 @@ import type {
 import { Button } from '../ui/button';
 import { useAuth } from '@/hooks/useAuth';
 import { apiRequest } from '@/lib/utils';
-import { Download, RefreshCw } from 'lucide-react';
+import { Download, RefreshCw, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'use-intl';
 import { Skeleton } from '@/components/ui/skeleton';
 import { invalidateConfigCache } from '@/hooks/useConfigStatus';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { ListMenu } from '@/components/list/ListToolbar';
+import { useNavigation } from '@/components/layout/MainLayout';
 import { withBase } from '@/lib/base-path';
 import { SettingsSaver } from '@/lib/settings-saver';
 import { DEFAULT_CONTAINER_IMAGE_KEEP_TAGS, DEFAULT_CONTAINER_IMAGE_LIMIT } from '@/lib/utils/container-image-settings';
@@ -47,6 +51,21 @@ type ConfigState = {
 };
 
 const CONFIG_API_PATH = withBase('/api/config');
+const CONFIG_TABS = [
+  { value: 'connections', label: 'tabConnections' },
+  { value: 'mirroring', label: 'tabMirroring' },
+  { value: 'automation', label: 'tabAutomation' },
+  { value: 'notifications', label: 'tabNotifications' },
+  { value: 'access', label: 'tabAccess' },
+] as const;
+type ConfigTab = (typeof CONFIG_TABS)[number]['value'];
+
+/** The tab in the address, so a reload keeps it and the docs can link to one. */
+function tabFromAddress(): ConfigTab {
+  const wanted = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('tab');
+  return CONFIG_TABS.find(({ value }) => value === wanted)?.value ?? 'connections';
+}
+
 const SAVE_TOAST_ID = 'config-save';
 
 export function ConfigTabs() {
@@ -138,6 +157,18 @@ export function ConfigTabs() {
   });
   const { user } = useAuth();
   const [isLoading, setIsLoading] = useState(true);
+  const [tab, setTab] = useState<ConfigTab>(tabFromAddress);
+  const [importOpen, setImportOpen] = useState(false);
+  const { navigationKey } = useNavigation();
+  // Also after a link to this page while it is open.
+  useEffect(() => setTab(tabFromAddress()), [navigationKey]);
+  const selectTab = (next: ConfigTab) => {
+    setTab(next);
+    const url = new URL(window.location.href);
+    if (next === 'connections') url.searchParams.delete('tab');
+    else url.searchParams.set('tab', next);
+    window.history.replaceState({}, '', url);
+  };
   const [isSyncing, setIsSyncing] = useState<boolean>(false);
   // Source and destination locks from the API; null until the config is loaded.
   const [locks, setLocks] = useState<ConfigLockState | null>(null);
@@ -387,15 +418,9 @@ export function ConfigTabs() {
   function ConfigCardSkeleton() {
     return (
       <div className="space-y-6">
-        {/* Header section */}
-        <div className="flex flex-row justify-between items-start">
-          <div className="flex flex-col gap-y-1.5">
-            <Skeleton className="h-8 w-48" />
-            <Skeleton className="h-4 w-72" />
-          </div>
-          <div className="flex gap-x-4">
-            <Skeleton className="h-10 w-36" />
-          </div>
+        <div className="flex items-center gap-2">
+          <Skeleton className="h-10 flex-1" />
+          <Skeleton className="h-10 w-10" />
         </div>
 
         {/* Content section - Grid layout */}
@@ -573,51 +598,41 @@ export function ConfigTabs() {
       ].join("|")}
     >
     <div className="space-y-6">
-      {/* Header section */}
-      <div className="flex flex-col md:flex-row justify-between gap-y-4 items-start">
-        <div className="flex flex-col gap-y-1.5">
-          <h1 className="text-2xl font-semibold leading-none tracking-tight">
-            {t('title')}
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            {t('subtitle')}
-          </p>
+      <h1 className="sr-only">{t('title')}</h1>
+      <Tabs value={tab} onValueChange={(next) => selectTab(next as ConfigTab)} className="space-y-4">
+        <div className="flex items-center gap-2">
+          {/* The names do not fit side by side on a phone in every language. */}
+          <Select value={tab} onValueChange={(next) => selectTab(next as ConfigTab)}>
+            <SelectTrigger className="h-10 min-w-0 flex-1 md:hidden" aria-label={t('title')}>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {CONFIG_TABS.map(({ value, label }) => (
+                <SelectItem key={value} value={value}>{t(label)}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <TabsList className="hidden h-10 min-w-0 flex-1 md:flex">
+            {CONFIG_TABS.map(({ value, label }) => (
+              <TabsTrigger key={value} value={value} className="h-8 flex-1 cursor-pointer">
+                {t(label)}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          <ListMenu>
+            <DropdownMenuItem onSelect={() => setImportOpen(true)}>
+              <Upload className="mr-2 h-4 w-4" />
+              {t('importSettings')}
+            </DropdownMenuItem>
+            {/* A JSON copy of the settings without tokens (#587). */}
+            <DropdownMenuItem asChild>
+              <a href={withBase('/api/config/export')} download title={t('exportTooltip')}>
+                <Download className="mr-2 h-4 w-4" />
+                {t('exportSettings')}
+              </a>
+            </DropdownMenuItem>
+          </ListMenu>
         </div>
-        {/* A JSON copy of the settings without tokens, and the way back in (#587). */}
-        <div className="flex flex-wrap gap-2">
-          <ImportSettingsDialog
-            onImported={async () => {
-              invalidateConfigCache();
-              saver.discard();
-              setGiteaSaving(false);
-              setGiteaSaveFailed(false);
-              toast.dismiss(SAVE_TOAST_ID);
-              await loadConfig();
-            }}
-          />
-          <Button
-            asChild
-            variant="outline"
-            size="sm"
-            title={t('exportTooltip')}
-          >
-            <a href={withBase('/api/config/export')} download>
-              <Download className="mr-2 h-4 w-4" />
-              {t('exportSettings')}
-            </a>
-          </Button>
-        </div>
-      </div>
-
-      {/* Content section - Tabs layout */}
-      <Tabs defaultValue="connections" className="space-y-4">
-        <TabsList className="grid h-auto w-full grid-cols-3 gap-1 sm:grid-cols-5">
-          <TabsTrigger value="connections">{t('tabConnections')}</TabsTrigger>
-          <TabsTrigger value="mirroring">{t('tabMirroring')}</TabsTrigger>
-          <TabsTrigger value="automation">{t('tabAutomation')}</TabsTrigger>
-          <TabsTrigger value="notifications">{t('tabNotifications')}</TabsTrigger>
-          <TabsTrigger value="sso">{t('tabAccess')}</TabsTrigger>
-        </TabsList>
 
         <TabsContent value="connections" className="space-y-6">
           {/* Side by side the destination card sets the height: a short source
@@ -679,11 +694,23 @@ export function ConfigTabs() {
           />
         </TabsContent>
 
-        <TabsContent value="sso" className="space-y-4">
+        <TabsContent value="access" className="space-y-4">
           <SSOSettings />
           <ApiKeysSettings />
         </TabsContent>
       </Tabs>
+      <ImportSettingsDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        onImported={async () => {
+          invalidateConfigCache();
+          saver.discard();
+          setGiteaSaving(false);
+          setGiteaSaveFailed(false);
+          toast.dismiss(SAVE_TOAST_ID);
+          await loadConfig();
+        }}
+      />
       <MirrorPlacementBar />
     </div>
     </MirrorPlacementProvider>
