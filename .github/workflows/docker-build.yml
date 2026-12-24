@@ -261,9 +261,11 @@ jobs:
       # "user githubactions not entitled to use Docker Scout". Fork PRs get
       # the credential-free Trivy scan further down instead.
       - name: Docker Scout - Vulnerability Analysis (PR)
+        id: scout-pr
         uses: docker/scout-action@bacf462e8d090c09660de30a6ccc718035f961e3 # v1.20.4
         if: matrix.arch == 'amd64' && github.event_name == 'pull_request' && env.CAN_PUSH == 'true'
-        with:
+        continue-on-error: true
+        with: &scout-pr
           # No "recommendations": they need a base image Scout knows, and the
           # Wolfi runtime (built with apko) has none, so the command fails with
           # "image has no base image".
@@ -278,6 +280,16 @@ jobs:
           only-vex-affected: true
           write-comment: true
           github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      # GitHub sometimes answers 403 when the action downloads the scanner.
+      - name: Wait before trying the scan again
+        if: steps.scout-pr.outcome == 'failure'
+        run: sleep 30
+
+      - name: Docker Scout - Vulnerability Analysis (PR), second try
+        if: steps.scout-pr.outcome == 'failure'
+        uses: docker/scout-action@bacf462e8d090c09660de30a6ccc718035f961e3 # v1.20.4
+        with: *scout-pr
 
       # Trivy is the scan fork PRs get: it needs no credentials, and Scout
       # does. Same-repo PRs already have Scout, so it does not run for them.
@@ -467,9 +479,11 @@ jobs:
 
       # Docker Scout comprehensive security analysis
       - name: Docker Scout - Vulnerability Analysis
+        id: scout
         uses: docker/scout-action@bacf462e8d090c09660de30a6ccc718035f961e3 # v1.20.4
         if: github.event_name != 'pull_request'
-        with:
+        continue-on-error: true
+        with: &scout
           # No "recommendations": they need a base image Scout knows, and the
           # Wolfi runtime (built with apko) has none, so the command fails with
           # "image has no base image".
@@ -490,6 +504,16 @@ jobs:
           only-vex-affected: true
           write-comment: true
           github-token: ${{ secrets.GITHUB_TOKEN }}
+
+      # GitHub sometimes answers 403 when the action downloads the scanner.
+      - name: Wait before trying the scan again
+        if: steps.scout.outcome == 'failure'
+        run: sleep 30
+
+      - name: Docker Scout - Vulnerability Analysis, second try
+        if: steps.scout.outcome == 'failure'
+        uses: docker/scout-action@bacf462e8d090c09660de30a6ccc718035f961e3 # v1.20.4
+        with: *scout
 
       - name: Sanitize Scout SARIF (cap relatedLocations)
         if: always()
