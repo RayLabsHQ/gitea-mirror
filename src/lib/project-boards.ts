@@ -734,6 +734,23 @@ async function mirrorOwnerBoards({
     try {
       // A board on Gitea has no visibility of its own.
       if (!board.isPublic && !to.isPrivate) {
+        if (row && !row.closed && row.projectId !== null && row.destination === destinationOf(to)) {
+          // Copied while it was public, or while its owner on Gitea was private.
+          // It may hold cards made by hand, so deleting it is left to the user.
+          await closeBoard(to.destination, row.projectId);
+          await db.update(projectBoards).set({ closed: true, sourceUpdatedAt: null, updatedAt: new Date() }).where(eq(projectBoards.id, row.id));
+          const what = `It is private on GitHub, but others can see ${to.owner} and its boards on Gitea. The copy is closed and no longer updated, and can still be seen: set the visibility of ${to.owner} to Private on Gitea, or delete the board there.`;
+          console.warn(`[Project boards] Closed "${row.title}" on Gitea. ${what}`);
+          await createMirrorJob({
+            userId,
+            kind: "project-board",
+            organizationName: row.title,
+            message: `Closed project board ${row.title}, which others can still see`,
+            details: what,
+            status: "warning",
+          });
+          continue;
+        }
         tellOnce(
           `[Project boards] ${board.url} is private, but others can see ${to.owner} and its boards on Gitea, so it is not copied. Set the visibility of ${to.owner} to Private on Gitea to copy it`
         );
@@ -751,13 +768,13 @@ async function mirrorOwnerBoards({
     }
   }
 
-  // Boards that are not listed as open anymore. Only a token that sees
-  // private boards can tell a deleted board from one it may not see.
+  // Boards that are not listed as open anymore: closed, deleted, or hidden
+  // from the token, which GitHub answers like a deleted one.
   for (const row of left) {
     const now = await reader.request(`GET ${boardsPath(owner)}/${row.number}`).then(
       ({ data }) => (toSourceBoard(data, owner, webUrl).closed ? "closed" : "open"),
       (error) => {
-        if (isRefused(error)) return statusOf(error) === 404 && withToken ? "deleted" : "unknown";
+        if (isRefused(error)) return statusOf(error) === 404 ? "deleted" : "unknown";
         throw error;
       }
     );
