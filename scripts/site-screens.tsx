@@ -121,8 +121,8 @@ const cards: Record<string, Card> = {
         onCleanupChange={noop}
       />
     ),
-    drop: ["body > div > div:nth-child(n+2)"],
-    unwrap: ["body > div"],
+    drop: ["body > div > div:nth-child(n+2)", "body > div > div > div:nth-child(n+2)"],
+    unwrap: ["body > div", "body > div > div:first-child"],
   },
   // Its header and the four choices, without the settings below them.
   protection: {

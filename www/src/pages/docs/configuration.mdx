@@ -84,7 +84,7 @@ A tag the destination already has costs one request on each sync, and a tag that
 
 ### Automation
 
-This tab controls scheduled mirroring, what a sync does when the source rewrote history, and cleanup. From top to bottom it has **Automatic Syncing**, **Force-Push Protection** (see [Force-push protection](/docs/force-push-protection/)), **Repository Cleanup** and **Log Cleanup**, which removes old activity.
+This tab controls scheduled mirroring, what a sync does when the source rewrote history, and cleanup. **Automatic Syncing** and **Log Cleanup**, which removes old activity, sit side by side at the top, then **Force-Push Protection** (see [Force-push protection](/docs/force-push-protection/)) and **Repository Cleanup** across the full width below them.
 
 Scheduled syncing runs on an interval or a cron schedule. When enabled it re-syncs existing mirrors, and optionally discovers newly created GitHub repositories and mirrors them without any manual action. Two switches on the schedule card govern that: **Auto-import new repositories** decides whether new repositories are discovered and added to the database, and **Auto-mirror new repositories** decides whether they are then actually mirrored to Gitea. With auto-import off, syncs only update the repositories you already have, and **Import repositories** on the Sources card brings in new ones when you want them.
 
