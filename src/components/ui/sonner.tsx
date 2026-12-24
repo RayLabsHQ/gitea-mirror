@@ -16,6 +16,8 @@ const Toaster = ({ ...props }: ToasterProps) => {
           "--normal-border": "var(--border)",
         } as React.CSSProperties
       }
+      // Sonner's own grey does not follow the app's theme and vanishes on dark.
+      toastOptions={{ classNames: { description: "text-muted-foreground!" } }}
       {...props}
     />
   )

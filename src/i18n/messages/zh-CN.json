@@ -583,7 +583,8 @@
       "orgsFailed": "{count, plural, other {# 个组织}}导入失败（{orgs}）。详情请查看「组织」页面。",
       "orgsRecovered": "{count, plural, other {# 个之前失败的组织}}已成功恢复。",
       "importFailed": "导入失败：{message}",
-      "autoSaveFailed": "自动保存失败：{message}",
+      "saved": "已保存",
+      "notSaved": "未保存",
       "unknownError": "未知错误"
     },
     "sources": {

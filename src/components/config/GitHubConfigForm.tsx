@@ -16,7 +16,6 @@ import { Label } from "../ui/label";
 import { toast } from "sonner";
 import { useTranslations } from "use-intl";
 import {
-  Activity,
   CircleOff,
   DatabaseBackup,
   ExternalLink,
@@ -76,7 +75,6 @@ interface GitHubConfigFormProps {
     giteaConfig: GiteaConfig,
     options?: { confirmDestinationChange?: boolean }
   ) => Promise<void>;
-  isAutoSaving?: boolean;
   /** Set once repositories were imported: the source can only change with confirmation. */
   sourceLock?: ConfigLockState["source"];
   /** Whether automatic syncing is on, which turning off the destination's own schedule needs (#731). */
@@ -147,7 +145,6 @@ export function GitHubConfigForm({
   onMirrorOptionsAutoSave,
   onAdvancedOptionsAutoSave,
   onGiteaAutoSave,
-  isAutoSaving,
   sourceLock,
   scheduleEnabled = false,
   part = "connection"
@@ -281,9 +278,6 @@ export function GitHubConfigForm({
         title={t("connectionTitle", { provider: providerLabel })}
         headerAction={
           <div className="flex items-center gap-3">
-            {isAutoSaving && (
-              <Activity className="h-4 w-4 animate-spin text-muted-foreground" />
-            )}
             <Button
               type="button"
               variant="outline"

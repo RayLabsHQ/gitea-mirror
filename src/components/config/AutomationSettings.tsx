@@ -14,7 +14,6 @@ import {
   Database,
   RefreshCw,
   Calendar,
-  Activity,
   Archive,
   ArchiveRestore,
   CircleOff,
@@ -58,8 +57,6 @@ interface AutomationSettingsProps {
   cleanupConfig: DatabaseCleanupConfig;
   onScheduleChange: (config: ScheduleConfig) => void;
   onCleanupChange: (config: DatabaseCleanupConfig) => void;
-  isAutoSavingSchedule?: boolean;
-  isAutoSavingCleanup?: boolean;
   /** A Run now finished; shows its last and next run without saving the settings. */
   onCleanupRunRecorded?: (times: { lastRun: Date; nextRun: Date }) => void;
   /** Shown full width under the two schedule cards: what a sync does when the source rewrote history. */
@@ -138,8 +135,6 @@ export function AutomationSettings({
   cleanupConfig,
   onScheduleChange,
   onCleanupChange,
-  isAutoSavingSchedule,
-  isAutoSavingCleanup,
   onCleanupRunRecorded,
   protectionCard,
   pushSyncEnabled = false,
@@ -246,11 +241,6 @@ export function AutomationSettings({
   const cleanupRuns = cleanupFrequency(cleanupConfig.retentionDays);
   const interval = intervalParts(scheduleConfig.interval);
 
-  const savingSpinner = (saving?: boolean) =>
-    saving ? (
-      <Activity className="h-4 w-4 animate-spin text-muted-foreground" />
-    ) : undefined;
-
   return (
     <div className="flex flex-col gap-6">
       {/* The two schedules side by side at the same height, then the two
@@ -282,7 +272,6 @@ export function AutomationSettings({
           }
           headerAction={
             <>
-              {savingSpinner(isAutoSavingSchedule)}
               <PushSyncPill enabled={pushSyncEnabled} />
             </>
           }
@@ -456,7 +445,6 @@ export function AutomationSettings({
           onEnabledChange={(checked) =>
             onCleanupChange({ ...cleanupConfig, enabled: checked })
           }
-          headerAction={savingSpinner(isAutoSavingCleanup)}
           className="md:h-full"
           footer={
             <RunTimesFooter>
@@ -564,7 +552,6 @@ export function AutomationSettings({
         onEnabledChange={(checked) =>
           onCleanupChange({ ...cleanupConfig, deleteIfNotInGitHub: checked })
         }
-        headerAction={savingSpinner(isAutoSavingCleanup)}
         footerBusy={repositoryRun.state.kind === "running"}
         footer={
           // On narrow screens the status line gets its own row above the

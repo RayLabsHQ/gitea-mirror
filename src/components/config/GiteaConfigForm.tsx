@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Activity, AlertTriangle, Building2, Info, PlugZap, UploadCloud } from "lucide-react";
+import { AlertTriangle, Building2, Info, PlugZap, UploadCloud } from "lucide-react";
 import { SiForgejo, SiGitea, SiGithub, SiGitlab } from "react-icons/si";
 import {
   Select,
@@ -47,7 +47,6 @@ interface GiteaConfigFormProps {
     giteaConfig: GiteaConfig,
     options?: { confirmDestinationChange?: boolean }
   ) => Promise<void>;
-  isAutoSaving?: boolean;
   githubUsername?: string;
   /** Set once repositories were mirrored: the destination can only change with confirmation. */
   destinationLock?: ConfigLockState["destination"];
@@ -73,7 +72,7 @@ const destinationProviders: {
 /** The public instance URLs a hosted target is prefilled with. */
 const HOSTED_DEFAULT_URLS = new Set(Object.values(DESTINATION_PROVIDER_DEFAULT_URLS));
 
-export function GiteaConfigForm({ config, setConfig, onAutoSave, isAutoSaving, githubUsername, destinationLock, part = "connection" }: GiteaConfigFormProps) {
+export function GiteaConfigForm({ config, setConfig, onAutoSave, githubUsername, destinationLock, part = "connection" }: GiteaConfigFormProps) {
   const t = useTranslations("config.destination");
   const tCommon = useTranslations("common");
   const [isLoading, setIsLoading] = useState(false);
@@ -253,9 +252,6 @@ export function GiteaConfigForm({ config, setConfig, onAutoSave, isAutoSaving, g
         title={t("connectionTitle", { provider: providerLabel })}
         headerAction={
           <div className="flex items-center gap-3">
-            {isAutoSaving && (
-              <Activity className="h-4 w-4 animate-spin text-muted-foreground" />
-            )}
             <Button
               type="button"
               variant="outline"
