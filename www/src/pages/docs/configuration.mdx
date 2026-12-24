@@ -213,7 +213,7 @@ Environment variables are not written again by the next start, only after their 
 Anywhere Gitea Mirror asks for an interval, it accepts several formats:
 
 - A duration string with a unit: `30m`, `8h`, `7d`. The recognized units are `ms`, `s`, `m`, `h`, `d`, and `w`, and both short and long spellings work, so `8h` and `8 hours` are equivalent.
-- A five-field cron expression: `0 2 * * *` for daily at 2 AM, `0 */6 * * *` for every six hours, `0 0 * * 0` for weekly on Sunday at midnight.
+- A five-field cron expression: `0 2 * * *` for daily at 2 AM, `0 */6 * * *` for every six hours, `0 0 * * 0` for weekly on Sunday at midnight, `0 2 * * 5-7` for Friday to Sunday at 2 AM.
 - A plain number, interpreted as seconds. `3600` means one hour.
 
 An interval counts from the last scheduled run. A restart does not move the next run: a run that came due while the app was down starts right after it comes back. Cron expressions are useful when you want syncing to happen during a specific low-traffic window rather than at a fixed offset from the last run.
