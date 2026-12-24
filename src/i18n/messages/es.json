@@ -583,7 +583,8 @@
       "orgsFailed": "{count, plural, one {No se pudo importar # organización} other {No se pudieron importar # organizaciones}} ({orgs}). Consulta la pestaña Organizaciones para ver los detalles.",
       "orgsRecovered": "{count, plural, one {Se recuperó correctamente # organización que había fallado} other {Se recuperaron correctamente # organizaciones que habían fallado}}.",
       "importFailed": "Error al importar: {message}",
-      "autoSaveFailed": "Error al guardar automáticamente: {message}",
+      "saved": "Guardado",
+      "notSaved": "No se guardó",
       "unknownError": "Error desconocido"
     },
     "sources": {

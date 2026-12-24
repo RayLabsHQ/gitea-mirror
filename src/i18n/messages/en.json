@@ -583,7 +583,8 @@
       "orgsFailed": "{count, plural, one {# org} other {# orgs}} failed to import ({orgs}). Check the Organizations tab for details.",
       "orgsRecovered": "{count, plural, one {# previously failed org} other {# previously failed orgs}} recovered successfully.",
       "importFailed": "Import failed: {message}",
-      "autoSaveFailed": "Auto-save failed: {message}",
+      "saved": "Saved",
+      "notSaved": "Not saved",
       "unknownError": "Unknown error"
     },
     "sources": {

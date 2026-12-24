@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback, useRef } from 'react';
+import { useEffect, useMemo, useState, useCallback, useRef } from 'react';
 import { GitHubConfigForm } from './GitHubConfigForm';
 import { GiteaConfigForm } from './GiteaConfigForm';
 import { MirrorPlacementBar, MirrorPlacementProvider } from './MirrorPlacement';
@@ -25,7 +25,7 @@ import type {
 } from '@/types/config';
 import { Button } from '../ui/button';
 import { useAuth } from '@/hooks/useAuth';
-import { apiRequest, showErrorToast } from '@/lib/utils';
+import { apiRequest } from '@/lib/utils';
 import { Download, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { useTranslations } from 'use-intl';
@@ -33,6 +33,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { invalidateConfigCache } from '@/hooks/useConfigStatus';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { withBase } from '@/lib/base-path';
+import { SettingsSaver } from '@/lib/settings-saver';
 import { DEFAULT_CONTAINER_IMAGE_KEEP_TAGS, DEFAULT_CONTAINER_IMAGE_LIMIT } from '@/lib/utils/container-image-settings';
 
 type ConfigState = {
@@ -46,6 +47,7 @@ type ConfigState = {
 };
 
 const CONFIG_API_PATH = withBase('/api/config');
+const SAVE_TOAST_ID = 'config-save';
 
 export function ConfigTabs() {
   const t = useTranslations('config.tabs');
@@ -144,18 +146,9 @@ export function ConfigTabs() {
   // Connected sources; the source of truth for the source side of the page.
   const [sources, setSources] = useState<SourceApiRecord[]>([]);
 
-  const [isAutoSavingSchedule, setIsAutoSavingSchedule] = useState<boolean>(false);
-  const [isAutoSavingCleanup, setIsAutoSavingCleanup] = useState<boolean>(false);
-  const [isAutoSavingGitHub, setIsAutoSavingGitHub] = useState<boolean>(false);
-  const [isAutoSavingGitea, setIsAutoSavingGitea] = useState<boolean>(false);
-  // The last destination save failed: the screen shows settings the server does not have.
+  // The destination has edits the server does not have yet, or refused.
+  const [giteaSaving, setGiteaSaving] = useState<boolean>(false);
   const [giteaSaveFailed, setGiteaSaveFailed] = useState<boolean>(false);
-  const [isAutoSavingNotification, setIsAutoSavingNotification] = useState<boolean>(false);
-  const autoSaveScheduleTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-  const autoSaveCleanupTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-  const autoSaveGitHubTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-  const autoSaveGiteaTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-  const autoSaveNotificationTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
   // Sources are the source of truth for the source connection; the legacy
   // githubConfig check only covers APIs that predate multi-source support.
@@ -184,6 +177,8 @@ export function ConfigTabs() {
     if (!user?.id) return;
     setIsSyncing(true);
     try {
+      // The import reads the saved settings.
+      await saver.settle();
       const result = await apiRequest<{ success: boolean; message?: string; failedOrgs?: string[]; recoveredOrgs?: number }>(
         `/sync?userId=${user.id}`,
         { method: 'POST' },
@@ -217,385 +212,119 @@ export function ConfigTabs() {
     }
   };
 
-  // Auto-save function specifically for schedule config changes
-  const autoSaveScheduleConfig = useCallback(async (scheduleConfig: ScheduleConfig) => {
-    if (!user?.id) return;
+  // The settings as they are on the screen, for a save that starts later.
+  const configRef = useRef(config);
+  configRef.current = config;
 
-    // Clear any existing timeout
-    if (autoSaveScheduleTimeoutRef.current) {
-      clearTimeout(autoSaveScheduleTimeoutRef.current);
-    }
-
-    // Debounce the auto-save to prevent excessive API calls
-    autoSaveScheduleTimeoutRef.current = setTimeout(async () => {
-      setIsAutoSavingSchedule(true);
-
-      const reqPayload: SaveConfigApiRequest = {
-        userId: user.id!,
-        githubConfig: config.githubConfig,
-        giteaConfig: config.giteaConfig,
-        scheduleConfig: scheduleConfig,
-        cleanupConfig: config.cleanupConfig,
-        mirrorOptions: config.mirrorOptions,
-        advancedOptions: config.advancedOptions,
+  // Every section saves through here, so a save always carries the newest
+  // copy of all of them. The toast shares one id: it changes, never stacks.
+  const saver = useMemo(() => new SettingsSaver<ConfigState>({
+    send: async ({ edits, options, leaving }) => {
+      const { notificationConfig, ...current } = { ...configRef.current, ...edits };
+      const payload: SaveConfigApiRequest = {
+        userId: user?.id ?? '',
+        ...current,
+        ...(edits.notificationConfig ? { notificationConfig } : {}),
+        ...options,
       };
-
-      try {
-        const response = await fetch(CONFIG_API_PATH, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(reqPayload),
-        });
-        const result: SaveConfigApiResponse = await response.json();
-
-        if (result.success) {
-          // Silent success - no toast for auto-save
-          // Removed refreshUser() call to prevent page reload
-          // Invalidate config cache so other components get fresh data
-          invalidateConfigCache();
-
-          // Fetch updated config to get the recalculated nextRun time
-          try {
-            const updatedResponse = await apiRequest<ConfigApiResponse>(
-              `/config?userId=${user.id}`,
-              { method: 'GET' },
-            );
-            if (updatedResponse && !updatedResponse.error) {
-              setConfig(prev => ({
-                ...prev,
-                scheduleConfig: updatedResponse.scheduleConfig || prev.scheduleConfig,
-              }));
-            }
-          } catch (fetchError) {
-            console.warn('Failed to fetch updated config after auto-save:', fetchError);
-          }
-        } else {
-          showErrorToast(
-            t('autoSaveFailed', { message: result.message || t('unknownError') }),
-            toast
-          );
-        }
-      } catch (error) {
-        showErrorToast(error, toast);
-      } finally {
-        setIsAutoSavingSchedule(false);
+      const response = await fetch(CONFIG_API_PATH, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        keepalive: leaving,
+      });
+      const result: SaveConfigApiResponse = await response.json();
+      if (!result.success) throw new Error(result.message || t('unknownError'));
+    },
+    onSaved: async (edits) => {
+      invalidateConfigCache();
+      if (edits.giteaConfig) {
+        setGiteaSaveFailed(false);
+        setGiteaSaving(Boolean(saver.unsaved.giteaConfig));
       }
-    }, 500); // 500ms debounce
-  }, [user?.id, config.githubConfig, config.giteaConfig, config.cleanupConfig]);
-
-  // Auto-save function specifically for cleanup config changes
-  const autoSaveCleanupConfig = useCallback(async (cleanupConfig: DatabaseCleanupConfig) => {
-    if (!user?.id) return;
-
-    // Clear any existing timeout
-    if (autoSaveCleanupTimeoutRef.current) {
-      clearTimeout(autoSaveCleanupTimeoutRef.current);
-    }
-
-    // Debounce the auto-save to prevent excessive API calls
-    autoSaveCleanupTimeoutRef.current = setTimeout(async () => {
-      setIsAutoSavingCleanup(true);
-
-      const reqPayload: SaveConfigApiRequest = {
-        userId: user.id!,
-        githubConfig: config.githubConfig,
-        giteaConfig: config.giteaConfig,
-        scheduleConfig: config.scheduleConfig,
-        cleanupConfig: cleanupConfig,
-        mirrorOptions: config.mirrorOptions,
-        advancedOptions: config.advancedOptions,
-      };
-
-      try {
-        const response = await fetch(CONFIG_API_PATH, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(reqPayload),
+      if (Object.keys(saver.unsaved).length === 0) {
+        // A reused toast keeps what is not replaced, like the reason and Retry.
+        toast.success(t('saved'), {
+          id: SAVE_TOAST_ID,
+          duration: 1500,
+          description: undefined,
+          action: undefined,
         });
-        const result: SaveConfigApiResponse = await response.json();
-
-        if (result.success) {
-          // Silent success - no toast for auto-save
-          // Invalidate config cache so other components get fresh data
-          invalidateConfigCache();
-
-          // Fetch updated config to get the recalculated nextRun time
-          try {
-            const updatedResponse = await apiRequest<ConfigApiResponse>(
-              `/config?userId=${user.id}`,
-              { method: 'GET' },
-            );
-            if (updatedResponse && !updatedResponse.error) {
-              setConfig(prev => ({
-                ...prev,
-                cleanupConfig: updatedResponse.cleanupConfig || prev.cleanupConfig,
-              }));
-            }
-          } catch (fetchError) {
-            console.warn('Failed to fetch updated config after auto-save:', fetchError);
-          }
-        } else {
-          showErrorToast(
-            t('autoSaveFailed', { message: result.message || t('unknownError') }),
-            toast
-          );
-        }
-      } catch (error) {
-        showErrorToast(error, toast);
-      } finally {
-        setIsAutoSavingCleanup(false);
       }
-    }, 500); // 500ms debounce
-  }, [user?.id, config.githubConfig, config.giteaConfig, config.scheduleConfig]);
+      if (!edits.scheduleConfig && !edits.cleanupConfig) return;
+      // The server works out when the next run is.
+      try {
+        const updated = await apiRequest<ConfigApiResponse>(
+          `/config?userId=${user?.id}`,
+          { method: 'GET' },
+        );
+        if (!updated || updated.error) return;
+        setConfig(prev => ({
+          ...prev,
+          scheduleConfig: updated.scheduleConfig || prev.scheduleConfig,
+          cleanupConfig: updated.cleanupConfig || prev.cleanupConfig,
+          ...saver.unsaved,
+        }));
+      } catch (error) {
+        console.warn('Failed to fetch updated config after a save:', error);
+      }
+    },
+    onFailed: (error, edits) => {
+      if (edits.giteaConfig) {
+        setGiteaSaveFailed(true);
+        setGiteaSaving(false);
+      }
+      // Being edited again: that save says how it went.
+      if (saver.waiting) return;
+      toast.error(t('notSaved'), {
+        id: SAVE_TOAST_ID,
+        description: error instanceof Error ? error.message : t('unknownError'),
+        duration: Infinity,
+        action: {
+          label: tCommon('retry'),
+          onClick: (event) => {
+            // Stays open to say how the retry went.
+            event.preventDefault();
+            void saver.flush();
+          },
+        },
+      });
+    },
+  }), [user?.id]);
 
-  // Auto-save function specifically for GitHub config changes
-  const autoSaveGitHubConfig = useCallback(async (
+  const autoSaveScheduleConfig = (scheduleConfig: ScheduleConfig) => saver.edit({ scheduleConfig });
+  const autoSaveCleanupConfig = (cleanupConfig: DatabaseCleanupConfig) => saver.edit({ cleanupConfig });
+  const autoSaveMirrorOptions = async (mirrorOptions: MirrorOptions) => saver.edit({ mirrorOptions });
+  const autoSaveAdvancedOptions = async (advancedOptions: AdvancedOptions) => saver.edit({ advancedOptions });
+  const autoSaveNotificationConfig = (notificationConfig: NotificationConfig) => saver.edit({ notificationConfig });
+  const autoSaveGitHubConfig = async (
     githubConfig: GitHubConfig,
     options: { confirmSourceChange?: boolean } = {},
-  ) => {
-    if (!user?.id) return;
-
-    // Clear any existing timeout
-    if (autoSaveGitHubTimeoutRef.current) {
-      clearTimeout(autoSaveGitHubTimeoutRef.current);
-    }
-
-    // Debounce the auto-save to prevent excessive API calls
-    autoSaveGitHubTimeoutRef.current = setTimeout(async () => {
-      setIsAutoSavingGitHub(true);
-
-      const reqPayload: SaveConfigApiRequest = {
-        userId: user.id!,
-        githubConfig: githubConfig,
-        giteaConfig: config.giteaConfig,
-        scheduleConfig: config.scheduleConfig,
-        cleanupConfig: config.cleanupConfig,
-        mirrorOptions: config.mirrorOptions,
-        advancedOptions: config.advancedOptions,
-        ...(options.confirmSourceChange ? { confirmSourceChange: true } : {}),
-      };
-
-      try {
-        const response = await fetch(CONFIG_API_PATH, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(reqPayload),
-        });
-        const result: SaveConfigApiResponse = await response.json();
-
-        if (result.success) {
-          // Silent success - no toast for auto-save
-          // Invalidate config cache so other components get fresh data
-          invalidateConfigCache();
-        } else {
-          showErrorToast(
-            t('autoSaveFailed', { message: result.message || t('unknownError') }),
-            toast
-          );
-        }
-      } catch (error) {
-        showErrorToast(error, toast);
-      } finally {
-        setIsAutoSavingGitHub(false);
-      }
-    }, 500); // 500ms debounce
-  }, [user?.id, config.giteaConfig, config.scheduleConfig, config.cleanupConfig]);
-
-  // Auto-save function specifically for Gitea config changes
-  const autoSaveGiteaConfig = useCallback(async (
+  ) => saver.edit({ githubConfig }, options);
+  const autoSaveGiteaConfig = async (
     giteaConfig: GiteaConfig,
     options: { confirmDestinationChange?: boolean } = {},
   ) => {
-    if (!user?.id) return;
+    setGiteaSaving(true);
+    saver.edit({ giteaConfig }, options);
+  };
 
-    // Clear any existing timeout
-    if (autoSaveGiteaTimeoutRef.current) {
-      clearTimeout(autoSaveGiteaTimeoutRef.current);
-    }
-
-    // Debounce the auto-save to prevent excessive API calls
-    autoSaveGiteaTimeoutRef.current = setTimeout(async () => {
-      setIsAutoSavingGitea(true);
-
-      const reqPayload: SaveConfigApiRequest = {
-        userId: user.id!,
-        githubConfig: config.githubConfig,
-        giteaConfig: giteaConfig,
-        scheduleConfig: config.scheduleConfig,
-        cleanupConfig: config.cleanupConfig,
-        mirrorOptions: config.mirrorOptions,
-        advancedOptions: config.advancedOptions,
-        ...(options.confirmDestinationChange ? { confirmDestinationChange: true } : {}),
-      };
-
-      try {
-        const response = await fetch(CONFIG_API_PATH, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(reqPayload),
-        });
-        const result: SaveConfigApiResponse = await response.json();
-
-        if (result.success) {
-          // Silent success - no toast for auto-save
-          // Invalidate config cache so other components get fresh data
-          invalidateConfigCache();
-          setGiteaSaveFailed(false);
-        } else {
-          setGiteaSaveFailed(true);
-          showErrorToast(
-            t('autoSaveFailed', { message: result.message || t('unknownError') }),
-            toast
-          );
-        }
-      } catch (error) {
-        setGiteaSaveFailed(true);
-        showErrorToast(error, toast);
-      } finally {
-        setIsAutoSavingGitea(false);
-      }
-    }, 500); // 500ms debounce
-  }, [user?.id, config.githubConfig, config.scheduleConfig, config.cleanupConfig]);
-
-  // Auto-save function for mirror options (handled within GitHub config)
-  const autoSaveMirrorOptions = useCallback(async (mirrorOptions: MirrorOptions) => {
-    if (!user?.id) return;
-
-    const reqPayload: SaveConfigApiRequest = {
-      userId: user.id!,
-      githubConfig: config.githubConfig,
-      giteaConfig: config.giteaConfig,
-      scheduleConfig: config.scheduleConfig,
-      cleanupConfig: config.cleanupConfig,
-      mirrorOptions: mirrorOptions,
-      advancedOptions: config.advancedOptions,
-    };
-
-    try {
-      const response = await fetch(CONFIG_API_PATH, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(reqPayload),
-      });
-      const result: SaveConfigApiResponse = await response.json();
-
-      if (result.success) {
-        invalidateConfigCache();
-      } else {
-        showErrorToast(
-          t('autoSaveFailed', { message: result.message || t('unknownError') }),
-          toast
-        );
-      }
-    } catch (error) {
-      showErrorToast(error, toast);
-    }
-  }, [user?.id, config.githubConfig, config.giteaConfig, config.scheduleConfig, config.cleanupConfig, config.advancedOptions]);
-
-  // Auto-save function for advanced options (handled within GitHub config)
-  const autoSaveAdvancedOptions = useCallback(async (advancedOptions: AdvancedOptions) => {
-    if (!user?.id) return;
-
-    const reqPayload: SaveConfigApiRequest = {
-      userId: user.id!,
-      githubConfig: config.githubConfig,
-      giteaConfig: config.giteaConfig,
-      scheduleConfig: config.scheduleConfig,
-      cleanupConfig: config.cleanupConfig,
-      mirrorOptions: config.mirrorOptions,
-      advancedOptions: advancedOptions,
-    };
-
-    try {
-      const response = await fetch(CONFIG_API_PATH, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(reqPayload),
-      });
-      const result: SaveConfigApiResponse = await response.json();
-
-      if (result.success) {
-        invalidateConfigCache();
-      } else {
-        showErrorToast(
-          t('autoSaveFailed', { message: result.message || t('unknownError') }),
-          toast
-        );
-      }
-    } catch (error) {
-      showErrorToast(error, toast);
-    }
-  }, [user?.id, config.githubConfig, config.giteaConfig, config.scheduleConfig, config.cleanupConfig, config.mirrorOptions]);
-
-  // Auto-save function for notification config changes
-  const autoSaveNotificationConfig = useCallback(async (notifConfig: NotificationConfig) => {
-    if (!user?.id) return;
-
-    // Clear any existing timeout
-    if (autoSaveNotificationTimeoutRef.current) {
-      clearTimeout(autoSaveNotificationTimeoutRef.current);
-    }
-
-    // Debounce the auto-save to prevent excessive API calls
-    autoSaveNotificationTimeoutRef.current = setTimeout(async () => {
-      setIsAutoSavingNotification(true);
-
-      const reqPayload = {
-        userId: user.id!,
-        githubConfig: config.githubConfig,
-        giteaConfig: config.giteaConfig,
-        scheduleConfig: config.scheduleConfig,
-        cleanupConfig: config.cleanupConfig,
-        mirrorOptions: config.mirrorOptions,
-        advancedOptions: config.advancedOptions,
-        notificationConfig: notifConfig,
-      };
-
-      try {
-        const response = await fetch(CONFIG_API_PATH, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(reqPayload),
-        });
-        const result: SaveConfigApiResponse = await response.json();
-
-        if (result.success) {
-          // Silent success - no toast for auto-save
-          invalidateConfigCache();
-        } else {
-          showErrorToast(
-            t('autoSaveFailed', { message: result.message || t('unknownError') }),
-            toast
-          );
-        }
-      } catch (error) {
-        showErrorToast(error, toast);
-      } finally {
-        setIsAutoSavingNotification(false);
-      }
-    }, 500); // 500ms debounce
-  }, [user?.id, config.githubConfig, config.giteaConfig, config.scheduleConfig, config.cleanupConfig, config.mirrorOptions, config.advancedOptions]);
-
-  // Cleanup timeouts on unmount
+  // An edit made just before leaving is sent on the way out.
   useEffect(() => {
-    return () => {
-      if (autoSaveScheduleTimeoutRef.current) {
-        clearTimeout(autoSaveScheduleTimeoutRef.current);
-      }
-      if (autoSaveCleanupTimeoutRef.current) {
-        clearTimeout(autoSaveCleanupTimeoutRef.current);
-      }
-      if (autoSaveGitHubTimeoutRef.current) {
-        clearTimeout(autoSaveGitHubTimeoutRef.current);
-      }
-      if (autoSaveGiteaTimeoutRef.current) {
-        clearTimeout(autoSaveGiteaTimeoutRef.current);
-      }
-      if (autoSaveNotificationTimeoutRef.current) {
-        clearTimeout(autoSaveNotificationTimeoutRef.current);
-      }
+    const onLeave = () => {
+      if (document.visibilityState === 'hidden' && saver.waiting) void saver.flush({ leaving: true });
     };
-  }, []);
+    const onPageHide = () => {
+      if (saver.waiting) void saver.flush({ leaving: true });
+    };
+    document.addEventListener('visibilitychange', onLeave);
+    window.addEventListener('pagehide', onPageHide);
+    return () => {
+      document.removeEventListener('visibilitychange', onLeave);
+      window.removeEventListener('pagehide', onPageHide);
+      if (saver.waiting) void saver.flush();
+    };
+  }, [saver]);
 
   // Loads (or reloads) the config: fills the forms, locks and the sources
   // list. SourcesCard calls this after every source mutation; only the
@@ -604,6 +333,7 @@ export function ConfigTabs() {
     if (!user?.id) return;
 
     try {
+      await saver.settle();
       const response = await apiRequest<ConfigApiResponse>(
         `/config?userId=${user.id}`,
         { method: 'GET' },
@@ -635,6 +365,7 @@ export function ConfigTabs() {
             ...prev.notificationConfig,
             ...(response as any).notificationConfig, // Merge so a row saved before a switch existed keeps its default
           },
+          ...saver.unsaved,
         }));
 
       }
@@ -644,7 +375,7 @@ export function ConfigTabs() {
         error,
       );
     }
-  }, [user?.id]);
+  }, [user?.id, saver]);
 
   useEffect(() => {
     if (!user?.id) return;
@@ -762,7 +493,6 @@ export function ConfigTabs() {
     onMirrorOptionsAutoSave: autoSaveMirrorOptions,
     onAdvancedOptionsAutoSave: autoSaveAdvancedOptions,
     onGiteaAutoSave: autoSaveGiteaConfig,
-    isAutoSaving: isAutoSavingGitHub,
     sourceLock: locks?.source,
   };
   const giteaFormProps = {
@@ -776,7 +506,6 @@ export function ConfigTabs() {
             : update,
       })),
     onAutoSave: autoSaveGiteaConfig,
-    isAutoSaving: isAutoSavingGitea,
     githubUsername: config.githubConfig.username,
     destinationLock: locks?.destination,
   };
@@ -831,7 +560,7 @@ export function ConfigTabs() {
     </div>
   ) : (
     <MirrorPlacementProvider
-      isSaving={isAutoSavingGitea}
+      isSaving={giteaSaving}
       saveFailed={giteaSaveFailed}
       refreshKey={[
         config.giteaConfig.mirrorStrategy,
@@ -859,6 +588,10 @@ export function ConfigTabs() {
           <ImportSettingsDialog
             onImported={async () => {
               invalidateConfigCache();
+              saver.discard();
+              setGiteaSaving(false);
+              setGiteaSaveFailed(false);
+              toast.dismiss(SAVE_TOAST_ID);
               await loadConfig();
             }}
           />
@@ -924,8 +657,6 @@ export function ConfigTabs() {
               setConfig(prev => ({ ...prev, cleanupConfig: newConfig }));
               autoSaveCleanupConfig(newConfig);
             }}
-            isAutoSavingSchedule={isAutoSavingSchedule}
-            isAutoSavingCleanup={isAutoSavingCleanup}
             onCleanupRunRecorded={({ lastRun, nextRun }) => {
               invalidateConfigCache();
               setConfig(prev => ({
@@ -945,7 +676,6 @@ export function ConfigTabs() {
               setConfig(prev => ({ ...prev, notificationConfig: newConfig }));
               autoSaveNotificationConfig(newConfig);
             }}
-            isAutoSaving={isAutoSavingNotification}
           />
         </TabsContent>
 

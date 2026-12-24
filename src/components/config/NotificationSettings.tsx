@@ -28,7 +28,6 @@ import {
 interface NotificationSettingsProps {
   notificationConfig: NotificationConfig;
   onNotificationChange: (config: NotificationConfig) => void;
-  isAutoSaving?: boolean;
 }
 
 type Provider = "ntfy" | "apprise" | "gotify" | "webhook";
@@ -90,7 +89,6 @@ function RemoveSecretButton({ onClick }: { onClick: () => void }) {
 export function NotificationSettings({
   notificationConfig,
   onNotificationChange,
-  isAutoSaving,
 }: NotificationSettingsProps) {
   const t = useTranslations("config.notifications");
   const [isTesting, setIsTesting] = useState(false);
@@ -131,11 +129,6 @@ export function NotificationSettings({
         enabled={notificationConfig.enabled}
         onEnabledChange={(checked) =>
           onNotificationChange({ ...notificationConfig, enabled: checked })
-        }
-        headerAction={
-          isAutoSaving ? (
-            <Activity className="h-4 w-4 animate-spin text-muted-foreground" />
-          ) : undefined
         }
         footer={
           notificationConfig.enabled ? (

@@ -583,7 +583,8 @@
       "orgsFailed": "{count, plural, one {# organisation n’a pas pu être importée} other {# organisations n’ont pas pu être importées}} ({orgs}). Consultez l’onglet Organisations pour plus de détails.",
       "orgsRecovered": "{count, plural, one {# organisation en échec a été récupérée} other {# organisations en échec ont été récupérées}} avec succès.",
       "importFailed": "Échec de l’importation : {message}",
-      "autoSaveFailed": "Échec de l’enregistrement automatique : {message}",
+      "saved": "Enregistré",
+      "notSaved": "Non enregistré",
       "unknownError": "Erreur inconnue"
     },
     "sources": {
