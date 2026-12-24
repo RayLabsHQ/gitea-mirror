@@ -89,6 +89,7 @@ Migrations must leave a database the previous release can still run on, so going
 4. Pull requests become issues tagged `pull-request` and their own labels, titled `[PR #n]`, with `[MERGED]` or `[CLOSED]` added for those states. Their comments, reviews and line comments follow as comments (`src/lib/pull-request-comments.ts`).
 5. Discussions become issues labeled `discussion`, titled `[GH-DISCUSSION #n]`, with their comments and replies (`src/lib/discussions.ts`). They come from GitHub's GraphQL API, whose budget has its own gate key (`graphqlRateLimitKey`), so running out of it never pauses REST work. A hidden marker in each issue holds the discussion version its comments were copied from.
 6. Container images published to GitHub Packages are copied into the destination's own registry (`src/lib/container-images.ts`). GitHub's packages API (classic token with `read:packages`) says which packages belong to a repository and which tags are newest; the copy goes manifest by manifest and layer by layer through temp files, skipping by digest what the destination already has.
+7. Project boards are copied to Gitea 28 and later once a run is done, not per repository (`src/lib/project-boards.ts`). GitHub's REST API reads them; what a board holds on the destination is kept in `project_boards`.
 
 Each mirror's interval comes from the config and falls back to 8h, which is also Gitea's default.
 

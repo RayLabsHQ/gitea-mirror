@@ -493,6 +493,9 @@
         "discussions": "Discussões",
         "discussionsInfoTitle": "Discussões são espelhadas como issues",
         "discussionsInfoBody": "O Gitea não tem discussões, então cada discussão do GitHub vira uma issue com o título [GH-DISCUSSION #número], a etiqueta discussion e sua categoria, com seus comentários e respostas. Discussões fechadas fecham sua issue.",
+        "projectBoards": "Quadros de projeto",
+        "projectBoardsInfoTitle": "Para o Gitea 28 ou mais recente, não o Forgejo",
+        "projectBoardsInfoBody": "Cada quadro aberto do GitHub Projects da sua conta e das suas organizações espelhadas vira um quadro no Gitea. As opções de Status são as colunas, e as issues e pull requests espelhadas são os cartões. Quadros privados precisam do escopo read:project.",
         "wiki": "Wiki"
       },
       "content": {
@@ -1590,6 +1593,7 @@
       "restored": "Snapshot restaurado",
       "heldBack": "Sincronização retida",
       "heldBackAnswered": "Push forçado dispensado",
+      "projectBoard": "Quadro de projeto",
       "move": "Transferência no destino",
       "sourceChange": "Alterado na origem",
       "organization": "Organização no destino",

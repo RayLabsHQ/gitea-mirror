@@ -29,7 +29,7 @@ export function supportsMirrorCredentialUpdate(version: string): boolean {
   return major > 1 || (major === 1 && minor >= 27);
 }
 
-async function destinationVersion(baseUrl: string, token: string): Promise<string> {
+export async function destinationVersion(baseUrl: string, token: string): Promise<string> {
   const cached = versionCache.get(baseUrl);
   if (cached && Date.now() - cached.fetchedAt < VERSION_CACHE_MS) return cached.version;
   const response = await httpGet<{ version?: string }>(`${baseUrl}/api/v1/version`, {

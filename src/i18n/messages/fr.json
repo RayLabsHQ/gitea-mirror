@@ -493,6 +493,9 @@
         "discussions": "Discussions",
         "discussionsInfoTitle": "Les discussions sont mises en miroir comme tickets",
         "discussionsInfoBody": "Gitea n’a pas de discussions, donc chaque discussion GitHub devient un ticket intitulé [GH-DISCUSSION #numéro], avec le label discussion et sa catégorie, ainsi que ses commentaires et réponses. Une discussion fermée ferme son ticket.",
+        "projectBoards": "Tableaux de projet",
+        "projectBoardsInfoTitle": "Pour Gitea 28 ou plus récent, pas Forgejo",
+        "projectBoardsInfoBody": "Chaque tableau GitHub Projects ouvert de votre compte et de vos organisations copiées devient un tableau sur Gitea. Les options de Status sont les colonnes, les issues et pull requests copiées sont les cartes. Les tableaux privés demandent le scope read:project.",
         "wiki": "Wiki"
       },
       "content": {
@@ -1590,6 +1593,7 @@
       "restored": "Instantané restauré",
       "heldBack": "Synchronisation retenue",
       "heldBackAnswered": "Push forcé ignoré",
+      "projectBoard": "Tableau de projet",
       "move": "Déplacement sur la destination",
       "sourceChange": "Modifié sur la source",
       "organization": "Organisation de destination",

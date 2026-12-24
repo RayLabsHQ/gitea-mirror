@@ -609,6 +609,10 @@ function rateLimitHeaders(): Record<string, string> {
   };
 }
 
+const boards = new Map<string, Array<{ board: any; options: any[]; items: any[] }>>();
+const findBoard = ({ owner, number }: Record<string, string>) =>
+  boards.get(owner)?.find(({ board }) => String(board.number) === number);
+
 const routes: Route[] = [
   // ── Authenticated user ──────────────────────────────────────────
   route("GET", "/user", () => ({
@@ -884,6 +888,31 @@ const routes: Route[] = [
       headers: rateLimitHeaders(),
     };
   }),
+
+  // ── Project boards ──────────────────────────────────────────────
+  // Set with POST /___mgmt/boards/:owner: [{ board, options, items }].
+  route("POST", "/___mgmt/boards/:owner", (params, _query, body) => {
+    boards.set(params.owner, body);
+    return { status: 200, body: { message: "Boards set" } };
+  }),
+  ...["users", "orgs"].flatMap((kind) => [
+    route("GET", `/${kind}/:owner/projectsV2`, (params) => ({
+      status: 200,
+      body: (boards.get(params.owner) ?? []).map(({ board }) => board).filter((board) => board.state === "open"),
+    })),
+    route("GET", `/${kind}/:owner/projectsV2/:number`, (params) => {
+      const found = findBoard(params);
+      return found ? { status: 200, body: found.board } : { status: 404, body: { message: "Not Found" } };
+    }),
+    route("GET", `/${kind}/:owner/projectsV2/:number/fields`, (params) => ({
+      status: 200,
+      body: [{ id: 5, name: "Status", data_type: "single_select", options: findBoard(params)?.options ?? [] }],
+    })),
+    route("GET", `/${kind}/:owner/projectsV2/:number/items`, (params) => ({
+      status: 200,
+      body: findBoard(params)?.items ?? [],
+    })),
+  ]),
 
   // ── Organization details ────────────────────────────────────────
   route("GET", "/orgs/:org", (params) => {

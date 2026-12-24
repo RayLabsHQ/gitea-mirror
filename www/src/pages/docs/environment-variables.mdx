@@ -192,6 +192,7 @@ Seeded variables: written into the configuration on the first start, then only w
 | `MIRROR_MILESTONES` | `false` | Mirror milestones. |
 | `MIRROR_SECURITY_ADVISORIES` | `false` | Mirror published GitHub security advisories as issues labeled `security-advisory`. Drafts are never mirrored. |
 | `MIRROR_DISCUSSIONS` | `false` | Mirror GitHub discussions as issues titled `[GH-DISCUSSION #n]` and labeled `discussion` and `category: <name>`, with their comments and replies. |
+| `MIRROR_PROJECT_BOARDS` | `false` | Copy the open GitHub Projects boards of your account and your mirrored organizations to Gitea 28 or later, with the mirrored issues and pull requests as cards. Private boards need a token with `read:project`. |
 | `MIRROR_UPLOADS` | `false` | Copy the images and files uploaded to mirrored issues, pull requests, discussions and advisories into the mirror, attached to the issue or comment they appear in, and link the copies. |
 | `UPLOAD_MAX_SIZE_MB` | `25` | Uploads larger than this many MB keep their GitHub link. At most `2048`. |
 | `MIRROR_RELEASES` | `false` | Mirror GitHub releases along with their assets. |
@@ -214,7 +215,7 @@ Seeded variables: written into the configuration on the first start, then only w
 
 > **Note:** Concurrency above `1` speeds up metadata mirroring but issues and pull requests may be created out of chronological order, since Gitea assigns numbers on creation. Set both to `1` if exact ordering matters more than throughput.
 
-Issues, pull requests, labels and milestones are read from the source's own API and need a GitHub, GitLab or Gitea/Forgejo source. Security advisories and discussions need a GitHub source, and container images a GitHub or GitLab source. Releases are read from the source's own API too, so they mirror from GitHub, Gitea/Forgejo and Gitee sources, but not from GitLab. With a GitHub or GitLab destination none of the metadata options apply, and neither do wiki and LFS: push targets receive branches and tags only.
+Issues, pull requests, labels and milestones are read from the source's own API and need a GitHub, GitLab or Gitea/Forgejo source. Security advisories, discussions and project boards need a GitHub source, and container images a GitHub or GitLab source. Releases are read from the source's own API too, so they mirror from GitHub, Gitea/Forgejo and Gitee sources, but not from GitLab. With a GitHub or GitLab destination none of the metadata options apply, and neither do wiki and LFS: push targets receive branches and tags only.
 
 ## Scheduling
 

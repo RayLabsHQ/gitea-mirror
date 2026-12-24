@@ -1172,6 +1172,10 @@ const latestUpgradeFixtures: Record<string, UpgradeFixture> = {
     seed: seedPre0042Database,
     verify: verify0042Migration,
   },
+  "0043_project_boards": {
+    seed: seedPre0043Database,
+    verify: verify0043Migration,
+  },
 };
 
 /** One message of each kind the app wrote before entries had a kind. */
@@ -1228,6 +1232,24 @@ function verify0041Migration(db: any) {
   const run = rows.find((row) => row.id === "job-act41-run");
   assert(run?.kind === "sync" && run.trigger === "schedule", `Expected the scheduled run to be labeled, got ${JSON.stringify(run)}`);
   assert(rows.every((row) => row.batch_id === null), "Expected old entries to stay outside any run");
+}
+
+function seedPre0043Database(db: any) {
+  seedPre0042Database(db);
+}
+
+function verify0043Migration(db: any) {
+  const insert = "INSERT INTO project_boards (id, user_id, source_id, board_id, owner_login, owner_kind, number, title, destination) VALUES (?, (SELECT id FROM users LIMIT 1), 's', 'P1', 'octo', 'org', 7, 'Roadmap', 'd')";
+  db.run(insert, ["b1"]);
+  const row = db.query("SELECT closed, project_id FROM project_boards").get() as { closed: number; project_id: number | null };
+  assert(row.closed === 0 && row.project_id === null, "Expected a new board to be open and without a copy");
+  let refused = false;
+  try {
+    db.run(insert, ["b2"]);
+  } catch {
+    refused = true;
+  }
+  assert(refused, "Expected one row per board and user");
 }
 
 function seedPre0042Database(db: any) {

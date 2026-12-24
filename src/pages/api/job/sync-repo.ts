@@ -7,6 +7,7 @@ import { syncRepositoryOnDestination } from "@/lib/mirror-dispatch";
 import { wasSkippedAsInFlight } from "@/lib/utils/in-flight-skip";
 import type { SyncRepoResponse } from "@/types/sync";
 import { processWithResilience } from "@/lib/utils/concurrency";
+import { mirrorProjectBoards } from "@/lib/project-boards";
 import { runInBackground } from "@/lib/utils/background-task";
 import { createSecureErrorResponse } from "@/lib/utils";
 import { requireAuthenticatedUserId } from "@/lib/auth-guards";
@@ -142,6 +143,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       );
 
       console.log("All repository syncing tasks completed");
+      await mirrorProjectBoards(userId);
     });
 
     const responsePayload: SyncRepoResponse = {

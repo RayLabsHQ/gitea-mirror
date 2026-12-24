@@ -493,6 +493,9 @@
         "discussions": "讨论",
         "discussionsInfoTitle": "讨论将以 Issue 形式镜像",
         "discussionsInfoBody": "Gitea 没有讨论功能，因此每个 GitHub 讨论都会成为一个标题为 [GH-DISCUSSION #编号]、带有 discussion 标签及其分类的 Issue，并附带其评论和回复。已关闭的讨论会关闭对应的 Issue。",
+        "projectBoards": "项目看板",
+        "projectBoardsInfoTitle": "适用于 Gitea 28 及更高版本，不支持 Forgejo",
+        "projectBoardsInfoBody": "您的账户和已镜像组织中每个打开的 GitHub Projects 看板都会成为 Gitea 上的看板。Status 选项成为列，已镜像的议题和拉取请求成为卡片。私有看板需要 read:project 权限。",
         "wiki": "Wiki"
       },
       "content": {
@@ -1590,6 +1593,7 @@
       "restored": "快照已恢复",
       "heldBack": "同步已暂缓",
       "heldBackAnswered": "已忽略强制推送",
+      "projectBoard": "项目看板",
       "move": "在目标端迁移",
       "sourceChange": "源端变更",
       "organization": "目标组织",

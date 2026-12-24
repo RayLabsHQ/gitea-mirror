@@ -87,6 +87,7 @@ interface EnvConfig {
     mirrorMilestones?: boolean;
     mirrorSecurityAdvisories?: boolean;
     mirrorDiscussions?: boolean;
+    mirrorProjectBoards?: boolean;
     mirrorMetadata?: boolean;
     releaseLimit?: number;
     releaseAssetLimit?: number;
@@ -309,6 +310,7 @@ function parseEnvConfig(env: NodeJS.ProcessEnv = process.env): EnvConfig {
       mirrorMilestones: envFlag('MIRROR_MILESTONES', env),
       mirrorSecurityAdvisories: envFlag('MIRROR_SECURITY_ADVISORIES', env),
       mirrorDiscussions: envFlag('MIRROR_DISCUSSIONS', env),
+      mirrorProjectBoards: envFlag('MIRROR_PROJECT_BOARDS', env),
       mirrorMetadata: envFlag('MIRROR_METADATA', env),
       releaseLimit: env.RELEASE_LIMIT ? parseInt(env.RELEASE_LIMIT, 10) : undefined,
       releaseAssetLimit: env.RELEASE_ASSET_LIMIT ? parseInt(env.RELEASE_ASSET_LIMIT, 10) : undefined,
@@ -420,7 +422,7 @@ export const SEEDED_VARIABLES: readonly string[] = [
   'GITEA_TEMPLATE_REPO', 'GITEA_TOKEN', 'GITEA_TOPIC_PREFIX', 'GITEA_URL', 'GITEA_USERNAME',
   'GITHUB_TOKEN', 'GITHUB_TYPE', 'GITHUB_USERNAME', 'INCLUDE_ARCHIVED',
   'INCLUDE_COLLABORATOR_REPOS', 'INCLUDE_ORGANIZATIONS', 'INCLUDE_PRIVATE', 'INCLUDE_PUBLIC',
-  'MIRROR_CONTAINER_IMAGES', 'MIRROR_DISCUSSIONS', 'MIRROR_ISSUES', 'MIRROR_ISSUE_CONCURRENCY',
+  'MIRROR_CONTAINER_IMAGES', 'MIRROR_DISCUSSIONS', 'MIRROR_PROJECT_BOARDS', 'MIRROR_ISSUES', 'MIRROR_ISSUE_CONCURRENCY',
   'MIRROR_LABELS', 'MIRROR_METADATA', 'MIRROR_MILESTONES', 'MIRROR_ORGANIZATIONS',
   'MIRROR_PULL_REQUESTS', 'MIRROR_PULL_REQUEST_CONCURRENCY', 'MIRROR_RELEASES',
   'MIRROR_SECURITY_ADVISORIES', 'MIRROR_STARRED', 'MIRROR_STARRED_LISTS', 'MIRROR_STRATEGY',
@@ -764,7 +766,7 @@ export async function initializeConfigFromEnv(): Promise<void> {
       // Turning on any metadata kind turns on the metadata switch too.
       mirrorMetadata:
         envConfig.mirror.mirrorMetadata ??
-        ([envConfig.mirror.mirrorIssues, envConfig.mirror.mirrorPullRequests, envConfig.mirror.mirrorLabels, envConfig.mirror.mirrorMilestones, envConfig.mirror.mirrorSecurityAdvisories, envConfig.mirror.mirrorDiscussions].includes(true)
+        ([envConfig.mirror.mirrorIssues, envConfig.mirror.mirrorPullRequests, envConfig.mirror.mirrorLabels, envConfig.mirror.mirrorMilestones, envConfig.mirror.mirrorSecurityAdvisories, envConfig.mirror.mirrorDiscussions, envConfig.mirror.mirrorProjectBoards].includes(true)
           ? true
           : undefined) ??
         existingConfig?.[0]?.giteaConfig?.mirrorMetadata ??
@@ -780,6 +782,7 @@ export async function initializeConfigFromEnv(): Promise<void> {
       mirrorMilestones: envConfig.mirror.mirrorMilestones ?? existingConfig?.[0]?.giteaConfig?.mirrorMilestones ?? false,
       mirrorSecurityAdvisories: envConfig.mirror.mirrorSecurityAdvisories ?? existingConfig?.[0]?.giteaConfig?.mirrorSecurityAdvisories ?? false,
       mirrorDiscussions: envConfig.mirror.mirrorDiscussions ?? existingConfig?.[0]?.giteaConfig?.mirrorDiscussions ?? false,
+      mirrorProjectBoards: envConfig.mirror.mirrorProjectBoards ?? existingConfig?.[0]?.giteaConfig?.mirrorProjectBoards ?? false,
       // Backup options: a PRE_SYNC_BACKUP_* variable that changed, then what is
       // stored, then the variables as starting values (#503).
       backupStrategy,

@@ -225,6 +225,7 @@ export function mapUiToDbConfig(
     mirrorMilestones: mirrorOptions.mirrorMetadata && mirrorOptions.metadataComponents.milestones,
     mirrorSecurityAdvisories: mirrorOptions.mirrorMetadata && (mirrorOptions.metadataComponents.securityAdvisories ?? false),
     mirrorDiscussions: mirrorOptions.mirrorMetadata && (mirrorOptions.metadataComponents.discussions ?? false),
+    mirrorProjectBoards: mirrorOptions.mirrorMetadata && (mirrorOptions.metadataComponents.projectBoards ?? false),
     // Plain, not tied to the metadata switch: an organization or repository
     // can turn issues on by itself, and its uploads follow this setting.
     mirrorUploads: mirrorOptions.uploads === true,
@@ -327,6 +328,7 @@ export function mapDbToUiConfig(dbConfig: any): {
       milestones: dbConfig.giteaConfig?.mirrorMilestones || false,
       securityAdvisories: dbConfig.giteaConfig?.mirrorSecurityAdvisories || false,
       discussions: dbConfig.giteaConfig?.mirrorDiscussions || false,
+      projectBoards: dbConfig.giteaConfig?.mirrorProjectBoards || false,
       wiki: dbConfig.giteaConfig?.wiki || false,
     },
     issueState:

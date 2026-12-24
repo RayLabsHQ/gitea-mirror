@@ -1392,6 +1392,9 @@ export async function schedulerLoop(): Promise<void> {
       
       // If no nextRun is set, or it's past due, run the sync
       await runScheduledSync(config);
+      // Boards span repositories, so they follow once the run is done (#824).
+      const { mirrorProjectBoards } = await import('@/lib/project-boards');
+      await mirrorProjectBoards(config.userId);
     }
   } catch (error) {
     console.error('[Scheduler] Error in scheduler loop:', error);

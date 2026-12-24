@@ -493,6 +493,9 @@
         "discussions": "Discussions",
         "discussionsInfoTitle": "Discussions are mirrored as issues",
         "discussionsInfoBody": "Gitea has no discussions, so each GitHub discussion becomes an issue titled [GH-DISCUSSION #number], labeled discussion and with its category, with its comments and replies. Closed discussions close their issue.",
+        "projectBoards": "Project boards",
+        "projectBoardsInfoTitle": "For Gitea 28 and later, not Forgejo",
+        "projectBoardsInfoBody": "Each open GitHub Projects board of your account and your mirrored organizations becomes a board on Gitea. Its Status options are the columns, and its mirrored issues and pull requests are the cards. Private boards need the read:project scope.",
         "wiki": "Wiki"
       },
       "content": {
@@ -1590,6 +1593,7 @@
       "restored": "Snapshot restored",
       "heldBack": "Sync held back",
       "heldBackAnswered": "Force push dismissed",
+      "projectBoard": "Project board",
       "move": "Move on the destination",
       "sourceChange": "Changed on the source",
       "organization": "Destination organization",
