@@ -7,6 +7,7 @@
 import type { useTranslations } from "use-intl";
 import { statusBadgeClass } from "@/components/repositories/status-badge";
 import { OUTCOME_KINDS, STARTED_STATUSES, type ActivityKind } from "@/lib/activity-kinds";
+import type { PassProgress } from "@/lib/pass-progress";
 import { formatLocale } from "@/i18n/format-locale";
 import type { ActivityEntry, ActivityRow, ActivityRunSummary } from "@/types/activities";
 
@@ -76,9 +77,14 @@ export function problemReason({ details, message }: Pick<ActivityEntry, "details
 
 const isProblem = (status: string) => status === "failed" || status === "warning";
 
+/** "Pull requests: 3,200 of 18,273" */
+function progressLine({ step, done, total }: PassProgress, t: Translate): string {
+  return t(step === "issues" ? "line.issuesProgress" : "line.pullRequestsProgress", { done, total });
+}
+
 /** One line about a single entry, for its row and for its place in a run. */
 export function entryLine(
-  entry: Pick<ActivityEntry, "status" | "kind" | "message" | "details">,
+  entry: Pick<ActivityEntry, "status" | "kind" | "message" | "details" | "progress">,
   t: Translate,
 ): string {
   const { status, kind, message, details } = entry;
@@ -86,7 +92,9 @@ export function entryLine(
   if (status === "pending-approval") return t("line.heldBack");
   if (kind === "sync" && status === "synced") return t("line.updated");
   if (kind === "sync-no-push" && status === "synced") return t("line.noPush");
-  if ((kind === "sync" || kind === "mirror") && isStarted(status)) return t("line.started");
+  if ((kind === "sync" || kind === "mirror") && isStarted(status)) {
+    return entry.progress ? progressLine(entry.progress, t) : t("line.started");
+  }
   if (kind === "mirror" || !kind) return details?.trim().replace(/\s+/g, " ") ?? "";
   return message;
 }
@@ -97,7 +105,10 @@ function runLine(row: ActivityRow, run: ActivityRunSummary, t: Translate): strin
 
   const parts: string[] = [];
   if (row.inProgress) {
-    if (run.total > 0) parts.push(t("line.progress", { done: run.done, total: run.total }));
+    if (row.progress) return progressLine(row.progress, t);
+    // "0 of 1 done" for hours looked like it was stuck (#867).
+    if (run.total === 1) parts.push(t("line.inProgress"));
+    else if (run.total > 0) parts.push(t("line.progress", { done: run.done, total: run.total }));
     if (run.failed > 0) parts.push(t("line.failedSoFar", { count: run.failed }));
     if (row.trigger === "user") parts.push(t("line.byYou"));
     return parts.join(", ");
@@ -127,6 +138,15 @@ function runLine(row: ActivityRow, run: ActivityRunSummary, t: Translate): strin
 
 export function activityLine(row: ActivityRow, t: Translate): string {
   return row.run ? runLine(row, row.run, t) : entryLine(row, t);
+}
+
+/**
+ * How much of the work going on is done, in percent, or null when that says
+ * nothing: a run of one repository is at 0 until it is over.
+ */
+export function activityPercent(row: Pick<ActivityRow, "inProgress" | "progress" | "run">): number | null {
+  const count = row.progress ?? (row.inProgress && row.run && row.run.total > 1 ? row.run : null);
+  return count && count.total > 0 ? Math.min(100, (count.done / count.total) * 100) : null;
 }
 
 /** The repository or organization it is about, or how many there are. */

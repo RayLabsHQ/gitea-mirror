@@ -68,6 +68,7 @@ import {
 import { rm } from "node:fs/promises";
 import path from "node:path";
 import { persistMetadataPassProgress, savePassProgressRegularly } from "./metadata-progress-store";
+import { trackPassProgress } from "./pass-progress";
 import { mirrorSecurityAdvisoriesToGitea } from "./security-advisories";
 import { mirrorDiscussionsToGitea } from "./discussions";
 import { mirrorContainerImagesToGitea, mirrorGitLabContainerImagesToGitea } from "./container-images";
@@ -3702,6 +3703,23 @@ function sameLabelIds(current: unknown, wanted: number[]): boolean {
   return have.join(",") === want.join(",");
 }
 
+/**
+ * Whether the mirrored issue already says all of this. Gitea marks an issue as
+ * updated even when an edit changes nothing, and on a repository with
+ * thousands of them those edits took most of the time (#867).
+ */
+function giteaIssueMatches(
+  existing: { title?: string | null; body?: string | null; state?: string | null },
+  wanted: ReturnType<typeof buildGiteaIssueEditPayload>
+): boolean {
+  return (
+    wanted.milestone === undefined &&
+    existing.title === wanted.title &&
+    (wanted.body === undefined || String(existing.body ?? "") === wanted.body) &&
+    existing.state === wanted.state
+  );
+}
+
 async function reconcileGiteaIssueLabels({
   config,
   decryptedConfig,
@@ -4067,6 +4085,7 @@ export const mirrorGitRepoIssuesToGitea = async ({
   let mirroredIssues: unknown[];
   // A restart in the middle carries on from the last save (#867).
   const stopSaving = savePassProgressRegularly(keepPassProgress, () => completedNumbers.size > savedCount);
+  const progress = trackPassProgress(repository.id, "issues", filteredIssues.length);
   try {
     mirroredIssues = await processWithRetry(
     filteredIssues,
@@ -4223,18 +4242,21 @@ export const mirrorGitRepoIssuesToGitea = async ({
       if (existingIssue) {
         targetIssueNumber = existingIssue.number;
         const milestoneChange = giteaMilestoneEdit(existingIssue, milestoneIds, issue.milestone);
-        await httpPatch(
-          `${config.giteaConfig!.url}/api/v1/repos/${giteaOwner}/${repoName}/issues/${targetIssueNumber}`,
-          buildGiteaIssueEditPayload({
-            title: issuePayload.title,
-            body: issuePayload.body,
-            closed: issue.state === "closed",
-            milestone: milestoneChange,
-          }),
-          {
-            Authorization: `token ${decryptedConfig.giteaConfig!.token}`,
-          }
-        );
+        const edit = buildGiteaIssueEditPayload({
+          title: issuePayload.title,
+          body: issuePayload.body,
+          closed: issue.state === "closed",
+          milestone: milestoneChange,
+        });
+        if (!giteaIssueMatches(existingIssue, edit)) {
+          await httpPatch(
+            `${config.giteaConfig!.url}/api/v1/repos/${giteaOwner}/${repoName}/issues/${targetIssueNumber}`,
+            edit,
+            {
+              Authorization: `token ${decryptedConfig.giteaConfig!.token}`,
+            }
+          );
+        }
         rememberGiteaMilestone(existingIssue, milestoneChange);
       } else {
         // Defensive recheck before create: a previous retry attempt may
@@ -4332,7 +4354,7 @@ export const mirrorGitRepoIssuesToGitea = async ({
       // them on an already-mirrored issue — reconcile via the labels sub-resource.
       // Only needed on the update paths; a freshly POSTed issue already got its
       // labels from CreateIssueOption. (#334 sibling)
-      if (existingIssue) {
+      if (existingIssue && !sameLabelIds(existingIssue.labels, giteaLabelIds)) {
         await reconcileGiteaIssueLabels({
           config,
           decryptedConfig,
@@ -4462,6 +4484,7 @@ export const mirrorGitRepoIssuesToGitea = async ({
       maxRetries: 2,
       retryDelay: 2000,
       onProgress: (completed, total, result) => {
+        progress.update(completed);
         const percentComplete = Math.round((completed / total) * 100);
         if (result) {
           console.debug(
@@ -4488,6 +4511,7 @@ export const mirrorGitRepoIssuesToGitea = async ({
     throw error;
   } finally {
     stopSaving();
+    progress.stop();
   }
 
   // Shown at info only when the pass did something; a pass where every issue
@@ -6607,6 +6631,7 @@ export async function mirrorGitRepoPullRequestsToGitea({
   let processedPullRequests: unknown[];
   // A restart in the middle carries on from the last save (#867).
   const stopSaving = savePassProgressRegularly(keepPassProgress, () => completedNumbers.size > savedCount);
+  const progress = trackPassProgress(repository.id, "pull-requests", workItems.length);
   try {
   processedPullRequests = await processWithRetry(
     workItems,
@@ -6791,18 +6816,21 @@ export async function mirrorGitRepoPullRequestsToGitea({
             milestoneIds,
             retryOnly ? pr.milestone : listedPr.milestone
           );
-          await httpPatch(
-            `${config.giteaConfig!.url}/api/v1/repos/${giteaOwner}/${repoName}/issues/${existingPrIssue.number}`,
-            buildGiteaIssueEditPayload({
-              title: issueData.title,
-              body: issueData.body,
-              closed: issueData.closed,
-              milestone: milestoneChange,
-            }),
-            {
-              Authorization: `token ${decryptedConfig.giteaConfig!.token}`,
-            }
-          );
+          const edit = buildGiteaIssueEditPayload({
+            title: issueData.title,
+            body: issueData.body,
+            closed: issueData.closed,
+            milestone: milestoneChange,
+          });
+          if (!giteaIssueMatches(existingPrIssue, edit)) {
+            await httpPatch(
+              `${config.giteaConfig!.url}/api/v1/repos/${giteaOwner}/${repoName}/issues/${existingPrIssue.number}`,
+              edit,
+              {
+                Authorization: `token ${decryptedConfig.giteaConfig!.token}`,
+              }
+            );
+          }
           rememberGiteaMilestone(existingPrIssue, milestoneChange);
         } else {
           console.debug(`[Pull Requests] Creating enriched issue for PR #${pr.number}: ${pr.title}`);
@@ -6842,7 +6870,7 @@ export async function mirrorGitRepoPullRequestsToGitea({
         // Gitea drops `labels` on issue edit, so the "pull-request" marker label
         // can't be set via the PATCH above — reconcile it on the update path.
         // (#334 sibling)
-        if (existingPrIssue) {
+        if (existingPrIssue && !sameLabelIds(existingPrIssue.labels, issueData.labels)) {
           await reconcileGiteaIssueLabels({
             config,
             decryptedConfig,
@@ -6943,18 +6971,21 @@ export async function mirrorGitRepoPullRequestsToGitea({
               });
             }
             const milestoneChange = giteaMilestoneEdit(existingPrIssue, milestoneIds, listedPr.milestone);
-            await httpPatch(
-              `${config.giteaConfig!.url}/api/v1/repos/${giteaOwner}/${repoName}/issues/${existingPrIssue.number}`,
-              buildGiteaIssueEditPayload({
-                title: basicIssueData.title,
-                ...(keepFullBody ? {} : { body: basicIssueData.body }),
-                closed: basicIssueData.closed,
-                milestone: milestoneChange,
-              }),
-              {
-                Authorization: `token ${decryptedConfig.giteaConfig!.token}`,
-              }
-            );
+            const edit = buildGiteaIssueEditPayload({
+              title: basicIssueData.title,
+              ...(keepFullBody ? {} : { body: basicIssueData.body }),
+              closed: basicIssueData.closed,
+              milestone: milestoneChange,
+            });
+            if (!giteaIssueMatches(existingPrIssue, edit)) {
+              await httpPatch(
+                `${config.giteaConfig!.url}/api/v1/repos/${giteaOwner}/${repoName}/issues/${existingPrIssue.number}`,
+                edit,
+                {
+                  Authorization: `token ${decryptedConfig.giteaConfig!.token}`,
+                }
+              );
+            }
             rememberGiteaMilestone(existingPrIssue, milestoneChange);
           } else {
             prCreateAttempted.add(pr.number);
@@ -6992,7 +7023,7 @@ export async function mirrorGitRepoPullRequestsToGitea({
 
           // Same as the enriched path — reconcile the marker label via the labels
           // sub-resource since PATCH ignores it. (#334 sibling)
-          if (existingPrIssue) {
+          if (existingPrIssue && !sameLabelIds(existingPrIssue.labels, basicIssueData.labels)) {
             await reconcileGiteaIssueLabels({
               config,
               decryptedConfig,
@@ -7024,6 +7055,7 @@ export async function mirrorGitRepoPullRequestsToGitea({
       concurrencyLimit: pullRequestConcurrencyLimit,
       maxRetries: 3,
       retryDelay: 1000,
+      onProgress: (completed) => progress.update(completed),
     }
   );
   } catch (error) {
@@ -7038,6 +7070,7 @@ export async function mirrorGitRepoPullRequestsToGitea({
     throw error;
   } finally {
     stopSaving();
+    progress.stop();
   }
 
   // Shown at info only when a pull request was synced or failed (#603).

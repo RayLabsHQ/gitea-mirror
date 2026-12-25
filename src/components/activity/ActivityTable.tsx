@@ -20,10 +20,12 @@ import { useTimeFormat } from "@/hooks/useTimeFormat";
 import { cn, formatDate, formatLastSyncTime } from "@/lib/utils";
 import type { ActivityRow } from "@/types/activities";
 import { ActivityDetails, type ActivityActions } from "./ActivityDetails";
+import { ProgressBar } from "./ProgressBar";
 import {
   activityBadge,
   activityDuration,
   activityLine,
+  activityPercent,
   activitySubject,
   activityTitle,
   formatElapsed,
@@ -180,10 +182,11 @@ function DesktopTable(props: ActivityTableProps) {
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-base font-medium">{title}</p>
                       {line && (
-                        <p className="truncate text-xs text-muted-foreground" title={line}>
+                        <p className="truncate text-xs tabular-nums text-muted-foreground" title={line}>
                           {line}
                         </p>
                       )}
+                      <ProgressBar key={row.progress?.step} value={activityPercent(row)} className="mt-1" />
                     </div>
                   </div>
                   <div className={COLUMN.repository}>
@@ -258,6 +261,7 @@ function PhoneList(props: ActivityTableProps) {
                   <StatusBadge row={row} />
                 </span>
                 {line && <span className="line-clamp-2 break-words text-sm text-muted-foreground">{line}</span>}
+                <ProgressBar key={row.progress?.step} value={activityPercent(row)} className="my-1 max-w-none" />
                 <span className="flex w-full justify-between gap-3 text-sm">
                   <span className="truncate">{activitySubject(row, t)}</span>
                   <span className="shrink-0 text-muted-foreground">{formatLastSyncTime(row.timestamp)}</span>

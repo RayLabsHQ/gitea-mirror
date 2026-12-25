@@ -184,6 +184,23 @@ describe.skipIf(!isolated)("runs in the Activity Log", async () => {
     expect((await rows()).find((row) => row.id === started)?.status).toBe("syncing");
   });
 
+  test("a repository in a long pass says how far it is, only in the run doing it (#867)", async () => {
+    const { trackPassProgress } = await import("./pass-progress");
+    const heading = await createMirrorJob({ kind: "sync", userId: "u", message: "Started", status: "syncing", startsRun: true });
+    await withActivityRun(heading, async () => {
+      await entry(repos[0]!, { status: "syncing" });
+      const pass = trackPassProgress("alpha", "pull-requests", 18273);
+      pass.update(3200);
+      const progress = { step: "pull-requests" as const, done: 3200, total: 18273 };
+      const shown = async () => (await listEntries(entryConditions("u", parseActivityFilter({})), { limit: 50 })).activities.filter((found) => found.progress);
+      expect((await shown()).map((found) => [found.batchId, found.progress])).toEqual([[heading, progress]]);
+      expect((await rows()).find((row) => row.id === heading)?.progress).toEqual(progress);
+      pass.stop();
+      expect(await shown()).toEqual([]);
+    });
+    sqlite.run("DELETE FROM mirror_jobs WHERE id = ? OR batch_id = ?", [heading, heading]);
+  });
+
   test("a run that is deleted takes its entries along, and nothing else", async () => {
     const before = sqlite.query("SELECT count(*) AS n FROM mirror_jobs").get() as { n: number };
     expect(await deleteEntriesOfDeletedRuns("u")).toBe(0);

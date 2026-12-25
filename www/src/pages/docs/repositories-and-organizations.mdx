@@ -203,6 +203,8 @@ Only the mirrors Gitea Mirror manages are counted, at the size the destination r
 
 Everything Gitea Mirror does is written down here, newest first. A run is one row, however many repositories it covers: a scheduled sync of 24 repositories says how many were updated and how many had no new pushes, and names the ones that failed. Syncs held back by [force-push protection](/docs/force-push-protection/) have a row of their own, because they wait for you.
 
+While the issues or pull requests of a repository are being copied, its row says how far that is, like **Pull requests: 3,200 of 18,273**, with a bar below it. Both keep moving while the page is open. In a run of several repositories, open the row to see it next to each one.
+
 <img src="/assets/activity.png" alt="Activity Log with a scheduled sync opened: the repository that failed comes first, with its error and the Server log and Retry buttons" class="dark:hidden" />
 <img src="/assets/activity_dark.png" alt="Activity Log with a scheduled sync opened: the repository that failed comes first, with its error and the Server log and Retry buttons" class="hidden dark:block" />
 

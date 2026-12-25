@@ -18,6 +18,7 @@ import {
 import { ACTIVITY_PERIOD_SECONDS, type ActivityFilter } from "@/lib/activity-filter";
 import { activeActivityRuns, isActivityRunActive } from "@/lib/activity-run";
 import { nameFinder } from "@/lib/fuzzy-search";
+import { passProgressOf } from "@/lib/pass-progress";
 import { activityStatusEnum } from "@/types/Repository";
 import type { ActivityEntry, ActivityRow, ActivityRowsSummary, ActivityRunSummary } from "@/types/activities";
 
@@ -247,6 +248,7 @@ export async function listEntries(
       startedAt: entry.startedAt ?? undefined,
       completedAt: entry.completedAt ?? undefined,
       lastCheckpoint: entry.lastCheckpoint ?? undefined,
+      progress: (STARTED_STATUSES as readonly string[]).includes(entry.status) ? passProgressOf(entry.repositoryId, entry.batchId) : undefined,
     })),
     nextCursor: rows.length > limit && last ? `${last.cursorSeconds}-${last.cursorRowid}` : null,
   };
@@ -367,6 +369,7 @@ function toRow(
     row.repositoryId = single?.id ?? counts?.repositoryId ?? undefined;
     row.repositoryName = single?.name ?? counts?.repositoryName ?? undefined;
     row.repositoryFullName = single?.fullName;
+    if (inProgress) row.progress = passProgressOf(row.repositoryId, entry.id);
     if (counts?.repositories === 1) {
       run.only = {
         status: activityStatusEnum.parse(counts.lastStatus),

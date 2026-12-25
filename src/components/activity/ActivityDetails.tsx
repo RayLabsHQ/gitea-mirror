@@ -11,6 +11,7 @@ import { isProblemStatus } from "@/lib/activity-kinds";
 import type { ActivityEntry, ActivityRow } from "@/types/activities";
 import {
   activityDuration,
+  activityPercent,
   activityTitle,
   canRetry,
   entryLine,
@@ -20,6 +21,7 @@ import {
   statusChange,
   type RunRepository,
 } from "./activity-text";
+import { ProgressBar } from "./ProgressBar";
 import { fetchEntries } from "./useActivityRows";
 import { withLinks } from "./with-links";
 
@@ -39,8 +41,9 @@ function useRunEntries(row: ActivityRow): { entries: ActivityEntry[] | null; fai
   const [state, setState] = useState<{ entries: ActivityEntry[] | null; failed: boolean }>({ entries: null, failed: false });
   const signature = JSON.stringify([row.inProgress, row.status, row.run]);
   // A repository that failed can be retried from here, which the run's own row
-  // does not show, so an open one is read again with the list.
-  const reread = row.run?.failed ? row : null;
+  // does not show, and neither does how far each one is in a run going on, so
+  // an open one is read again with the list.
+  const reread = row.run?.failed || row.inProgress ? row : null;
   useEffect(() => {
     let current = true;
     fetchEntries({ run: row.id })
@@ -157,6 +160,7 @@ export function PlainRepository({ repository }: { repository: RunRepository }) {
       </span>
       <span className="min-w-0 flex-1 truncate text-muted-foreground max-lg:order-last max-lg:basis-full" title={entry.message}>
         {entryLine(entry, t)}
+        <ProgressBar key={entry.progress?.step} value={activityPercent(entry)} className="mt-1" />
       </span>
       <StatusChange repository={repository} className="shrink-0 max-lg:order-last max-lg:mt-1 max-lg:basis-full" />
       {duration !== null && (
