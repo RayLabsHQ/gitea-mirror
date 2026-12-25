@@ -6,8 +6,8 @@
 import { completeResumedJob, findInterruptedJobs, resumeInterruptedJob } from './helpers';
 import { closeInterruptedRuns } from './activity-run';
 import { resetStuckMirrorStatuses } from './stuck-status-recovery';
-import { db, repositories, mirrorJobs, configs } from './db';
-import { eq, and, lt, inArray, sql } from 'drizzle-orm';
+import { db, repositories, mirrorJobs, configs, organizations } from './db';
+import { eq, inArray, sql } from 'drizzle-orm';
 import { buildAbandonedJobsCondition } from './interrupted-job-detection';
 import { mirrorRepositoryToDestination, syncRepositoryOnDestination } from './mirror-dispatch';
 import { createGitHubClient, createPublicGitHubClient } from './github';
@@ -24,6 +24,8 @@ import { processWithResilience } from './utils/concurrency';
 import { queueRepositories } from './repository-queue';
 import { isRateLimitError } from './rate-limit-gate';
 import { repositoryVisibilityEnum, repoStatusEnum } from '@/types/Repository';
+import type { MembershipRole } from '@/types/organizations';
+import { isBlockReason } from './organization-block';
 
 // Recovery state tracking
 let recoveryInProgress = false;
@@ -40,50 +42,6 @@ async function validateDatabaseConnection(): Promise<boolean> {
   } catch (error) {
     console.error('Database connection validation failed:', error);
     return false;
-  }
-}
-
-/**
- * Cleans up stale jobs that are too old to recover
- */
-async function cleanupStaleJobs(): Promise<void> {
-  try {
-    const staleThreshold = new Date();
-    staleThreshold.setHours(staleThreshold.getHours() - 24); // Jobs older than 24 hours
-
-    const staleJobs = await db
-      .select()
-      .from(mirrorJobs)
-      .where(
-        and(
-          eq(mirrorJobs.inProgress, true),
-          lt(mirrorJobs.startedAt, staleThreshold)
-        )
-      );
-
-    if (staleJobs.length > 0) {
-      console.log(`Found ${staleJobs.length} stale jobs to clean up`);
-
-      // Mark stale jobs as failed
-      await db
-        .update(mirrorJobs)
-        .set({
-          inProgress: false,
-          completedAt: new Date(),
-          status: "failed",
-          message: "Job marked as failed due to being stale (older than 24 hours)"
-        })
-        .where(
-          and(
-            eq(mirrorJobs.inProgress, true),
-            lt(mirrorJobs.startedAt, staleThreshold)
-          )
-        );
-
-      console.log(`Cleaned up ${staleJobs.length} stale jobs`);
-    }
-  } catch (error) {
-    console.error('Error cleaning up stale jobs:', error);
   }
 }
 
@@ -155,9 +113,6 @@ export async function initializeRecovery(options: {
       if (!dbConnected) {
         throw new Error('Database connection validation failed');
       }
-
-      // Clean up stale jobs first
-      await cleanupStaleJobs();
 
       // Reset repositories/organizations stuck in an in-flight status
       // ("mirroring"/"syncing") with no live process behind them (issue
@@ -335,6 +290,9 @@ async function recoverMirrorJob(job: any, remainingItemIds: string[]) {
     .from(repositories)
     .where(inArray(repositories.id, remainingItemIds));
 
+  // Mirroring whole organizations is a job of organizations (#867).
+  if (repos.length === 0 && (await recoverOrganizationMirrorJob(job, config, remainingItemIds))) return;
+
   if (repos.length === 0) {
     console.warn(`No repositories found for remaining item IDs: ${remainingItemIds.join(', ')}`);
     // Mark job as completed since there's nothing to process
@@ -417,6 +375,60 @@ async function recoverMirrorJob(job: any, remainingItemIds: string[]) {
   );
 
   console.log(`Successfully recovered mirror job ${job.id}`);
+}
+
+/**
+ * Resume a job that mirrors whole organizations. Returns false when none of
+ * the ids is one. Its finished repositories are only brought up to date.
+ */
+async function recoverOrganizationMirrorJob(
+  job: any,
+  config: typeof configs.$inferSelect,
+  remainingItemIds: string[],
+): Promise<boolean> {
+  const found = await db.select().from(organizations).where(inArray(organizations.id, remainingItemIds));
+  if (found.length === 0) return false;
+  // A blocked organization's name belongs to another account now (#714).
+  const orgs = found.filter((org) => !isBlockReason(org.errorMessage));
+  if (orgs.length === 0) throw new Error(found.map((org) => org.errorMessage).join(" "));
+
+  const { mirrorGitHubOrgToGitea } = await import('./gitea');
+  const { createRepositoryOctokitResolver } = await import('./organization-sync');
+  const { mirrorProjectBoards } = await import('./project-boards');
+  const resolveRepositoryOctokit = createRepositoryOctokitResolver(job.userId, await listSources(job.userId));
+
+  await processWithResilience(
+    orgs,
+    async (org) => {
+      await mirrorGitHubOrgToGitea({
+        config,
+        octokit: null,
+        resolveRepositoryOctokit,
+        organization: {
+          ...org,
+          status: "imported",
+          membershipRole: org.membershipRole as MembershipRole,
+          lastMirrored: org.lastMirrored ?? undefined,
+          errorMessage: org.errorMessage ?? undefined,
+        },
+      });
+      return org;
+    },
+    {
+      userId: job.userId,
+      jobType: 'mirror',
+      getItemId: (org) => org.id,
+      getItemName: (org) => org.name,
+      showInQueue: false,
+      resumeFromJobId: job.id,
+      concurrencyLimit: 1,
+      maxRetries: 2,
+      retryDelay: 3000,
+      checkpointInterval: 1,
+    }
+  );
+  await mirrorProjectBoards(job.userId);
+  return true;
 }
 
 /**

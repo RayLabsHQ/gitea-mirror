@@ -67,7 +67,7 @@ import {
 } from "./github-graphql-details";
 import { rm } from "node:fs/promises";
 import path from "node:path";
-import { persistMetadataPassProgress } from "./metadata-progress-store";
+import { persistMetadataPassProgress, savePassProgressRegularly } from "./metadata-progress-store";
 import { mirrorSecurityAdvisoriesToGitea } from "./security-advisories";
 import { mirrorDiscussionsToGitea } from "./discussions";
 import { mirrorContainerImagesToGitea, mirrorGitLabContainerImagesToGitea } from "./container-images";
@@ -129,6 +129,7 @@ import { repositoryDestinationColumns } from "./repo-utils";
 import { resolveDestinationIdentity } from "./destination-connection";
 import { withKeyedLock } from "./utils/keyed-mutex";
 import { claimRepositoryForInFlightWork } from "./utils/repo-status-claim";
+import { holdInFlight, isHeldInFlight } from "./in-flight-work";
 import { IN_FLIGHT_SKIP, type InFlightSkip, wasSkippedAsInFlight } from "./utils/in-flight-skip";
 import { withRequestLog } from "./utils/request-log";
 import { isMigrateCutOff, waitForGiteaImport } from "./gitea-import-wait";
@@ -602,6 +603,7 @@ export const isRepoCurrentlyMirroring = async ({
       const now = new Date().getTime();
 
       const activeRepos = inProgressRepos.filter((repo) => {
+        if (isHeldInFlight(repo.id)) return true; // Still being worked on (#867)
         if (!repo.updatedAt) return true; // No timestamp, assume active
         const updatedTime = new Date(repo.updatedAt).getTime();
         const isStale = (now - updatedTime) > TWO_HOURS_MS;
@@ -1054,17 +1056,22 @@ async function syncExistingMirror({
     return IN_FLIGHT_SKIP;
   }
 
-  await waitForGiteaImport({
-    location: location.mirroredLocation,
-    initial: repoInfo,
-    readRepo: () => getGiteaRepoInfo({ config, owner, repoName }),
-  });
+  const release = holdInFlight(repository.id);
+  try {
+    await waitForGiteaImport({
+      location: location.mirroredLocation,
+      initial: repoInfo,
+      readRepo: () => getGiteaRepoInfo({ config, owner, repoName }),
+    });
 
-  await syncGiteaRepoEnhanced({
-    config,
-    repository: { ...repository, ...location },
-    alreadyClaimed: true,
-  });
+    await syncGiteaRepoEnhanced({
+      config,
+      repository: { ...repository, ...location },
+      alreadyClaimed: true,
+    });
+  } finally {
+    release();
+  }
   return undefined;
 }
 
@@ -1190,6 +1197,7 @@ export const mirrorGithubRepoToGitea = async ({
   // from catch, which previously caused a ReferenceError that swallowed
   // the real error and left repos stuck in "mirroring" state.
   let migrateSucceeded = false;
+  let release = () => {};
   try {
     if (!config.userId || !config.githubConfig || !config.giteaConfig) {
       throw new Error("github config and gitea config are required.");
@@ -1436,6 +1444,7 @@ export const mirrorGithubRepoToGitea = async ({
       );
       return IN_FLIGHT_SKIP;
     }
+    release = holdInFlight(repository.id);
 
     // Append log for "mirroring" status
     await createMirrorJob({
@@ -1726,9 +1735,9 @@ export const mirrorGithubRepoToGitea = async ({
           uploads,
           syncCursor: metadataState.syncCursors.issues,
           passProgress: metadataState.passProgress.issues,
-          onPassProgress: async (progress) => {
+          onPassProgress: async (progress, cursor) => {
             metadataUpdated = true;
-            await persistMetadataPassProgress(repository.id, metadataState, "issues", progress);
+            await persistMetadataPassProgress(repository.id, metadataState, "issues", progress, cursor);
           },
         });
         if (issuesCursor) metadataState.syncCursors.issues = issuesCursor;
@@ -1786,9 +1795,9 @@ export const mirrorGithubRepoToGitea = async ({
           giteaRepoName: targetRepoName,
           syncCursor: metadataState.syncCursors.pullRequests,
           passProgress: metadataState.passProgress.pullRequests,
-          onPassProgress: async (progress) => {
+          onPassProgress: async (progress, cursor) => {
             metadataUpdated = true;
-            await persistMetadataPassProgress(repository.id, metadataState, "pullRequests", progress);
+            await persistMetadataPassProgress(repository.id, metadataState, "pullRequests", progress, cursor);
           },
           includeComments: mirrorOptions.mirrorPullRequestComments,
           uploads,
@@ -2016,6 +2025,8 @@ export const mirrorGithubRepoToGitea = async ({
       throw new Error(`Failed to mirror repository: ${error.message}`);
     }
     throw new Error("Failed to mirror repository: An unknown error occurred.");
+  } finally {
+    release();
   }
 };
 
@@ -2248,6 +2259,7 @@ export async function mirrorGitHubRepoToGiteaOrg({
   // Declared here (not inside try) so the catch block can read it.
   // See note in mirrorGithubRepoToGitea for the scoping bug this prevents.
   let migrateSucceeded = false;
+  let release = () => {};
   try {
     if (
       !config.giteaConfig?.url ||
@@ -2473,6 +2485,7 @@ export async function mirrorGitHubRepoToGiteaOrg({
       );
       return IN_FLIGHT_SKIP;
     }
+    release = holdInFlight(repository.id);
 
     // Note: "mirroring" status events are handled by the concurrency system
     // to avoid duplicate events during batch operations
@@ -2700,9 +2713,9 @@ export async function mirrorGitHubRepoToGiteaOrg({
           uploads,
           syncCursor: metadataState.syncCursors.issues,
           passProgress: metadataState.passProgress.issues,
-          onPassProgress: async (progress) => {
+          onPassProgress: async (progress, cursor) => {
             metadataUpdated = true;
-            await persistMetadataPassProgress(repository.id, metadataState, "issues", progress);
+            await persistMetadataPassProgress(repository.id, metadataState, "issues", progress, cursor);
           },
         });
         if (issuesCursor) metadataState.syncCursors.issues = issuesCursor;
@@ -2760,9 +2773,9 @@ export async function mirrorGitHubRepoToGiteaOrg({
           giteaRepoName: targetRepoName,
           syncCursor: metadataState.syncCursors.pullRequests,
           passProgress: metadataState.passProgress.pullRequests,
-          onPassProgress: async (progress) => {
+          onPassProgress: async (progress, cursor) => {
             metadataUpdated = true;
-            await persistMetadataPassProgress(repository.id, metadataState, "pullRequests", progress);
+            await persistMetadataPassProgress(repository.id, metadataState, "pullRequests", progress, cursor);
           },
           includeComments: mirrorOptions.mirrorPullRequestComments,
           uploads,
@@ -2993,6 +3006,8 @@ export async function mirrorGitHubRepoToGiteaOrg({
       throw new Error(`Failed to mirror repository: ${error.message}`);
     }
     throw new Error("Failed to mirror repository: An unknown error occurred.");
+  } finally {
+    release();
   }
 }
 
@@ -3045,6 +3060,8 @@ export async function mirrorGitHubOrgToGitea({
    */
   resolveRepositoryOctokit?: (repository: Repository) => Octokit | null;
 }) {
+  // Reset by nobody while it runs, however long that takes (#867).
+  const release = holdInFlight(organization.id);
   try {
     if (
       !config.userId ||
@@ -3335,6 +3352,8 @@ export async function mirrorGitHubOrgToGitea({
       throw new Error(`Failed to mirror repository: ${error.message}`);
     }
     throw new Error("Failed to mirror repository: An unknown error occurred.");
+  } finally {
+    release();
   }
 }
 
@@ -3763,7 +3782,8 @@ export const mirrorGitRepoIssuesToGitea = async ({
    * with undefined once a resumed pass completes. The caller persists it
    * right away, since a rate limit ends the sync with a throw.
    */
-  onPassProgress?: (progress: MetadataPassProgress | undefined) => Promise<void> | void;
+  /** A finished pass clears its progress and gives the cursor that replaces it. */
+  onPassProgress?: (progress: MetadataPassProgress | undefined, cursor?: MetadataSyncCursor) => Promise<void> | void;
 }): Promise<MetadataSyncCursor | undefined> => {
   //things covered here are- issue, title, body, labels, comments and assignees
   // The source client arrives as `octokit` (anonymous for a public-only
@@ -3842,14 +3862,18 @@ export const mirrorGitRepoIssuesToGitea = async ({
   // pass until it does (#763).
   let destinationIndex = syncCursor?.destinationIndex;
   const finishPass = async (foundItems?: boolean) => {
-    if (resume) await onPassProgress?.(undefined);
     const cursor: MetadataSyncCursor = {
       ...advanceMetadataSyncCursor(syncCursor, plan.mode, passStartedAt, foundItems),
       ...(destinationIndex ? { destinationIndex } : {}),
     };
-    return issueState === "all" ? cursor : { ...cursor, issueState };
+    const next = issueState === "all" ? cursor : { ...cursor, issueState };
+    if (resume || savedAny()) await onPassProgress?.(undefined, next);
+    return next;
   };
+  let savedCount = 0;
+  const savedAny = () => savedCount > 0;
   const keepPassProgress = async () => {
+    savedCount = completedNumbers.size;
     const waits = capRetryWaits(retryWaits);
     await onPassProgress?.({
       ...buildPassProgress(plan, passStartedAt, completedNumbers, resume),
@@ -4041,6 +4065,8 @@ export const mirrorGitRepoIssuesToGitea = async ({
 
   // Process issues in parallel with concurrency control
   let mirroredIssues: unknown[];
+  // A restart in the middle carries on from the last save (#867).
+  const stopSaving = savePassProgressRegularly(keepPassProgress, () => completedNumbers.size > savedCount);
   try {
     mirroredIssues = await processWithRetry(
     filteredIssues,
@@ -4460,6 +4486,8 @@ export const mirrorGitRepoIssuesToGitea = async ({
       );
     }
     throw error;
+  } finally {
+    stopSaving();
   }
 
   // Shown at info only when the pass did something; a pass where every issue
@@ -6106,7 +6134,8 @@ export async function mirrorGitRepoPullRequestsToGitea({
   syncCursor?: MetadataSyncCursor;
   /** Unfinished pass to pick up where it stopped; see the issues pass. */
   passProgress?: MetadataPassProgress;
-  onPassProgress?: (progress: MetadataPassProgress | undefined) => Promise<void> | void;
+  /** A finished pass clears its progress and gives the cursor that replaces it. */
+  onPassProgress?: (progress: MetadataPassProgress | undefined, cursor?: MetadataSyncCursor) => Promise<void> | void;
   /** Copy comments, reviews and review comments to each issue (#630). */
   includeComments?: boolean;
   /** Copies GitHub uploads into the mirror (#682); see issue-uploads.ts. */
@@ -6188,15 +6217,18 @@ export async function mirrorGitRepoPullRequestsToGitea({
   // pass until it does (#763).
   let destinationIndex = syncCursor?.destinationIndex;
   const finishPass = async (foundItems?: boolean) => {
-    if (resume) await onPassProgress?.(undefined);
     const next: MetadataSyncCursor = advanceMetadataSyncCursor(syncCursor, plan.mode, passStartedAt, foundItems);
     if (destinationIndex) next.destinationIndex = destinationIndex;
     if (includeComments && (plan.mode === "full" || syncCursor?.comments)) next.comments = true;
     const waits = capRetryWaits(retryWaits);
     if (waits) next.retryWaits = waits;
+    if (resume || savedAny()) await onPassProgress?.(undefined, next);
     return next;
   };
+  let savedCount = 0;
+  const savedAny = () => savedCount > 0;
   const keepPassProgress = async () => {
+    savedCount = completedNumbers.size;
     const waits = capRetryWaits(retryWaits);
     await onPassProgress?.({
       ...buildPassProgress(plan, passStartedAt, completedNumbers, resume),
@@ -6573,6 +6605,8 @@ export async function mirrorGitRepoPullRequestsToGitea({
   });
 
   let processedPullRequests: unknown[];
+  // A restart in the middle carries on from the last save (#867).
+  const stopSaving = savePassProgressRegularly(keepPassProgress, () => completedNumbers.size > savedCount);
   try {
   processedPullRequests = await processWithRetry(
     workItems,
@@ -7002,6 +7036,8 @@ export async function mirrorGitRepoPullRequestsToGitea({
       );
     }
     throw error;
+  } finally {
+    stopSaving();
   }
 
   // Shown at info only when a pull request was synced or failed (#603).

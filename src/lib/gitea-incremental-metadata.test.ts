@@ -843,6 +843,51 @@ describe.skipIf(!isChild)("passes stopped by the rate limit resume (#449 follow-
     expect(cursor!.lastFullPassStartedAt).toBe(progress.startedAt);
   });
 
+  it("saves what is finished while the pass runs, for a restart in the middle (#867)", async () => {
+    fakeGitea([]);
+    const saved: Array<MetadataPassProgress | undefined> = [];
+    const github = fakeOctokit({ issueListing: [ghIssue(1), ghIssue(2), ghIssue(3)] });
+    const timers: Array<() => void> = [];
+    const realSetInterval = globalThis.setInterval;
+    globalThis.setInterval = ((run: () => void) => {
+      timers.push(run);
+      return { unref() {} };
+    }) as unknown as typeof setInterval;
+    try {
+      await mirrorGitRepoIssuesToGitea({
+        config,
+        octokit: github.octokit,
+        repository,
+        giteaOwner: DEST_OWNER,
+        giteaRepoName: DEST_REPO,
+        onPassProgress: (progress) => {
+          saved.push(progress);
+        },
+      });
+    } finally {
+      globalThis.setInterval = realSetInterval;
+    }
+    expect(timers).toHaveLength(1);
+    // Saves what is new since the last time, and nothing when nothing is.
+    timers[0]!();
+    timers[0]!();
+    expect(saved.map((progress) => progress?.done)).toEqual([[[1, 3]]]);
+  });
+
+  it("does a finished issue again when the mirror no longer has it", async () => {
+    fakeGitea([{ number: 12, title: "[GH-ISSUE #2] Issue 2" }]);
+    const github = fakeOctokit({ issueListing: [ghIssue(1), ghIssue(2)] });
+    await mirrorGitRepoIssuesToGitea({
+      config,
+      octokit: github.octokit,
+      repository,
+      giteaOwner: DEST_OWNER,
+      giteaRepoName: DEST_REPO,
+      passProgress: { mode: "full", startedAt: new Date().toISOString(), done: [[1, 2]] },
+    });
+    expect(github.callsTo("issues.listComments").map((c) => c.params.issue_number)).toEqual([1]);
+  });
+
   it("redoes a finished issue that changed after the interrupted pass started", async () => {
     fakeGitea([
       { number: 11, title: "[GH-ISSUE #1] Issue 1" },

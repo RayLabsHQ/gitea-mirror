@@ -13,6 +13,7 @@
 
 import type { Octokit } from "@octokit/rest";
 import { and, eq } from "drizzle-orm";
+import { holdInFlight } from "@/lib/in-flight-work";
 import { db, organizations, repositories } from "@/lib/db";
 import type { Config, Repository } from "@/lib/db/schema";
 import { usesPushEngine } from "@/lib/destination-connection";
@@ -173,7 +174,7 @@ function toRepository(row: RepositoryRow): Repository {
  * hold repositories from several hosts, so each row is handed a client built
  * from its own source.
  */
-function createRepositoryOctokitResolver(
+export function createRepositoryOctokitResolver(
   userId: string,
   sources: SourceRecord[]
 ): (repository: Repository) => Octokit | null {
@@ -269,7 +270,12 @@ export async function runOrganizationSync(args: OrganizationSyncArgs): Promise<O
     jobType: "sync",
     startsRun: true,
   });
-  return withActivityRun(runId, () => syncOrganization(args, runId));
+  const release = holdInFlight(organization.id);
+  try {
+    return await withActivityRun(runId, () => syncOrganization(args, runId));
+  } finally {
+    release();
+  }
 }
 
 async function syncOrganization(

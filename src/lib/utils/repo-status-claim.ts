@@ -20,6 +20,7 @@
 
 import { and, eq, lt, notInArray, or, type SQL } from "drizzle-orm";
 import { db, repositories } from "@/lib/db";
+import { isHeldInFlight } from "@/lib/in-flight-work";
 import {
   IN_FLIGHT_REPO_STATUSES,
   STUCK_IN_FLIGHT_THRESHOLD_MS,
@@ -32,6 +33,11 @@ export function repositoryClaimCondition(
   repositoryId: string,
   now: Date = new Date()
 ): SQL | undefined {
+  // This process is still working on it, however long ago it started (#867).
+  if (isHeldInFlight(repositoryId)) {
+    return and(eq(repositories.id, repositoryId), notInArray(repositories.status, [...IN_FLIGHT_REPO_STATUSES]));
+  }
+
   const staleCutoff = new Date(now.getTime() - STUCK_IN_FLIGHT_THRESHOLD_MS);
 
   return and(

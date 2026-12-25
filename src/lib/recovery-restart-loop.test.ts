@@ -16,6 +16,7 @@ import * as schema from "@/lib/db/schema";
 import { runsIsolated } from "@/tests/isolated";
 import { buildInterruptedJobsCondition, MAX_RESUMES_WITHOUT_PROGRESS } from "@/lib/interrupted-job-detection";
 
+const mirroredOrganizations: string[] = [];
 const isolated = runsIsolated(import.meta.path);
 
 const sqlite = new Database(":memory:");
@@ -42,6 +43,13 @@ if (isolated) {
     ...realNotifications,
     triggerJobNotification: async () => undefined,
   }));
+  const realGitea = { ...(await import("@/lib/gitea")) };
+  mock.module("@/lib/gitea", () => ({
+    ...realGitea,
+    mirrorGitHubOrgToGitea: async ({ organization }: { organization: { id: string } }) => {
+      mirroredOrganizations.push(organization.id);
+    },
+  }));
 }
 
 // The test preload replaces @/lib/helpers with a stub. vi.importActual
@@ -49,6 +57,8 @@ if (isolated) {
 const helpers: typeof import("@/lib/helpers") = isolated
   ? await vi.importActual<typeof import("@/lib/helpers")>("@/lib/helpers")
   : ({} as typeof import("@/lib/helpers"));
+// Recovery reads the jobs through them.
+if (isolated) mock.module("@/lib/helpers", () => ({ ...helpers }));
 const shutdown = isolated
   ? await import("@/lib/shutdown-manager")
   : ({} as typeof import("@/lib/shutdown-manager"));
@@ -75,6 +85,54 @@ async function readJob(id: string) {
   const [row] = await db.select().from(schema.mirrorJobs).where(eq(schema.mirrorJobs.id, id));
   return row;
 }
+
+describe.skipIf(!isolated)("mirrors that take many hours (#867)", () => {
+  const hoursAgo = (hours: number) => new Date(Date.now() - hours * 60 * 60 * 1000);
+
+  test("a repository this process works on is not reset or taken over, however long it takes", async () => {
+    const { resetStuckMirrorStatuses } = await import("@/lib/stuck-status-recovery");
+    const { claimRepositoryForInFlightWork } = await import("@/lib/utils/repo-status-claim");
+    const { holdInFlight } = await import("@/lib/in-flight-work");
+    sqlite.run("INSERT INTO configs (id, user_id, name, github_config, gitea_config, schedule_config, cleanup_config) VALUES ('c1', 'u1', 'c', '{}', '{}', '{}', '{}')");
+    await db.insert(schema.repositories).values({
+      id: "big", userId: "u1", configId: "c1", name: "clients", fullName: "acme/clients", normalizedFullName: "acme/clients",
+      url: "https://github.com/acme/clients", cloneUrl: "https://github.com/acme/clients.git", owner: "acme",
+      defaultBranch: "main", status: "mirroring", updatedAt: hoursAgo(5),
+    } as typeof schema.repositories.$inferInsert);
+    const status = async () => (await db.select().from(schema.repositories).where(eq(schema.repositories.id, "big")))[0]!.status;
+    const claim = () => claimRepositoryForInFlightWork({ repositoryId: "big", set: { status: "syncing" } });
+
+    const release = holdInFlight("big");
+    await resetStuckMirrorStatuses({ cutoff: hoursAgo(2) });
+    expect(await status()).toBe("mirroring");
+    expect(await claim()).toBe(false);
+
+    release();
+    await resetStuckMirrorStatuses({ cutoff: hoursAgo(2) });
+    expect(await status()).toBe("failed");
+    expect(await claim()).toBe(true);
+  });
+
+  test("an interrupted job older than a day is resumed, and one for organizations mirrors them", async () => {
+    await db.delete(schema.mirrorJobs);
+    await db.insert(schema.organizations).values({
+      id: "org1", userId: "u1", configId: "c1", name: "acme", normalizedName: "acme", avatarUrl: "", status: "failed",
+    } as typeof schema.organizations.$inferInsert);
+    await db.insert(schema.mirrorJobs).values({
+      id: "job-day", userId: "u1", message: "Mirroring", status: "mirroring", jobType: "mirror", inProgress: true,
+      itemIds: ["org1"], completedItemIds: [], totalItems: 1, startedAt: hoursAgo(41), lastCheckpoint: hoursAgo(1),
+    });
+
+    const { initializeRecovery } = await import("@/lib/recovery");
+    await initializeRecovery({ skipIfRecentAttempt: false, maxRetries: 1 });
+
+    expect(mirroredOrganizations).toEqual(["org1"]);
+    const job = await readJob("job-day");
+    expect(job.inProgress).toBe(false);
+    expect(job.completedItemIds).toEqual(["org1"]);
+    expect(job.message).not.toContain("stale");
+  });
+});
 
 describe.skipIf(!isolated)("restart loop (#564)", () => {
   test(`a job resumed ${MAX_RESUMES_WITHOUT_PROGRESS} times without finishing an item is failed, not resumed again`, async () => {

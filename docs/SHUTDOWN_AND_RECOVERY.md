@@ -52,7 +52,11 @@ The cutoff is the later of 10 minutes ago and the start of the server process (`
 
 Running jobs refresh their checkpoint every 2 minutes as a heartbeat, so a live job is never picked up, however long it runs. An older rule also resumed any job started more than 2 hours ago; it was removed because it resumed jobs that were still running and duplicated their work (#417).
 
-Separately, in-progress jobs that started more than 24 hours ago are marked `failed` as stale (`src/lib/recovery.ts`).
+How long ago a job started does not matter. A rule that failed every job older than 24 hours was removed: it failed mirrors of very large repositories instead of resuming them (#867).
+
+An issue or pull request pass saves which items it finished every minute (`savePassProgressRegularly()` in `src/lib/metadata-progress-store.ts`), so a mirror a restart stopped continues from there instead of starting over (#867).
+
+A mirror job can also hold organizations instead of repositories (**Mirror** on an organization). Those are mirrored again on resume, which only brings the finished repositories up to date.
 
 ## Recovery passes
 
@@ -76,6 +80,8 @@ When the resumed work itself takes the app down, for example by running it out o
 ## Stuck repository statuses
 
 `src/lib/stuck-status-recovery.ts` resets repositories and organizations left in an in-flight status (`mirroring`, `syncing`) by an interrupted run to `failed`, with a message saying why (#339). It runs on every scheduler tick (once a minute), during recovery and from the startup script. Without it those rows would stay stuck, since the scheduler skips in-flight statuses and the UI disables their buttons.
+
+A row counts as stuck when it was last written before the server started, or more than 2 hours ago. Rows the server is working on right now are left alone, however long that takes: whoever claims a repository or organization holds it in `src/lib/in-flight-work.ts` until it is done, and neither this reset nor another run takes it over (#867).
 
 Rows that an interrupted job still has to process (`findItemsAwaitingResume()`, which leaves out jobs past the resume limit) are reset the same way, so the resumed job can claim them, but they get the message "The job it was part of resumes on its own" and an `INFO` line instead of a `failed` activity entry (#620).
 
