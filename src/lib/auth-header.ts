@@ -1,3 +1,4 @@
+import { logSafeName } from "./log-accounts";
 import { db, users } from "./db";
 import { eq } from "drizzle-orm";
 import { nanoid } from "nanoid";
@@ -113,7 +114,7 @@ export async function authenticateWithHeaders(headers: Headers) {
 
   // If auto-provisioning is disabled, don't create new users
   if (!config.autoProvision) {
-    console.warn(`Header auth: User ${userInfo.username} not found and auto-provisioning is disabled`);
+    console.warn(`Header auth: User ${logSafeName(userInfo.username)} not found and auto-provisioning is disabled`);
     return null;
   }
 
@@ -132,7 +133,7 @@ export async function authenticateWithHeaders(headers: Headers) {
     };
 
     await db.insert(users).values(newUser);
-    console.log(`Header auth: Auto-provisioned new user ${userInfo.username}`);
+    console.log(`Header auth: Auto-provisioned new user ${logSafeName(userInfo.username)}`);
     
     return newUser;
   } catch (error) {

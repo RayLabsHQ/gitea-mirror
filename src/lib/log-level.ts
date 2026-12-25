@@ -22,6 +22,7 @@
  */
 
 import { formatLogTime, logTimeZoneProblem } from "./log-time";
+import { withAccountNames } from "./log-accounts";
 import { repositoryTag } from "./log-context";
 import { recordServerLog } from "./server-log";
 
@@ -110,7 +111,8 @@ export function writesAt(method: ConsoleMethod, level: LogLevel): boolean {
  * the line is about when it is written during a repository's work (#652). A
  * line that comes with its own UTC stamp keeps it, rewritten by `restamp`
  * when given, so one log does not mix two time zones. `record` gets every
- * line that is written, without prefix.
+ * line that is written, without prefix. Account ids in the text become the
+ * accounts' names (#868).
  */
 export function filterConsole(
   target: Pick<Console, ConsoleMethod>,
@@ -122,8 +124,9 @@ export function filterConsole(
   for (const method of Object.keys(METHOD_LEVEL) as ConsoleMethod[]) {
     const original = target[method].bind(target);
     const level = METHOD_LEVEL[method];
-    target[method] = (...args: unknown[]) => {
+    target[method] = (...written: unknown[]) => {
       if (!writesAt(method, currentLevel())) return;
+      const args = written.map((arg) => (typeof arg === "string" ? withAccountNames(arg) : arg));
       record?.(level, args);
       if (!prefix || args.length === 0) return original(...args);
 

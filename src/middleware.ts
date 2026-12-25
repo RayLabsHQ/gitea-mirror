@@ -14,6 +14,7 @@ import { initializeConfigFromEnv } from './lib/env-config-loader';
 import { db, users } from './lib/db';
 import { asc } from 'drizzle-orm';
 import { startAutoLogLevel } from './lib/log-level';
+import { rememberLogAccount } from './lib/log-accounts';
 import { keepServerLogOnDisk } from './lib/server-log-files';
 import { getBasePath } from './lib/base-path';
 import { apiNotFoundResponse, isApiNotFoundPage } from './lib/api-not-found';
@@ -110,6 +111,9 @@ export const onRequest = defineMiddleware(async (context, next) => {
     context.locals.user = null;
     context.locals.session = null;
   }
+
+  // New accounts and changed names, for the log (#868).
+  if (context.locals.user) rememberLogAccount(context.locals.user);
 
   // Initialize shutdown manager and signal handlers first
   if (!shutdownManagerInitialized) {

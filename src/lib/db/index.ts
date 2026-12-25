@@ -8,6 +8,7 @@ import { resolveDbPath } from "./path";
 import { openDatabase } from "./open";
 import { backupBeforeVersionChange, recordDatabaseVersion } from "./version-backup";
 import { knownAppVersion } from "../app-version";
+import { rememberLogAccount, type LogAccount } from "../log-accounts";
 
 // Skip database initialization in test environment
 let db: ReturnType<typeof drizzle>;
@@ -136,6 +137,15 @@ if (process.env.NODE_ENV !== "test") {
 
   // Run Drizzle migrations after db is initialized
   runDrizzleMigrations();
+
+  // The log names accounts instead of showing their ids (#868).
+  try {
+    for (const account of sqlite.query("SELECT id, name, username FROM users").all() as LogAccount[]) {
+      rememberLogAccount(account);
+    }
+  } catch (error) {
+    console.warn("Could not read the account names for the log, so it shows ids:", error);
+  }
 }
 
 export { db };
