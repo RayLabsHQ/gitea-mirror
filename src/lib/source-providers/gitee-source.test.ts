@@ -421,6 +421,19 @@ describe.skipIf(!isChild)("GiteeSourceProvider", () => {
     expect(releases.map((r) => r.tag_name)).toEqual(["v2.0.0", "v1.9.0-rc.1"]);
   });
 
+  test("listReleases reads the releases past the first page once each", async () => {
+    const tags = Array.from({ length: 200 }, (_, i) => `v${200 - i}`);
+    installFetch((url) => {
+      const query = new URL(url).searchParams;
+      const page = Number(query.get("page"));
+      const size = Number(query.get("per_page"));
+      return json(tags.slice((page - 1) * size, page * size).map((tag) => release({ tag_name: tag })), { headers: { total_count: "200" } });
+    });
+
+    const releases = await new GiteeSourceProvider(connection).listReleases("acme", "tool", 150);
+    expect(releases.map((r) => r.tag_name)).toEqual(tags.slice(0, 150));
+  });
+
   test("testConnection reads /api/v5/user", async () => {
     installFetch(() => json({ login: "me", name: "Me", avatar_url: "https://a/me.png" }));
     const account = await new GiteeSourceProvider(connection).testConnection();

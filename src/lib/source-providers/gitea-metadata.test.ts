@@ -311,6 +311,9 @@ describe.skipIf(!isChild)("Gitea and Forgejo metadata client", () => {
     expect(data).toHaveLength(100);
     expect(data.slice(0, 4).map((file: any) => file.status)).toEqual(["added", "removed", "renamed", "modified"]);
     expect(requests.map((url) => url.searchParams.get("limit"))).toEqual(["50", "50"]);
+
+    const part = await client().rest.pulls.listFiles({ owner: "acme", repo: "demo", pull_number: 9, per_page: 75 });
+    expect(part.data.map((file: any) => file.filename)).toEqual(files.slice(0, 75).map((file) => file.filename));
   });
 
   describe("when Forgejo fails to list a pull request's files or commits (#727)", () => {

@@ -49,7 +49,9 @@ function release(tag: string, extra: Record<string, unknown> = {}) {
 
 interface FakeOptions {
   /** Pages returned in order, newest first overall. */
-  pages: Array<Array<Record<string, unknown>>>;
+  pages?: Array<Array<Record<string, unknown>>>;
+  /** All releases, newest first, cut into pages by the request's limit as Gitea does. */
+  releases?: Array<Record<string, unknown>>;
   /** Value for the x-total-count header, or null to omit it. */
   totalCount?: number | null;
 }
@@ -64,8 +66,10 @@ function fakeSource(options: FakeOptions) {
     const headers = new Headers(init?.headers ?? {});
     requests.push({ url, authorization: headers.get("authorization") });
 
-    const page = Number(new URL(url).searchParams.get("page") ?? "1");
-    const body = options.pages[page - 1] ?? [];
+    const query = new URL(url).searchParams;
+    const page = Number(query.get("page") ?? "1");
+    const limit = Number(query.get("limit") ?? "50");
+    const body = options.releases?.slice((page - 1) * limit, page * limit) ?? options.pages?.[page - 1] ?? [];
     const responseHeaders: Record<string, string> = {
       "content-type": "application/json",
     };
@@ -107,16 +111,15 @@ describe("GiteaSourceProvider.listReleases", () => {
   });
 
   it("pages until the limit is reached, capping the page size at 50", async () => {
-    const firstPage = Array.from({ length: 50 }, (_, i) => release(`v${100 - i}`));
-    const secondPage = [release("v50"), release("v49")];
-    const requests = fakeSource({ pages: [firstPage, secondPage], totalCount: 120 });
+    const tags = Array.from({ length: 120 }, (_, i) => `v${120 - i}`);
+    const requests = fakeSource({ releases: tags.map((tag) => release(tag)), totalCount: 120 });
 
     const releases = await new GiteaSourceProvider(connection()).listReleases("acme", "demo", 52);
 
-    expect(releases).toHaveLength(52);
+    expect(releases.map((r) => r.tag_name)).toEqual(tags.slice(0, 52));
     expect(requests.map((r) => r.url)).toEqual([
       `${RELEASES_PATH}?limit=50&page=1`,
-      `${RELEASES_PATH}?limit=2&page=2`,
+      `${RELEASES_PATH}?limit=50&page=2`,
     ]);
   });
 
