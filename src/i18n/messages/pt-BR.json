@@ -1905,7 +1905,6 @@
       "customOptions": "Opções personalizadas",
       "usingDefaults": "Usando os padrões",
       "sort": {
-        "queue": "Ordem da fila",
         "importedDesc": "Importados recentemente",
         "importedAsc": "Importados há mais tempo",
         "updatedDesc": "Atualizados recentemente",

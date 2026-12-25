@@ -73,7 +73,7 @@ The search box looks through owners and names. Case, accents, separators and wor
 
 The status filter sits next to the search. **Filters** holds the rest: **owner**, **destination** owner, **mirror options** (custom or defaults), and the order of the list by import date, last update, last mirror, name, owner, destination, status or source. On a wide screen, clicking a column header sorts by it and clicking it again reverses the order.
 
-While a run is going, the button showing how many repositories are in progress and queued lists just those repositories. By default, running repositories come first, followed by the waiting ones in queue order. If you picked another sort, choose **Queue order** under **Filters** to see which ones are next. Sorting the list leaves the queue alone.
+While a run is going, the button showing how many repositories are in progress and queued lists just those repositories. By default, running repositories come first, followed by the waiting ones in queue order. Sorting by **Status** keeps waiting repositories in queue order everywhere on this page, so if you picked another sort, choose it to see which ones are next. Sorting the list leaves the queue alone.
 
 Open a queued row's menu and choose **Move to front of queue** or **Move to end of queue**. To move several together, tick their rows and use **⋯** in the selection bar. Only waiting repositories move, and they keep their order within the group. Work already in progress continues. A queued repository's **Mirror**, **Sync** or **Retry** button stays off until its turn comes.
 
@@ -223,7 +223,7 @@ Warnings show up here too, for example when Gitea has not run a sync it accepted
 
 ### Server log
 
-The **Server log** tab shows what the app itself writes, the same lines as `docker logs` or `journalctl`, as they come in. It works the same in Docker, on Nix and in a plain install. Each entry takes one line. One that is cut off has an arrow: click it to read all of it. Point at an entry, or tap it on a phone, to copy just that one. Search the log, narrow it to a repository, and pause it while you read. The level filter shows a level and everything more serious: **Warn+** is warnings and errors.
+The **Server log** tab shows what the app itself writes, the same lines as `docker logs` or `journalctl`, as they come in. It works the same in Docker, on Nix and in a plain install. Each entry takes one line. One that is cut off has an arrow: click it to read all of it. Point at an entry, or tap it on a phone, to copy just that one. Web addresses are links. Search the log, narrow it to a repository, and pause it while you read. The level filter shows a level and everything more serious: **Warn+** is warnings and errors.
 
 The menu at the end of the row has the rest:
 
