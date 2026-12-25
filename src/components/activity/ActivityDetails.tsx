@@ -21,6 +21,7 @@ import {
   type RunRepository,
 } from "./activity-text";
 import { fetchEntries } from "./useActivityRows";
+import { withLinks } from "./with-links";
 
 export interface ActivityActions {
   /** Mirror or sync these repositories again. */
@@ -32,19 +33,6 @@ export interface ActivityActions {
 /** How many repositories without a problem show before "Show the other". */
 const FEW = 3;
 const MANY = 100;
-
-/** Text with its web addresses as links, like the repository a restore made (#810). */
-function withLinks(text: string) {
-  return text.split(/(https?:\/\/[^\s<>"']*[\w/])/g).map((part, index) =>
-    index % 2 === 1 ? (
-      <a key={index} href={part} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
-        {part}
-      </a>
-    ) : (
-      part
-    ),
-  );
-}
 
 /** The entries inside a run, read again whenever its row says something changed. */
 function useRunEntries(row: ActivityRow): { entries: ActivityEntry[] | null; failed: boolean } {

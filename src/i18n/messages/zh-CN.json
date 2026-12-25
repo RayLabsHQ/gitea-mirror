@@ -1905,7 +1905,6 @@
       "customOptions": "自定义选项",
       "usingDefaults": "使用默认值",
       "sort": {
-        "queue": "队列顺序",
         "importedDesc": "最近导入",
         "importedAsc": "最早导入",
         "updatedDesc": "最近更新",

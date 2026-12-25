@@ -2,9 +2,9 @@ import { describe, expect, test } from "bun:test";
 import { QUEUE_FILTER, repositorySort, waitingPosition } from "./repository-sort";
 
 describe("queue filter", () => {
-  test("uses queue order only by default, keeping even an explicit import date sort", () => {
+  test("sorts by status only by default, keeping even an explicit import date sort", () => {
     expect(repositorySort({})).toBe("imported-desc");
-    expect(repositorySort({ status: QUEUE_FILTER })).toBe("queue-asc");
+    expect(repositorySort({ status: QUEUE_FILTER })).toBe("status-asc");
     for (const sort of ["name-asc", "imported-desc"]) {
       expect(repositorySort({ status: QUEUE_FILTER, sort })).toBe(sort);
     }

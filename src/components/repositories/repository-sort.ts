@@ -22,9 +22,9 @@ export const REPOSITORY_SORT_OPTIONS = [
 
 export const QUEUE_FILTER: string = `mirroring,syncing,${QUEUED_STATUS}`;
 
-/** Only an explicit choice overrides the queue's own order. */
+/** The running and queued ones sort by status, which puts the next in the queue first, unless another order is picked. */
 export function repositorySort(filter: { status?: string; sort?: string }): string {
-  return filter.sort || (filter.status === QUEUE_FILTER ? "queue-asc" : "imported-desc");
+  return filter.sort || (filter.status === QUEUE_FILTER ? "status-asc" : "imported-desc");
 }
 
 /** A status event can show a start before the next queue poll. */

@@ -1905,7 +1905,6 @@
       "customOptions": "Custom options",
       "usingDefaults": "Using defaults",
       "sort": {
-        "queue": "Queue order",
         "importedDesc": "Recently Imported",
         "importedAsc": "Oldest Imported",
         "updatedDesc": "Recently Updated",

@@ -88,7 +88,6 @@ import {
  * `<field>-asc` or `<field>-desc` (#773).
  */
 const SORT_FIELDS = {
-  queue: { column: "queuePosition", descFirst: false },
   imported: { column: "importedAt", descFirst: true },
   updated: { column: "updatedAt", descFirst: true },
   mirrored: { column: "lastMirrored", descFirst: true },
@@ -181,8 +180,10 @@ function getTimestamp(value: Date | string | null | undefined): number {
 function getTableSorting(sortOrder: string | undefined): SortingState {
   const { field, desc } = parseSort(sortOrder);
   const column = SORT_FIELDS[field].column;
-  // Rows that tie, such as one owner's repositories, follow by name.
+  // Rows that tie, such as one owner's repositories, follow by name. Queued
+  // ones follow by their place in the queue, the next one first (#862).
   const ties = [
+    ...(column === "status" ? [{ id: "queuePosition", desc: false }] : []),
     { id: "name", desc: false },
     { id: "fullName", desc: false },
   ].filter((tie) => tie.id !== column);
@@ -492,7 +493,7 @@ export default function RepositoryTable({
       },
       {
         id: "queuePosition",
-        // Running rows come before position 1.
+        // Only orders the queued rows of a sort by status; the others tie.
         accessorFn: (row) => waitingPosition(row, queuePositions) ?? 0,
         sortFn: (a, b, columnId) => a.getValue<number>(columnId) - b.getValue<number>(columnId),
       },

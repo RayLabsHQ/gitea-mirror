@@ -60,6 +60,7 @@ export default function App({ page, locale, messages, logLevel }: AppProps) {
 
 function AppWithProviders({ page: initialPage, logLevel }: Pick<AppProps, "page" | "logLevel">) {
   const t = useTranslations("common");
+  const tTitle = useTranslations("titles");
   const { user, isLoading: authLoading } = useAuth();
   const { isLoading: configLoading } = useConfigStatus();
   const [currentPage, setCurrentPage] = useState<AppProps['page']>(initialPage);
@@ -103,6 +104,12 @@ function AppWithProviders({ page: initialPage, logLevel }: Pick<AppProps, "page"
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
+
+  // The server sets the title of the page it renders; the ones opened from
+  // there set their own (#861).
+  useEffect(() => {
+    document.title = tTitle(currentPage === "activity-log" ? "activity" : currentPage);
+  }, [currentPage, tTitle]);
 
   // Handle window resize to auto-collapse sidebar on medium screens
   useEffect(() => {

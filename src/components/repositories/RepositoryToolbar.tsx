@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 import type { FilterParams } from "@/types/filter";
 import { DestinationCombobox, OwnerCombobox } from "./RepositoryComboboxes";
 import { StatusFilter } from "./StatusFilter";
-import { QUEUE_FILTER, repositorySort, REPOSITORY_SORT_OPTIONS } from "./repository-sort";
+import { repositorySort, REPOSITORY_SORT_OPTIONS } from "./repository-sort";
 
 interface RepositoryToolbarProps {
   filter: FilterParams;
@@ -101,13 +101,12 @@ export function RepositoryToolbar({ filter, setFilter, statusCounts, ownerOption
             <FilterField label={t("sort")}>
               <Select
                 value={repositorySort(filter)}
-                onValueChange={(sort) => setFilter({ ...filter, sort: sort === "queue-asc" ? undefined : sort })}
+                onValueChange={(sort) => setFilter({ ...filter, sort })}
               >
                 <SelectTrigger className="h-10 w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {filter.status === QUEUE_FILTER && <SelectItem value="queue-asc">{tFilter("sort.queue")}</SelectItem>}
                   {REPOSITORY_SORT_OPTIONS.map((option) => (
                     <SelectItem key={option.value} value={option.value}>
                       {tFilter(`sort.${option.labelKey}`)}

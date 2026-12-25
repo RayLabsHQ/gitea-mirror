@@ -1905,7 +1905,6 @@
       "customOptions": "Options personnalisées",
       "usingDefaults": "Valeurs par défaut",
       "sort": {
-        "queue": "Ordre de la file",
         "importedDesc": "Importés récemment",
         "importedAsc": "Importés il y a longtemps",
         "updatedDesc": "Mis à jour récemment",

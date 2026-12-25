@@ -1905,7 +1905,6 @@
       "customOptions": "Свои параметры",
       "usingDefaults": "По умолчанию",
       "sort": {
-        "queue": "По очереди",
         "importedDesc": "Недавно импортированные",
         "importedAsc": "Давно импортированные",
         "updatedDesc": "Недавно обновлённые",

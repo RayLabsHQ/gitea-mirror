@@ -1905,7 +1905,6 @@
       "customOptions": "Eigene Optionen",
       "usingDefaults": "Standardwerte",
       "sort": {
-        "queue": "Reihenfolge der Warteschlange",
         "importedDesc": "Neueste Importe",
         "importedAsc": "Älteste Importe",
         "updatedDesc": "Zuletzt aktualisiert",

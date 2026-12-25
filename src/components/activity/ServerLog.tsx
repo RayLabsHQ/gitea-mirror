@@ -12,6 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { apiRequest, cn, formatDate, showErrorToast } from "@/lib/utils";
 import { copyText } from "@/lib/utils/copy-text";
 import { downloadText } from "@/lib/utils/download-text";
+import { withLinks } from "./with-links";
 import { formatLocale } from "@/i18n/format-locale";
 import type { LogLevel } from "@/lib/log-level";
 import type { ServerLogLine } from "@/lib/server-log";
@@ -183,7 +184,7 @@ function Line({
           isOpen ? "cursor-text whitespace-pre-wrap break-words" : "truncate",
         )}
       >
-        {line.text}
+        {withLinks(line.text)}
       </span>
       {(isDesktop || isOpen) && (
         <Button
