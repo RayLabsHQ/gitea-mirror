@@ -25,6 +25,20 @@ describe("parseGitHubRepoReference", () => {
     ).toEqual({ owner: "vercel", repo: "next.js" });
   });
 
+  it("leaves the port of an SSH remote out of the path", () => {
+    expect(
+      parseGitHubRepoReference("ssh://git@git.example.org:2222/acme/app.git")
+    ).toEqual({ owner: "acme", repo: "app" });
+    expect(
+      parseRepoReferenceParts("ssh://git@git.example.org:2222/acme/app.git")
+    ).toEqual({ host: "git.example.org", segments: ["acme", "app.git"] });
+    // Without ssh:// the part after the colon is the path, digits or not.
+    expect(parseGitHubRepoReference("git@git.example.org:2222/app.git")).toEqual({
+      owner: "2222",
+      repo: "app",
+    });
+  });
+
   it("ignores everything after the repo in a deep link", () => {
     expect(
       parseGitHubRepoReference(

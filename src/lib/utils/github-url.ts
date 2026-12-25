@@ -60,8 +60,11 @@ export function parseRepoReferenceParts(input: string): RepoReferenceParts | nul
   if (!value) return null;
   let host: string | null = null;
 
-  // git@github.com:owner/repo.git -> owner/repo.git
-  const sshMatch = value.match(/^(?:ssh:\/\/)?git@([^:/]+)[:/](.+)$/i);
+  // git@github.com:owner/repo.git -> owner/repo.git. Only the ssh:// form can
+  // carry a port, ssh://git@host:2222/owner/repo.git, which is not part of the path.
+  const sshMatch =
+    value.match(/^ssh:\/\/git@([^:/]+)(?::\d+)?\/(.+)$/i) ??
+    value.match(/^(?:ssh:\/\/)?git@([^:/]+)[:/](.+)$/i);
   if (sshMatch) {
     host = sshMatch[1].toLowerCase();
     value = sshMatch[2];
