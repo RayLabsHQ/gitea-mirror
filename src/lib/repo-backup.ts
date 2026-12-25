@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import type { Config, BackupStrategy } from "@/types/config";
 import { decryptConfigTokens } from "./utils/config-encryption";
-import { backupStrategyFromEnv, storedBackupStrategy } from "./utils/backup-defaults";
+import { backupRetentionDaysFromEnv, backupStrategyFromEnv, storedBackupStrategy } from "./utils/backup-defaults";
 import { splitLocation } from "./destination-transfer";
 
 const TRUE_VALUES = new Set(["1", "true", "yes", "on"]);
@@ -309,7 +309,7 @@ export async function createPreSyncBundleBackup({
     0,
     Number.isFinite(config.giteaConfig?.backupRetentionDays)
       ? Number(config.giteaConfig?.backupRetentionDays)
-      : parsePositiveInt(process.env.PRE_SYNC_BACKUP_RETENTION_DAYS, 30)
+      : backupRetentionDaysFromEnv()
   );
 
   await mkdir(repoBackupDir, { recursive: true });

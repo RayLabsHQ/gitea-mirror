@@ -29,6 +29,12 @@ function positiveInt(value: string | undefined, fallback: number): number {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }
 
+/** PRE_SYNC_BACKUP_RETENTION_DAYS: 0 turns the age limit off, like on the Configuration page. */
+export function backupRetentionDaysFromEnv(env: NodeJS.ProcessEnv = process.env): number {
+  const parsed = Number.parseInt(env.PRE_SYNC_BACKUP_RETENTION_DAYS ?? "", 10);
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : 30;
+}
+
 /**
  * The strategy a stored configuration asks for: its backupStrategy, or else the
  * deprecated backupBeforeSync. That maps true to "on-force-push", not
@@ -88,7 +94,7 @@ export function backupDefaultsFromEnv(): BackupDefaults {
     backupWatchBranches: backupWatchBranchesFromEnv(),
     backupBeforeSync: backupStrategy !== "disabled",
     backupRetentionCount: positiveInt(process.env.PRE_SYNC_BACKUP_KEEP_COUNT, 5),
-    backupRetentionDays: positiveInt(process.env.PRE_SYNC_BACKUP_RETENTION_DAYS, 30),
+    backupRetentionDays: backupRetentionDaysFromEnv(),
     backupDirectory: process.env.PRE_SYNC_BACKUP_DIR?.trim() || undefined,
   };
 }
@@ -117,7 +123,7 @@ export function backupOverridesFromEnv(env: NodeJS.ProcessEnv): Partial<BackupDe
   }
   if (env.PRE_SYNC_BACKUP_BRANCHES?.trim()) overrides.backupWatchBranches = backupWatchBranchesFromEnv(env);
   if (env.PRE_SYNC_BACKUP_KEEP_COUNT?.trim()) overrides.backupRetentionCount = positiveInt(env.PRE_SYNC_BACKUP_KEEP_COUNT, 5);
-  if (env.PRE_SYNC_BACKUP_RETENTION_DAYS?.trim()) overrides.backupRetentionDays = positiveInt(env.PRE_SYNC_BACKUP_RETENTION_DAYS, 30);
+  if (env.PRE_SYNC_BACKUP_RETENTION_DAYS?.trim()) overrides.backupRetentionDays = backupRetentionDaysFromEnv(env);
   if (env.PRE_SYNC_BACKUP_DIR?.trim()) overrides.backupDirectory = env.PRE_SYNC_BACKUP_DIR.trim();
   return overrides;
 }
