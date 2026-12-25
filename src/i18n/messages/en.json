@@ -1605,6 +1605,7 @@
       "noPush": "No new pushes",
       "started": "Started",
       "progress": "{done} of {total} done",
+      "inProgress": "In progress",
       "issuesProgress": "Issues: {done, number} of {total, number}",
       "pullRequestsProgress": "Pull requests: {done, number} of {total, number}",
       "failedSoFar": "{count} failed",

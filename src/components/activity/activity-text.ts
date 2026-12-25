@@ -105,7 +105,9 @@ function runLine(row: ActivityRow, run: ActivityRunSummary, t: Translate): strin
 
   const parts: string[] = [];
   if (row.inProgress) {
-    if (row.progress) parts.push(progressLine(row.progress, t));
+    if (row.progress) return progressLine(row.progress, t);
+    // "0 of 1 done" for hours looked like it was stuck (#867).
+    if (run.total === 1) parts.push(t("line.inProgress"));
     else if (run.total > 0) parts.push(t("line.progress", { done: run.done, total: run.total }));
     if (run.failed > 0) parts.push(t("line.failedSoFar", { count: run.failed }));
     if (row.trigger === "user") parts.push(t("line.byYou"));
@@ -136,6 +138,15 @@ function runLine(row: ActivityRow, run: ActivityRunSummary, t: Translate): strin
 
 export function activityLine(row: ActivityRow, t: Translate): string {
   return row.run ? runLine(row, row.run, t) : entryLine(row, t);
+}
+
+/**
+ * How much of the work going on is done, in percent, or null when that says
+ * nothing: a run of one repository is at 0 until it is over.
+ */
+export function activityPercent(row: Pick<ActivityRow, "inProgress" | "progress" | "run">): number | null {
+  const count = row.progress ?? (row.inProgress && row.run && row.run.total > 1 ? row.run : null);
+  return count && count.total > 0 ? Math.min(100, (count.done / count.total) * 100) : null;
 }
 
 /** The repository or organization it is about, or how many there are. */

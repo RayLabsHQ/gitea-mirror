@@ -1605,6 +1605,7 @@
       "noPush": "没有新的推送",
       "started": "已开始",
       "progress": "已完成 {done}/{total}",
+      "inProgress": "进行中",
       "issuesProgress": "Issue：{done, number}/{total, number}",
       "pullRequestsProgress": "Pull Request：{done, number}/{total, number}",
       "failedSoFar": "{count} 个失败",

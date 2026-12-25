@@ -154,7 +154,7 @@ export function useActivityRows(params: ActivityFilterParams) {
 
   // Every entry the server writes arrives as an event. It says that something
   // changed; what the rows look like now is read from the server.
-  useLiveUpdates({ userId: user?.id, refresh: () => refresh({ quiet: true }) });
+  useLiveUpdates({ userId: user?.id, refresh: () => refresh({ quiet: true }), busy: !!list?.rows.some((row) => row.inProgress) });
 
   return {
     rows: list?.rows ?? [],

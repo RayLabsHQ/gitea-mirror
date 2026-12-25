@@ -1605,6 +1605,7 @@
       "noPush": "Новых push нет",
       "started": "Начато",
       "progress": "Готово {done} из {total}",
+      "inProgress": "Выполняется",
       "issuesProgress": "Задачи: {done, number} из {total, number}",
       "pullRequestsProgress": "Запросы на слияние: {done, number} из {total, number}",
       "failedSoFar": "с ошибкой: {count}",

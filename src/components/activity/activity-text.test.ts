@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { createTranslator } from "use-intl/core";
 import { getMessages } from "@/i18n/messages";
 import type { ActivityRow, ActivityRunSummary } from "@/types/activities";
-import { activityBadge, activityDuration, activityLine, activitySubject, activityTitle, formatElapsed, runRepositories, statusChange } from "./activity-text";
+import { activityBadge, activityDuration, activityLine, activityPercent, activitySubject, activityTitle, formatElapsed, runRepositories, statusChange } from "./activity-text";
 import { mergeNewestPage, rowsToRefresh } from "./useActivityRows";
 
 const t = createTranslator({ locale: "en", messages: getMessages("en"), namespace: "activity" }) as unknown as Parameters<typeof activityTitle>[1];
@@ -29,8 +29,11 @@ describe("what a row says", () => {
   test("a run going on says how far it is", () => {
     const activity = row({ kind: "sync", trigger: "user", status: "syncing", inProgress: true, run: run({ total: 4, done: 1 }) });
     expect(activityLine(activity, t)).toBe("1 of 4 done, started by you");
+    expect(activityPercent(activity)).toBe(25);
+    expect(activityPercent({ ...activity, run: run({ total: 1, done: 0 }) })).toBeNull();
     const progress = { step: "pull-requests" as const, done: 3200, total: 18273 };
-    expect(activityLine({ ...activity, run: run({ total: 1, done: 0 }), progress }, t)).toBe("Pull requests: 3,200 of 18,273, started by you");
+    expect(activityLine({ ...activity, run: run({ total: 1, done: 0 }), progress }, t)).toBe("Pull requests: 3,200 of 18,273");
+    expect(activityLine({ ...activity, run: run({ total: 1, done: 0 }) }, t)).toBe("In progress, started by you");
     expect(activityBadge(activity, t, label).label).toBe("syncing");
   });
 

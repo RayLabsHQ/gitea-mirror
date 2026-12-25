@@ -9,6 +9,8 @@ const SETTLE_MS = 2000;
 const REST_FACTOR = 10;
 /** What changes without an event shows up within this long. */
 const IDLE_REFRESH_MS = 60_000;
+/** The same while the page shows how far work is, so its numbers and bars move. */
+const BUSY_REFRESH_MS = 5000;
 /** Away for less than this, the event stream sends what was missed (EVENT_REPLAY_SECONDS). */
 const SHORT_ABSENCE_MS = 10_000;
 const RECONNECT_DELAY_MS = 3000;
@@ -25,16 +27,19 @@ export function useLiveUpdates({
   userId,
   refresh,
   onEvent,
+  busy = false,
 }: {
   userId?: string;
   /** Reads the data without a loading state or an error message. */
   refresh: () => Promise<unknown> | void;
   onEvent?: (data: MirrorJob) => void;
+  /** The page shows work going on. */
+  busy?: boolean;
 }): void {
   const inFocus = usePageInFocus();
-  const latest = useRef({ refresh, onEvent });
+  const latest = useRef({ refresh, onEvent, busy });
   useEffect(() => {
-    latest.current = { refresh, onEvent };
+    latest.current = { refresh, onEvent, busy };
   });
   // Outlives a loss of focus: when the page was left, and with a refresh still due.
   const left = useRef<{ at: number; due: boolean } | null>(null);
@@ -52,6 +57,7 @@ export function useLiveUpdates({
     let refreshing = false;
     let due = false;
     let restUntil = 0;
+    let readAt = Date.now();
     let attempts = 0;
 
     const refreshNow = async () => {
@@ -66,6 +72,7 @@ export function useLiveUpdates({
         // The page keeps what it shows; the next refresh tries again.
       }
       refreshing = false;
+      readAt = Date.now();
       restUntil = Date.now() + REST_FACTOR * (Date.now() - startedAt);
       if (due) refreshSoon();
     };
@@ -106,7 +113,9 @@ export function useLiveUpdates({
 
     if (left.current && (left.current.due || Date.now() - left.current.at >= SHORT_ABSENCE_MS)) void refreshNow();
     left.current = null;
-    const idleTimer = setInterval(refreshSoon, IDLE_REFRESH_MS);
+    const idleTimer = setInterval(() => {
+      if (latest.current.busy || Date.now() - readAt >= IDLE_REFRESH_MS) refreshSoon();
+    }, BUSY_REFRESH_MS);
 
     return () => {
       stopped = true;
