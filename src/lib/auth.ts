@@ -17,6 +17,7 @@ import { passwordLoginGuardPlugin } from "./auth-password-guard";
 import { countUsers, hasVerifiedSsoProvider } from "./auth-password-status";
 import { signupGuardPlugin } from "./auth-signup-guard";
 import { oauthClientPrivileges, ownerGuardPlugin } from "./auth-owner-guard";
+import { logAccountName } from "./log-accounts";
 import { knownAppVersion } from "./app-version";
 
 /** The account name authenticator apps show for this app's codes (#552). */
@@ -251,7 +252,8 @@ export const auth = betterAuth({
     requireEmailVerification: false, // We'll enable this later
     sendResetPassword: async ({ user, url }) => {
       // TODO: Implement email sending for password reset
-      console.log("Password reset requested for:", user.email);
+      // Not the email: people share their log (#868).
+      console.log(`Password reset requested for ${logAccountName(user.id)}`);
       console.log("Reset URL:", url);
     },
   },

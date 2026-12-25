@@ -13,6 +13,7 @@
  */
 
 import { format, stripVTControlCharacters } from "node:util";
+import { withAccountNames } from "./log-accounts";
 import { currentLogRepository } from "./log-context";
 import type { LogLevel } from "./log-level";
 
@@ -136,7 +137,8 @@ const OWN_STAMP = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\S*\s+(?:(?:DEBUG|INFO|WARN|ER
 /** Keep what a console call writes. Never throws: a log line must not break the work it is about. */
 export function recordServerLog(level: LogLevel, args: unknown[]): void {
   try {
-    const whole = stripVTControlCharacters(format(...args)).trim().replace(OWN_STAMP, "");
+    // Ids inside errors and objects are only text here (#868).
+    const whole = withAccountNames(stripVTControlCharacters(format(...args))).trim().replace(OWN_STAMP, "");
     if (!whole) return;
     // Cut before looking for secrets, so a huge line costs no more than a long
     // one, but well past what is kept: a secret the cut goes through, which
