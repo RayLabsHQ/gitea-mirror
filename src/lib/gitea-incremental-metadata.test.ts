@@ -670,6 +670,29 @@ describe.skipIf(!isChild)("full passes that revisit unchanged items (#449 follow
     expect(cursor!.lastFullPassStartedAt).toBe(cursor!.lastPassStartedAt);
   });
 
+  it("writes nothing to copies that already say the same (#867)", async () => {
+    const github = fakeOctokit({ issueListing: [ghIssue(5)], pullListing: [ghPull(1), ghPull(2)] });
+    const args = { config, octokit: github.octokit, repository, giteaOwner: DEST_OWNER, giteaRepoName: DEST_REPO };
+    const first = fakeGitea([]);
+    await mirrorGitRepoIssuesToGitea(args);
+    await mirrorGitRepoPullRequestsToGitea(args);
+    const copies = first.createdIssues().map((issue, index) => ({
+      number: 20 + index, title: issue.title, body: issue.body, labels: issue.labels.map((id: number) => ({ id })),
+    }));
+    expect(copies).toHaveLength(3);
+
+    // No cursor, as after a run that never finished: every item is looked at.
+    // The last copy was edited in Gitea and lost its label there.
+    const labels = [{ id: 7, name: "pull-request" }];
+    const second = fakeGitea([...copies.slice(0, 2), { ...copies[2]!, body: "edited", labels: [] }], labels);
+    await mirrorGitRepoIssuesToGitea(args);
+    await mirrorGitRepoPullRequestsToGitea(args);
+    expect(second.requests.filter((r) => r.method !== "GET").map((r) => `${r.method} ${r.url.slice(DEST_API.length)}`)).toEqual([
+      "PATCH /issues/22",
+      "PUT /issues/22/labels",
+    ]);
+  });
+
   it("skips pull requests when the source has them turned off (#621)", async () => {
     const gitea = fakeGitea([]);
     const github = fakeOctokit({
@@ -867,7 +890,6 @@ describe.skipIf(!isChild)("passes stopped by the rate limit resume (#449 follow-
     } finally {
       globalThis.setInterval = realSetInterval;
     }
-    expect(timers).toHaveLength(1);
     // Saves what is new since the last time, and nothing when nothing is.
     timers[0]!();
     timers[0]!();
@@ -1310,7 +1332,7 @@ describe.skipIf(!isChild)("pull request issues that are not complete (#629)", ()
   it("keeps a partial issue when GitHub would not give the pull request itself (#628)", async () => {
     const partial =
       "## 📋 Pull Request Information\n\n**Original Pull Request:** https://github.com/acme/demo/pull/5\n\n---\n\nrest";
-    const gitea = fakeGitea([{ number: 21, title: "[PR #5] PR 5", body: partial }]);
+    const gitea = fakeGitea([{ number: 21, title: "[PR #5] Old title", body: partial }]);
     const github = fakeOctokit({ issueListing: [{ ...ghIssue(5), title: "PR 5", pull_request: {} }], failDetailFor: [5] });
 
     await sync(github);

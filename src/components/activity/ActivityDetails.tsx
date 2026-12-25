@@ -37,7 +37,7 @@ const MANY = 100;
 /** The entries inside a run, read again whenever its row says something changed. */
 function useRunEntries(row: ActivityRow): { entries: ActivityEntry[] | null; failed: boolean } {
   const [state, setState] = useState<{ entries: ActivityEntry[] | null; failed: boolean }>({ entries: null, failed: false });
-  const signature = JSON.stringify([row.inProgress, row.status, row.run]);
+  const signature = JSON.stringify([row.inProgress, row.status, row.run, row.progress]);
   // A repository that failed can be retried from here, which the run's own row
   // does not show, so an open one is read again with the list.
   const reread = row.run?.failed ? row : null;

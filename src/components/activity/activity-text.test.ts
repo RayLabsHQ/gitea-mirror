@@ -29,6 +29,8 @@ describe("what a row says", () => {
   test("a run going on says how far it is", () => {
     const activity = row({ kind: "sync", trigger: "user", status: "syncing", inProgress: true, run: run({ total: 4, done: 1 }) });
     expect(activityLine(activity, t)).toBe("1 of 4 done, started by you");
+    const progress = { step: "pull-requests" as const, done: 3200, total: 18273 };
+    expect(activityLine({ ...activity, run: run({ total: 1, done: 0 }), progress }, t)).toBe("Pull requests: 3,200 of 18,273, started by you");
     expect(activityBadge(activity, t, label).label).toBe("syncing");
   });
 

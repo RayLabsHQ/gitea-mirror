@@ -1,4 +1,5 @@
 import type { MirrorJob } from "@/lib/db/schema";
+import type { PassProgress } from "@/lib/pass-progress";
 import { z } from "zod";
 
 export const activityLogLevelEnum = z.enum(["info", "warning", "error", ""]);
@@ -10,6 +11,8 @@ export type ActivityEntry = Omit<MirrorJob, "itemIds" | "completedItemIds"> & {
   repositoryFullName?: string;
   /** The repository's status now, which can differ from what the entry says. */
   repositoryStatus?: string;
+  /** How far its issues or pull requests are, while they are being copied. */
+  progress?: PassProgress;
 };
 
 /** What the repositories in a run came to, counted from their own entries. */
