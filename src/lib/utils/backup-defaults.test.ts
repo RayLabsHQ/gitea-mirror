@@ -17,7 +17,7 @@ import { eq } from "drizzle-orm";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import * as schema from "@/lib/db/schema";
-import { backupDefaultsFromEnv, backupStrategyFromEnv, storedBackupStrategy } from "./backup-defaults";
+import { backupDefaultsFromEnv, backupOverridesFromEnv, backupStrategyFromEnv, storedBackupStrategy } from "./backup-defaults";
 
 const CHILD_FLAG = "GM_BACKUP_DEFAULTS_ISOLATED";
 const isChild = !!process.env[CHILD_FLAG];
@@ -92,6 +92,14 @@ if (!isChild) {
       expect(defaults.backupRetentionCount).toBe(5);
       expect(defaults.backupRetentionDays).toBe(30);
       expect(defaults.backupDirectory).toBeUndefined();
+    });
+
+    test("0 retention days turns the age limit off", () => {
+      process.env.PRE_SYNC_BACKUP_RETENTION_DAYS = "0";
+      expect(backupDefaultsFromEnv().backupRetentionDays).toBe(0);
+      expect(backupOverridesFromEnv(process.env).backupRetentionDays).toBe(0);
+      process.env.PRE_SYNC_BACKUP_RETENTION_DAYS = "-1";
+      expect(backupDefaultsFromEnv().backupRetentionDays).toBe(30);
     });
 
     test("the legacy switch maps true to always and anything else to disabled", () => {

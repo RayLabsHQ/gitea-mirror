@@ -255,7 +255,7 @@ export class GiteaSourceProvider implements SourceProvider {
   private async paginate<T>(
     path: string,
     params: Record<string, string | number | boolean | undefined> = {},
-    /** Stop once this many items are collected. Absent means every page. */
+    /** Stop once at least this many items are collected. Absent means every page. */
     maxItems?: number,
     /** Also stop after the first page at which this returns true. */
     enough?: (itemsSoFar: T[]) => boolean
@@ -264,11 +264,10 @@ export class GiteaSourceProvider implements SourceProvider {
     const serverPage = await giteaPageSize(`${this.apiRoot}/settings/api`, (settings) =>
       sourceFetch(settings, { headers: this.headers(), quietStatuses: [404] }).then(({ data }) => data)
     );
+    // The same size for every page: the server finds page N at (N - 1) * size,
+    // so a smaller last page would start inside the pages already read.
+    const pageSize = maxItems === undefined ? serverPage : Math.min(serverPage, maxItems);
     for (let page = 1; page <= MAX_PAGES; page += 1) {
-      const pageSize =
-        maxItems === undefined ? serverPage : Math.min(serverPage, maxItems - items.length);
-      if (pageSize <= 0) break;
-
       const url = withQuery(`${this.apiRoot}${path}`, {
         ...params,
         limit: pageSize,
