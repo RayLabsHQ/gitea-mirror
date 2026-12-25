@@ -426,7 +426,8 @@ export function classifyPassItem({
   const updatedMs = updatedAt ? Date.parse(updatedAt) : NaN;
   if (!Number.isFinite(updatedMs)) return "sync";
 
-  if (resume && numberInRanges(number, resume.done)) {
+  // Not when it is gone from the mirror, which may have been made again since.
+  if (resume && existsInDestination && numberInRanges(number, resume.done)) {
     const resumeStartMs = Date.parse(resume.startedAt);
     if (updatedMs < resumeStartMs - INCREMENTAL_SYNC_SAFETY_MARGIN_MS) {
       return "skip";

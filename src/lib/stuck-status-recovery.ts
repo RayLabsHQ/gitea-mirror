@@ -35,6 +35,7 @@ import { and, inArray, eq } from "drizzle-orm";
 import { repoStatusEnum } from "@/types/Repository";
 import { createMirrorJob } from "@/lib/helpers";
 import { getProcessStart } from "@/lib/process-start";
+import { isHeldInFlight } from "@/lib/in-flight-work";
 import { buildInterruptedJobsCondition, hasExhaustedResumes } from "@/lib/interrupted-job-detection";
 import { formatLogTime } from "@/lib/log-time";
 import { interruptedWorkOf, resumeNote, type InterruptedWork } from "@/lib/resume-note";
@@ -271,8 +272,9 @@ export async function resetStuckMirrorStatuses(options: {
       .from(repositories)
       .where(inArray(repositories.status, [...IN_FLIGHT_REPO_STATUSES]));
 
-    const stuckRepos = inFlightRepos.filter((repo) =>
-      isStuckInFlight(repo, cutoff)
+    // Work this process is still doing is not stuck, however long it takes (#867).
+    const stuckRepos = inFlightRepos.filter(
+      (repo) => !isHeldInFlight(repo.id) && isStuckInFlight(repo, cutoff)
     );
 
     for (const repo of stuckRepos) {
@@ -339,7 +341,7 @@ export async function resetStuckMirrorStatuses(options: {
       .from(organizations)
       .where(inArray(organizations.status, [...IN_FLIGHT_ORG_STATUSES]));
 
-    const stuckOrgs = inFlightOrgs.filter((org) => isStuckInFlight(org, cutoff));
+    const stuckOrgs = inFlightOrgs.filter((org) => !isHeldInFlight(org.id) && isStuckInFlight(org, cutoff));
 
     for (const org of stuckOrgs) {
       if (awaitingResume.has(org.id)) {

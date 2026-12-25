@@ -11,6 +11,7 @@ import {
   serializeRepositoryMetadataState,
   type MetadataPassProgress,
   type MetadataPassProgressByKind,
+  type MetadataSyncCursor,
   type RepositoryMetadataState,
 } from "./metadata-state";
 
@@ -18,8 +19,11 @@ export async function persistMetadataPassProgress(
   repositoryId: string | null | undefined,
   metadataState: RepositoryMetadataState,
   kind: keyof MetadataPassProgressByKind,
-  progress: MetadataPassProgress | undefined
+  progress: MetadataPassProgress | undefined,
+  cursor?: MetadataSyncCursor
 ): Promise<void> {
+  // Written together: a restart between the two would start the pass over (#867).
+  if (cursor) metadataState.syncCursors[kind] = cursor;
   if (progress) {
     metadataState.passProgress[kind] = progress;
   } else {
@@ -41,4 +45,20 @@ export async function persistMetadataPassProgress(
       }`
     );
   }
+}
+
+/** How often a running pass saves what it finished. */
+const PASS_PROGRESS_SAVE_MS = 60 * 1000;
+
+/**
+ * Save an unfinished pass while it runs, not only when a rate limit stops it
+ * (#867). With tens of thousands of issues a pass takes many hours, and a
+ * restart used to send it back to the first one. Returns what stops it.
+ */
+export function savePassProgressRegularly(save: () => Promise<void>, hasNew: () => boolean): () => void {
+  const timer = setInterval(() => {
+    if (hasNew()) save().catch((error: unknown) => console.warn("[Metadata] Could not save the pass progress:", error));
+  }, PASS_PROGRESS_SAVE_MS);
+  timer.unref?.();
+  return () => clearInterval(timer);
 }

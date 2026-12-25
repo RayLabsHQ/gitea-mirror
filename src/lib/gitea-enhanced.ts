@@ -43,6 +43,7 @@ import { db, repositories } from "./db";
 import { eq } from "drizzle-orm";
 import { repoStatusEnum } from "@/types/Repository";
 import { claimRepositoryForInFlightWork } from "./utils/repo-status-claim";
+import { holdInFlight } from "./in-flight-work";
 import { IN_FLIGHT_SKIP } from "./utils/in-flight-skip";
 import { waitForGiteaImport } from "./gitea-import-wait";
 import { waitForPulledTag } from "./gitea-tag-wait";
@@ -676,6 +677,7 @@ export async function syncGiteaRepoEnhanced({
   // Status "archived" means archived by cleanup, and nothing else (#801): a
   // repository archived only on its source keeps syncing like any other.
   const startedArchived = repository.status === "archived";
+  let release = () => {};
   try {
     if (!config.userId || !config.giteaConfig?.url || !config.giteaConfig?.token) {
       throw new Error("Gitea config is required.");
@@ -736,6 +738,7 @@ export async function syncGiteaRepoEnhanced({
         return IN_FLIGHT_SKIP;
       }
     }
+    release = holdInFlight(repository.id);
 
     // Resolve sync target in a backward-compatible order:
     // 1) recorded mirroredLocation (actual historical mirror location)
@@ -1761,9 +1764,9 @@ export async function syncGiteaRepoEnhanced({
               uploads,
               syncCursor: metadataState.syncCursors.issues,
               passProgress: metadataState.passProgress.issues,
-              onPassProgress: async (progress) => {
+              onPassProgress: async (progress, cursor) => {
                 metadataUpdated = true;
-                await persistMetadataPassProgress(repository.id, metadataState, "issues", progress);
+                await persistMetadataPassProgress(repository.id, metadataState, "issues", progress, cursor);
               },
             });
             if (issuesCursor) metadataState.syncCursors.issues = issuesCursor;
@@ -1828,9 +1831,9 @@ export async function syncGiteaRepoEnhanced({
               giteaRepoName: repoName,
               syncCursor: metadataState.syncCursors.pullRequests,
               passProgress: metadataState.passProgress.pullRequests,
-              onPassProgress: async (progress) => {
+              onPassProgress: async (progress, cursor) => {
                 metadataUpdated = true;
-                await persistMetadataPassProgress(repository.id, metadataState, "pullRequests", progress);
+                await persistMetadataPassProgress(repository.id, metadataState, "pullRequests", progress, cursor);
               },
               includeComments: mirrorOptions.mirrorPullRequestComments,
               uploads,
@@ -2185,6 +2188,8 @@ export async function syncGiteaRepoEnhanced({
     }
 
     throw error;
+  } finally {
+    release();
   }
 }
 

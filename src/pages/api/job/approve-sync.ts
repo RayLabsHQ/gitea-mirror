@@ -9,6 +9,7 @@ import { requireAuthenticatedUserId } from "@/lib/auth-guards";
 import { createPreSyncBundleBackup, snapshotTarget } from "@/lib/repo-backup";
 import { createMirrorJob } from "@/lib/helpers";
 import { isRateLimitError } from "@/lib/rate-limit-gate";
+import { holdInFlight } from "@/lib/in-flight-work";
 import { runInBackground } from "@/lib/utils/background-task";
 import { holdBackBlockedRepositories } from "@/lib/organization-block";
 
@@ -160,6 +161,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
     }
 
     // Process in background
+    // They run one after another, so the last can wait for hours (#867).
+    const releases = new Map(claimedRepos.map((repo) => [repo.id, holdInFlight(repo.id)]));
     runInBackground("Approve sync", async () => {
       for (const repo of claimedRepos) {
         try {
@@ -235,6 +238,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
             `[ApproveSync] Failed to sync approved repository ${repo.name}:`,
             error,
           );
+        } finally {
+          releases.get(repo.id)?.();
         }
       }
     });

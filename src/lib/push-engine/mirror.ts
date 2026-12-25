@@ -8,6 +8,7 @@
 import { eq } from "drizzle-orm";
 import { db, repositories } from "@/lib/db";
 import type { Config, Repository } from "@/lib/db/schema";
+import { holdInFlight } from "@/lib/in-flight-work";
 import { createMirrorJob } from "@/lib/helpers";
 import { isRateLimitError } from "@/lib/rate-limit-gate";
 import { recordRateLimitPause } from "@/lib/rate-limit-pause";
@@ -155,6 +156,7 @@ export async function pushMirrorRepository({
     jobType,
   });
 
+  const release = holdInFlight(repository.id);
   try {
     const outcome = await runPushMirror({
       clonePath: clonePathForRepository(repository),
@@ -274,5 +276,7 @@ export async function pushMirrorRepository({
     throw new Error(
       effectiveMode === "mirror" ? `Failed to mirror repository: ${message}` : `Failed to sync repository: ${message}`
     );
+  } finally {
+    release();
   }
 }
