@@ -368,7 +368,7 @@ describe("createBatchLoader", () => {
     expect(await loader.take(4)).toBeUndefined();
     expect(batches).toEqual([[1, 2]]);
     expect(log.mock.calls.flat().join("\n")).toContain(
-      "GitHub's GraphQL budget is used up; reading the rest of the pull requests through REST"
+      "GitHub's GraphQL budget is used up; reading pull requests through REST until "
     );
   });
 
@@ -387,6 +387,117 @@ describe("createBatchLoader", () => {
     for (const n of range(1, 6)) expect(await loader.take(n)).toBeUndefined();
     expect(queries).toBe(1);
     expect(log).toHaveBeenCalledTimes(1);
+  });
+
+  /** A clock the test moves. */
+  const clock = () => {
+    let now = Date.parse("2026-12-26T00:00:00Z");
+    spies.push(spyOn(Date, "now").mockImplementation(() => now));
+    return { minutes: (n: number) => void (now += n * 60_000), iso: (n: number) => new Date(now + n * 60_000).toISOString() };
+  };
+
+  test("goes back to GraphQL a minute after a query failed, later each time it fails again (#867)", async () => {
+    const { log, warn } = quiet();
+    const time = clock();
+    const batches: number[][] = [];
+    let down = true;
+    const loader = createBatchLoader({
+      order: range(1, 20),
+      batchSize: 4,
+      what: "pull requests",
+      fetchBatch: async (numbers) => {
+        batches.push(numbers);
+        if (down) throw new Error("getaddrinfo ENOTFOUND api.github.com");
+        return echo(numbers);
+      },
+    });
+    expect(await loader.take(1)).toBeUndefined();
+    for (const n of range(2, 5)) expect(await loader.take(n)).toBeUndefined();
+    expect(batches).toEqual([[1, 2, 3, 4]]);
+
+    time.minutes(1);
+    expect(await loader.take(6)).toBeUndefined();
+    time.minutes(1.5);
+    expect(await loader.take(7)).toBeUndefined();
+    expect(batches).toEqual([[1, 2, 3, 4], [6, 7, 8, 9]]);
+
+    down = false;
+    time.minutes(0.5);
+    for (const n of range(8, 9)) await loader.take(n);
+    for (const n of range(10, 20)) expect(await loader.take(n)).toBe(`item ${n}`);
+    // Each number is asked for once, also those REST read in between.
+    expect(batches.flat()).toEqual([...new Set(batches.flat())]);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(log.mock.calls.flat()).toEqual(["[GraphQL] Reading pull requests through GraphQL again"]);
+  });
+
+  test("goes back to GraphQL when the budget is full again (#867)", async () => {
+    quiet();
+    const time = clock();
+    const resetAt = time.iso(30);
+    let remaining = 5;
+    const batches: number[][] = [];
+    const loader = createBatchLoader({
+      order: range(1, 10),
+      batchSize: 2,
+      what: "pull requests",
+      fetchBatch: async (numbers) => {
+        batches.push(numbers);
+        return { ...echo(numbers), cost: 9, remaining, resetAt };
+      },
+    });
+    expect(await loader.take(1)).toBe("item 1");
+    await loader.take(2);
+    expect(await loader.take(3)).toBeUndefined();
+    time.minutes(29);
+    await loader.take(4);
+    expect(await loader.take(5)).toBeUndefined();
+    expect(batches).toEqual([[1, 2]]);
+    time.minutes(2);
+    remaining = 4900;
+    expect(await loader.take(6)).toBe("item 6");
+  });
+
+  test("does not go by the budget that was left before it was full again", async () => {
+    quiet();
+    const time = clock();
+    const resetAt = time.iso(1);
+    const loader = createBatchLoader({
+      order: range(1, 4),
+      batchSize: 2,
+      what: "pull requests",
+      fetchBatch: async (numbers) => ({ ...echo(numbers), cost: 9, remaining: 5, resetAt }),
+    });
+    await loader.take(1);
+    time.minutes(2);
+    await loader.take(2);
+    expect(await loader.take(3)).toBe("item 3");
+  });
+
+  test("waits as long as GitHub's refusal says", async () => {
+    quiet();
+    const time = clock();
+    const reset = Date.parse(time.iso(40)) / 1000;
+    let refused = true;
+    const loader = createBatchLoader({
+      order: range(1, 10),
+      batchSize: 2,
+      what: "pull requests",
+      fetchBatch: async (numbers) => {
+        if (refused) {
+          throw Object.assign(new Error("GraphQL Rate Limit Exceeded"), {
+            response: { status: 200, headers: { "x-ratelimit-reset": String(reset) } },
+          });
+        }
+        return echo(numbers);
+      },
+    });
+    expect(await loader.take(1)).toBeUndefined();
+    refused = false;
+    time.minutes(39);
+    expect(await loader.take(3)).toBeUndefined();
+    time.minutes(2);
+    expect(await loader.take(4)).toBe("item 4");
   });
 
   test("reads everything through REST after any other error, said once", async () => {
