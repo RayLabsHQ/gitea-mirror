@@ -148,15 +148,17 @@ describe.skipIf(!isolated)("repositories in more than one run (#781)", () => {
     }
   });
 
-  test("the second job's repositories show as queued while the first one runs", async () => {
-    await db.insert(schema.repositories).values([repoRow("first"), repoRow("second")]);
+  test("the repositories of a job that waits show as queued while the others run", async () => {
+    await db.insert(schema.repositories).values([repoRow("first"), repoRow("second"), repoRow("third")]);
     await insertInterruptedJob("job-a", ["repo-first"]);
     await insertInterruptedJob("job-b", ["repo-second"]);
+    await insertInterruptedJob("job-c", ["repo-third"]);
 
     await initializeRecovery({ skipIfRecentAttempt: false });
 
-    const waiting = synced[0] === "acme/first" ? "repo-second" : "repo-first";
-    expect(queuedDuring[0]).toContain(waiting);
+    // Two jobs resume at a time (#867).
+    expect(synced.at(-1)).toBe("acme/third");
+    expect(queuedDuring[0]).toContain("repo-third");
   });
 
   test("recovery picks the queued ids ahead of database order and skips completed ids", async () => {

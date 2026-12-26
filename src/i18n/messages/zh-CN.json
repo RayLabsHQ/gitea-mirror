@@ -1606,6 +1606,8 @@
       "started": "已开始",
       "progress": "已完成 {done}/{total}",
       "inProgress": "进行中",
+      "waiting": "正在等待另一个任务完成",
+      "doneSoFar": "目前已完成 {count} 个",
       "issuesProgress": "Issue：{done, number}/{total, number}",
       "pullRequestsProgress": "Pull Request：{done, number}/{total, number}",
       "failedSoFar": "{count} 个失败",

@@ -105,9 +105,11 @@ function runLine(row: ActivityRow, run: ActivityRunSummary, t: Translate): strin
 
   const parts: string[] = [];
   if (row.inProgress) {
+    if (row.waiting) return t("line.waiting");
     if (row.progress) return progressLine(row.progress, t);
     // "0 of 1 done" for hours looked like it was stuck (#867).
-    if (run.total === 1) parts.push(t("line.inProgress"));
+    if (run.totalOpen) parts.push(run.done > 0 ? t("line.doneSoFar", { count: run.done }) : t("line.inProgress"));
+    else if (run.total === 1) parts.push(t("line.inProgress"));
     else if (run.total > 0) parts.push(t("line.progress", { done: run.done, total: run.total }));
     if (run.failed > 0) parts.push(t("line.failedSoFar", { count: run.failed }));
     if (row.trigger === "user") parts.push(t("line.byYou"));
@@ -144,8 +146,9 @@ export function activityLine(row: ActivityRow, t: Translate): string {
  * How much of the work going on is done, in percent, or null when that says
  * nothing: a run of one repository is at 0 until it is over.
  */
-export function activityPercent(row: Pick<ActivityRow, "inProgress" | "progress" | "run">): number | null {
-  const count = row.progress ?? (row.inProgress && row.run && row.run.total > 1 ? row.run : null);
+export function activityPercent(row: Pick<ActivityRow, "inProgress" | "progress" | "run" | "waiting">): number | null {
+  if (row.waiting) return null;
+  const count = row.progress ?? (row.inProgress && row.run && row.run.total > 1 && !row.run.totalOpen ? row.run : null);
   return count && count.total > 0 ? Math.min(100, (count.done / count.total) * 100) : null;
 }
 
@@ -180,7 +183,7 @@ const DONE_KINDS: ReadonlySet<ActivityKind> = new Set([
 ]);
 
 export function activityBadge(
-  row: Pick<ActivityRow, "status" | "kind" | "inProgress" | "run">,
+  row: Pick<ActivityRow, "status" | "kind" | "inProgress" | "run" | "waiting">,
   t: Translate,
   statusLabel: (status: string) => string,
 ): ActivityBadge {
@@ -191,6 +194,7 @@ export function activityBadge(
     className: statusBadgeClass(colorOf),
   });
 
+  if (row.waiting) return secondary(statusLabel("queued"), "default");
   if (row.inProgress) {
     if (kind === "restore") return secondary(t("badge.restoring"), "syncing");
     return secondary(statusLabel(kind === "mirror" || kind === "retry" ? "mirroring" : isStarted(status) ? status : "syncing"), "syncing");
@@ -211,10 +215,11 @@ export function activityBadge(
 
 /** How long it took, or null when that was not kept. A run going on counts up to `now`. */
 export function activityDuration(
-  { startedAt, completedAt, inProgress }: Pick<ActivityEntry, "startedAt" | "completedAt" | "inProgress">,
+  { startedAt, completedAt, inProgress, waiting }: Pick<ActivityRow, "startedAt" | "completedAt" | "inProgress" | "waiting">,
   now: number,
 ): number | null {
-  if (!startedAt) return null;
+  // The time a waiting run started is from before the restart.
+  if (!startedAt || waiting) return null;
   const end = inProgress ? now : completedAt ? new Date(completedAt).getTime() : null;
   if (end === null) return null;
   return Math.max(0, end - new Date(startedAt).getTime());

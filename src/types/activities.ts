@@ -19,6 +19,8 @@ export type ActivityEntry = Omit<MirrorJob, "itemIds" | "completedItemIds"> & {
 export interface ActivityRunSummary {
   /** Repositories in the run. */
   total: number;
+  /** The total is only what it has got to: an organization's run finds its repositories on the way. */
+  totalOpen?: true;
   /** Organizations an import added, on top of the repositories. */
   organizations?: number;
   /** Repositories that are done, whatever came of them. */
@@ -40,7 +42,11 @@ export interface ActivityRunSummary {
 }
 
 /** One row of the page: a run with its repositories inside, or a single entry. */
-export type ActivityRow = ActivityEntry & { run?: ActivityRunSummary };
+export type ActivityRow = ActivityEntry & {
+  run?: ActivityRunSummary;
+  /** A restart stopped it, and it goes on when a job before it is done. */
+  waiting?: true;
+};
 
 /** What the page's first page of rows also carries, for the filters asked for. */
 export interface ActivityRowsSummary {

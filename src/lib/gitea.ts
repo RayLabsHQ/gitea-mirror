@@ -105,6 +105,7 @@ import {
   capRetryWaits,
   describeRetryWait,
   isRetryDue,
+  MAX_RETRY_WAITS,
   noteRetryFailure,
   type RetryWaits,
 } from "./retry-wait";
@@ -6492,6 +6493,7 @@ export async function mirrorGitRepoPullRequestsToGitea({
   // The Gitea copies of the pull requests this pass works on (#763): all of
   // them on a full pass, otherwise the changed and incomplete ones, from the
   // stored map.
+  const staleWaits = Object.keys(retryWaits).filter((key) => retryWaits[key]!.stale).map(Number);
   const destinationPrIssues = await readDestinationIssues({
     baseUrl: config.giteaConfig.url,
     token: decryptedConfig.giteaConfig.token,
@@ -6511,7 +6513,7 @@ export async function mirrorGitRepoPullRequestsToGitea({
     loadIncomplete: true,
     mode: plan.mode,
     previous: syncCursor?.destinationIndex,
-    wanted: pullRequests.map((entry) => entry.number),
+    wanted: [...pullRequests.map((entry) => entry.number), ...staleWaits],
     expectMapped: !syncCursor?.emptyAtLastFullPass,
     label: "[Pull Requests]",
   });
@@ -6546,6 +6548,14 @@ export async function mirrorGitRepoPullRequestsToGitea({
   for (const [number, issue] of existingPrIssuesByNumber) {
     const kind = pullRequestBodyKind(issue?.body);
     if (kind === "basic" || kind === "partial") incompleteNumbers.add(number);
+  }
+  // Nor does the full description kept when GitHub did not answer say that it
+  // is behind, so its wait does (#867).
+  const staleNumbers = new Set<number>();
+  for (const number of staleWaits) {
+    if (!existingPrIssuesByNumber.has(number)) continue;
+    staleNumbers.add(number);
+    incompleteNumbers.add(number);
   }
   type PullRequestWorkItem = ListedPullRequest & { retryOnly?: boolean };
   const workItems: PullRequestWorkItem[] = [...pullRequests];
@@ -6959,7 +6969,7 @@ export async function mirrorGitRepoPullRequestsToGitea({
             ["full", "partial"].includes(pullRequestBodyKind(existingPrIssue.body));
           console.warn(
             keepFullBody
-              ? `[Pull Requests] Could not sync PR #${pr.number} in full (${apiError}); keeping the description already in Gitea`
+              ? `[Pull Requests] Could not sync PR #${pr.number} in full (${apiError}); keeping the description already in Gitea, tried again later`
               : `[Pull Requests] Falling back to basic info for PR #${pr.number} due to error: ${apiError}`
           );
           if (existingPrIssue) {
@@ -7035,8 +7045,10 @@ export async function mirrorGitRepoPullRequestsToGitea({
           }
 
           successCount++;
-          completedNumbers.add(pr.number);
-          if (!keepFullBody) troubledNumbers.add(pr.number);
+          troubledNumbers.add(pr.number);
+          // Not finished: a pass that goes on after a restart reads it again.
+          if (keepFullBody) staleNumbers.add(pr.number);
+          else completedNumbers.add(pr.number);
           console.debug(
             keepFullBody
               ? `[Pull Requests] ✅ Kept the full issue for PR #${pr.number}`
@@ -7085,8 +7097,10 @@ export async function mirrorGitRepoPullRequestsToGitea({
   // One more failure in a row for what failed or stayed incomplete, a clean
   // slate for what worked, and nothing kept for what is neither any more.
   for (const number of triedNumbers) {
-    if (troubledNumbers.has(number)) noteRetryFailure(retryWaits, number, runStartedAt);
-    else delete retryWaits[String(number)];
+    if (troubledNumbers.has(number)) {
+      const wait = noteRetryFailure(retryWaits, number, runStartedAt);
+      if (staleNumbers.has(number)) wait.stale = true;
+    } else delete retryWaits[String(number)];
   }
   for (const key of Object.keys(retryWaits)) {
     const number = Number(key);
@@ -7132,6 +7146,13 @@ export async function mirrorGitRepoPullRequestsToGitea({
         `[Pull Requests] ${failedWaiting} failed pull request(s) of ${repository.fullName} wait for their next try; keeping the previous watermark`
       );
     }
+    await keepPassProgress();
+    return undefined;
+  }
+
+  // More to try again than the waits can hold: the pass stays unfinished, so
+  // the next one goes on with what is not done.
+  if (staleNumbers.size > 0 && Object.keys(retryWaits).length > MAX_RETRY_WAITS) {
     await keepPassProgress();
     return undefined;
   }

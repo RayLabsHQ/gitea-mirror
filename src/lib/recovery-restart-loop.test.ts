@@ -17,6 +17,8 @@ import { runsIsolated } from "@/tests/isolated";
 import { buildInterruptedJobsCondition, MAX_RESUMES_WITHOUT_PROGRESS } from "@/lib/interrupted-job-detection";
 
 const mirroredOrganizations: string[] = [];
+/** Organizations whose mirror waits for a promise. */
+const holds = new Map<string, Promise<void>>();
 const isolated = runsIsolated(import.meta.path);
 
 const sqlite = new Database(":memory:");
@@ -47,6 +49,7 @@ if (isolated) {
   mock.module("@/lib/gitea", () => ({
     ...realGitea,
     mirrorGitHubOrgToGitea: async ({ organization }: { organization: { id: string } }) => {
+      await holds.get(organization.id);
       mirroredOrganizations.push(organization.id);
     },
   }));
@@ -131,6 +134,42 @@ describe.skipIf(!isolated)("mirrors that take many hours (#867)", () => {
     expect(job.inProgress).toBe(false);
     expect(job.completedItemIds).toEqual(["org1"]);
     expect(job.message).not.toContain("stale");
+  });
+
+  test("a long job does not hold up the others, and one that waits says so", async () => {
+    const { isActivityRunWaiting } = await import("@/lib/activity-run");
+    const { initializeRecovery } = await import("@/lib/recovery");
+    await db.delete(schema.mirrorJobs);
+    mirroredOrganizations.length = 0;
+    const long = Promise.withResolvers<void>();
+    const other = Promise.withResolvers<void>();
+    holds.set("long", long.promise).set("other", other.promise);
+    for (const [index, id] of ["long", "other", "last"].entries()) {
+      await db.insert(schema.organizations).values({
+        id, userId: "u1", configId: "c1", name: id, normalizedName: id, avatarUrl: "", status: "failed",
+      } as typeof schema.organizations.$inferInsert);
+      await db.insert(schema.mirrorJobs).values({
+        id: `job-${id}`, userId: "u1", message: "Mirroring", status: "mirroring", jobType: "mirror", inProgress: true,
+        itemIds: [id], completedItemIds: [], totalItems: 1, timestamp: hoursAgo(9 - index), startedAt: hoursAgo(9 - index), lastCheckpoint: hoursAgo(1),
+      });
+    }
+    const until = async (done: () => boolean) => {
+      for (let i = 0; i < 2000 && !done(); i++) await new Promise((resolve) => setImmediate(resolve));
+      expect(done()).toBe(true);
+    };
+
+    const recovery = initializeRecovery({ skipIfRecentAttempt: false, maxRetries: 1 });
+    await until(() => isActivityRunWaiting("job-last") && !isActivityRunWaiting("job-other"));
+    expect((await readJob("job-last")).resumeAttempts ?? 0).toBe(0);
+
+    other.resolve();
+    await until(() => mirroredOrganizations.includes("last"));
+    expect(mirroredOrganizations).toEqual(["other", "last"]);
+    expect(isActivityRunWaiting("job-last")).toBe(false);
+
+    long.resolve();
+    await recovery;
+    expect(mirroredOrganizations).toEqual(["other", "last", "long"]);
   });
 });
 
