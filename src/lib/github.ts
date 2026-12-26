@@ -357,7 +357,7 @@ export function createGitHubClient(
           );
 
           // Update rate limit status from error response (if available)
-          if (error.response?.headers && RateLimitManager) {
+          if (error.response?.headers && isRestBudget(error.response.headers) && RateLimitManager) {
             await RateLimitManager.updateFromResponse(
               userId,
               error.response.headers,

@@ -4,11 +4,12 @@
  */
 
 import { completeResumedJob, findInterruptedJobs, resumeInterruptedJob } from './helpers';
-import { closeInterruptedRuns } from './activity-run';
+import { closeInterruptedRuns, holdWaitingRun } from './activity-run';
 import { resetStuckMirrorStatuses } from './stuck-status-recovery';
 import { db, repositories, mirrorJobs, configs, organizations } from './db';
-import { eq, inArray, sql } from 'drizzle-orm';
-import { buildAbandonedJobsCondition } from './interrupted-job-detection';
+import { and, eq, inArray, sql } from 'drizzle-orm';
+import { buildAbandonedJobsCondition, MAX_RESUMES_WITHOUT_PROGRESS } from './interrupted-job-detection';
+import { runSideBySide } from './side-by-side';
 import { mirrorRepositoryToDestination, syncRepositoryOnDestination } from './mirror-dispatch';
 import { createGitHubClient, createPublicGitHubClient } from './github';
 import { createGitHubAppClient } from './github-app-client';
@@ -26,6 +27,9 @@ import { isRateLimitError } from './rate-limit-gate';
 import { repositoryVisibilityEnum, repoStatusEnum } from '@/types/Repository';
 import type { MembershipRole } from '@/types/organizations';
 import { isBlockReason } from './organization-block';
+
+/** Each one can hold a large repository's listings in memory, so not more. */
+const RESUMED_JOBS_AT_ONCE = 2;
 
 // Recovery state tracking
 let recoveryInProgress = false;
@@ -134,22 +138,26 @@ export async function initializeRecovery(options: {
 
       console.log(`Found ${interruptedJobs.length} interrupted jobs. Starting recovery...`);
 
-      // The jobs resume one after another. Their repositories all show as
-      // queued from the start, not only the current job's (#781).
+      // Two jobs resume at a time, oldest first. The repositories of all of
+      // them show as queued from the start (#781), and a job still waiting
+      // says so in the Activity Log.
+      const jobs = interruptedJobs.toSorted((a, b) => (jobQueuedAt(a)?.getTime() ?? 0) - (jobQueuedAt(b)?.getTime() ?? 0));
       const waiting = new Map(
-        interruptedJobs.map((job) => [
+        jobs.map((job) => [
           job.id,
           queueRepositories(job.userId, remainingItemIds(job), job.jobType === 'sync' ? 'sync' : 'mirror'),
         ])
       );
+      const startsNow = new Map(jobs.map((job) => [job.id, holdWaitingRun(job.batchId ?? job.id)]));
 
       // Process each interrupted job with individual error handling
       let successCount = 0;
       let failureCount = 0;
       let pausedCount = 0;
 
-      for (const job of interruptedJobs) {
+      const resumeJob = async (job: (typeof jobs)[number]) => {
         try {
+          startsNow.get(job.id)?.();
           const resumeData = await resumeInterruptedJob(job);
 
           if (!resumeData) {
@@ -158,7 +166,7 @@ export async function initializeRecovery(options: {
               console.warn(`Job ${job.id} could not be resumed.`);
               failureCount++;
             }
-            continue;
+            return;
           }
 
           const { job: updatedJob, remainingItemIds } = resumeData;
@@ -177,7 +185,7 @@ export async function initializeRecovery(options: {
             default:
               console.warn(`Unknown job type: ${updatedJob.jobType}`);
               failureCount++;
-              continue;
+              return;
           }
 
           successCount++;
@@ -191,7 +199,7 @@ export async function initializeRecovery(options: {
                 jobError instanceof Error ? jobError.message : String(jobError)
               }`
             );
-            continue;
+            return;
           }
 
           console.error(`Error recovering individual job ${job.id}:`, jobError);
@@ -212,6 +220,23 @@ export async function initializeRecovery(options: {
             console.error(`Failed to mark job ${job.id} as failed:`, updateError);
           }
         } finally {
+          waiting.get(job.id)?.();
+        }
+      };
+
+      try {
+        const planned = [];
+        for (const job of jobs) {
+          planned.push({
+            items: await repositoriesOfJob(job),
+            alone: (job.resumeAttempts ?? 0) >= MAX_RESUMES_WITHOUT_PROGRESS - 1,
+            run: () => resumeJob(job),
+          });
+        }
+        await runSideBySide(planned, RESUMED_JOBS_AT_ONCE);
+      } finally {
+        for (const job of jobs) {
+          startsNow.get(job.id)?.();
           waiting.get(job.id)?.();
         }
       }
@@ -242,6 +267,18 @@ export async function initializeRecovery(options: {
 
   recoveryInProgress = false;
   return false;
+}
+
+/** The repositories a job works on; one for organizations works on all of theirs. */
+async function repositoriesOfJob(job: { userId: string; itemIds?: unknown; completedItemIds?: unknown }): Promise<Set<string>> {
+  const ids = remainingItemIds(job);
+  if (ids.length === 0) return new Set();
+  const rows = await db
+    .select({ id: repositories.id })
+    .from(repositories)
+    .innerJoin(organizations, and(eq(organizations.name, repositories.organization), eq(organizations.userId, repositories.userId)))
+    .where(and(eq(repositories.userId, job.userId), inArray(organizations.id, ids)));
+  return new Set([...ids, ...rows.map(({ id }) => id)]);
 }
 
 /** The items a job has not finished yet. */

@@ -26,6 +26,19 @@ describe("what a row says", () => {
     expect(activityBadge(activity, t, label)).toMatchObject({ label: "5 failed", variant: "destructive" });
   });
 
+  test("an organization's run only knows the repositories it got to, and a run can wait (#867)", () => {
+    const activity = row({
+      kind: "mirror", trigger: "user", status: "mirroring", inProgress: true, startedAt: new Date(0), run: run({ total: 8, done: 8, totalOpen: true }),
+    });
+    expect(activityLine(activity, t)).toBe("8 done so far, started by you");
+    expect(activityPercent(activity)).toBeNull();
+    const waiting = { ...activity, waiting: true as const };
+    expect(activityLine(waiting, t)).toBe("Waiting for another job to finish");
+    expect(activityBadge(waiting, t, label).label).toBe(label("queued"));
+    expect(activityPercent(waiting)).toBeNull();
+    expect(activityDuration(waiting, 5000)).toBeNull();
+  });
+
   test("a run going on says how far it is", () => {
     const activity = row({ kind: "sync", trigger: "user", status: "syncing", inProgress: true, run: run({ total: 4, done: 1 }) });
     expect(activityLine(activity, t)).toBe("1 of 4 done, started by you");

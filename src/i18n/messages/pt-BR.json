@@ -1606,6 +1606,8 @@
       "started": "Iniciado",
       "progress": "{done} de {total} concluídos",
       "inProgress": "Em andamento",
+      "waiting": "Aguardando outra tarefa terminar",
+      "doneSoFar": "{count} concluídos até agora",
       "issuesProgress": "Issues: {done, number} de {total, number}",
       "pullRequestsProgress": "Pull requests: {done, number} de {total, number}",
       "failedSoFar": "{count} com falha",

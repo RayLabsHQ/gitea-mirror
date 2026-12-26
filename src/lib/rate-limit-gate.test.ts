@@ -131,6 +131,12 @@ describe("isRateLimitError", () => {
     expect(isRateLimitError(error)).toBe(true);
   });
 
+  test("recognises GraphQL's refusal, which comes with a 200", () => {
+    // What Octokit's throttling plugin throws.
+    const error = Object.assign(new Error("GraphQL Rate Limit Exceeded"), { response: { status: 200 } });
+    expect(isRateLimitError(error)).toBe(true);
+  });
+
   test("recognises a rate limit that was re-thrown with only its message", () => {
     // gitea.ts wraps mirror failures in a plain Error, so no status survives
     // to the scheduler.

@@ -179,7 +179,8 @@ REST still reads what GraphQL cannot:
 
 - everything on a source without a token, since GitHub gives anonymous GraphQL no budget;
 - the comments of a pull request with more than 100 comments, 30 reviews or 30 threads of line comments, and of an issue with more than 100 comments;
-- the rest of the pass once GraphQL's budget is used up or a query fails.
+- pull requests and comments while GraphQL's budget is used up, until GitHub fills it again;
+- pull requests and comments for a minute after a query fails, for example without a connection, and longer each time it fails again, up to 30 minutes.
 
 GitHub stops a query after ten seconds, so one that times out is split into smaller ones. What is written to the mirror is the same either way.
 

@@ -131,10 +131,11 @@ export function isRateLimitError(error: unknown): boolean {
     return false;
   }
 
-  // With a status attached, only the two GitHub uses of the phrase count.
+  // With a status attached, only the ones GitHub uses of the phrase count;
+  // GraphQL says it with a 200.
   // Without one the error has been re-thrown along the way, and the message is
   // all that is left to go on.
-  return status === undefined || status === 403;
+  return status === undefined || status === 403 || status === 200;
 }
 
 /**

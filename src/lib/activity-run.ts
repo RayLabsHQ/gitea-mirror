@@ -70,6 +70,23 @@ export function holdActivityRun(runId: string): () => void {
   };
 }
 
+const WAITING_KEY = Symbol.for("gitea-mirror.waiting-activity-runs");
+
+function waitingRuns(): Set<string> {
+  const holder = globalThis as unknown as Record<symbol, Set<string> | undefined>;
+  return (holder[WAITING_KEY] ??= new Set());
+}
+
+/** Say that a restart stopped the run and it waits for its turn (#867), until the returned function is called. */
+export function holdWaitingRun(runId: string): () => void {
+  waitingRuns().add(runId);
+  return () => waitingRuns().delete(runId);
+}
+
+export function isActivityRunWaiting(runId: string): boolean {
+  return waitingRuns().has(runId) && !isActivityRunActive(runId);
+}
+
 /** Run `work` with its entries belonging to the run `runId`, unless a run is already around it. */
 export function withActivityRun<T>(runId: string | null | undefined, work: () => T): T {
   const context = currentActivityContext();

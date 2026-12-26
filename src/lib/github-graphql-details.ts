@@ -18,6 +18,7 @@
 
 import type { Octokit } from "@octokit/rest";
 import type { ReviewComment, TimelineEvent } from "./pull-request-comments";
+import { formatLogTime } from "./log-time";
 import { isRateLimitError } from "./rate-limit-gate";
 
 /**
@@ -324,6 +325,8 @@ interface BatchResult<T> {
   items: Map<number, T>;
   cost?: number;
   remaining?: number;
+  /** When the budget is full again. */
+  resetAt?: string;
 }
 
 /**
@@ -351,7 +354,7 @@ async function queryByNumber<T>({
   const aliases = numbers.map((number) => `n${number}: ${field}(number: ${number}) { ...Fields }`).join("\n");
   const type = field === "pullRequest" ? "PullRequest" : "Issue";
   const query = `query($owner: String!, $name: String!) {
-  rateLimit { cost remaining }
+  rateLimit { cost remaining resetAt }
   repository(owner: $owner, name: $name) {
 ${aliases}
   }
@@ -398,7 +401,7 @@ fragment Fields on ${type} {${fields}
     }
     if (item !== null) items.set(number, item);
   }
-  return { items, cost: data.rateLimit?.cost, remaining: data.rateLimit?.remaining };
+  return { items, cost: data.rateLimit?.cost, remaining: data.rateLimit?.remaining, resetAt: data.rateLimit?.resetAt };
 }
 
 function isTimeout(error: unknown): boolean {
@@ -408,13 +411,21 @@ function isTimeout(error: unknown): boolean {
   return /timeout|timed out|something went wrong while executing your query/i.test(message);
 }
 
+/** How long items go to REST after a query failed, the first time and at most. */
+const RETRY_FIRST_MS = 60 * 1000;
+const RETRY_MAX_MS = 30 * 60 * 1000;
+/** When a refusal does not say when the budget is back. */
+const BUDGET_WAIT_MS = 10 * 60 * 1000;
+
 /**
  * Hand out items read in batches, in the order the pass asks for them. The
  * first ask starts a query for that item and the next ones in `order` not
  * asked for yet; once half of a batch is taken, the next batch is read while
  * the pass writes.
- * After a used up budget or an error that is not a timeout, every item goes
- * to REST for the rest of the pass.
+ * After a used up budget or an error that is not a timeout, items go to REST
+ * for a while: until the budget is back, or a minute that doubles while it
+ * keeps failing. REST needs four or five requests for a pull request, so a
+ * pass that stayed there for one failed lookup took ten times as long (#867).
  */
 export function createBatchLoader<T>({
   order,
@@ -433,31 +444,52 @@ export function createBatchLoader<T>({
   const requested = new Set<number>();
   const pending = new Map<number, Promise<T | undefined>>();
   let size = batchSize;
-  let stopped = false;
+  let pausedUntil = 0;
+  let failures = 0;
   let remaining: number | undefined;
+  let resetAt: string | undefined;
   let lastCost: number | undefined;
   let queries = 0;
 
-  const stop = (reason: "budget" | "error", error?: unknown) => {
-    if (stopped) return;
-    stopped = true;
+  const paused = () => Date.now() < pausedUntil;
+
+  const pause = (reason: "budget" | "error", error?: unknown) => {
+    // A batch that was on its way when another one failed.
+    if (paused()) return;
+    const now = Date.now();
     if (reason === "budget") {
-      console.log(`[GraphQL] GitHub's GraphQL budget is used up; reading the rest of the ${what} through REST`);
-    } else {
-      console.warn(
-        `[GraphQL] Could not read ${what} through GraphQL (${
-          error instanceof Error ? error.message : String(error)
-        }); reading them through REST`
+      type Headers = Record<string, unknown>;
+      const refusal = error as { resetAt?: Date; headers?: Headers; response?: { headers?: Headers } } | undefined;
+      const headers = refusal?.response?.headers ?? refusal?.headers;
+      const back =
+        refusal?.resetAt?.getTime() ??
+        (Number(headers?.["x-ratelimit-reset"]) * 1000 || Date.parse(resetAt ?? ""));
+      pausedUntil = Math.max(now + RETRY_FIRST_MS, back > now ? back + 1000 : now + BUDGET_WAIT_MS);
+      remaining = undefined;
+      console.log(
+        `[GraphQL] GitHub's GraphQL budget is used up; reading ${what} through REST until ${formatLogTime(new Date(pausedUntil))}`
       );
+      return;
     }
+    const wait = Math.min(RETRY_FIRST_MS * 2 ** failures, RETRY_MAX_MS);
+    pausedUntil = now + wait;
+    failures++;
+    const minutes = wait / 60_000;
+    (failures === 1 ? console.warn : console.debug)(
+      `[GraphQL] Could not read ${what} through GraphQL (${
+        error instanceof Error ? error.message : String(error)
+      }); reading them through REST, next try in ${minutes} minute${minutes === 1 ? "" : "s"}`
+    );
   };
 
   const run = async (numbers: number[]): Promise<Map<number, T>> => {
-    if (stopped) return new Map();
+    if (paused()) return new Map();
+    // What was left counts only until the budget is full again.
+    if (resetAt !== undefined && Date.parse(resetAt) <= Date.now()) remaining = undefined;
     // Not sent when the budget left would not cover it: a refused request
     // still counts against the account.
     if (remaining !== undefined && lastCost !== undefined && remaining < lastCost) {
-      stop("budget");
+      pause("budget");
       return new Map();
     }
     try {
@@ -465,6 +497,12 @@ export function createBatchLoader<T>({
       queries++;
       remaining = result.remaining ?? remaining;
       lastCost = result.cost ?? lastCost;
+      resetAt = result.resetAt ?? resetAt;
+      if (pausedUntil > 0 && !paused()) {
+        console.log(`[GraphQL] Reading ${what} through GraphQL again`);
+        pausedUntil = 0;
+        failures = 0;
+      }
       console.debug(
         `[GraphQL] Read ${result.items.size} of ${numbers.length} ${what} in query ${queries}` +
           (result.cost !== undefined ? ` (cost ${result.cost}, ${result.remaining} left)` : "")
@@ -472,7 +510,7 @@ export function createBatchLoader<T>({
       return result.items;
     } catch (error) {
       if (isRateLimitError(error)) {
-        stop("budget");
+        pause("budget", error);
         return new Map();
       }
       if (isTimeout(error)) {
@@ -488,7 +526,7 @@ export function createBatchLoader<T>({
         }
         return items;
       }
-      stop("error", error);
+      pause("error", error);
       return new Map();
     }
   };
@@ -518,13 +556,16 @@ export function createBatchLoader<T>({
   return {
     take(number) {
       if (!pending.has(number)) {
-        if (stopped) return Promise.resolve(undefined);
+        if (paused()) {
+          requested.add(number);
+          return Promise.resolve(undefined);
+        }
         start(number);
       }
       const item = pending.get(number)!;
       pending.delete(number);
       const index = position.get(number);
-      if (index !== undefined && !stopped) {
+      if (index !== undefined && !paused()) {
         const next = firstOpen();
         if (next < order.length && index + Math.ceil(size / 2) >= next) start();
       }

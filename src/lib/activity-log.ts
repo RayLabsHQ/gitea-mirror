@@ -16,7 +16,7 @@ import {
   type ActivityKindGroup,
 } from "@/lib/activity-kinds";
 import { ACTIVITY_PERIOD_SECONDS, type ActivityFilter } from "@/lib/activity-filter";
-import { activeActivityRuns, isActivityRunActive } from "@/lib/activity-run";
+import { activeActivityRuns, isActivityRunActive, isActivityRunWaiting } from "@/lib/activity-run";
 import { nameFinder } from "@/lib/fuzzy-search";
 import { passProgressOf } from "@/lib/pass-progress";
 import { activityStatusEnum } from "@/types/Repository";
@@ -352,6 +352,7 @@ function toRow(
   const total = countsRepositories ? (entry.totalItems ?? counts?.repositories ?? 0) : (counts?.repositories ?? 0);
   const run: ActivityRunSummary = {
     total,
+    ...(inProgress && !countsRepositories ? { totalOpen: true as const } : {}),
     ...(organizations > 0 ? { organizations } : {}),
     // The job counts every repository it is through with, also those another
     // run had already done, which write no entry.
@@ -364,7 +365,7 @@ function toRow(
     mirrored: counts?.mirrored ?? 0,
     heldBack: counts?.heldBack ?? 0,
   };
-  const row: ActivityRow = { ...entry, run, inProgress };
+  const row: ActivityRow = { ...entry, run, inProgress, ...(inProgress && isActivityRunWaiting(entry.id) ? { waiting: true as const } : {}) };
   if (total === 1 && countsRepositories) {
     row.repositoryId = single?.id ?? counts?.repositoryId ?? undefined;
     row.repositoryName = single?.name ?? counts?.repositoryName ?? undefined;

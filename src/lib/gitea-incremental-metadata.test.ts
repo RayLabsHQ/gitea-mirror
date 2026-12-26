@@ -1122,6 +1122,65 @@ describe.skipIf(!isChild)("pull requests whose details GitHub would not give (#6
     expect(gitea.createdTitles()).toEqual([]);
     // Not a failure: the pass finishes and the watermark moves on.
     expect(cursor).toBeDefined();
+    // The kept description may be behind, which only the wait can tell (#867).
+    expect(cursor?.retryWaits?.["5"]?.stale).toBe(true);
+  });
+
+  it("reads it again on a later sync, also when the pull request did not change since (#867)", async () => {
+    const hoursAgo = (hours: number) => new Date(Date.now() - hours * 60 * 60 * 1000).toISOString();
+    const waiting = (failedAt: string): MetadataSyncCursor => ({
+      ...recentCursor(),
+      retryWaits: { "5": { attempts: 1, failedAt, stale: true } },
+    });
+    const run = async (syncCursor: MetadataSyncCursor, failDetailFor: number[] = []) => {
+      const gitea = fakeGitea([{ number: 21, title: "[PR #5] PR 5", body: FULL_BODY }]);
+      const github = fakeOctokit({ issueListing: [], failDetailFor });
+      const cursor = await mirrorGitRepoPullRequestsToGitea({
+        config, octokit: github.octokit, repository, giteaOwner: DEST_OWNER, giteaRepoName: DEST_REPO, syncCursor,
+      });
+      return { cursor, reads: github.callsTo("pulls.get").length, edits: editsOf(gitea, 21) };
+    };
+
+    const early = await run(waiting(hoursAgo(0.1)));
+    expect(early.reads).toBe(0);
+    expect(early.cursor?.retryWaits?.["5"]?.stale).toBe(true);
+
+    const failedAgain = await run(waiting(hoursAgo(3)), [5]);
+    expect(failedAgain.edits).toEqual([]);
+    expect(failedAgain.cursor?.retryWaits?.["5"]).toMatchObject({ attempts: 2, stale: true });
+
+    const worked = await run(waiting(hoursAgo(3)));
+    expect(pullRequestBodyKind(worked.edits[0].body)).toBe("full");
+    expect(worked.cursor).toBeDefined();
+    expect(worked.cursor?.retryWaits).toBeUndefined();
+  });
+
+  it("finds the copy to try again when neither side changed (#867)", async () => {
+    const { databaseIssueIndexStore } = await import("./destination-issue-index");
+    const load = spyOn(databaseIssueIndexStore, "load").mockResolvedValue([
+      { sourceNumber: 5, destinationNumber: 21, incomplete: false },
+    ]);
+    const gitea = fakeGitea([]);
+    globalThis.fetch = ((original) =>
+      (async (input: any, init?: any) =>
+        String(input) === `${DEST_API}/issues/21` && (init?.method ?? "GET") === "GET"
+          ? Response.json({ number: 21, title: "[PR #5] PR 5", body: FULL_BODY, state: "open" })
+          : original(input, init)) as unknown as typeof fetch)(globalThis.fetch);
+    const github = fakeOctokit({ issueListing: [] });
+
+    await mirrorGitRepoPullRequestsToGitea({
+      config, octokit: github.octokit, repository: { ...repository, id: "repo-1" }, giteaOwner: DEST_OWNER, giteaRepoName: DEST_REPO,
+      syncCursor: {
+        ...recentCursor(),
+        destinationIndex: { location: `${new URL(DEST_API).host}/${DEST_OWNER}/${DEST_REPO}`.toLowerCase(), readAt: new Date().toISOString() },
+        retryWaits: { "5": { attempts: 1, failedAt: new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString(), stale: true } },
+      },
+    });
+
+    expect(load).toHaveBeenCalled();
+    expect(github.callsTo("pulls.get").map((c) => c.params.pull_number)).toEqual([5]);
+    expect(pullRequestBodyKind(editsOf(gitea, 21)[0].body)).toBe("full");
+    load.mockRestore();
   });
 
   it("still writes the basic version when there is no copy yet, with the status in the title", async () => {

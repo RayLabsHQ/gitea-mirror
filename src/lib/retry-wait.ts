@@ -16,6 +16,8 @@ export interface RetryWait {
   failedAt: string;
   /** What failed, as short fingerprints, so the same failure is not reported as new again (#852). */
   failures?: string[];
+  /** Gitea kept an older full description, which itself does not show that it is behind (#867). */
+  stale?: true;
 }
 
 /** Waits by item: a GitHub number, or a prefixed id where kinds share a map. */
@@ -29,7 +31,7 @@ export const RETRY_WAIT_MAX_MS = 24 * HOUR_MS;
 const RETRY_WAIT_SLACK_MS = 10 * 60 * 1000;
 
 /** How many waits one map keeps; the oldest failures are dropped first. */
-const MAX_RETRY_WAITS = 1000;
+export const MAX_RETRY_WAITS = 1000;
 
 /** How many failures one item remembers. */
 const MAX_FAILURES_PER_ITEM = 100;
@@ -80,11 +82,11 @@ export function parseRetryWaits(raw: unknown): RetryWaits | undefined {
   const entries: Array<[string, RetryWait]> = [];
   for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
     if (!value || typeof value !== "object") continue;
-    const { attempts, failedAt, failures } = value as { attempts?: unknown; failedAt?: unknown; failures?: unknown };
+    const { attempts, failedAt, failures, stale } = value as { attempts?: unknown; failedAt?: unknown; failures?: unknown; stale?: unknown };
     if (typeof attempts !== "number" || !Number.isInteger(attempts) || attempts < 1) continue;
     if (typeof failedAt !== "string" || !Number.isFinite(Date.parse(failedAt))) continue;
     const known = Array.isArray(failures) ? failures.filter((f): f is string => typeof f === "string") : [];
-    entries.push([key, { attempts, failedAt, ...(known.length > 0 ? { failures: known } : {}) }]);
+    entries.push([key, { attempts, failedAt, ...(known.length > 0 ? { failures: known } : {}), ...(stale === true ? { stale } : {}) }]);
   }
   return entries.length > 0 ? capRetryWaits(Object.fromEntries(entries)) : undefined;
 }

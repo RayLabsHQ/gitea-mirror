@@ -45,14 +45,15 @@ const hasProblem = ({ status, run }: ActivityRow) => isProblemStatus(status) || 
 
 /** The kind of work, or a warning when it needs a look. Spins while it is going on. */
 function ActivityIcon({ activity }: { activity: ActivityRow }) {
+  const running = activity.inProgress && !activity.waiting;
   const problem = !activity.inProgress && hasProblem(activity);
-  const Icon = activity.inProgress ? RefreshCw : problem ? TriangleAlert : activity.kind ? KIND_ICONS[activity.kind] : Activity;
+  const Icon = running ? RefreshCw : problem ? TriangleAlert : activity.kind ? KIND_ICONS[activity.kind] : Activity;
   return (
     <Icon
       aria-hidden
       className={cn(
         "h-4 w-4 shrink-0 text-muted-foreground",
-        activity.inProgress && "animate-spin text-blue-600 motion-reduce:animate-none dark:text-blue-400",
+        running && "animate-spin text-blue-600 motion-reduce:animate-none dark:text-blue-400",
         problem &&
           (activity.status === "warning" || activity.status === "pending-approval"
             ? "text-amber-600 dark:text-amber-500"
