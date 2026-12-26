@@ -53,7 +53,7 @@ Syncs run with no checks at all. If GitHub history is rewritten, the mirror sile
 
 ### Always Backup
 
-Creates a snapshot before every sync whether or not anything was rewritten. This is the safest option and the most expensive one. A large mirror set generates a full bundle per repository per sync, so storage grows quickly.
+Creates a snapshot before every sync whether or not anything was rewritten. This is the safest option and the most expensive one. A large mirror set generates a full bundle per repository per sync, so storage grows quickly. A mirror that is still empty has nothing to snapshot, so it syncs without one.
 
 ### Smart
 

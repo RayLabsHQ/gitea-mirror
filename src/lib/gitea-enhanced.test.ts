@@ -21,7 +21,7 @@ const mockMirrorGitRepoMilestonesToGitea = mock(() => Promise.resolve(mockMilest
 const mockSyncRepositoryMetadataToGitea = mock((_params: Parameters<GiteaModule["syncRepositoryMetadataToGitea"]>[0]) => Promise.resolve({ sourceNotFound: false }));
 const mockGetGiteaRepoOwnerAsync = mock(() => Promise.resolve("starred"));
 const mockCreatePreSyncBundleBackup = mock(() =>
-  Promise.resolve({ bundlePath: "/tmp/mock.bundle" })
+  Promise.resolve<{ bundlePath: string | null }>({ bundlePath: "/tmp/mock.bundle" })
 );
 let mockShouldCreatePreSyncBackup = false;
 let mockShouldBlockSyncOnBackupFailure = true;
@@ -3161,6 +3161,67 @@ describe("Enhanced Gitea Operations", () => {
         String(call[0]).includes("/mirror-sync")
       );
       expect(mirrorSyncCalls.length).toBe(0);
+    });
+
+    test("syncs an empty mirror, which has nothing to snapshot, without logging a snapshot", async () => {
+      mockShouldCreatePreSyncBackup = true;
+      mockShouldBlockSyncOnBackupFailure = true;
+      mockCreatePreSyncBundleBackup.mockImplementation(() =>
+        Promise.resolve({ bundlePath: null })
+      );
+
+      const config = {
+        userId: "user123",
+        githubConfig: {
+          username: "testuser",
+          token: "github-token",
+          privateRepositories: false,
+          mirrorStarred: true,
+        },
+        giteaConfig: {
+          url: "https://gitea.example.com",
+          token: "encrypted-token",
+          defaultOwner: "testuser",
+          mirrorReleases: false,
+          backupStrategy: "always",
+          blockSyncOnBackupFailure: true,
+        },
+      } as unknown as Partial<Config>;
+
+      const repository = {
+        id: "repo456",
+        name: "mirror-repo",
+        fullName: "user/mirror-repo",
+        owner: "user",
+        cloneUrl: "https://github.com/user/mirror-repo.git",
+        isPrivate: false,
+        isStarred: true,
+        status: repoStatusEnum.parse("mirrored"),
+        visibility: "public",
+        userId: "user123",
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      } as Repository;
+
+      await syncGiteaRepoEnhanced(
+        { config, repository },
+        {
+          getGiteaRepoOwnerAsync: mockGetGiteaRepoOwnerAsync,
+          mirrorGitHubReleasesToGitea: mockMirrorGitHubReleasesToGitea,
+          mirrorGitRepoIssuesToGitea: mockMirrorGitRepoIssuesToGitea,
+          mirrorGitRepoPullRequestsToGitea: mockMirrorGitRepoPullRequestsToGitea,
+          mirrorGitRepoLabelsToGitea: mockMirrorGitRepoLabelsToGitea,
+          mirrorGitRepoMilestonesToGitea: mockMirrorGitRepoMilestonesToGitea,
+          syncRepositoryMetadataToGitea: mockSyncRepositoryMetadataToGitea,
+        }
+      );
+
+      expect(mockCreatePreSyncBundleBackup).toHaveBeenCalledTimes(1);
+      const mirrorSyncCalls = mockHttpPost.mock.calls.filter((call) =>
+        String(call[0]).includes("/mirror-sync")
+      );
+      expect(mirrorSyncCalls.length).toBe(1);
+      expect(mockCreateMirrorJob.mock.calls.filter((call: any[]) => call[0]?.kind === "snapshot")).toEqual([]);
     });
 
     test("continues sync when pre-sync snapshot fails and blocking is disabled", async () => {

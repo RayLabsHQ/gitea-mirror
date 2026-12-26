@@ -1145,20 +1145,22 @@ export async function syncGiteaRepoEnhanced({
             reason: forcePushDetected ? "force-push" : "before-sync",
           });
 
-          await createMirrorJob({
-            kind: "snapshot",
-            userId: config.userId,
-            repositoryId: repository.id,
-            repositoryName: repository.name,
-            message: `Snapshot created for ${repository.name}`,
-            details: `Pre-sync snapshot created at ${backupResult.bundlePath}.`,
-            // The snapshot is already complete (createPreSyncBundleBackup
-            // returned above). Using "syncing" here left the row in a
-            // non-terminal state and there was no later code path to
-            // advance it, so every force-push-triggered backup leaked an
-            // orphan row that accumulated on the jobs page forever.
-            status: "synced",
-          });
+          if (backupResult.bundlePath) {
+            await createMirrorJob({
+              kind: "snapshot",
+              userId: config.userId,
+              repositoryId: repository.id,
+              repositoryName: repository.name,
+              message: `Snapshot created for ${repository.name}`,
+              details: `Pre-sync snapshot created at ${backupResult.bundlePath}.`,
+              // The snapshot is already complete (createPreSyncBundleBackup
+              // returned above). Using "syncing" here left the row in a
+              // non-terminal state and there was no later code path to
+              // advance it, so every force-push-triggered backup leaked an
+              // orphan row that accumulated on the jobs page forever.
+              status: "synced",
+            });
+          }
           // Note: acknowledging the deletion happens earlier (right
           // after detection) so concurrent sync invocations both
           // record the entry. Don't move it back here — see the
