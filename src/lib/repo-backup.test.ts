@@ -1,7 +1,10 @@
+import { mkdtemp, readdir, rm } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Config } from "@/types/config";
 import {
+  createPreSyncBundleBackup,
   resolveBackupPaths,
   resolveBackupStrategy,
   shouldBackupForStrategy,
@@ -21,6 +24,54 @@ describe("snapshotTarget", () => {
   test("falls back to the strategy owner and the repository name when nothing is recorded", () => {
     expect(snapshotTarget({ name: "widget", mirroredLocation: "" }, "me")).toEqual({ owner: "me", name: "widget" });
     expect(snapshotTarget({ name: "widget", mirroredLocation: null }, "me")).toEqual({ owner: "me", name: "widget" });
+  });
+});
+
+describe("createPreSyncBundleBackup", () => {
+  let dir: string;
+
+  beforeEach(async () => {
+    dir = await mkdtemp(path.join(os.tmpdir(), "repo-backup-test-"));
+  });
+
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  function git(...args: string[]) {
+    const { exitCode, stdout, stderr } = Bun.spawnSync(["git", "-C", dir, ...args]);
+    if (exitCode !== 0) throw new Error(stderr.toString());
+    return stdout.toString().trim();
+  }
+
+  function snapshot() {
+    return createPreSyncBundleBackup({
+      config: {
+        userId: "user-123",
+        giteaConfig: { token: "token", backupDirectory: path.join(dir, "backups") } as Config["giteaConfig"],
+      },
+      owner: "me",
+      repoName: "widget",
+      cloneUrl: Bun.pathToFileURL(path.join(dir, "mirror.git")).href,
+      force: true,
+    });
+  }
+
+  test("has nothing to bundle while the mirror is empty, and bundles it once it has a commit", async () => {
+    git("init", "--bare", "mirror.git");
+
+    expect(await snapshot()).toEqual({ bundlePath: null });
+    expect(await readdir(path.join(dir, "backups", "user-123", "me", "widget"))).toEqual([]);
+
+    const tree = git("--git-dir=mirror.git", "hash-object", "-t", "tree", "-w", "--stdin");
+    const commit = git(
+      "--git-dir=mirror.git", "-c", "user.name=t", "-c", "user.email=t@example.com",
+      "commit-tree", tree, "-m", "first",
+    );
+    git("--git-dir=mirror.git", "update-ref", "refs/heads/main", commit);
+
+    const { bundlePath } = await snapshot();
+    expect(git("bundle", "list-heads", bundlePath!)).toContain(`${commit} refs/heads/main`);
   });
 });
 

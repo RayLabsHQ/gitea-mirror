@@ -183,19 +183,21 @@ export const POST: APIRoute = async ({ request, locals }) => {
               reason: "approval",
             });
 
-            await createMirrorJob({
-              kind: "snapshot",
-              userId,
-              repositoryId: repo.id,
-              repositoryName: repo.name,
-              message: `Safety snapshot created for ${repo.name}`,
-              details: `Pre-approval snapshot at ${backupResult.bundlePath}.`,
-              // The snapshot is done; the sync it was made for starts now, so
-              // this must not announce the repository as synced.
-              status: "synced",
-              skipDuplicateEvent: true,
-              skipNotification: true,
-            });
+            if (backupResult.bundlePath) {
+              await createMirrorJob({
+                kind: "snapshot",
+                userId,
+                repositoryId: repo.id,
+                repositoryName: repo.name,
+                message: `Safety snapshot created for ${repo.name}`,
+                details: `Pre-approval snapshot at ${backupResult.bundlePath}.`,
+                // The snapshot is done; the sync it was made for starts now, so
+                // this must not announce the repository as synced.
+                status: "synced",
+                skipDuplicateEvent: true,
+                skipNotification: true,
+              });
+            }
           } catch (backupError) {
             console.warn(
               `[ApproveSync] Backup failed for ${repo.name}, proceeding with sync: ${

@@ -264,6 +264,10 @@ export function snapshotTarget(
   return splitLocation(repo.mirroredLocation) ?? { owner: strategyOwner, name: repo.name };
 }
 
+/**
+ * Clone the mirror and write it to a bundle. An empty mirror has no history to
+ * protect and git refuses to bundle it, so there bundlePath is null.
+ */
 export async function createPreSyncBundleBackup({
   config,
   owner,
@@ -283,7 +287,7 @@ export async function createPreSyncBundleBackup({
   /** The repository the snapshot belongs to, recorded in its info file. */
   repository?: { id?: string | null; fullName?: string | null };
   reason?: SnapshotReason;
-}): Promise<{ bundlePath: string }> {
+}): Promise<{ bundlePath: string | null }> {
   if (!force && !shouldCreatePreSyncBackup(config)) {
     throw new Error("Pre-sync backup is disabled.");
   }
@@ -324,6 +328,8 @@ export async function createPreSyncBundleBackup({
     const authCloneUrl = buildAuthenticatedCloneUrl(cloneUrl, giteaToken);
 
     await runGit(["clone", "--mirror", "--", authCloneUrl, mirrorClonePath], giteaToken);
+    const refs = await runGit(["-C", mirrorClonePath, "for-each-ref", "--count=1"], giteaToken);
+    if (!refs.trim()) return { bundlePath: null };
     await runGit(["-C", mirrorClonePath, "bundle", "create", bundlePath, "--all"], giteaToken);
 
     // The info file is a convenience: a snapshot without one can still be
