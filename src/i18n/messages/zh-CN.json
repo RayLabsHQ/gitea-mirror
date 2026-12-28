@@ -1524,7 +1524,10 @@
     "searchOwnersPlaceholder": "搜索所属者...",
     "filterTitle": "筛选仓库",
     "showRepositories": "显示 {owner} 的仓库",
-    "openMirror": "在目标平台上打开"
+    "openMirror": "在目标平台上打开",
+    "snapshots": "快照",
+    "snapshotsDetail": "{count} 个文件，不计入总计",
+    "snapshotsHint": "强制推送保护保存在 Gitea Mirror 自身磁盘上的副本"
   },
   "activity": {
     "emptyTitle": "暂无活动记录",
@@ -2060,6 +2063,14 @@
     "restoreAction": "恢复",
     "started": "正在恢复到 {location}",
     "startedHelp": "恢复在后台进行。完成后可在活动日志中看到。",
-    "openActivity": "活动日志"
+    "openActivity": "活动日志",
+    "delete": "删除",
+    "deleteAll": "全部删除",
+    "deleteTitle": "{count, plural, =1 {删除此快照？} other {删除 # 个快照？}}",
+    "deleteDescription": "{name} 的全部 {count} 个快照。",
+    "deleteNote": "将释放 {size}。快照删除后无法恢复。",
+    "deleteRemovedNote": "此仓库已不在 gitea-mirror 中，这些快照可能是您仅有的副本。",
+    "deleted": "已删除 {count} 个快照，释放 {size}",
+    "deleteFailed": "{count} 个快照无法删除，原因见服务器日志。"
   }
 }

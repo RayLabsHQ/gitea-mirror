@@ -91,10 +91,10 @@ Newer snapshots also have a small `<timestamp>.bundle.json` file next to them, r
 
 A mirror on Gitea or Forgejo is read-only, so a snapshot never goes back into it. Restoring creates a new repository next to the mirror, with the snapshot's branches and tags.
 
-Open a repository's snapshots from its menu on the Repositories page (**Snapshots**), or every snapshot with **Browse snapshots** at the bottom of the Force-Push Protection card, on the Automation tab of the Configuration page. That second list also has the snapshots of repositories no longer in Gitea Mirror. Each snapshot shows when it was taken, its size, how many branches and tags it holds, and why it was taken.
+Open a repository's snapshots from its menu on the Repositories page (**Snapshots**), or every snapshot with **Browse snapshots** at the bottom of the Force-Push Protection card, on the Automation tab of the Configuration page. That second list also has the snapshots of repositories no longer in Gitea Mirror, and opens from the **Snapshots** box on the [Storage page](/docs/repositories-and-organizations/#storage) too, where the repositories whose snapshots take the most space come first. Each snapshot shows when it was taken, its size, how many branches and tags it holds, and why it was taken.
 
-<img src="/assets/snapshots.png" alt="The Snapshots dialog for one repository, with the date, size, branches and tags of each snapshot and a Restore button" class="dark:hidden" />
-<img src="/assets/snapshots_dark.png" alt="The Snapshots dialog for one repository, with the date, size, branches and tags of each snapshot and a Restore button" class="hidden dark:block" />
+<img src="/assets/snapshots.png" alt="The Snapshots dialog for one repository, with the date, size, branches and tags of each snapshot, a Restore button and a delete button" class="dark:hidden" />
+<img src="/assets/snapshots_dark.png" alt="The Snapshots dialog for one repository, with the date, size, branches and tags of each snapshot, a Restore button and a delete button" class="hidden dark:block" />
 
 Click **Restore**, check the owner and the name (the mirror's owner and `<name>-restored-<date>` to start with), and click **Restore** again. The restore runs in the background and appears in the Activity Log, which ends with a link to the new repository or the step that failed.
 
@@ -113,6 +113,10 @@ A restore never pushes into a repository that already exists, never touches the 
 Snapshots hold the git repository only. LFS files are not in them (the restored repository has the small pointer files instead), and neither are issues, pull requests, releases, the wiki or the settings.
 
 The same is available from the [API](/docs/api/#snapshots).
+
+### Deleting snapshots
+
+The bin next to a snapshot deletes it, and **Delete all** next to a repository's name deletes every snapshot of that repository. Both ask first and say how much space they free. A deleted snapshot can't be brought back.
 
 ### Restoring by hand
 
@@ -139,7 +143,7 @@ These appear once you pick any mode other than Disabled.
 
 ### Snapshot retention count
 
-How many bundles to keep per repository. Once the count is exceeded, the oldest bundles are deleted. Minimum 1, default **5**.
+How many bundles to keep per repository. The oldest ones above the count are deleted. Minimum 1, default **5**.
 
 ### Snapshot retention days
 
@@ -159,7 +163,14 @@ Available for Always Backup and Smart. When enabled, a snapshot that fails, beca
 
 Default is enabled, and leaving it enabled is the right call if you actually rely on these snapshots.
 
-Retention is enforced right after a new bundle is written, so pruning only happens for repositories that are actively being snapshotted.
+### When retention runs
+
+Right after a new bundle is written, for that repository, and once a day for all of them. So a lower count or fewer days reach every repository within a day, also the ones that never need another snapshot. Two kinds of snapshots are left alone:
+
+- Those of repositories no longer in Gitea Mirror, since they may be the only copy left. Delete them yourself when you don't need them.
+- All of them while the mode is Disabled.
+
+Versions before 3.101.0 only pruned a repository when it got a new snapshot.
 
 ## Approving a blocked repository
 
@@ -228,6 +239,6 @@ Note that `true` maps to Smart rather than Always Backup. Older configurations d
 
 **Detection is always skipped.** Check the activity log for the reason. Common causes are a repository that has not been mirrored to Gitea yet, so there is nothing to compare, along with GitHub rate limits and network errors. All of these fail open by design.
 
-**Snapshots are eating disk.** Lower the retention count or the retention days, and switch from Always Backup to Smart if you are not already on it. Smart only writes a bundle when history is actually rewritten.
+**Snapshots are eating disk.** The **Snapshots** box on the Storage page shows what they take, and its list has the largest first, with a delete button. To keep fewer from now on, lower the retention count or the retention days, and switch from Always Backup to Smart if you are not already on it. Smart only writes a bundle when history is actually rewritten.
 
 **Snapshots fail with a git error.** The Gitea token needs read access to the repository being cloned. Token values are masked in error messages, so check the token's scopes in Gitea rather than looking for it in the log.

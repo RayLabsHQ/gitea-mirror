@@ -5,6 +5,7 @@ import { useTranslations } from "use-intl";
 import { FilterField, ListFilters, ListSearch } from "@/components/list/ListToolbar";
 import { useNavigation } from "@/components/layout/MainLayout";
 import { OwnerCombobox } from "@/components/repositories/RepositoryComboboxes";
+import { SnapshotsDialog } from "@/components/snapshots/SnapshotsDialog";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -20,6 +21,7 @@ import { fuzzySearch } from "@/lib/fuzzy-search";
 import { buildGiteaWebUrl } from "@/lib/gitea-url";
 import { readPageCache, writePageCache } from "@/lib/page-cache";
 import type { StorageOverview } from "@/lib/repository-storage";
+import type { SnapshotTotals } from "@/lib/snapshots";
 import type { StorageRefreshProgress } from "@/lib/storage-refresh";
 import { apiRequest, cn, showErrorToast } from "@/lib/utils";
 import { measuredKinds, STORAGE_KINDS, useStorageKindText } from "./storage-kinds";
@@ -27,12 +29,16 @@ import { StorageSummary } from "./StorageSummary";
 import { StorageList, StorageTable, type StorageRow, type StorageSort, type StorageSortField } from "./StorageTable";
 
 type StorageApiResponse =
-  | ({ success: true; refresh: StorageRefreshProgress | null } & StorageOverview)
+  | ({ success: true; refresh: StorageRefreshProgress | null; snapshots: SnapshotTotals | null } & StorageOverview)
   | { success: false; error?: string };
 
 type RefreshApiResponse = { success: true; refresh: StorageRefreshProgress } | { success: false; error?: string };
 
-type StoragePageCache = { overview: StorageOverview; refresh: StorageRefreshProgress | null };
+type StoragePageCache = {
+  overview: StorageOverview;
+  refresh: StorageRefreshProgress | null;
+  snapshots?: SnapshotTotals | null;
+};
 
 type View = "repositories" | "owners";
 
@@ -125,6 +131,8 @@ export function Storage() {
   const [cached] = useState(() => readPageCache<StoragePageCache>(user?.id, "storage", (last) => last.overview.totals.measured > 0));
   const [overview, setOverview] = useState<StorageOverview | null>(cached?.overview ?? null);
   const [refresh, setRefresh] = useState<StorageRefreshProgress | null>(cached?.refresh ?? null);
+  const [snapshots, setSnapshots] = useState<SnapshotTotals | null>(cached?.snapshots ?? null);
+  const [showingSnapshots, setShowingSnapshots] = useState(false);
   // True once there are numbers to show, from the cache or a fetch.
   const hasLoadedRef = useRef(!!cached);
   const [startingRefresh, setStartingRefresh] = useState(false);
@@ -145,6 +153,7 @@ export function Storage() {
           hasLoadedRef.current = true;
           setOverview(response);
           setRefresh(response.refresh);
+          setSnapshots(response.snapshots);
           if (response.refresh?.running) {
             watchingRefreshRef.current = true;
           } else if (watchingRefreshRef.current && response.refresh) {
@@ -175,8 +184,8 @@ export function Storage() {
   }, [fetchOverview, navigationKey]);
 
   useEffect(() => {
-    if (overview) writePageCache<StoragePageCache>(user?.id, "storage", { overview, refresh });
-  }, [user?.id, overview, refresh]);
+    if (overview) writePageCache<StoragePageCache>(user?.id, "storage", { overview, refresh, snapshots });
+  }, [user?.id, overview, refresh, snapshots]);
 
   useLiveUpdates({ userId: user?.id, refresh: () => fetchOverview(true) });
 
@@ -290,7 +299,19 @@ export function Storage() {
 
   return (
     <div className={page}>
-      <StorageSummary totals={overview.totals} kinds={kinds} />
+      <StorageSummary
+        totals={overview.totals}
+        kinds={kinds}
+        snapshots={snapshots}
+        onOpenSnapshots={() => setShowingSnapshots(true)}
+      />
+      <SnapshotsDialog
+        open={showingSnapshots}
+        onOpenChange={setShowingSnapshots}
+        repository={null}
+        largestFirst
+        onDeleted={() => fetchOverview(true)}
+      />
 
       <div className="flex items-center gap-2">
         {isDesktop && viewSwitch}

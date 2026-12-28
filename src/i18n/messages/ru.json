@@ -1524,7 +1524,10 @@
     "searchOwnersPlaceholder": "Поиск владельцев...",
     "filterTitle": "Фильтр репозиториев",
     "showRepositories": "Показать репозитории {owner}",
-    "openMirror": "Открыть в назначении"
+    "openMirror": "Открыть в назначении",
+    "snapshots": "Снимки",
+    "snapshotsDetail": "{count, plural, one {# файл} few {# файла} many {# файлов} other {# файла}}, не в сумме",
+    "snapshotsHint": "Копии, которые защита от force-push хранит на диске самого Gitea Mirror"
   },
   "activity": {
     "emptyTitle": "Записи не найдены",
@@ -2060,6 +2063,14 @@
     "restoreAction": "Восстановить",
     "started": "Восстановление в {location}",
     "startedHelp": "Оно идёт в фоне. В журнале активности будет видно, когда оно закончится.",
-    "openActivity": "Журнал активности"
+    "openActivity": "Журнал активности",
+    "delete": "Удалить",
+    "deleteAll": "Удалить все",
+    "deleteTitle": "{count, plural, =1 {Удалить этот снимок?} one {Удалить # снимок?} few {Удалить # снимка?} many {Удалить # снимков?} other {Удалить # снимка?}}",
+    "deleteDescription": "Все снимки {name}: {count}.",
+    "deleteNote": "Освободится {size}. Удалённый снимок нельзя вернуть.",
+    "deleteRemovedNote": "Этого репозитория больше нет в gitea-mirror, и его снимки могут быть единственной копией.",
+    "deleted": "Удалено снимков: {count}, освобождено {size}",
+    "deleteFailed": "Не удалось удалить снимков: {count}. Причина в журнале сервера."
   }
 }

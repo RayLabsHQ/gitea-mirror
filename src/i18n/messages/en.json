@@ -1524,7 +1524,10 @@
     "searchOwnersPlaceholder": "Search owners...",
     "filterTitle": "Filter repositories",
     "showRepositories": "Show the repositories of {owner}",
-    "openMirror": "Open on the destination"
+    "openMirror": "Open on the destination",
+    "snapshots": "Snapshots",
+    "snapshotsDetail": "{count, plural, one {# file} other {# files}}, not in total",
+    "snapshotsHint": "Copies Force-Push Protection keeps on Gitea Mirror's own disk"
   },
   "activity": {
     "emptyTitle": "No activities found",
@@ -2060,6 +2063,14 @@
     "restoreAction": "Restore",
     "started": "Restoring into {location}",
     "startedHelp": "This runs in the background. The Activity Log shows when it is done.",
-    "openActivity": "Activity Log"
+    "openActivity": "Activity Log",
+    "delete": "Delete",
+    "deleteAll": "Delete all",
+    "deleteTitle": "{count, plural, one {Delete this snapshot?} other {Delete # snapshots?}}",
+    "deleteDescription": "All {count} snapshots of {name}.",
+    "deleteNote": "This frees {size}. A deleted snapshot can't be brought back.",
+    "deleteRemovedNote": "This repository is no longer in gitea-mirror, so its snapshots may be the only copy you have.",
+    "deleted": "{count, plural, one {Snapshot deleted} other {# snapshots deleted}}, {size} freed",
+    "deleteFailed": "{count, plural, one {# snapshot} other {# snapshots}} could not be deleted. The server log says why."
   }
 }

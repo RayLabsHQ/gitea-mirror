@@ -1524,7 +1524,10 @@
     "searchOwnersPlaceholder": "Rechercher des propriétaires...",
     "filterTitle": "Filtrer les dépôts",
     "showRepositories": "Afficher les dépôts de {owner}",
-    "openMirror": "Ouvrir sur la destination"
+    "openMirror": "Ouvrir sur la destination",
+    "snapshots": "Instantanés",
+    "snapshotsDetail": "{count, plural, one {# fichier} other {# fichiers}}, hors total",
+    "snapshotsHint": "Copies que la protection contre les force-push garde sur le disque de Gitea Mirror"
   },
   "activity": {
     "emptyTitle": "Aucune activité trouvée",
@@ -2060,6 +2063,14 @@
     "restoreAction": "Restaurer",
     "started": "Restauration dans {location}",
     "startedHelp": "Elle se fait en arrière-plan. Le journal d’activité indique quand elle est terminée.",
-    "openActivity": "Journal d’activité"
+    "openActivity": "Journal d’activité",
+    "delete": "Supprimer",
+    "deleteAll": "Tout supprimer",
+    "deleteTitle": "{count, plural, one {Supprimer cet instantané ?} other {Supprimer # instantanés ?}}",
+    "deleteDescription": "Les {count} instantanés de {name}.",
+    "deleteNote": "Cela libère {size}. Un instantané supprimé ne peut pas être récupéré.",
+    "deleteRemovedNote": "Ce dépôt n’est plus dans gitea-mirror, ses instantanés sont peut-être votre seule copie.",
+    "deleted": "{count, plural, one {Instantané supprimé} other {# instantanés supprimés}}, {size} libérés",
+    "deleteFailed": "{count, plural, one {# instantané n’a pas pu être supprimé} other {# instantanés n’ont pas pu être supprimés}}. Le journal du serveur dit pourquoi."
   }
 }

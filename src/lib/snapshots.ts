@@ -7,7 +7,7 @@
  * snapshots have none, so they belong to whatever repository the folder is
  * named after.
  */
-import { open, readdir, readFile, stat } from "node:fs/promises";
+import { open, readdir, readFile, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import type { Config } from "@/types/config";
 import {
@@ -239,15 +239,10 @@ async function namesIn(dir: string, kind: "folders" | "files"): Promise<string[]
 }
 
 /**
- * The snapshots of one account, newest first; `keep` narrows them down by id
- * and recorded repository. Throws SnapshotFolderError when the account's
- * folder cannot be read, which must not look like having no snapshots.
+ * The ids of an account's snapshots. Throws SnapshotFolderError when the
+ * account's folder cannot be read, which must not look like having none.
  */
-export async function listSnapshots(
-  config: Partial<Config>,
-  keep?: (snapshot: Pick<SnapshotSummary, "id" | "repositoryId">) => boolean
-): Promise<SnapshotSummary[]> {
-  const root = snapshotUserRoot(config);
+async function snapshotIds(root: string): Promise<string[]> {
   let ownerDirs: string[];
   try {
     ownerDirs = await namesIn(root, "folders");
@@ -275,7 +270,19 @@ export async function listSnapshots(
   if (skipped.length > 0) {
     console.warn(`Could not read ${skipped.length} snapshot folder(s) under ${root}, first ${skipped[0]}: their snapshots are not listed`);
   }
+  return ids;
+}
 
+/**
+ * The snapshots of one account, newest first; `keep` narrows them down by id
+ * and recorded repository. Throws SnapshotFolderError like snapshotIds.
+ */
+export async function listSnapshots(
+  config: Partial<Config>,
+  keep?: (snapshot: Pick<SnapshotSummary, "id" | "repositoryId">) => boolean
+): Promise<SnapshotSummary[]> {
+  const root = snapshotUserRoot(config);
+  const ids = await snapshotIds(root);
   const found = await processInParallel(ids, (id) => inspect(root, id, keep), READ_AT_ONCE);
   return found
     .filter((snapshot) => snapshot !== null)
@@ -284,20 +291,110 @@ export async function listSnapshots(
 }
 
 /**
- * One snapshot by id, with its path. The id never becomes a path unless each
- * of its three parts is a plain file or folder name, so it cannot point
- * outside the account's folder.
+ * An id never becomes a path unless each of its three parts is a plain file
+ * or folder name, so it cannot point outside the account's folder.
  */
-export async function findSnapshot(config: Partial<Config>, id: string): Promise<FoundSnapshot | null> {
+function isSnapshotId(id: string): boolean {
   const parts = id.split("/");
-  if (
-    parts.length !== 3 ||
-    parts.some((part) => !SEGMENT.test(part) || part === "." || part === "..") ||
-    !parts[2].endsWith(".bundle")
-  ) {
+  return (
+    parts.length === 3 &&
+    parts.every((part) => SEGMENT.test(part) && part !== "." && part !== "..") &&
+    parts[2].endsWith(".bundle")
+  );
+}
+
+/** One snapshot by id, with its path. */
+export async function findSnapshot(config: Partial<Config>, id: string): Promise<FoundSnapshot | null> {
+  return isSnapshotId(id) ? inspect(snapshotUserRoot(config), id) : null;
+}
+
+export interface SnapshotTotals {
+  count: number;
+  size: number;
+}
+
+/** A snapshot's size and age without opening it; null when it is gone. */
+async function fileOf(root: string, id: string): Promise<{ id: string; size: number; mtimeMs: number } | null> {
+  try {
+    const stats = await stat(path.join(root, id));
+    return stats.isFile() ? { id, size: stats.size, mtimeMs: stats.mtimeMs } : null;
+  } catch {
     return null;
   }
-  return inspect(snapshotUserRoot(config), id);
+}
+
+/** How many snapshots an account has and what they take on disk (#880). */
+export async function measureSnapshots(config: Partial<Config>): Promise<SnapshotTotals> {
+  const root = snapshotUserRoot(config);
+  const files = await processInParallel(await snapshotIds(root), (id) => fileOf(root, id), READ_AT_ONCE);
+  const found = files.filter((file) => file !== null);
+  return { count: found.length, size: found.reduce((sum, file) => sum + file.size, 0) };
+}
+
+export interface SnapshotDeletion {
+  /** The snapshots that are gone now, those already gone before included. */
+  deletedIds: string[];
+  freed: number;
+  /** How many are still there because the file could not be removed. */
+  failed: number;
+}
+
+/** Delete snapshots with their info files. Ids that are not one are ignored. */
+export async function deleteSnapshots(config: Partial<Config>, ids: string[]): Promise<SnapshotDeletion> {
+  const root = snapshotUserRoot(config);
+  const result: SnapshotDeletion = { deletedIds: [], freed: 0, failed: 0 };
+  for (const id of new Set(ids.filter(isSnapshotId))) {
+    const file = await fileOf(root, id);
+    const bundlePath = path.join(root, id);
+    try {
+      await rm(bundlePath, { force: true });
+      await rm(snapshotInfoPath(bundlePath), { force: true });
+      result.deletedIds.push(id);
+      result.freed += file?.size ?? 0;
+    } catch (error) {
+      result.failed++;
+      console.warn(`Could not delete the snapshot ${bundlePath}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  return result;
+}
+
+/**
+ * Apply the retention settings to every repository (#880): keep its newest
+ * `count`, and of those only the ones younger than `days` (0 for any age), but
+ * always the newest. Taking a snapshot prunes only the folder it goes in, so
+ * without this a repository that never needs another one keeps its old ones
+ * for good, whatever the settings say now.
+ * Snapshots `ownerOf` finds no repository for stay: they can be the only copy
+ * left of a repository that was removed.
+ */
+export async function pruneSnapshots(
+  config: Partial<Config>,
+  ownerOf: (snapshot: Pick<SnapshotSummary, "id" | "repositoryId">) => { id: string } | undefined,
+  { count, days }: { count: number; days: number }
+): Promise<SnapshotDeletion> {
+  const root = snapshotUserRoot(config);
+  const files = await processInParallel(
+    await snapshotIds(root),
+    async (id) => {
+      const file = await fileOf(root, id);
+      if (!file) return null;
+      const info = await readInfo(path.join(root, id));
+      return { ...file, owner: ownerOf({ id, repositoryId: text(info?.repositoryId) })?.id };
+    },
+    READ_AT_ONCE
+  );
+
+  const cutoff = days > 0 ? Date.now() - days * 86_400_000 : 0;
+  const newer = new Map<string, number>();
+  const extra: string[] = [];
+  for (const file of files.filter((entry) => entry !== null).sort((a, b) => b.mtimeMs - a.mtimeMs)) {
+    if (!file.owner) continue;
+    const position = newer.get(file.owner) ?? 0;
+    if (position > 0 && (position >= count || file.mtimeMs < cutoff)) extra.push(file.id);
+    newer.set(file.owner, position + 1);
+  }
+  return deleteSnapshots(config, extra);
 }
 
 /** The folder name a location's snapshots go in, as repo-backup writes it. */

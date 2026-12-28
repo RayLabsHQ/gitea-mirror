@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ArchiveRestore, History, LoaderCircle } from "lucide-react";
+import { ArchiveRestore, History, LoaderCircle, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "use-intl";
 import { Badge } from "@/components/ui/badge";
@@ -23,7 +23,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { withBase } from "@/lib/base-path";
-import type { SnapshotListItem } from "@/lib/snapshots";
+import type { SnapshotDeletion, SnapshotListItem } from "@/lib/snapshots";
 import { apiRequest } from "@/lib/utils";
 import { formatBytes } from "@/lib/utils/format-bytes";
 import { formatDateTime } from "@/lib/utils/time-format";
@@ -62,16 +62,22 @@ export function SnapshotsDialog({
   open,
   onOpenChange,
   repository,
+  largestFirst = false,
+  onDeleted,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   repository: SnapshotsFor | null;
+  /** The repositories whose snapshots take the most space first, for the Storage page. */
+  largestFirst?: boolean;
+  onDeleted?: () => void;
 }) {
   const t = useTranslations("snapshots");
   const tCommon = useTranslations("common");
   const wide = useMediaQuery("(min-width: 640px)");
   const [list, setList] = useState<ListState>({ kind: "loading" });
   const [restoring, setRestoring] = useState<SnapshotListItem | null>(null);
+  const [deleting, setDeleting] = useState<SnapshotListItem[] | null>(null);
   const repositoryId = repository?.id ?? null;
 
   // Only the newest request may fill the list: a slow answer for the repository
@@ -102,13 +108,16 @@ export function SnapshotsDialog({
   useEffect(() => {
     if (open) {
       setRestoring(null);
+      setDeleting(null);
       void load();
     }
   }, [open, load]);
 
   const title = restoring
     ? t("restoreTitle")
-    : repository
+    : deleting
+      ? t("deleteTitle", { count: deleting.length })
+      : repository
       ? t("titleFor", { name: repository.fullName })
       : t("titleAll");
   const description = restoring
@@ -116,7 +125,11 @@ export function SnapshotsDialog({
         location: `${restoring.owner}/${restoring.name}`,
         date: formatDateTime(restoring.createdAt),
       })
-    : repository
+    : deleting
+      ? deleting.length === 1
+        ? t("restoreDescription", { location: snapshotOf(deleting[0]), date: formatDateTime(deleting[0].createdAt) })
+        : t("deleteDescription", { count: deleting.length, name: snapshotOf(deleting[0]) })
+      : repository
       ? t("descriptionFor")
       : t("descriptionAll");
 
@@ -128,8 +141,33 @@ export function SnapshotsDialog({
       onBack={() => setRestoring(null)}
       onStarted={() => onOpenChange(false)}
     />
+  ) : deleting ? (
+    <DeleteForm
+      snapshots={deleting}
+      large={!wide}
+      onBack={() => setDeleting(null)}
+      onDeleted={(ids) => {
+        // Taken out of the list in place, so it does not load again and jump to the top.
+        const gone = new Set(ids);
+        setList((current) =>
+          current.kind === "ready"
+            ? { ...current, snapshots: current.snapshots.filter((snapshot) => !gone.has(snapshot.id)) }
+            : current
+        );
+        setDeleting(null);
+        onDeleted?.();
+      }}
+    />
   ) : (
-    <SnapshotList state={list} grouped={!repository} large={!wide} onRestore={setRestoring} onRetry={load} />
+    <SnapshotList
+      state={list}
+      grouped={!repository}
+      largestFirst={largestFirst}
+      large={!wide}
+      onRestore={setRestoring}
+      onDelete={setDeleting}
+      onRetry={load}
+    />
   );
 
   if (wide) {
@@ -163,7 +201,7 @@ export function SnapshotsDialog({
         </DrawerHeader>
         <div className="min-h-0 overflow-y-auto px-4 pb-4">
           {body}
-          {!restoring && (
+          {!restoring && !deleting && (
             <Button variant="ghost" className="mt-3 h-11 w-full" onClick={() => onOpenChange(false)}>
               {tCommon("close")}
             </Button>
@@ -174,38 +212,52 @@ export function SnapshotsDialog({
   );
 }
 
+/** The repository a snapshot is of, by its name now if it still exists. */
+function snapshotOf(snapshot: SnapshotListItem): string {
+  return snapshot.repository?.fullName ?? snapshot.repositoryName ?? `${snapshot.owner}/${snapshot.name}`;
+}
+
+function totalSize(snapshots: SnapshotListItem[]): number {
+  return snapshots.reduce((sum, { size }) => sum + size, 0);
+}
+
 export function SnapshotList({
   state,
   grouped,
+  largestFirst = false,
   large,
   onRestore,
+  onDelete,
   onRetry,
 }: {
   state: ListState;
   grouped: boolean;
+  largestFirst?: boolean;
   large: boolean;
   onRestore: (snapshot: SnapshotListItem) => void;
+  onDelete: (snapshots: SnapshotListItem[]) => void;
   onRetry: () => void;
 }) {
   const t = useTranslations("snapshots");
   const tCommon = useTranslations("common");
 
-  // Newest first within each repository, repositories by their newest.
+  // Newest first within each repository, repositories by their newest or by size.
   const groups = useMemo(() => {
     if (state.kind !== "ready") return [];
     const byKey = new Map<string, { title: string; removed: boolean; snapshots: SnapshotListItem[] }>();
     for (const snapshot of state.snapshots) {
       const key = snapshot.repository?.id ?? snapshot.repositoryId ?? `${snapshot.owner}/${snapshot.name}`;
       const group = byKey.get(key) ?? {
-        title: snapshot.repository?.fullName ?? snapshot.repositoryName ?? `${snapshot.owner}/${snapshot.name}`,
+        title: snapshotOf(snapshot),
         removed: snapshot.removed,
         snapshots: [],
       };
       group.snapshots.push(snapshot);
       byKey.set(key, group);
     }
-    return [...byKey.values()];
-  }, [state]);
+    const groups = [...byKey.values()];
+    return largestFirst ? groups.sort((a, b) => totalSize(b.snapshots) - totalSize(a.snapshots)) : groups;
+  }, [state, largestFirst]);
 
   if (state.kind === "loading") {
     return (
@@ -240,7 +292,7 @@ export function SnapshotList({
   const items = (snapshots: SnapshotListItem[]) => (
     <ul className="divide-y rounded-md border">
       {snapshots.map((snapshot) => (
-        <SnapshotItem key={snapshot.id} snapshot={snapshot} large={large} onRestore={onRestore} />
+        <SnapshotItem key={snapshot.id} snapshot={snapshot} large={large} onRestore={onRestore} onDelete={onDelete} />
       ))}
     </ul>
   );
@@ -257,6 +309,19 @@ export function SnapshotList({
                     {t("removed")}
                   </Badge>
                 )}
+                {group.snapshots.length > 1 && (
+                  <span className="ml-auto flex shrink-0 items-center gap-1 font-normal text-muted-foreground">
+                    <span className="text-xs tabular-nums">{formatBytes(totalSize(group.snapshots))}</span>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      className={large ? "h-9 px-2 text-xs" : "h-7 px-2 text-xs"}
+                      onClick={() => onDelete(group.snapshots)}
+                    >
+                      {t("deleteAll")}
+                    </Button>
+                  </span>
+                )}
               </h3>
               {items(group.snapshots)}
             </section>
@@ -270,10 +335,12 @@ function SnapshotItem({
   snapshot,
   large,
   onRestore,
+  onDelete,
 }: {
   snapshot: SnapshotListItem;
   large: boolean;
   onRestore: (snapshot: SnapshotListItem) => void;
+  onDelete: (snapshots: SnapshotListItem[]) => void;
 }) {
   const t = useTranslations("snapshots");
   const facts = snapshot.readable
@@ -302,6 +369,16 @@ function SnapshotItem({
       >
         <ArchiveRestore className="mr-1.5 h-3.5 w-3.5" />
         {t("restore")}
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
+        className={`-ml-2 shrink-0 text-muted-foreground hover:text-destructive ${large ? "size-10" : "size-8"}`}
+        title={t("delete")}
+        aria-label={t("delete")}
+        onClick={() => onDelete([snapshot])}
+      >
+        <Trash2 className="h-4 w-4" />
       </Button>
     </li>
   );
@@ -425,6 +502,65 @@ function RestoreForm({
         </Button>
       </div>
     </form>
+  );
+}
+
+function DeleteForm({
+  snapshots,
+  large,
+  onBack,
+  onDeleted,
+}: {
+  snapshots: SnapshotListItem[];
+  large: boolean;
+  onBack: () => void;
+  onDeleted: (ids: string[]) => void;
+}) {
+  const t = useTranslations("snapshots");
+  const tCommon = useTranslations("common");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      const { deletedIds, freed, failed } = await apiRequest<SnapshotDeletion>("/snapshots", {
+        method: "DELETE",
+        data: { snapshotIds: snapshots.map(({ id }) => id) },
+      });
+      if (failed > 0) toast.error(t("deleteFailed", { count: failed }));
+      else toast.success(t("deleted", { count: deletedIds.length, size: formatBytes(freed) }));
+      onDeleted(deletedIds);
+    } catch (err) {
+      setError(errorText(err));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <p className="rounded-md bg-muted/50 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
+        {t("deleteNote", { size: formatBytes(totalSize(snapshots)) })}
+        {snapshots[0].removed && ` ${t("deleteRemovedNote")}`}
+      </p>
+      {error && <p className="text-sm text-destructive">{error}</p>}
+      <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <Button type="button" variant="ghost" className={large ? "h-11" : undefined} onClick={onBack} disabled={busy}>
+          {tCommon("back")}
+        </Button>
+        <Button
+          type="button"
+          variant="destructive"
+          className={large ? "h-11" : undefined}
+          onClick={() => void submit()}
+          disabled={busy}
+        >
+          {busy ? <LoaderCircle className="mr-1.5 h-4 w-4 animate-spin" /> : <Trash2 className="mr-1.5 h-4 w-4" />}
+          {t("delete")}
+        </Button>
+      </div>
+    </div>
   );
 }
 
