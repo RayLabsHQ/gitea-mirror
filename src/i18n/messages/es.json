@@ -1676,7 +1676,6 @@
     "publicOnlyHint": "Solo replica repositorios públicos; su origen no tiene cuenta",
     "customOptions": "Opciones personalizadas",
     "customOptionsHint": "Esta organización sobrescribe las opciones globales de réplica",
-    "repositoriesNoun": "{count, plural, one {repositorio} other {repositorios}}",
     "moveMirrorsFailed": "No se pudieron mover las réplicas",
     "breakdown": {
       "public": "{count, plural, one {# público} other {# públicos}}",

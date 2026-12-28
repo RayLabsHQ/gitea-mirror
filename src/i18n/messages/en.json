@@ -1676,7 +1676,6 @@
     "publicOnlyHint": "Mirrors public repositories only; its source has no account",
     "customOptions": "Custom options",
     "customOptionsHint": "This organization overrides the global mirror options",
-    "repositoriesNoun": "{count, plural, one {repository} other {repositories}}",
     "moveMirrorsFailed": "Failed to move the mirrors",
     "breakdown": {
       "public": "{count} public",

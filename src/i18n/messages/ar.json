@@ -78,7 +78,7 @@
     "starred": "مميّز بنجمة",
     "archived": "مؤرشف",
     "repositories": "{count, plural, one {مستودع واحد} two {مستودعان} few {# مستودعات} many {# مستودعًا} other {# مستودع}}",
-    "organizations": "{count, plural, one {مؤسسة واحدة} two {مؤسستان} few {# مؤسسات} many {# مؤسسةً} other {# مؤسسة}}"
+    "organizations": "{count, plural, one {مؤسسة واحدة} two {مؤسستان} few {# مؤسسات} many {# مؤسسة} other {# مؤسسة}}"
   },
   "language": {
     "label": "اللغة"
@@ -1676,7 +1676,6 @@
     "publicOnlyHint": "تُنسخ المستودعات العامة فقط؛ لا يوجد حساب مرتبط بمصدرها",
     "customOptions": "خيارات مخصصة",
     "customOptionsHint": "تتجاوز هذه المؤسسة خيارات النسخ المتطابق العامة",
-    "repositoriesNoun": "{count, plural, one {مستودع} two {مستودعان} few {مستودعات} many {مستودعًا} other {مستودع}}",
     "moveMirrorsFailed": "تعذّر نقل النسخ المتطابقة",
     "breakdown": {
       "public": "{count} عامة",

@@ -1676,7 +1676,6 @@
     "publicOnlyHint": "仅镜像公开仓库；其源平台未关联账号",
     "customOptions": "自定义选项",
     "customOptionsHint": "该组织覆盖了全局镜像选项",
-    "repositoriesNoun": "{count, plural, other {个仓库}}",
     "moveMirrorsFailed": "移动镜像失败",
     "breakdown": {
       "public": "{count} 个公开",

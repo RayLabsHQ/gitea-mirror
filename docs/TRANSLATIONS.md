@@ -32,7 +32,7 @@ Text that reads the same in every language (a product name, an environment varia
 ### Style
 
 - Keep the English text as it was when converting a component; this is a translation, not a rewrite.
-- Formality: German uses `du`, French `vous`, Spanish `tú`, Russian `вы`, Portuguese `você`. Arabic is Modern Standard Arabic, short and natural, with Western digits and Arabic punctuation (`،` `؛` `؟`); buttons and menu items are verbal nouns, and help texts address the reader neutrally. Chinese uses `您` sparingly, as in leoz86's original catalog.
+- Formality: German uses `du`, French `vous`, Spanish `tú`, Russian `вы`, Portuguese `você`. Arabic is Modern Standard Arabic, short and natural, with Western digits and Arabic punctuation (`،` `؛` `؟`); buttons and menu items are verbal nouns, and help texts use short imperatives or impersonal wording. Chinese uses `您` sparingly, as in leoz86's original catalog.
 - Keep product and platform names as they are: Gitea Mirror, GitHub, GitLab, Gitea, Forgejo, Gitee, Codeberg, Docker, LFS, SSO, OIDC, API, MCP.
 - Keep environment variables, paths, cron syntax and code untranslated.
 - Short labels stay short: buttons, tabs and badges have little room.
@@ -44,8 +44,8 @@ Use these terms everywhere so the same thing has the same name on every screen.
 
 | English | zh-CN | de | fr | es | ru | pt-BR | ar |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| mirror (noun) | 镜像 | Mirror | miroir | réplica | зеркало | espelho | نسخة متطابقة، ج: نسخ متطابقة |
-| mirror (verb) | 镜像 | spiegeln | mettre en miroir | replicar | зеркалировать | espelhar | نسخ متطابق / إنشاء نسخة متطابقة |
+| mirror (noun) | 镜像 | Mirror | miroir | réplica | зеркало | espelho | نسخة متطابقة، نسخ متطابقة |
+| mirror (verb) | 镜像 | spiegeln | mettre en miroir | replicar | зеркалировать | espelhar | نسخ متطابق، نسخ |
 | repository | 仓库 | Repository (Pl. Repositories) | dépôt | repositorio | репозиторий | repositório | مستودع، مستودعات |
 | organization | 组织 | Organisation | organisation | organización | организация | organização | مؤسسة، مؤسسات |
 | source | 源平台 | Quelle | source | origen | источник | origem | المصدر |

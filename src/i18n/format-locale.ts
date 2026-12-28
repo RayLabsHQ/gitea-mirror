@@ -49,6 +49,7 @@ export function formatLocale(): string | undefined {
     browser && browser.toLowerCase().split("-")[0] === interfaceLocale.toLowerCase().split("-")[0]
       ? browser
       : interfaceLocale;
-  // Arabic numbers stay in Western digits (ar-SA would use Arabic-Indic ones).
-  return tag.toLowerCase().split("-")[0] === "ar" ? `${tag.split("-u-")[0]}-u-nu-latn` : tag;
+  // Arabic keeps Western digits and the Gregorian calendar (ar-SA can default to Arabic-Indic digits and Hijri dates).
+  if (tag.toLowerCase().split("-")[0] !== "ar") return tag;
+  return new Intl.Locale(tag, { calendar: "gregory", numberingSystem: "latn" }).toString();
 }

@@ -1676,7 +1676,6 @@
     "publicOnlyHint": "Ne met en miroir que les dépôts publics ; sa source n’a pas de compte",
     "customOptions": "Options personnalisées",
     "customOptionsHint": "Cette organisation remplace les options de miroir globales",
-    "repositoriesNoun": "{count, plural, one {dépôt} other {dépôts}}",
     "moveMirrorsFailed": "Impossible de déplacer les miroirs",
     "breakdown": {
       "public": "{count, plural, one {# public} other {# publics}}",

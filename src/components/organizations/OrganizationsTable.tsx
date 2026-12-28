@@ -98,6 +98,7 @@ export function OrganizationsTable(props: OrganizationsTableProps) {
 function OrganizationRow({ org, ...props }: { org: Organization } & OrganizationsTableProps) {
   const { isDesktop, sources, destination, onMoveMirrors } = props;
   const t = useTranslations("organizations");
+  const tCommon = useTranslations("common");
   const tRoles = useTranslations("organizations.roles");
   const statusLabel = useOrganizationStatusLabel();
   const describeBreakdown = useRepositoryBreakdown();
@@ -115,7 +116,7 @@ function OrganizationRow({ org, ...props }: { org: Organization } & Organization
     // Which source it follows only matters with several.
     sources && sources.length > 1 ? source.pinnedSource?.name ?? t("everySource") : "",
     source.isPublicOnlySource ? t("publicOnly") : "",
-    isDesktop ? "" : `${count} ${t("repositoriesNoun", { count: org.repositoryCount })}`,
+    isDesktop ? "" : tCommon("repositories", { count: org.repositoryCount }),
   ].filter(Boolean);
 
   const sourceLink = (

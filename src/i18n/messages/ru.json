@@ -1676,7 +1676,6 @@
     "publicOnlyHint": "Зеркалирует только публичные репозитории: у источника нет учётной записи",
     "customOptions": "Свои настройки",
     "customOptionsHint": "Эта организация переопределяет глобальные настройки зеркалирования",
-    "repositoriesNoun": "{count, plural, one {репозиторий} few {репозитория} many {репозиториев} other {репозитория}}",
     "moveMirrorsFailed": "Не удалось переместить зеркала",
     "breakdown": {
       "public": "{count, plural, one {# публичный} few {# публичных} many {# публичных} other {# публичного}}",
