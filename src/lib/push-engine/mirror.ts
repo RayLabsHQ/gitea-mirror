@@ -41,6 +41,7 @@ import { resolveMirrorOptionsForRepository } from "@/lib/utils/mirror-overrides"
 import { runPushMirror, type PushMirrorOutcome } from "./engine";
 import type { GitCredentials } from "./git";
 import { clonePathForRepository } from "./paths";
+import { settleSharedClone } from "./shared-clone";
 import type { PushTarget } from "./targets/types";
 
 export type PushMirrorMode = "mirror" | "sync";
@@ -158,6 +159,7 @@ export async function pushMirrorRepository({
 
   const release = holdInFlight(repository.id);
   try {
+    await settleSharedClone(repository);
     const outcome = await runPushMirror({
       clonePath: clonePathForRepository(repository),
       sourceCloneUrl: repository.cloneUrl,

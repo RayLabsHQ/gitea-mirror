@@ -1,9 +1,11 @@
 /**
  * Where the push engine keeps its bare clones.
  *
- * One clone per repository under `<data dir>/mirrors/<source host>/<owner>/<name>.git`,
- * next to the SQLite file so a backup of the data directory carries the
- * clones too. `MIRROR_CLONE_DIR` moves the whole tree elsewhere.
+ * One clone per repository and account under
+ * `<data dir>/mirrors/<user id>/<source host>/<owner>/<name>.git`, next to the
+ * SQLite file so a backup of the data directory carries the clones too.
+ * `MIRROR_CLONE_DIR` moves the whole tree elsewhere. Two accounts never share
+ * a clone, or its lock: what one fetched is not for the other to push.
  */
 import path from "node:path";
 import { getRepositorySource, type RepositorySourceFields } from "@/lib/source-providers/kinds";
@@ -34,23 +36,37 @@ function hostOf(url: string): string {
 }
 
 export interface ClonePathInput {
+  /** The account the repository belongs to. */
+  userId: string;
   /** Base URL of the source host, e.g. https://github.com. */
   sourceUrl: string;
   owner: string;
   name: string;
 }
 
-export type CloneRepositoryFields = RepositorySourceFields & { owner: string; name: string };
+export type CloneRepositoryFields = RepositorySourceFields & { userId: string; owner: string; name: string };
 
-/** The clone path for a stored repository row: its source host, owner and name. */
+/** The clone path for a stored repository row: its account, source host, owner and name. */
 export function clonePathForRepository(repo: CloneRepositoryFields, root?: string): string {
-  return clonePathFor({ sourceUrl: getRepositorySource(repo).url, owner: repo.owner, name: repo.name }, root);
+  return clonePathFor(
+    { userId: repo.userId, sourceUrl: getRepositorySource(repo).url, owner: repo.owner, name: repo.name },
+    root
+  );
 }
 
 /** Absolute path of the bare clone for a repository. */
 export function clonePathFor(input: ClonePathInput, root: string = resolveMirrorCloneRoot()): string {
+  if (!input.userId) throw new Error("A clone path needs the account the repository belongs to");
+  return path.join(root, sanitizePathSegment(input.userId), sharedPath(input));
+}
+
+/** Where versions up to 3.99.4 kept the clone, one for all accounts. */
+export function sharedClonePathForRepository(repo: CloneRepositoryFields, root: string = resolveMirrorCloneRoot()): string {
+  return path.join(root, sharedPath({ sourceUrl: getRepositorySource(repo).url, owner: repo.owner, name: repo.name }));
+}
+
+function sharedPath(input: Omit<ClonePathInput, "userId">): string {
   return path.join(
-    root,
     sanitizePathSegment(hostOf(input.sourceUrl)),
     sanitizePathSegment(input.owner),
     `${sanitizePathSegment(input.name.replace(/\.git$/i, ""))}.git`

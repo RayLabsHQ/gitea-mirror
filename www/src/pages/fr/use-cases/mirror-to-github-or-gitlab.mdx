@@ -18,7 +18,7 @@ Depuis la version 3.31, la liste déroulante **Destination** propose **GitHub** 
 
 Pour chaque dépôt dont la destination est GitHub ou GitLab, chaque synchronisation fait ce qui suit :
 
-1. **Elle garde un clone nu sur le disque.** Il se trouve sous `<data dir>/mirrors/<source host>/<owner>/<name>.git`, à côté de la base SQLite. La première exécution clone, les suivantes font un fetch avec prune : une branche ou un tag supprimé à la source disparaît du clone.
+1. **Elle garde un clone nu sur le disque.** Il se trouve sous `<data dir>/mirrors/<user id>/<source host>/<owner>/<name>.git`, à côté de la base SQLite. La première exécution clone, les suivantes font un fetch avec prune : une branche ou un tag supprimé à la source disparaît du clone.
 2. **Elle crée le dépôt cible s’il n’existe pas.** Sur GitHub, sous le compte de la carte de connexion, ou sous une organisation choisie par la stratégie de miroir. Sur GitLab, sous l’utilisateur ou dans un groupe ; un groupe de premier niveau manquant est créé, un groupe imbriqué ne l’est pas.
 3. **Elle pousse les branches et les tags** avec force et prune. La cible finit par correspondre à la source, y compris l’historique réécrit et les branches supprimées.
 4. **Elle règle la branche par défaut** de la cible sur celle de la source.

@@ -41,7 +41,7 @@ GitHub has no pull mirror API and GitLab only offers one on paid tiers, so for t
 
 For every repository whose destination is GitHub or GitLab:
 
-1. **A bare clone is kept on disk** under `mirrors/<source host>/<owner>/<name>.git` inside the data directory, next to the SQLite database, so a backup of the data directory carries the clones. The first run clones; later runs fetch with prune, so a branch or tag deleted on the source disappears from the clone.
+1. **A bare clone is kept on disk** under `mirrors/<user id>/<source host>/<owner>/<name>.git` inside the data directory, next to the SQLite database, so a backup of the data directory carries the clones. The first run clones; later runs fetch with prune, so a branch or tag deleted on the source disappears from the clone.
 2. **The target repository is created when it is missing.** On GitHub it goes under the account, or under an organization the mirror strategy picks. On GitLab it goes under the user, or in a group; a missing top level group is created, a nested one is not.
 3. **Branches and tags are pushed** with force and prune, so the target ends up identical to the source, including rewritten history and deleted branches. Pull request refs, merge request refs and other host-owned namespaces are not pushed, because hosts refuse writes to them.
 4. **The default branch** on the target is set to match the source, best effort.

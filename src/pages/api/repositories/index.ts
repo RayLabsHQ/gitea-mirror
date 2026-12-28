@@ -25,6 +25,7 @@ export const DELETE: APIRoute = async (context) => {
     const owned = await db
       .select({
         id: repositories.id,
+        userId: repositories.userId,
         owner: repositories.owner,
         name: repositories.name,
         sourceProvider: repositories.sourceProvider,
