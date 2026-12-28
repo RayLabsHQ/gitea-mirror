@@ -450,7 +450,7 @@ export function SettingsFold({ summary, title, warning, open, onOpenChange, clas
         <span className="min-w-0 flex-1 space-y-0.5">
           {title && <span className="block text-sm font-medium">{title}</span>}
           <span className="block break-words text-[13px] text-muted-foreground">
-            {summary.filter(Boolean).join(locale === "zh-CN" ? "，" : ", ")}
+            {summary.filter(Boolean).join(locale === "zh-CN" ? "，" : locale === "ar" ? "، " : ", ")}
           </span>
           {warning && (
             <span className="flex items-center gap-1.5 text-[13px] text-amber-700 dark:text-amber-500">

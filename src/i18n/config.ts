@@ -4,7 +4,7 @@
  * Only the interface is translated. Server logs, API error messages and the
  * activity log stay in English: they are pasted into issues and searched for.
  */
-export const LOCALES = ["en", "zh-CN", "de", "fr", "es", "ru", "pt-BR"] as const;
+export const LOCALES = ["en", "zh-CN", "de", "fr", "es", "ru", "pt-BR", "ar"] as const;
 
 export type Locale = (typeof LOCALES)[number];
 
@@ -22,6 +22,7 @@ export const LOCALE_NAMES: Record<Locale, string> = {
   es: "Español",
   ru: "Русский",
   "pt-BR": "Português (Brasil)",
+  ar: "العربية",
 };
 
 export function isLocale(value: unknown): value is Locale {

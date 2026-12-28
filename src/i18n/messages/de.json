@@ -1679,7 +1679,6 @@
     "publicOnlyHint": "Spiegelt nur öffentliche Repositories; ihre Quelle hat kein Konto",
     "customOptions": "Eigene Optionen",
     "customOptionsHint": "Diese Organisation überschreibt die globalen Mirror-Optionen",
-    "repositoriesNoun": "{count, plural, one {Repository} other {Repositories}}",
     "moveMirrorsFailed": "Die Mirrors konnten nicht verschoben werden",
     "breakdown": {
       "public": "{count} öffentlich",

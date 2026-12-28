@@ -105,8 +105,9 @@ describe("message catalogs", () => {
 
       test("plural forms are ones the language has", () => {
         const categories = new Set(new Intl.PluralRules(locale).resolvedOptions().pluralCategories);
-        // Russian needs all three counted forms or numbers read wrong (1 файл, 2 файла, 5 файлов).
-        const required = locale === "ru" ? ["one", "few", "many", "other"] : ["other"];
+        // Russian needs all three counted forms or numbers read wrong (1 файл, 2 файла, 5 файлов); Arabic also needs two.
+        const required =
+          locale === "ru" ? ["one", "few", "many", "other"] : locale === "ar" ? ["one", "two", "few", "many", "other"] : ["other"];
         const problems: string[] = [];
         for (const [key, message] of catalog) {
           let shape: Shape;

@@ -79,6 +79,7 @@ const RUN_TIMES_SIDE_BY_SIDE: Record<Locale, string> = {
   fr: "@min-[38rem]:flex-row @min-[38rem]:items-center @min-[38rem]:justify-between @min-[38rem]:gap-4",
   ru: "@min-[39.5rem]:flex-row @min-[39.5rem]:items-center @min-[39.5rem]:justify-between @min-[39.5rem]:gap-4",
   "pt-BR": "@min-[39.5rem]:flex-row @min-[39.5rem]:items-center @min-[39.5rem]:justify-between @min-[39.5rem]:gap-4",
+  ar: "@min-[39.5rem]:flex-row @min-[39.5rem]:items-center @min-[39.5rem]:justify-between @min-[39.5rem]:gap-4",
 };
 
 function RunTimesFooter({ children }: { children: ReactNode }) {

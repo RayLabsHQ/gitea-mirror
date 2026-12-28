@@ -45,8 +45,11 @@ export function browserLocale(): string | undefined {
 export function formatLocale(): string | undefined {
   if (!interfaceLocale) return undefined;
   const browser = browserLocale();
-  if (browser && browser.toLowerCase().split("-")[0] === interfaceLocale.toLowerCase().split("-")[0]) {
-    return browser;
-  }
-  return interfaceLocale;
+  const tag =
+    browser && browser.toLowerCase().split("-")[0] === interfaceLocale.toLowerCase().split("-")[0]
+      ? browser
+      : interfaceLocale;
+  // Arabic keeps Western digits and the Gregorian calendar (ar-SA can default to Arabic-Indic digits and Hijri dates).
+  if (tag.toLowerCase().split("-")[0] !== "ar") return tag;
+  return new Intl.Locale(tag, { calendar: "gregory", numberingSystem: "latn" }).toString();
 }

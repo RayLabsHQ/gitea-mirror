@@ -1679,7 +1679,6 @@
     "publicOnlyHint": "Espelha somente repositórios públicos; a origem não tem conta",
     "customOptions": "Opções personalizadas",
     "customOptionsHint": "Esta organização substitui as opções globais de espelhamento",
-    "repositoriesNoun": "{count, plural, one {repositório} other {repositórios}}",
     "moveMirrorsFailed": "Falha ao mover os espelhos",
     "breakdown": {
       "public": "{count, plural, one {# público} other {# públicos}}",
