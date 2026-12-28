@@ -6,6 +6,7 @@
  * reader's locale alone, so the browser never downloads the other languages.
  */
 import { DEFAULT_LOCALE, type Locale } from "./config";
+import ar from "./messages/ar.json";
 import de from "./messages/de.json";
 import en from "./messages/en.json";
 import es from "./messages/es.json";
@@ -25,6 +26,7 @@ export const CATALOGS: Record<Locale, unknown> = {
   es,
   ru,
   "pt-BR": ptBR,
+  ar,
 };
 
 type Tree = { [key: string]: string | Tree };

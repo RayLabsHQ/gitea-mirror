@@ -45,8 +45,10 @@ export function browserLocale(): string | undefined {
 export function formatLocale(): string | undefined {
   if (!interfaceLocale) return undefined;
   const browser = browserLocale();
-  if (browser && browser.toLowerCase().split("-")[0] === interfaceLocale.toLowerCase().split("-")[0]) {
-    return browser;
-  }
-  return interfaceLocale;
+  const tag =
+    browser && browser.toLowerCase().split("-")[0] === interfaceLocale.toLowerCase().split("-")[0]
+      ? browser
+      : interfaceLocale;
+  // Arabic numbers stay in Western digits (ar-SA would use Arabic-Indic ones).
+  return tag.toLowerCase().split("-")[0] === "ar" ? `${tag.split("-u-")[0]}-u-nu-latn` : tag;
 }

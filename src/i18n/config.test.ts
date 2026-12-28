@@ -6,6 +6,7 @@ describe("matchLocale", () => {
     expect(matchLocale("de")).toBe("de");
     expect(matchLocale("zh-cn")).toBe("zh-CN");
     expect(matchLocale("PT-br")).toBe("pt-BR");
+    expect(matchLocale("ar")).toBe("ar");
   });
 
   test("falls back to the same language", () => {
@@ -14,6 +15,7 @@ describe("matchLocale", () => {
     expect(matchLocale("zh-Hans-CN")).toBe("zh-CN");
     expect(matchLocale("pt-PT")).toBe("pt-BR");
     expect(matchLocale("en-GB")).toBe("en");
+    expect(matchLocale("ar-SA")).toBe("ar");
   });
 
   test("returns null for languages without a translation", () => {
