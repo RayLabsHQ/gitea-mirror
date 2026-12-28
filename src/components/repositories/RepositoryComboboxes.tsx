@@ -80,7 +80,7 @@ function FilterCombobox({
               >
                 <Check
                   className={cn(
-                    "mr-2 h-4 w-4",
+                    "me-2 h-4 w-4",
                     value === "" ? "opacity-100" : "opacity-0"
                   )}
                 />
@@ -97,7 +97,7 @@ function FilterCombobox({
                 >
                   <Check
                     className={cn(
-                      "mr-2 h-4 w-4",
+                      "me-2 h-4 w-4",
                       value === option ? "opacity-100" : "opacity-0"
                     )}
                   />

@@ -52,7 +52,7 @@ export function MultiSelect({
                 <Badge
                   variant="secondary"
                   key={item}
-                  className="mr-1 mb-1"
+                  className="me-1 mb-1"
                   onClick={(e) => {
                     e.stopPropagation()
                     handleUnselect(item)
@@ -60,7 +60,7 @@ export function MultiSelect({
                 >
                   {options.find((option) => option.value === item)?.label || item}
                   <button
-                    className="ml-1 ring-offset-background rounded-full outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+                    className="ms-1 ring-offset-background rounded-full outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
                     onKeyDown={(e) => {
                       if (e.key === "Enter") {
                         handleUnselect(item)
@@ -105,7 +105,7 @@ export function MultiSelect({
                   }}
                 >
                   <div
-                    className={`mr-2 flex h-4 w-4 items-center justify-center rounded-sm border border-primary ${
+                    className={`me-2 flex h-4 w-4 items-center justify-center rounded-sm border border-primary ${
                       selected.includes(option.value)
                         ? "bg-primary text-primary-foreground"
                         : "opacity-50 [&_svg]:invisible"

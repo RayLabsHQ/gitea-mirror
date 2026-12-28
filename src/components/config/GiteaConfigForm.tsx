@@ -259,7 +259,7 @@ export function GiteaConfigForm({ config, setConfig, onAutoSave, githubUsername,
               onClick={testConnection}
               disabled={isLoading || !hasAnyToken || (!isPushTarget && !config.url)}
             >
-              <PlugZap className="mr-1.5 h-3.5 w-3.5" />
+              <PlugZap className="me-1.5 h-3.5 w-3.5" />
               {isLoading ? tCommon("testing") : tCommon("test")}
             </Button>
           </div>

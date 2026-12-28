@@ -170,10 +170,10 @@
    going, since the server answers once at the end. */
 @keyframes cleanup-progress {
   from {
-    left: -35%;
+    inset-inline-start: -35%;
   }
   to {
-    left: 100%;
+    inset-inline-start: 100%;
   }
 }
 
@@ -208,7 +208,7 @@
 @media (prefers-reduced-motion: reduce) {
   .cleanup-progress-bar {
     animation: none;
-    left: 0;
+    inset-inline-start: 0;
     width: 100%;
     opacity: 0.6;
   }
@@ -223,4 +223,15 @@
     text-overflow: ellipsis;
     mask-image: none;
   }
+}
+
+/* ===== Right to left ===== */
+/* Code and what people type (URLs, tokens, names) keep their own direction. */
+[dir="rtl"] :is(code, pre, kbd) {
+  direction: ltr;
+  unicode-bidi: isolate;
+}
+
+[dir="rtl"] :is(input, textarea):not(:placeholder-shown) {
+  unicode-bidi: plaintext;
 }

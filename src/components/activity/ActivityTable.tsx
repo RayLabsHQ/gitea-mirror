@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ChevronRight, Loader2 } from "lucide-react";
 import { useTranslations } from "use-intl";
+import { listComma } from "@/i18n/format-locale";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -37,7 +38,7 @@ const LOAD_MORE_THRESHOLD = 20;
 /** The columns' shares of the width, in the header and in every row. */
 const COLUMN = {
   open: "flex w-12 shrink-0 justify-center",
-  activity: "flex min-w-0 flex-[2.7] items-center pr-3",
+  activity: "flex min-w-0 flex-[2.7] items-center pe-3",
   repository: "flex min-w-0 flex-[1.5] items-center px-3",
   status: "flex min-w-0 flex-[0.9] items-center px-3",
   duration: "flex min-w-0 flex-[0.7] items-center px-3",
@@ -158,7 +159,7 @@ function DesktopTable(props: ActivityTableProps) {
                 key={item.key}
                 data-index={item.index}
                 ref={virtualizer.measureElement}
-                className="absolute left-0 top-0 w-full"
+                className="absolute start-0 top-0 w-full"
                 style={{ transform: `translateY(${item.start}px)` }}
               >
                 <div
@@ -175,7 +176,7 @@ function DesktopTable(props: ActivityTableProps) {
                       aria-label={t("openRow", { title })}
                       className="cursor-pointer rounded-sm p-1 text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     >
-                      <ChevronRight className={cn("h-4 w-4 transition-transform", isOpen && "rotate-90")} />
+                      <ChevronRight className={cn("h-4 w-4 transition-transform", isOpen ? "rotate-90" : "rtl:rotate-180")} />
                     </button>
                   </div>
                   <div className={COLUMN.activity}>
@@ -205,7 +206,7 @@ function DesktopTable(props: ActivityTableProps) {
                   </div>
                 </div>
                 {isOpen && (
-                  <div className={cn("bg-muted/30 pb-3 pl-12 pr-3", !isLast && "border-b")}>
+                  <div className={cn("bg-muted/30 pb-3 ps-12 pe-3", !isLast && "border-b")}>
                     <ActivityDetails row={row} actions={actions} />
                   </div>
                 )}
@@ -251,7 +252,7 @@ function PhoneList(props: ActivityTableProps) {
                   setSheetOpen(true);
                 }}
                 className={cn(
-                  "absolute left-0 top-0 flex w-full flex-col gap-1 p-3 text-left active:bg-muted/50",
+                  "absolute start-0 top-0 flex w-full flex-col gap-1 p-3 text-start active:bg-muted/50",
                   item.index < rows.length - 1 && "border-b",
                 )}
                 style={{ transform: `translateY(${item.start - virtualizer.options.scrollMargin}px)` }}
@@ -277,13 +278,13 @@ function PhoneList(props: ActivityTableProps) {
         <DrawerContent className="max-h-[85vh]">
           {openRow && (
             <>
-              <DrawerHeader className="text-left">
+              <DrawerHeader className="text-start">
                 <div className="flex items-center gap-2">
                   <DrawerTitle className="min-w-0 truncate text-lg font-semibold">{activityTitle(openRow, t)}</DrawerTitle>
                   <StatusBadge row={openRow} />
                 </div>
-                <DrawerDescription className="text-left">
-                  {[activitySubject(openRow, t), formatDate(openRow.timestamp)].filter(Boolean).join(", ")}
+                <DrawerDescription className="text-start">
+                  {[activitySubject(openRow, t), formatDate(openRow.timestamp)].filter(Boolean).join(listComma())}
                   {openRow.startedAt && (openRow.completedAt || openRow.inProgress) && (
                     <>
                       , <Duration row={openRow} />

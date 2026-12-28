@@ -1,3 +1,4 @@
+import { useDirection } from "@radix-ui/react-direction";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { CircleAlert, CircleCheck, Info, LoaderCircle, Play, Trash2, TriangleAlert } from "lucide-react";
 import { useTranslations } from "use-intl";
@@ -274,6 +275,8 @@ export function useRepositoryCleanupRun() {
 function MarqueeText({ text, className }: { text: string; className?: string }) {
   const outer = useRef<HTMLSpanElement>(null);
   const [overflow, setOverflow] = useState(0);
+  // The hidden end is on the left of a right to left line.
+  const sign = useDirection() === "rtl" ? "" : "-";
 
   useEffect(() => {
     const element = outer.current;
@@ -291,7 +294,7 @@ function MarqueeText({ text, className }: { text: string; className?: string }) 
 
   const style = overflow
     ? ({
-        "--marquee-shift": `-${overflow + 12}px`,
+        "--marquee-shift": `${sign}${overflow + 12}px`,
         "--marquee-duration": `${Math.max(4, overflow / 30 + 3)}s`,
       } as CSSProperties)
     : undefined;

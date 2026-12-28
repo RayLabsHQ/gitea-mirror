@@ -66,7 +66,8 @@ export function MarqueeText({ children, className, speed = 60 }: MarqueeTextProp
       // Measured on every hover so virtualized rows and resizes stay accurate
       const overflow = Math.max(0, container.scrollWidth - container.clientWidth);
       if (overflow === 0) return;
-      setShift(overflow);
+      // Names run left to right also on a right to left page.
+      setShift(getComputedStyle(container).direction === "rtl" ? overflow : -overflow);
       setResting(false);
       // Start the transform a frame after the inline-block swap commits so
       // the transition animates instead of jumping to the end position
@@ -93,9 +94,10 @@ export function MarqueeText({ children, className, speed = 60 }: MarqueeTextProp
   return (
     <div
       ref={containerRef}
+      dir="auto"
       onMouseEnter={groupHovering === null ? () => setSelfHovering(true) : undefined}
       onMouseLeave={groupHovering === null ? () => setSelfHovering(false) : undefined}
-      className={cn("min-w-0 overflow-hidden whitespace-nowrap", className)}
+      className={cn("min-w-0 overflow-hidden whitespace-nowrap rtl:text-right", className)}
       style={{ textOverflow: resting ? "ellipsis" : "clip" }}
     >
       <span
@@ -109,9 +111,9 @@ export function MarqueeText({ children, className, speed = 60 }: MarqueeTextProp
             : {
                 display: "inline-block",
                 willChange: "transform",
-                transform: scrolling ? `translateX(-${shift}px)` : "translateX(0)",
+                transform: scrolling ? `translateX(${shift}px)` : "translateX(0)",
                 transition: scrolling
-                  ? `transform ${shift / speed}s linear 0.3s`
+                  ? `transform ${Math.abs(shift) / speed}s linear 0.3s`
                   : "transform 0.3s ease-out",
               }
         }

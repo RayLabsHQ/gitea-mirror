@@ -88,8 +88,8 @@ export function Sidebar({ className, onNavigate, isOpen, isCollapsed = false, on
       {/* Sidebar */}
       <aside 
         className={cn(
-          "fixed md:static inset-y-0 left-0 z-50 bg-background border-r flex flex-col h-full md:h-[calc(100vh-4.5rem)] transition-all duration-200 ease-in-out md:translate-x-0",
-          isOpen ? "translate-x-0" : "-translate-x-full",
+          "fixed md:static inset-y-0 start-0 z-50 bg-background border-e flex flex-col h-full md:h-[calc(100vh-4.5rem)] transition-all duration-200 ease-in-out md:translate-x-0 rtl:md:translate-x-0",
+          isOpen ? "translate-x-0" : "-translate-x-full rtl:translate-x-full",
           isCollapsed ? "md:w-20 xl:w-64" : "w-64",
           className
         )}
@@ -98,8 +98,8 @@ export function Sidebar({ className, onNavigate, isOpen, isCollapsed = false, on
           <nav className={cn(
             "flex flex-col pt-4 flex-shrink-0",
             isCollapsed 
-              ? "md:gap-y-2 md:items-center md:px-2 xl:gap-y-1 xl:items-stretch xl:pl-2 xl:pr-3 gap-y-1 pl-2 pr-3" 
-              : "gap-y-1 pl-2 pr-3"
+              ? "md:gap-y-2 md:items-center md:px-2 xl:gap-y-1 xl:items-stretch xl:ps-2 xl:pe-3 gap-y-1 ps-2 pe-3" 
+              : "gap-y-1 ps-2 pe-3"
           )}>
             {links.map((link, index) => {
               const isActive = currentPath === link.href;
@@ -122,8 +122,8 @@ export function Sidebar({ className, onNavigate, isOpen, isCollapsed = false, on
                   <Icon className={cn(
                     "flex-shrink-0",
                     isCollapsed 
-                      ? "md:h-5 md:w-5 md:mr-0 xl:h-4 xl:w-4 xl:mr-3 h-5 w-5 mr-3" 
-                      : "h-5 w-5 md:h-4 md:w-4 mr-3"
+                      ? "md:h-5 md:w-5 md:me-0 xl:h-4 xl:w-4 xl:me-3 h-5 w-5 me-3" 
+                      : "h-5 w-5 md:h-4 md:w-4 me-3"
                   )} />
                   <span className={cn(
                     "transition-all duration-200",

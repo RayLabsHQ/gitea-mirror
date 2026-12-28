@@ -20,10 +20,10 @@ if (userCount === 0) {
 
 const generator = Astro.generator;
 
-const { locale, messages, t } = pageI18n(Astro, ['common', 'language', 'nav', 'login', 'twoFactor']);
+const { locale, dir, messages, t } = pageI18n(Astro, ['common', 'language', 'nav', 'login', 'twoFactor']);
 ---
 
-<html lang={locale}>
+<html lang={locale} dir={dir}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width" />

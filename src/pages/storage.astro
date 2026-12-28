@@ -7,11 +7,11 @@ import { pageI18n } from '@/i18n/page';
 import { ownerLogLevel } from '@/lib/instance-owner';
 
 
-const { locale, messages, t } = pageI18n(Astro);
+const { locale, dir, messages, t } = pageI18n(Astro);
 const logLevel = await ownerLogLevel(Astro.locals.user?.id);
 ---
 
-<html lang={locale}>
+<html lang={locale} dir={dir}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width" />

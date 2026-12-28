@@ -145,12 +145,12 @@ export function NotificationSettings({
               >
                 {isTesting ? (
                   <>
-                    <Activity className="mr-2 h-3.5 w-3.5 animate-spin" />
+                    <Activity className="me-2 h-3.5 w-3.5 animate-spin" />
                     {t("sending")}
                   </>
                 ) : (
                   <>
-                    <Send className="mr-2 h-3.5 w-3.5" />
+                    <Send className="me-2 h-3.5 w-3.5" />
                     {t("sendTest")}
                   </>
                 )}
@@ -571,7 +571,7 @@ export function NotificationSettings({
             {/* Sub-options of the switch above: they only apply while it is on. */}
             <div
               className={cn(
-                "space-y-4 border-l-2 border-border pl-5",
+                "space-y-4 border-s-2 border-border ps-5",
                 notificationConfig.notifyOnNewRepo ? "" : "opacity-60"
               )}
             >

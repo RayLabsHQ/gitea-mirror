@@ -58,7 +58,7 @@ export function RowActions({
           className={compact ? "h-9 w-9" : "min-w-0 flex-1 justify-start rounded-r-none"}
         >
           <Icon className={cn("h-4 w-4", busy && "animate-spin")} />
-          <span className={compact ? "sr-only" : "ml-1 truncate"}>{action.label}</span>
+          <span className={compact ? "sr-only" : "ms-1 truncate"}>{action.label}</span>
         </Button>
         <DropdownMenuTrigger asChild>
           <Button
@@ -66,7 +66,7 @@ export function RowActions({
             size={compact ? "icon" : "default"}
             disabled={menuDisabled}
             aria-label={t("moreActions")}
-            className={compact ? "h-9 w-8" : cn("rounded-l-none border-l px-2", emphasized && "border-primary-foreground/20")}
+            className={compact ? "h-9 w-8" : cn("rounded-s-none border-s px-2", emphasized && "border-primary-foreground/20")}
           >
             {compact ? <MoreVertical className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
           </Button>

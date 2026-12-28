@@ -17,6 +17,10 @@ describe("formatBytes", () => {
     expect(formatBytes(999.6 * 1000 ** 2, "en-US")).toBe("1000 MB");
   });
 
+  test("keeps the number before its unit in Arabic", () => {
+    expect(formatBytes(28.9 * 1000 ** 3, "ar-u-nu-latn")).toBe("\u206828.9 GB\u2069");
+  });
+
   test("shows nothing as zero", () => {
     expect(formatBytes(0)).toBe("0 B");
     expect(formatBytes(-5)).toBe("0 B");

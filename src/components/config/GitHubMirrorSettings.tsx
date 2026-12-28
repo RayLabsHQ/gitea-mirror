@@ -427,7 +427,7 @@ export function GitHubMirrorSettings({
               t("countSelected", { selected: starredContentCount + 1, total: totalStarredOptions + 1 })
             )}
           </span>
-          <ChevronDown className="ml-2 h-3 w-3 opacity-50" />
+          <ChevronDown className="ms-2 h-3 w-3 opacity-50" />
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-72">
@@ -477,46 +477,46 @@ export function GitHubMirrorSettings({
                   </p>
 
                   <div className="space-y-1.5">
-                    <div className="flex items-center gap-2 text-xs pl-2">
+                    <div className="flex items-center gap-2 text-xs ps-2">
                       <GitBranch className="h-3 w-3 text-muted-foreground" />
                       <span>{t("starred.sourceCode")}</span>
-                      <Badge variant="secondary" className="ml-auto text-[10px] px-2 h-4">{t("starred.always")}</Badge>
+                      <Badge variant="secondary" className="ms-auto text-[10px] px-2 h-4">{t("starred.always")}</Badge>
                     </div>
 
                     <div className={cn(
-                      "flex items-center gap-2 text-xs pl-2",
+                      "flex items-center gap-2 text-xs ps-2",
                       starredRepoContent.releases ? "" : "opacity-50"
                     )}>
                       <Tag className="h-3 w-3 text-muted-foreground" />
                       <span>{t("starred.releasesAndTags")}</span>
-                      {starredRepoContent.releases && <Badge variant="outline" className="ml-auto text-[10px] px-2 h-4">{t("starred.included")}</Badge>}
+                      {starredRepoContent.releases && <Badge variant="outline" className="ms-auto text-[10px] px-2 h-4">{t("starred.included")}</Badge>}
                     </div>
 
                     <div className={cn(
-                      "flex items-center gap-2 text-xs pl-2",
+                      "flex items-center gap-2 text-xs ps-2",
                       starredRepoContent.issues ? "" : "opacity-50"
                     )}>
                       <MessageSquare className="h-3 w-3 text-muted-foreground" />
                       <span>{t("metadata.issues")}</span>
-                      {starredRepoContent.issues && <Badge variant="outline" className="ml-auto text-[10px] px-2 h-4">{t("starred.included")}</Badge>}
+                      {starredRepoContent.issues && <Badge variant="outline" className="ms-auto text-[10px] px-2 h-4">{t("starred.included")}</Badge>}
                     </div>
 
                     <div className={cn(
-                      "flex items-center gap-2 text-xs pl-2",
+                      "flex items-center gap-2 text-xs ps-2",
                       starredRepoContent.pullRequests ? "" : "opacity-50"
                     )}>
                       <GitPullRequest className="h-3 w-3 text-muted-foreground" />
                       <span>{t("metadata.pullRequests")}</span>
-                      {starredRepoContent.pullRequests && <Badge variant="outline" className="ml-auto text-[10px] px-2 h-4">{t("starred.included")}</Badge>}
+                      {starredRepoContent.pullRequests && <Badge variant="outline" className="ms-auto text-[10px] px-2 h-4">{t("starred.included")}</Badge>}
                     </div>
 
                     <div className={cn(
-                      "flex items-center gap-2 text-xs pl-2",
+                      "flex items-center gap-2 text-xs ps-2",
                       starredRepoContent.wiki ? "" : "opacity-50"
                     )}>
                       <BookOpen className="h-3 w-3 text-muted-foreground" />
                       <span>{t("metadata.wiki")}</span>
-                      {starredRepoContent.wiki && <Badge variant="outline" className="ml-auto text-[10px] px-2 h-4">{t("starred.included")}</Badge>}
+                      {starredRepoContent.wiki && <Badge variant="outline" className="ms-auto text-[10px] px-2 h-4">{t("starred.included")}</Badge>}
                     </div>
                   </div>
 
@@ -550,7 +550,7 @@ export function GitHubMirrorSettings({
               return t("countSelected", { selected: selectedCount, total: totalCount });
             })()}
           </span>
-          <ChevronDown className="ml-2 h-3 w-3 opacity-50" />
+          <ChevronDown className="ms-2 h-3 w-3 opacity-50" />
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="max-h-(--radix-popover-content-available-height) w-72 overflow-y-auto">
@@ -607,7 +607,7 @@ export function GitHubMirrorSettings({
             </div>
 
             {isIssueCapableSource && mirrorOptions.metadataComponents.issues && (
-              <div className="ml-8 space-y-2 border-l pl-3">
+              <div className="ms-8 space-y-2 border-s ps-3">
                 <div className="flex items-center justify-between gap-2">
                   <Label htmlFor="issue-state-popup" className="text-xs font-normal">
                     {t("metadata.issueState")}
@@ -685,7 +685,7 @@ export function GitHubMirrorSettings({
                       <div className="space-y-2">
                         <p className="font-semibold">{t("metadata.pullRequestsInfoTitle")}</p>
                         <p className="text-xs">{t("metadata.pullRequestsInfoBody")}</p>
-                        <ul className="text-xs space-y-1 ml-3">
+                        <ul className="text-xs space-y-1 ms-3">
                           <li>• {t("metadata.pullRequestsInfoTitlePrefix")}</li>
                           <li>• {t("metadata.pullRequestsInfoDescription")}</li>
                           <li>• {t("metadata.pullRequestsInfoCommits")}</li>
@@ -702,7 +702,7 @@ export function GitHubMirrorSettings({
             </div>
 
             {isIssueCapableSource && mirrorOptions.metadataComponents.pullRequests && (
-              <div className="ml-8 space-y-2 border-l pl-3">
+              <div className="ms-8 space-y-2 border-s ps-3">
                 <div className="flex items-center space-x-2">
                   <Checkbox
                     id="pull-request-comments-popup"
@@ -955,12 +955,12 @@ export function GitHubMirrorSettings({
                         aria-expanded={starListsOpen}
                         className="w-full justify-between h-9 text-xs font-normal"
                       >
-                        <span className="truncate text-left">
+                        <span className="truncate text-start">
                           {selectedStarLists.length === 0
                             ? t("selection.allStarred")
                             : t("selection.listsSelected", { count: selectedStarLists.length })}
                         </span>
-                        <ChevronDown className="ml-2 h-3 w-3 opacity-50 shrink-0" />
+                        <ChevronDown className="ms-2 h-3 w-3 opacity-50 shrink-0" />
                       </Button>
                     </PopoverTrigger>
                     <PopoverContent className="w-[360px] p-0" align="start">
@@ -998,7 +998,7 @@ export function GitHubMirrorSettings({
                                 >
                                   <Check
                                     className={cn(
-                                      "mr-2 h-4 w-4",
+                                      "me-2 h-4 w-4",
                                       isSelected ? "opacity-100" : "opacity-0",
                                     )}
                                   />
@@ -1021,7 +1021,7 @@ export function GitHubMirrorSettings({
                               setStarListSearch("");
                             }}
                           >
-                            <Plus className="mr-2 h-3.5 w-3.5" />
+                            <Plus className="me-2 h-3.5 w-3.5" />
                             {t("selection.addList", { name: normalizedStarListSearch })}
                           </Button>
                         </div>
@@ -1258,11 +1258,11 @@ export function GitHubMirrorSettings({
                         pre-releases (#311, #560, #588). Empty boxes mean no limit. */}
                     <div>
                       <div className="grid grid-cols-[minmax(0,1fr)_3.75rem_3.75rem] items-end gap-2 @min-[21rem]/fold:grid-cols-[max-content_5rem_5rem] @min-[21rem]/fold:gap-x-3">
-                        <span className="text-[11px] font-medium text-muted-foreground @min-[21rem]/fold:pr-4">{t("content.perRepository")}</span>
+                        <span className="text-[11px] font-medium text-muted-foreground @min-[21rem]/fold:pe-4">{t("content.perRepository")}</span>
                         <span className="break-words text-[11px] font-medium text-muted-foreground">{t("content.keepLatest")}</span>
                         <span className="break-words text-[11px] font-medium text-muted-foreground">{t("content.withAssets")}</span>
 
-                        <span className="self-center text-[13px] @min-[21rem]/fold:whitespace-nowrap @min-[21rem]/fold:pr-4">{t("content.allReleases")}</span>
+                        <span className="self-center text-[13px] @min-[21rem]/fold:whitespace-nowrap @min-[21rem]/fold:pe-4">{t("content.allReleases")}</span>
                         <input
                           id="release-limit"
                           type="number"
@@ -1293,7 +1293,7 @@ export function GitHubMirrorSettings({
                         />
 
                         <label
-                          className="flex min-w-0 items-center gap-2 self-center text-[13px] @min-[21rem]/fold:whitespace-nowrap @min-[21rem]/fold:pr-4"
+                          className="flex min-w-0 items-center gap-2 self-center text-[13px] @min-[21rem]/fold:whitespace-nowrap @min-[21rem]/fold:pe-4"
                           title={
                             !isReleaseCapableSource
                               ? t("content.releaseFilterNeedsSource")
@@ -1366,7 +1366,7 @@ export function GitHubMirrorSettings({
                         type="button"
                         variant="link"
                         size="sm"
-                        className="h-auto whitespace-normal p-0 text-left text-[13px] font-normal"
+                        className="h-auto whitespace-normal p-0 text-start text-[13px] font-normal"
                         onClick={() => setTagRulesOpen(true)}
                       >
                         {t("content.customTagRules")}

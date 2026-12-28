@@ -1,4 +1,4 @@
-import { formatLocale } from "@/i18n/format-locale";
+import { formatLocale, isolate } from "@/i18n/format-locale";
 
 const UNITS = ["B", "KB", "MB", "GB", "TB", "PB"] as const;
 
@@ -8,6 +8,10 @@ const UNITS = ["B", "KB", "MB", "GB", "TB", "PB"] as const;
  * number follows the interface language ("1,5 MB" in German).
  */
 export function formatBytes(bytes: number, locale: string | undefined = formatLocale()): string {
+  return isolate(format(bytes, locale), locale);
+}
+
+function format(bytes: number, locale: string | undefined): string {
   if (!Number.isFinite(bytes) || bytes <= 0) return "0 B";
 
   let value = bytes;

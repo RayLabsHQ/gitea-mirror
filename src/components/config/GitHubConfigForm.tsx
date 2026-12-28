@@ -285,7 +285,7 @@ export function GitHubConfigForm({
               onClick={testConnection}
               disabled={isLoading || !config.token}
             >
-              <PlugZap className="mr-1.5 h-3.5 w-3.5" />
+              <PlugZap className="me-1.5 h-3.5 w-3.5" />
               {isLoading ? tCommon("testing") : tCommon("test")}
             </Button>
           </div>
@@ -425,7 +425,7 @@ export function GitHubConfigForm({
                 <ExternalLink className="h-4 w-4" />
               </a>
             </div>
-            <ol className="list-decimal space-y-1.5 pl-4 text-xs leading-relaxed text-muted-foreground">
+            <ol className="list-decimal space-y-1.5 ps-4 text-xs leading-relaxed text-muted-foreground">
               {copy.tokenSteps.map((step) => (
                 <li key={step}>{step}</li>
               ))}

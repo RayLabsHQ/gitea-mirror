@@ -40,7 +40,7 @@ export function AdvancedOptionsForm({
           {t("title")}
           {isAutoSaving && (
             <div className="flex items-center text-sm text-muted-foreground">
-              <RefreshCw className="h-3 w-3 animate-spin mr-1" />
+              <RefreshCw className="h-3 w-3 animate-spin me-1" />
               <span className="text-xs">{t("autoSaving")}</span>
             </div>
           )}
@@ -58,12 +58,12 @@ export function AdvancedOptionsForm({
             />
             <label
               htmlFor="skip-forks"
-              className="ml-2 text-sm select-none"
+              className="ms-2 text-sm select-none"
             >
               {t("skipForks")}
             </label>
           </div>
-          <p className="text-xs text-muted-foreground ml-6">
+          <p className="text-xs text-muted-foreground ms-6">
             {t("skipForksHelp")}
           </p>
 
@@ -77,12 +77,12 @@ export function AdvancedOptionsForm({
             />
             <label
               htmlFor="starred-code-only"
-              className="ml-2 text-sm select-none"
+              className="ms-2 text-sm select-none"
             >
               {t("starredCodeOnly")}
             </label>
           </div>
-          <p className="text-xs text-muted-foreground ml-6">
+          <p className="text-xs text-muted-foreground ms-6">
             {t("starredCodeOnlyHelp")}
           </p>
         </div>

@@ -1,6 +1,7 @@
 import * as React from "react";
 import { ChevronDown } from "lucide-react";
 import { useTranslations } from "use-intl";
+import { listComma } from "@/i18n/format-locale";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Checkbox } from "@/components/ui/checkbox";
 import { selectTriggerClassName } from "@/components/ui/select";
@@ -96,7 +97,7 @@ export function StatusFilter({
           type="button"
           aria-label={t("ariaLabel", { summary: statusFilterSummary(value, statuses) })}
           aria-expanded={open}
-          title={showsEverything ? undefined : selected.map(statusLabel).join(", ")}
+          title={showsEverything ? undefined : selected.map(statusLabel).join(listComma())}
           className={cn(selectTriggerClassName, "h-10 w-full lg:w-auto lg:min-w-[170px] lg:max-w-72", className)}
         >
           <span className="flex min-w-0 items-center gap-2">

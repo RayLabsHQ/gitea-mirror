@@ -693,7 +693,7 @@ export function MirrorOverridesDialog({
         <Label htmlFor={id} className={imageOptionsReason ? "flex-1 text-muted-foreground" : "flex-1"}>
           {label}
           {showImageHints && hint !== undefined && text.trim() === "" && (
-            <span className="ml-2 text-xs font-normal text-muted-foreground">
+            <span className="ms-2 text-xs font-normal text-muted-foreground">
               {t("currently", { value: hint })}
             </span>
           )}
@@ -852,7 +852,7 @@ export function MirrorOverridesDialog({
         >
           {rowLabel("mirrorIssueState")}
           {showIssueStateHint && (
-            <span className="ml-2 text-xs font-normal text-muted-foreground">
+            <span className="ms-2 text-xs font-normal text-muted-foreground">
               {t("currently", { value: t(`issueStateHint.${effectiveIssueState}`) })}
             </span>
           )}
@@ -900,7 +900,7 @@ export function MirrorOverridesDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="max-h-[62vh] overflow-y-auto pr-1">
+        <div className="max-h-[62vh] overflow-y-auto pe-1">
           <div className="space-y-3">
             {dialogKeys.map((key) => {
               // Everything release related is grouped under the Releases row,
@@ -921,7 +921,7 @@ export function MirrorOverridesDialog({
                         >
                           {rowLabel("mirrorReleases")}
                           {showReleasesHint && (
-                            <span className="ml-2 text-xs font-normal text-muted-foreground">
+                            <span className="ms-2 text-xs font-normal text-muted-foreground">
                               {t("currently", { value: releasesHintText })}
                             </span>
                           )}
@@ -963,7 +963,7 @@ export function MirrorOverridesDialog({
                         >
                           {rowLabel("releaseLimit")}
                           {showReleaseLimitHint && (
-                            <span className="ml-2 text-xs font-normal text-muted-foreground">
+                            <span className="ms-2 text-xs font-normal text-muted-foreground">
                               {t("currently", { value: String(inheritedReleaseLimit) })}
                             </span>
                           )}
@@ -1001,7 +1001,7 @@ export function MirrorOverridesDialog({
                         >
                           {rowLabel("releaseAssetLimit")}
                           {showReleaseAssetLimitHint && (
-                            <span className="ml-2 text-xs font-normal text-muted-foreground">
+                            <span className="ms-2 text-xs font-normal text-muted-foreground">
                               {t("currently", {
                                 value:
                                   inheritedReleaseAssetLimit === null
@@ -1046,7 +1046,7 @@ export function MirrorOverridesDialog({
                         >
                           {rowLabel("prereleaseLimit")}
                           {showPrereleaseLimitHint && (
-                            <span className="ml-2 text-xs font-normal text-muted-foreground">
+                            <span className="ms-2 text-xs font-normal text-muted-foreground">
                               {t("currently", {
                                 value:
                                   inheritedPrereleaseLimit === null
@@ -1095,7 +1095,7 @@ export function MirrorOverridesDialog({
                         >
                           {rowLabel("prereleaseAssetLimit")}
                           {showPrereleaseAssetLimitHint && (
-                            <span className="ml-2 text-xs font-normal text-muted-foreground">
+                            <span className="ms-2 text-xs font-normal text-muted-foreground">
                               {t("currently", {
                                 value:
                                   inheritedPrereleaseAssetLimit === null
@@ -1133,18 +1133,18 @@ export function MirrorOverridesDialog({
                         id="override-tag-rules"
                         type="button"
                         className={cn(
-                          "flex w-full items-center gap-2 rounded-md border border-dashed px-3 py-2 text-left transition-colors hover:bg-muted",
+                          "flex w-full items-center gap-2 rounded-md border border-dashed px-3 py-2 text-start transition-colors hover:bg-muted",
                           releaseTagsDisabled && "cursor-not-allowed opacity-60"
                         )}
                         disabled={releaseTagsDisabled}
                         onClick={() => setTagRulesOpen(true)}
                       >
-                        <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+                        <ChevronRight className="rtl:rotate-180 h-4 w-4 shrink-0 text-muted-foreground" />
                         <span className="text-sm font-medium">{t("customTagRules")}</span>
                         <span className="text-xs text-muted-foreground">
                           {t("optional")}
                         </span>
-                        <span className="ml-auto text-xs text-muted-foreground">
+                        <span className="ms-auto text-xs text-muted-foreground">
                           {tagPatternCount > 0
                             ? t("tagRulesSet", { count: tagPatternCount })
                             : showTagsHint
@@ -1185,7 +1185,7 @@ export function MirrorOverridesDialog({
                     >
                       {rowLabel(key)}
                       {showHint && (
-                        <span className="ml-2 text-xs font-normal text-muted-foreground">
+                        <span className="ms-2 text-xs font-normal text-muted-foreground">
                           {t("currently", { value: inherited ? t("hintOn") : t("hintOff") })}
                         </span>
                       )}

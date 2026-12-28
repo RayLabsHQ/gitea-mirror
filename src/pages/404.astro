@@ -7,10 +7,10 @@ import { pageI18n } from '@/i18n/page';
 
 const generator = Astro.generator;
 
-const { locale, messages, t } = pageI18n(Astro, ['common', 'notFound']);
+const { locale, dir, messages, t } = pageI18n(Astro, ['common', 'notFound']);
 ---
 
-<html lang={locale}>
+<html lang={locale} dir={dir}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width" />

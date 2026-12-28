@@ -133,7 +133,7 @@ function SummaryView({ summary, applied }: { summary: SettingsImportSummary; app
     summary.todo.length > 0 ? (
       <div className="space-y-1.5 rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2">
         <p className="text-sm font-medium">{applied ? t("leftToDo") : t("afterImport")}</p>
-        <ul className="list-disc space-y-1 pl-4 text-[12px] text-muted-foreground">
+        <ul className="list-disc space-y-1 ps-4 text-[12px] text-muted-foreground">
           {summary.todo.map((item) => (
             <li key={item}>{item}</li>
           ))}
@@ -357,7 +357,7 @@ export function ImportSettingsDialog({ open, onOpenChange, onImported }: ImportS
               <div className="rounded-md border border-rose-500/30 bg-rose-500/5 px-3 py-2 text-sm text-rose-600 dark:text-rose-500">
                 <p>{error.message}</p>
                 {error.details.length > 0 && (
-                  <ul className="mt-1 list-disc pl-4 font-mono text-[12px]">
+                  <ul className="mt-1 list-disc ps-4 font-mono text-[12px]">
                     {error.details.map((detail) => (
                       <li key={detail}>{detail}</li>
                     ))}

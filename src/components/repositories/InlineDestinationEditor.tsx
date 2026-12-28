@@ -316,14 +316,14 @@ export function InlineDestinationEditor({
             {currentDestination || "-"}
           </span>
           {hasOverride && (
-            <Badge variant="outline" className="h-4 px-1 text-[10px] ml-1">
+            <Badge variant="outline" className="h-4 px-1 text-[10px] ms-1">
               {t("customBadge")}
             </Badge>
           )}
           {labelDisagrees && (
             <Badge
               variant="outline"
-              className="h-4 px-1 text-[10px] ml-1 border-amber-500/60 text-amber-600 dark:text-amber-400"
+              className="h-4 px-1 text-[10px] ms-1 border-amber-500/60 text-amber-600 dark:text-amber-400"
               title={t("mismatchTitle", { location: mirrorLocation, destination: repository.destinationOrg ?? "" })}
             >
               {t("atOwner", { owner: mirrorOwner })}
@@ -333,7 +333,7 @@ export function InlineDestinationEditor({
             <Button
               size="sm"
               variant="ghost"
-              className="ml-1 h-4 w-4 shrink-0 p-0 opacity-0 group-hover:opacity-60 hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-60 max-lg:opacity-60 max-lg:-my-1 max-lg:h-7 max-lg:w-7"
+              className="ms-1 h-4 w-4 shrink-0 p-0 opacity-0 group-hover:opacity-60 hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-60 max-lg:opacity-60 max-lg:-my-1 max-lg:h-7 max-lg:w-7"
               onClick={handleStartEdit}
               disabled={isUpdating || isLoading}
               title={t("editTitle")}

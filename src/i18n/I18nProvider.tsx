@@ -1,6 +1,7 @@
+import { DirectionProvider } from "@radix-ui/react-direction";
 import type { ReactNode } from "react";
 import { IntlErrorCode, IntlProvider, type IntlError } from "use-intl";
-import type { Locale } from "./config";
+import { isRtl, type Locale } from "./config";
 import { setFormatLocale } from "./format-locale";
 import type { Messages } from "./messages";
 
@@ -33,7 +34,8 @@ export function I18nProvider({
       onError={onError}
       getMessageFallback={getMessageFallback}
     >
-      {children}
+      {/* Menus, tabs and sliders ask Radix which way the page runs. */}
+      <DirectionProvider dir={isRtl(locale) ? "rtl" : "ltr"}>{children}</DirectionProvider>
     </IntlProvider>
   );
 }

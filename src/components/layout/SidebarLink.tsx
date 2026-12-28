@@ -40,15 +40,15 @@ export function SidebarLink({
               className={cn(
                 "flex-shrink-0",
                 isCollapsed
-                  ? "md:h-5 md:w-5 md:mr-0 xl:h-4 xl:w-4 xl:mr-3 h-5 w-5 mr-3"
-                  : "h-5 w-5 md:h-4 md:w-4 mr-3",
+                  ? "md:h-5 md:w-5 md:me-0 xl:h-4 xl:w-4 xl:me-3 h-5 w-5 me-3"
+                  : "h-5 w-5 md:h-4 md:w-4 me-3",
                 iconClassName,
               )}
             />
             <span className={cn(isCollapsed ? "md:hidden xl:inline" : "inline")}>{label}</span>
             <ExternalLink
               aria-hidden="true"
-              className={cn("ml-auto h-3 w-3 opacity-60", isCollapsed ? "md:hidden xl:block" : "block")}
+              className={cn("ms-auto h-3 w-3 opacity-60", isCollapsed ? "md:hidden xl:block" : "block")}
             />
           </a>
         </TooltipTrigger>

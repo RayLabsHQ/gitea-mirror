@@ -265,7 +265,7 @@ export default function AddOrganizationDialog({
                   <Label htmlFor="add-mode-connected">
                     {t("addDialog.connectedSource")}
                     {!hasSources && (
-                      <span className="ml-1.5 text-xs text-muted-foreground">
+                      <span className="ms-1.5 text-xs text-muted-foreground">
                         {t("addDialog.noneConfigured")}
                       </span>
                     )}
@@ -440,7 +440,7 @@ export default function AddOrganizationDialog({
               <label className="block text-sm font-medium mb-1">
                 {t("addDialog.membershipRole")}
                 {addsUsers && (
-                  <span className="ml-1.5 font-normal text-xs text-muted-foreground">
+                  <span className="ms-1.5 font-normal text-xs text-muted-foreground">
                     {t("addDialog.organizationsOnly")}
                   </span>
                 )}

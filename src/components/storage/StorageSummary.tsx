@@ -68,8 +68,8 @@ export function StorageSummary({
               <div
                 key={kind.id}
                 className={cn(
-                  "min-w-0 border-t px-4 py-2.5 @2xl:flex-1 @2xl:border-l @2xl:border-t-0 @2xl:py-4",
-                  index % 2 === 1 && "border-l",
+                  "min-w-0 border-t px-4 py-2.5 @2xl:flex-1 @2xl:border-s @2xl:border-t-0 @2xl:py-4",
+                  index % 2 === 1 && "border-s",
                   // The last of three has the row to itself on a phone.
                   index % 2 === 0 && index === kinds.length - 1 && "col-span-2"
                 )}
@@ -94,20 +94,20 @@ export function StorageSummary({
             type="button"
             onClick={onOpenSnapshots}
             title={t("snapshotsHint")}
-            className="group flex w-full cursor-pointer items-center gap-x-2.5 border-t px-4 py-3 text-left hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring @4xl:w-48 @4xl:shrink-0 @4xl:flex-col @4xl:items-stretch @4xl:border-l @4xl:border-t-0 @4xl:py-4"
+            className="group flex w-full cursor-pointer items-center gap-x-2.5 border-t px-4 py-3 text-start hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring @4xl:w-48 @4xl:shrink-0 @4xl:flex-col @4xl:items-stretch @4xl:border-s @4xl:border-t-0 @4xl:py-4"
           >
             <span className="flex min-w-0 items-center gap-2 text-sm font-medium">
               <History className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
               <span className="truncate">{t("snapshots")}</span>
-              <ChevronRight className="ml-auto hidden h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 @4xl:block" />
+              <ChevronRight className="rtl:rotate-180 ms-auto hidden h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5 rtl:group-hover:-translate-x-0.5 @4xl:block" />
             </span>
-            <span className="ml-auto whitespace-nowrap text-lg font-bold tabular-nums tracking-tight @4xl:ml-0 @4xl:mt-1 @4xl:text-2xl">
+            <span className="ms-auto whitespace-nowrap text-lg font-bold tabular-nums tracking-tight @4xl:ms-0 @4xl:mt-1 @4xl:text-2xl">
               {formatBytes(snapshots.size)}
             </span>
             <span className="hidden truncate text-[13px] text-muted-foreground @2xl:block @4xl:mt-0.5">
               {t("snapshotsDetail", { count: snapshots.count })}
             </span>
-            <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground @4xl:hidden" />
+            <ChevronRight className="rtl:rotate-180 h-4 w-4 shrink-0 text-muted-foreground @4xl:hidden" />
           </button>
         )}
       </div>

@@ -38,6 +38,16 @@ Text that reads the same in every language (a product name, an environment varia
 - Short labels stay short: buttons, tabs and badges have little room.
 - French puts a no-break space (U+00A0) before `:`, `?`, `!` and `;`.
 
+## Right to left
+
+Arabic turns the whole page around. `isRtl` in `src/i18n/config.ts` says which languages do, and the pages set `dir` from it.
+
+- Use the start and end classes (`ms-2`, `pe-3`, `start-0`, `text-end`) instead of left and right ones, so a component works both ways.
+- Arrows that point along the line get `rtl:rotate-180`.
+- `translate-x-*` stays physical: give it an `rtl:` twin.
+- A line that mixes numbers and English names with translated text can come out in the wrong order. Put such parts through `isolate()` from `src/i18n/format-locale.ts`.
+- Code, URLs and log lines stay left to right.
+
 ## Glossary
 
 Use these terms everywhere so the same thing has the same name on every screen.

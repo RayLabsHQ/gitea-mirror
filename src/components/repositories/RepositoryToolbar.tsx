@@ -126,7 +126,7 @@ export function RepositoryToolbar({ filter, setFilter, statusCounts, ownerOption
       menuItems={
         onReconcile && (
           <DropdownMenuItem onClick={onReconcile}>
-            <GitCompare className="h-4 w-4 mr-2" />
+            <GitCompare className="h-4 w-4 me-2" />
             {tReconcile("title")}
           </DropdownMenuItem>
         )
@@ -179,8 +179,8 @@ export function BulkActionBar({ count, actions, onClear, disabled, compact }: {
   // A mixed selection can otherwise push the menu off a phone screen.
   const menu = compact ? actions : actions.filter((action) => !action.primary);
   return (
-    <div className="flex min-w-0 flex-1 items-center gap-1.5 pr-2">
-      <span className="mr-1.5 truncate text-sm font-medium" role="status">
+    <div className="flex min-w-0 flex-1 items-center gap-1.5 pe-2">
+      <span className="me-1.5 truncate text-sm font-medium" role="status">
         {tCommon("selected", { count })}
       </span>
       {actions
@@ -207,7 +207,7 @@ export function BulkActionBar({ count, actions, onClear, disabled, compact }: {
           ))}
         </DropdownMenuContent>
       </DropdownMenu>
-      <Button variant="ghost" size="icon" className="ml-auto h-8 w-8 shrink-0" onClick={onClear} title={tToolbar("clearSelection")}>
+      <Button variant="ghost" size="icon" className="ms-auto h-8 w-8 shrink-0" onClick={onClear} title={tToolbar("clearSelection")}>
         <X className="h-4 w-4" />
         <span className="sr-only">{tToolbar("clearSelection")}</span>
       </Button>

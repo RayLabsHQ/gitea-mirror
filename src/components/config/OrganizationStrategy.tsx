@@ -345,7 +345,7 @@ export const OrganizationStrategy: React.FC<OrganizationStrategyProps> = ({
                       <Building2 className="h-3.5 w-3.5 text-primary" />
                       <span className="text-xs font-medium">{t("orgOverridesTitle")}</span>
                     </div>
-                    <p className="text-xs text-muted-foreground pl-5">
+                    <p className="text-xs text-muted-foreground ps-5">
                       {t("orgOverridesDescription")}
                     </p>
                   </div>
@@ -355,7 +355,7 @@ export const OrganizationStrategy: React.FC<OrganizationStrategyProps> = ({
                       <GitBranch className="h-3.5 w-3.5 text-primary" />
                       <span className="text-xs font-medium">{t("repoOverridesTitle")}</span>
                     </div>
-                    <p className="text-xs text-muted-foreground pl-5">
+                    <p className="text-xs text-muted-foreground ps-5">
                       {t("repoOverridesDescription")}
                     </p>
                   </div>
@@ -365,7 +365,7 @@ export const OrganizationStrategy: React.FC<OrganizationStrategyProps> = ({
                       <Star className="h-3.5 w-3.5 text-yellow-500" />
                       <span className="text-xs font-medium">{t("starredTitle")}</span>
                     </div>
-                    <p className="text-xs text-muted-foreground pl-5">
+                    <p className="text-xs text-muted-foreground ps-5">
                       {t("starredDescription")}
                     </p>
                   </div>
@@ -397,7 +397,7 @@ export const OrganizationStrategy: React.FC<OrganizationStrategyProps> = ({
               aria-checked={isSelected}
               onClick={() => onStrategyChange(key)}
               className={cn(
-                "relative flex items-start gap-3 rounded-lg border p-3.5 text-left transition-colors",
+                "relative flex items-start gap-3 rounded-lg border p-3.5 text-start transition-colors",
                 isSelected
                   ? selectedTile
                   : "border-border hover:border-muted-foreground/40"
@@ -416,7 +416,7 @@ export const OrganizationStrategy: React.FC<OrganizationStrategyProps> = ({
 
               <span className="flex-1 min-w-0 space-y-1">
                 {/* Its right end is kept free for the check mark. */}
-                <span className="flex items-center gap-1.5 pr-6">
+                <span className="flex items-center gap-1.5 pe-6">
                   <span
                     className={cn(
                       "text-[13px] font-medium leading-none",
@@ -457,7 +457,7 @@ export const OrganizationStrategy: React.FC<OrganizationStrategyProps> = ({
               </span>
 
               {isSelected && (
-                <CircleCheck className="absolute top-3.5 right-3.5 h-4 w-4 text-foreground" />
+                <CircleCheck className="absolute top-3.5 end-3.5 h-4 w-4 text-foreground" />
               )}
             </button>
           );

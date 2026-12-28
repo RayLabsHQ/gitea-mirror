@@ -176,7 +176,7 @@ export function SnapshotsDialog({
         {/* The header stays in view; the rest scrolls when the window is short. */}
         <DialogContent className="flex max-h-[min(90vh,52rem)] flex-col sm:max-w-[600px]">
           <DialogHeader className="min-w-0">
-            <DialogTitle className="flex min-w-0 items-center gap-2 pr-6">
+            <DialogTitle className="flex min-w-0 items-center gap-2 pe-6">
               <History className="h-4 w-4 shrink-0 text-muted-foreground" />
               <span className="truncate">{title}</span>
             </DialogTitle>
@@ -190,12 +190,12 @@ export function SnapshotsDialog({
   return (
     <Drawer open={open} onOpenChange={onOpenChange}>
       <DrawerContent className="max-h-[85vh]">
-        <DrawerHeader className="text-left">
+        <DrawerHeader className="text-start">
           <DrawerTitle className="flex min-w-0 items-center gap-2 text-lg font-semibold">
             <History className="h-5 w-5 shrink-0 text-muted-foreground" />
             <span className="truncate">{title}</span>
           </DrawerTitle>
-          <DrawerDescription className="text-left text-sm leading-relaxed text-muted-foreground">
+          <DrawerDescription className="text-start text-sm leading-relaxed text-muted-foreground">
             {description}
           </DrawerDescription>
         </DrawerHeader>
@@ -310,7 +310,7 @@ export function SnapshotList({
                   </Badge>
                 )}
                 {group.snapshots.length > 1 && (
-                  <span className="ml-auto flex shrink-0 items-center gap-1 font-normal text-muted-foreground">
+                  <span className="ms-auto flex shrink-0 items-center gap-1 font-normal text-muted-foreground">
                     <span className="text-xs tabular-nums">{formatBytes(totalSize(group.snapshots))}</span>
                     <Button
                       variant="ghost"
@@ -367,13 +367,13 @@ function SnapshotItem({
         disabled={!snapshot.readable || snapshot.branchCount === 0}
         onClick={() => onRestore(snapshot)}
       >
-        <ArchiveRestore className="mr-1.5 h-3.5 w-3.5" />
+        <ArchiveRestore className="me-1.5 h-3.5 w-3.5" />
         {t("restore")}
       </Button>
       <Button
         variant="ghost"
         size="icon"
-        className={`-ml-2 shrink-0 text-muted-foreground hover:text-destructive ${large ? "size-10" : "size-8"}`}
+        className={`-ms-2 shrink-0 text-muted-foreground hover:text-destructive ${large ? "size-10" : "size-8"}`}
         title={t("delete")}
         aria-label={t("delete")}
         onClick={() => onDelete([snapshot])}
@@ -497,7 +497,7 @@ function RestoreForm({
           {tCommon("back")}
         </Button>
         <Button type="submit" className={large ? "h-11" : undefined} disabled={!ready || busy}>
-          {busy ? <LoaderCircle className="mr-1.5 h-4 w-4 animate-spin" /> : <ArchiveRestore className="mr-1.5 h-4 w-4" />}
+          {busy ? <LoaderCircle className="me-1.5 h-4 w-4 animate-spin" /> : <ArchiveRestore className="me-1.5 h-4 w-4" />}
           {t("restoreAction")}
         </Button>
       </div>
@@ -556,7 +556,7 @@ function DeleteForm({
           onClick={() => void submit()}
           disabled={busy}
         >
-          {busy ? <LoaderCircle className="mr-1.5 h-4 w-4 animate-spin" /> : <Trash2 className="mr-1.5 h-4 w-4" />}
+          {busy ? <LoaderCircle className="me-1.5 h-4 w-4 animate-spin" /> : <Trash2 className="me-1.5 h-4 w-4" />}
           {t("delete")}
         </Button>
       </div>
