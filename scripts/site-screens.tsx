@@ -193,7 +193,9 @@ function render(card: Card, locale: Locale, messages: Messages): string {
       // macOS and Linux put different things between a date and its time ("at"
       // or a comma) and before "PM". Browsers have the comma.
       .replace(/(\d{4}) (?:at|à) (?=\d)/g, "$1, ")
-      .replaceAll("\u202f", " ") + "\n"
+      .replaceAll("\u202f", " ")
+      // The same goes for the space before the Arabic AM and PM.
+      .replace(/\u00a0(?=[صم](?!\p{L}))/gu, " ") + "\n"
   );
 }
 
