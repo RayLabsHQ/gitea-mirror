@@ -39,6 +39,7 @@ export async function createMirrorJob({
   jobType,
   batchId,
   totalItems,
+  skippedItems,
   itemIds,
   inProgress,
   startsRun,
@@ -59,6 +60,8 @@ export async function createMirrorJob({
   jobType?: "mirror" | "sync" | "restore";
   batchId?: string;
   totalItems?: number;
+  /** Repositories the run left out because nothing had changed. */
+  skippedItems?: number;
   itemIds?: string[];
   inProgress?: boolean;
   /** The row of a run that no restart resumes. `closeActivityRun` says how it ended. */
@@ -102,6 +105,7 @@ export async function createMirrorJob({
     kind,
     trigger: context.trigger,
     totalItems: totalItems || undefined,
+    skippedItems: skippedItems || undefined,
     completedItems: 0,
     itemIds: itemIds || undefined,
     completedItemIds: [],

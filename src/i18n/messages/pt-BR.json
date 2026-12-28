@@ -1617,6 +1617,7 @@
       "mirroredCount": "{count} espelhados",
       "updatedCount": "{count} atualizados",
       "noPushCount": "{count} sem push novo",
+      "skippedCount": "{count} sem mudanças",
       "heldBackCount": "{count} retidos",
       "warningCount": "{count} com aviso",
       "sentence": "{text}."
@@ -1916,8 +1917,8 @@
         "updatedAsc": "Atualizados há mais tempo",
         "nameAsc": "Nome (A-Z)",
         "nameDesc": "Nome (Z-A)",
-        "mirroredDesc": "Sincronizados recentemente",
-        "mirroredAsc": "Sincronizados há mais tempo",
+        "mirroredDesc": "Verificados recentemente",
+        "mirroredAsc": "Verificados há mais tempo",
         "ownerAsc": "Proprietário (A-Z)",
         "ownerDesc": "Proprietário (Z-A)",
         "organizationAsc": "Organização (A-Z)",
@@ -1940,7 +1941,7 @@
       "columns": {
         "repository": "Repositório",
         "owner": "Proprietário",
-        "lastMirrored": "Atualizado",
+        "lastMirrored": "Verificado",
         "status": "Status",
         "actions": "Ações",
         "destination": "Destino"
@@ -1975,7 +1976,8 @@
       "mirrorOptionsUpdateFailed": "Falha ao atualizar as opções de espelho",
       "moveFailed": "Falha ao mover o espelho",
       "destinationUpdated": "Destino atualizado",
-      "updateFailed": "Falha ao atualizar o repositório"
+      "updateFailed": "Falha ao atualizar o repositório",
+      "noChanges": "Nenhuma mudança. Última sincronização: {time}."
     },
     "add": {
       "title": "Adicionar repositório",

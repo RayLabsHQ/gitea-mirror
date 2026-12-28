@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { GitCompare, LoaderCircle } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
 import { toast } from "sonner";
 import { useTranslations } from "use-intl";
 import { Button } from "@/components/ui/button";
@@ -114,13 +114,15 @@ function RepoList({
 interface ReconcileDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** After a fix, so the list behind the dialog shows it. */
+  onApplied?: () => void;
 }
 
 /**
  * Compares the destination with the repository database. Runs a dry run on
  * open, then applies the opt-in fixes the user ticks.
  */
-export function ReconcileDialog({ open, onOpenChange }: ReconcileDialogProps) {
+export function ReconcileDialog({ open, onOpenChange, onApplied }: ReconcileDialogProps) {
   const t = useTranslations("config.reconcile");
   const tc = useTranslations("common");
   const [loading, setLoading] = useState(false);
@@ -185,6 +187,7 @@ export function ReconcileDialog({ open, onOpenChange }: ReconcileDialogProps) {
       setAdopt(false);
       setReset(false);
       setRelocate(false);
+      onApplied?.();
       await runDryRun();
     } catch (err) {
       const message = errorText(err);
@@ -347,26 +350,5 @@ export function ReconcileDialog({ open, onOpenChange }: ReconcileDialogProps) {
         </DialogFooter>
       </DialogContent>
     </Dialog>
-  );
-}
-
-/** The button that opens the dialog, for the Repository Cleanup card. */
-export function ReconcileDestinationButton() {
-  const t = useTranslations("config.reconcile");
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        className="h-8 gap-1.5 text-xs"
-        onClick={() => setOpen(true)}
-      >
-        <GitCompare className="h-3.5 w-3.5" />
-        {t("title")}
-      </Button>
-      <ReconcileDialog open={open} onOpenChange={setOpen} />
-    </>
   );
 }

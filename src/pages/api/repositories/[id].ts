@@ -56,6 +56,7 @@ export const GET: APIRoute = async (context) => {
           ...repo,
           organization: repo.organization ?? undefined,
           lastMirrored: repo.lastMirrored ?? undefined,
+          lastChecked: repo.lastChecked ?? undefined,
           errorMessage: repo.errorMessage ?? undefined,
           forkedFrom: repo.forkedFrom ?? undefined,
           status: repoStatusEnum.parse(repo.status),

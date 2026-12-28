@@ -40,7 +40,6 @@ import {
   CardDivider,
   CardSection,
 } from "./settings-ui";
-import { ReconcileDestinationButton } from "./ReconcileDialog";
 import { PushSyncPill } from "./PushSyncPill";
 import {
   ClearHistoryRow,
@@ -270,11 +269,7 @@ export function AutomationSettings({
               scheduleMode: "clock",
             })
           }
-          headerAction={
-            <>
-              <PushSyncPill enabled={pushSyncEnabled} />
-            </>
-          }
+          titleAction={<PushSyncPill enabled={pushSyncEnabled} />}
           footer={
             <RunTimesFooter>
               <StatusFooterItem
@@ -555,19 +550,18 @@ export function AutomationSettings({
         footerBusy={repositoryRun.state.kind === "running"}
         footer={
           // On narrow screens the status line gets its own row above the
-          // buttons, so it is never squeezed out.
+          // button, so it is never squeezed out.
           <div className="flex w-full min-w-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
             <RepositoryCleanupFooterStatus state={repositoryRun.state} />
-            <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
-              {cleanupConfig.deleteIfNotInGitHub && (
+            {cleanupConfig.deleteIfNotInGitHub && (
+              <div className="flex shrink-0 justify-end">
                 <RunRepositoryCleanupButton
                   config={cleanupConfig}
                   state={repositoryRun.state}
                   onRun={repositoryRun.run}
                 />
-              )}
-              <ReconcileDestinationButton />
-            </div>
+              </div>
+            )}
           </div>
         }
       >

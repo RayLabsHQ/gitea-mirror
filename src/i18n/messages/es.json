@@ -1617,6 +1617,7 @@
       "mirroredCount": "{count} replicados",
       "updatedCount": "{count} actualizados",
       "noPushCount": "{count} sin nuevos push",
+      "skippedCount": "{count} sin cambios",
       "heldBackCount": "{count} retenidos",
       "warningCount": "{count} con aviso",
       "sentence": "{text}."
@@ -1916,8 +1917,8 @@
         "updatedAsc": "Actualizados hace más tiempo",
         "nameAsc": "Nombre (A-Z)",
         "nameDesc": "Nombre (Z-A)",
-        "mirroredDesc": "Sincronizados recientemente",
-        "mirroredAsc": "Sincronizados hace más tiempo",
+        "mirroredDesc": "Comprobados recientemente",
+        "mirroredAsc": "Comprobados hace más tiempo",
         "ownerAsc": "Propietario (A-Z)",
         "ownerDesc": "Propietario (Z-A)",
         "organizationAsc": "Organización (A-Z)",
@@ -1940,7 +1941,7 @@
       "columns": {
         "repository": "Repositorio",
         "owner": "Propietario",
-        "lastMirrored": "Actualizado",
+        "lastMirrored": "Comprobado",
         "status": "Estado",
         "actions": "Acciones",
         "destination": "Destino"
@@ -1975,7 +1976,8 @@
       "mirrorOptionsUpdateFailed": "No se pudieron actualizar las opciones de réplica",
       "moveFailed": "No se pudo mover la réplica",
       "destinationUpdated": "Destino actualizado",
-      "updateFailed": "No se pudo actualizar el repositorio"
+      "updateFailed": "No se pudo actualizar el repositorio",
+      "noChanges": "Sin cambios. Última sincronización: {time}."
     },
     "add": {
       "title": "Añadir repositorio",

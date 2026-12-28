@@ -1617,6 +1617,7 @@
       "mirroredCount": "{count} mis en miroir",
       "updatedCount": "{count} mis à jour",
       "noPushCount": "{count} sans nouveau push",
+      "skippedCount": "{count} sans changement",
       "heldBackCount": "{count} retenus",
       "warningCount": "{count} avec avertissement",
       "sentence": "{text}."
@@ -1916,8 +1917,8 @@
         "updatedAsc": "Mis à jour il y a longtemps",
         "nameAsc": "Nom (A-Z)",
         "nameDesc": "Nom (Z-A)",
-        "mirroredDesc": "Synchronisés récemment",
-        "mirroredAsc": "Synchronisés il y a longtemps",
+        "mirroredDesc": "Vérifiés récemment",
+        "mirroredAsc": "Vérifiés il y a longtemps",
         "ownerAsc": "Propriétaire (A-Z)",
         "ownerDesc": "Propriétaire (Z-A)",
         "organizationAsc": "Organisation (A-Z)",
@@ -1940,7 +1941,7 @@
       "columns": {
         "repository": "Dépôt",
         "owner": "Propriétaire",
-        "lastMirrored": "Actualisé",
+        "lastMirrored": "Vérifié",
         "status": "Statut",
         "actions": "Actions",
         "destination": "Destination"
@@ -1975,7 +1976,8 @@
       "mirrorOptionsUpdateFailed": "Échec de la mise à jour des options de miroir",
       "moveFailed": "Échec du déplacement du miroir",
       "destinationUpdated": "Destination mise à jour",
-      "updateFailed": "Échec de la mise à jour du dépôt"
+      "updateFailed": "Échec de la mise à jour du dépôt",
+      "noChanges": "Aucun changement. Dernière synchronisation : {time}."
     },
     "add": {
       "title": "Ajouter un dépôt",

@@ -92,7 +92,7 @@ const de: SiteText = {
       repositories: {
         label: 'Repositories',
         short: 'Repos',
-        alt: 'Die Seite Repositories: jedes Repository mit Ziel, Status und Zeit der letzten Spiegelung, mit der Schaltfläche Synchronisieren in jeder Zeile',
+        alt: 'Die Seite Repositories: jedes Repository mit Ziel, Status und Zeit der letzten Prüfung, mit der Schaltfläche Synchronisieren in jeder Zeile',
       },
       organizations: {
         label: 'Organisationen',

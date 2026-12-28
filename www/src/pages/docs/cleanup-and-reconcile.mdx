@@ -6,7 +6,7 @@ description: What happens to mirrors whose source repository disappears, and how
 
 # Cleanup and Reconcile
 
-Two maintenance features live on the **Repository Cleanup** card of the Automation tab. Repository cleanup handles mirrors whose source repository is gone. Reconcile compares what the destination holds with what the database knows, and offers to fix the difference.
+Repository cleanup, on the **Repository Cleanup** card of the Automation tab, handles mirrors whose source repository is gone. Reconcile, in the **⋯** menu of the Repositories page, compares what the destination holds with what the database knows, and offers to fix the difference.
 
 ## Repository cleanup
 
@@ -86,7 +86,7 @@ The card shows the last and next run. When you shorten the retention period, the
 
 Cleanup only looks at the database, so a mirror that exists on the destination without a row is invisible to every maintenance feature, and a row whose mirror was deleted by hand keeps saying "mirrored". Both happen after a lost or restored database, or after someone tidied up on the destination directly. Reconcile finds them.
 
-Click **Reconcile with destination** on the Repository Cleanup card. The dialog runs a dry run as soon as it opens and sorts what it finds into groups:
+Open the **⋯** menu above the list on the **Repositories** page and click **Reconcile with destination**. The dialog runs a dry run as soon as it opens and sorts what it finds into groups:
 
 - **On the destination, not in the database.** Mirrors of your source that this app does not know about. Adopting them adds a row so scheduled sync and cleanup include them.
 - **Moved on the destination.** Rows whose recorded mirror is gone while a mirror of the same source sits under another owner, usually after someone transferred it in Gitea. Recording the new location makes sync follow it.
@@ -96,7 +96,7 @@ Click **Reconcile with destination** on the Repository Cleanup card. The dialog 
 
 The dialog also reports a healthy count, and, when it applies, how many rows are mirrored to a previous destination and were left out of the comparison.
 
-Tick what you want fixed: adopt the untracked mirrors, record the new locations of moved ones, or reset the missing rows. Then click **Apply**. The lists refresh afterwards, and one activity entry records what changed.
+Tick what you want fixed: adopt the untracked mirrors, record the new locations of moved ones, or reset the missing rows. Then click **Apply**. The list refreshes afterwards, and one activity entry records what changed.
 
 ### What counts as this app's mirror
 

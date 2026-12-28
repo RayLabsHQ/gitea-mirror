@@ -102,7 +102,7 @@ const en = {
       repositories: {
         label: 'Repositories',
         short: 'Repos',
-        alt: 'The Repositories page: every repository with its destination, status and last mirrored time, and a Sync button on each row',
+        alt: 'The Repositories page: every repository with its destination, status and the time it was last checked, and a Sync button on each row',
       },
       organizations: {
         label: 'Organizations',

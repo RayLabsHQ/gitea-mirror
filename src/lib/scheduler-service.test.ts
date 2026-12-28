@@ -1186,6 +1186,7 @@ describe.skipIf(!isChild)("Scheduler change detection (#740)", () => {
     orgRows = [];
     repoRows = [];
     poolRows = [];
+    repoUpdates = [];
     configUpdates = [];
     sourceRows = [publicOnlySource];
     personalRepoListings = [];
@@ -1213,6 +1214,8 @@ describe.skipIf(!isChild)("Scheduler change detection (#740)", () => {
     const args = (mockSyncRepositoryOnDestination.mock.calls[0] as any[])[0];
     expect(args.repository.name).toBe("beta");
     expect(args.plan).toBe(issuesOnly);
+    // The other two say when they were checked (#875).
+    expect(repoUpdates.filter((update) => update.lastChecked)).toEqual([{ lastChecked: expect.any(Date) }]);
     expect(
       consoleLines.some((line) =>
         line.includes("2 of 3 repositories did not change since their last sync; syncing 1 (0 in full, 1 in part)")

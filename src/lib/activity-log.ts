@@ -182,6 +182,7 @@ const ENTRY_COLUMNS = {
   details: mirrorJobs.details,
   status: mirrorJobs.status,
   previousStatus: mirrorJobs.previousStatus,
+  skippedItems: mirrorJobs.skippedItems,
   message: mirrorJobs.message,
   timestamp: mirrorJobs.timestamp,
   jobType: mirrorJobs.jobType,
@@ -362,6 +363,7 @@ function toRow(
     warnings: counts?.warnings ?? 0,
     pulled: counts?.pulled ?? 0,
     unchanged: counts?.unchanged ?? 0,
+    ...(entry.skippedItems ? { skipped: entry.skippedItems } : {}),
     mirrored: counts?.mirrored ?? 0,
     heldBack: counts?.heldBack ?? 0,
   };

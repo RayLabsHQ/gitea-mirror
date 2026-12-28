@@ -1617,6 +1617,7 @@
       "mirroredCount": "{count} зеркалировано",
       "updatedCount": "{count} обновлено",
       "noPushCount": "{count} без новых push",
+      "skippedCount": "{count} без изменений",
       "heldBackCount": "{count} приостановлено",
       "warningCount": "{count} с предупреждением",
       "sentence": "{text}."
@@ -1916,8 +1917,8 @@
         "updatedAsc": "Давно обновлённые",
         "nameAsc": "Имя (A-Z)",
         "nameDesc": "Имя (Z-A)",
-        "mirroredDesc": "Недавно синхронизированные",
-        "mirroredAsc": "Давно синхронизированные",
+        "mirroredDesc": "Недавно проверенные",
+        "mirroredAsc": "Давно проверенные",
         "ownerAsc": "Владелец (A-Z)",
         "ownerDesc": "Владелец (Z-A)",
         "organizationAsc": "Организация (A-Z)",
@@ -1940,7 +1941,7 @@
       "columns": {
         "repository": "Репозиторий",
         "owner": "Владелец",
-        "lastMirrored": "Обновлён",
+        "lastMirrored": "Проверен",
         "status": "Статус",
         "actions": "Действия",
         "destination": "Назначение"
@@ -1975,7 +1976,8 @@
       "mirrorOptionsUpdateFailed": "Не удалось обновить параметры зеркала",
       "moveFailed": "Не удалось переместить зеркало",
       "destinationUpdated": "Назначение обновлено",
-      "updateFailed": "Не удалось обновить репозиторий"
+      "updateFailed": "Не удалось обновить репозиторий",
+      "noChanges": "Изменений нет. Последняя синхронизация: {time}."
     },
     "add": {
       "title": "Добавить репозиторий",

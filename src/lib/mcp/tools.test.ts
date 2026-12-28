@@ -35,7 +35,7 @@ describe("read tools", () => {
     const acme = await call("list_repositories", { search: "ACME/", limit: 1 });
     expect(acme.data.total).toBe(2);
     expect(acme.data.repositories).toEqual([
-      { id: "r3", fullName: "acme/tools", status: "imported", lastMirrored: null, mirroredLocation: null },
+      { id: "r3", fullName: "acme/tools", status: "imported", lastMirrored: null, lastChecked: null, mirroredLocation: null },
     ]);
 
     expect(calls.every((call) => call.headers.get("x-api-key") === API_KEY)).toBe(true);

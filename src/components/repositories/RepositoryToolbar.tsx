@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { LoaderCircle, MoreHorizontal, X } from "lucide-react";
+import { GitCompare, LoaderCircle, MoreHorizontal, X } from "lucide-react";
 import { useTranslations } from "use-intl";
 import { FilterField, ListToolbar, MirrorOptionsFilter } from "@/components/list/ListToolbar";
 import { Button } from "@/components/ui/button";
@@ -36,10 +36,13 @@ interface RepositoryToolbarProps {
   /** Mirror new, on a desktop; on a phone it is above the list. */
   action?: ReactNode;
   onAdd: () => void;
+  /** Opens the comparison with the destination, where there is one. */
+  onReconcile?: () => void;
 }
 
-export function RepositoryToolbar({ filter, setFilter, statusCounts, ownerOptions, destinationOptions, ...props }: RepositoryToolbarProps) {
+export function RepositoryToolbar({ filter, setFilter, statusCounts, ownerOptions, destinationOptions, onReconcile, ...props }: RepositoryToolbarProps) {
   const t = useTranslations("repositories.toolbar");
+  const tReconcile = useTranslations("config.reconcile");
   const tPage = useTranslations("repositories.page");
   const tFilter = useTranslations("repositories.filter");
   const tColumns = useTranslations("repositories.table.columns");
@@ -120,6 +123,14 @@ export function RepositoryToolbar({ filter, setFilter, statusCounts, ownerOption
       }
       addLabel={t("add")}
       exportPath="/api/repositories/export"
+      menuItems={
+        onReconcile && (
+          <DropdownMenuItem onClick={onReconcile}>
+            <GitCompare className="h-4 w-4 mr-2" />
+            {tReconcile("title")}
+          </DropdownMenuItem>
+        )
+      }
       progress={<QueueButton {...props} />}
     />
   );

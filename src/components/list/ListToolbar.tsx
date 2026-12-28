@@ -34,6 +34,8 @@ interface ListToolbarProps {
   onAdd: () => void;
   /** API route of the CSV export. */
   exportPath: string;
+  /** More of the menu, after the export. */
+  menuItems?: ReactNode;
   /** What is running, after the search. */
   progress?: ReactNode;
   /** The page's main action, at the end. */
@@ -85,6 +87,7 @@ export function ListToolbar(props: ListToolbarProps) {
             {t("exportAll")}
           </a>
         </DropdownMenuItem>
+        {props.menuItems}
       </ListMenu>
 
       {props.action}

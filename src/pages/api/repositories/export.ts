@@ -42,6 +42,7 @@ const repositoryExportSelection = {
   importedAt: repositories.importedAt,
   createdAt: repositories.createdAt,
   updatedAt: repositories.updatedAt,
+  lastChecked: repositories.lastChecked,
 };
 
 export const REPOSITORY_EXPORT_COLUMNS = Object.keys(

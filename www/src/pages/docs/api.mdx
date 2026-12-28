@@ -77,6 +77,7 @@ Despite the name it lists every repository the account tracks, whatever the conf
       "status": "mirrored",
       "mirroredLocation": "github-mirrors/hello-world",
       "lastMirrored": "2026-09-02T08:00:00.000Z",
+      "lastChecked": "2026-09-03T08:00:00.000Z",
       "destinationOrg": null,
       "sourceProvider": "github",
       "isPrivate": false
@@ -85,7 +86,9 @@ Despite the name it lists every repository the account tracks, whatever the conf
 }
 ```
 
-Fields with no value, such as `organization`, `lastMirrored` and `errorMessage`, are left out of the entry rather than sent as `null`. The response also carries `destinationOwners`, the destination owner each repository resolves to, and `organizationDestinations`, each organization's destination override.
+Fields with no value, such as `organization`, `lastMirrored`, `lastChecked` and `errorMessage`, are left out of the entry rather than sent as `null`. The response also carries `destinationOwners`, the destination owner each repository resolves to, and `organizationDestinations`, each organization's destination override.
+
+`lastMirrored` is when the repository was last mirrored or synced. `lastChecked` is when a scheduled sync last found nothing new on the source and skipped it.
 
 `status` is one of `imported`, `mirroring`, `mirrored`, `failed`, `syncing`, `synced`, `skipped`, `ignored`, `pending-approval`, `deleting`, `deleted`, `archived`. `ignored` means you chose to skip the repository, and `pending-approval` means force-push protection held a sync until you approve or dismiss it. A `synced` or `mirrored` repository with an `errorMessage` is the one the app shows as Warning: the message names the parts its last run could not copy.
 

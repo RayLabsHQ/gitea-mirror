@@ -92,7 +92,7 @@ const fr: SiteText = {
       repositories: {
         label: 'Dépôts',
         short: 'Dépôts',
-        alt: 'La page Dépôts : chaque dépôt avec sa destination, son statut et sa dernière mise en miroir, et un bouton Synchroniser sur chaque ligne',
+        alt: 'La page Dépôts : chaque dépôt avec sa destination, son statut et sa dernière vérification, et un bouton Synchroniser sur chaque ligne',
       },
       organizations: {
         label: 'Organisations',

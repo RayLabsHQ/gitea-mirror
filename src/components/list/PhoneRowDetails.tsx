@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
  * the destination. When they do not all fit, as in languages with long words,
  * the time wraps out of sight so the destination stays readable.
  */
-export function PhoneRowDetails({ status, time, children }: { status: ReactNode; time: string; children: ReactNode }) {
+export function PhoneRowDetails({ status, time, children }: { status: ReactNode; time: ReactNode; children: ReactNode }) {
   return (
     <div className="mt-1.5 flex items-center gap-2 pr-2">
       {status}
