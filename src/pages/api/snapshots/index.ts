@@ -1,5 +1,6 @@
 import type { APIRoute } from "astro";
 import { and, eq } from "drizzle-orm";
+import { z } from "zod";
 import { db, configs, repositories } from "@/lib/db";
 import type { Config } from "@/types/config";
 import { requireAuthenticatedUserId } from "@/lib/auth-guards";
@@ -8,7 +9,14 @@ import { isPushDestinationKind } from "@/lib/destination-kinds";
 import { splitLocation } from "@/lib/destination-transfer";
 import { snapshotTarget } from "@/lib/repo-backup";
 import { withoutUserInfo } from "@/lib/settings-export";
-import { listSnapshots, SnapshotFolderError, snapshotOwnerLookup, type SnapshotListItem } from "@/lib/snapshots";
+import {
+  deleteSnapshots,
+  listSnapshots,
+  SnapshotFolderError,
+  snapshotOwnerLookup,
+  type SnapshotListItem,
+} from "@/lib/snapshots";
+import { formatBytes } from "@/lib/utils/format-bytes";
 
 /**
  * The snapshots force-push protection took for this account (#810), newest
@@ -102,5 +110,38 @@ export const GET: APIRoute = async ({ request, locals, url }) => {
       return jsonResponse({ data: { success: false, error: error.message }, status: 500 });
     }
     return createSecureErrorResponse(error, "List snapshots", 500);
+  }
+};
+
+const deleteSchema = z.object({ snapshotIds: z.array(z.string().min(1).max(400)).min(1).max(1000) });
+
+/** Delete snapshots of this account for good (#880). */
+export const DELETE: APIRoute = async ({ request, locals }) => {
+  try {
+    const authResult = await requireAuthenticatedUserId({ request, locals });
+    if ("response" in authResult) return authResult.response;
+
+    const parsed = deleteSchema.safeParse(await request.json().catch(() => null));
+    if (!parsed.success) {
+      return jsonResponse({
+        data: { success: false, error: "snapshotIds must be a list of 1 to 1000 snapshot ids" },
+        status: 400,
+      });
+    }
+    const [config] = await db
+      .select()
+      .from(configs)
+      .where(and(eq(configs.userId, authResult.userId), eq(configs.isActive, true)))
+      .limit(1);
+    if (!config) {
+      return jsonResponse({ data: { success: false, error: "No active configuration found" }, status: 404 });
+    }
+    const result = await deleteSnapshots(config as unknown as Partial<Config>, parsed.data.snapshotIds);
+    if (result.deletedIds.length > 0) {
+      console.log(`Deleted ${result.deletedIds.length} snapshot(s) on request, ${formatBytes(result.freed)} freed`);
+    }
+    return jsonResponse({ data: { success: true, ...result } });
+  } catch (error) {
+    return createSecureErrorResponse(error, "Delete snapshots", 500);
   }
 };

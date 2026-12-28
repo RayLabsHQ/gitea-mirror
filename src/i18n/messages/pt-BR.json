@@ -1524,7 +1524,10 @@
     "searchOwnersPlaceholder": "Buscar proprietários...",
     "filterTitle": "Filtrar repositórios",
     "showRepositories": "Mostrar os repositórios de {owner}",
-    "openMirror": "Abrir no destino"
+    "openMirror": "Abrir no destino",
+    "snapshots": "Snapshots",
+    "snapshotsDetail": "{count, plural, one {# arquivo} other {# arquivos}}, fora do total",
+    "snapshotsHint": "Cópias que a proteção contra force-push guarda no disco do próprio Gitea Mirror"
   },
   "activity": {
     "emptyTitle": "Nenhuma atividade encontrada",
@@ -2061,6 +2064,14 @@
     "restoreAction": "Restaurar",
     "started": "Restaurando em {location}",
     "startedHelp": "Isso roda em segundo plano. O registro de atividades mostra quando terminar.",
-    "openActivity": "Registro de atividades"
+    "openActivity": "Registro de atividades",
+    "delete": "Excluir",
+    "deleteAll": "Excluir todos",
+    "deleteTitle": "{count, plural, one {Excluir este snapshot?} other {Excluir # snapshots?}}",
+    "deleteDescription": "Todos os {count} snapshots de {name}.",
+    "deleteNote": "Isso libera {size}. Um snapshot excluído não pode ser recuperado.",
+    "deleteRemovedNote": "Este repositório não está mais no gitea-mirror, então os snapshots dele podem ser a única cópia que você tem.",
+    "deleted": "{count, plural, one {Snapshot excluído} other {# snapshots excluídos}}, {size} liberados",
+    "deleteFailed": "Não foi possível excluir {count, plural, one {# snapshot} other {# snapshots}}. O log do servidor diz o motivo."
   }
 }

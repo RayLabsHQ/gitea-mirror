@@ -190,6 +190,26 @@ export function strategyNeedsDetection(strategy: BackupStrategy): boolean {
 }
 
 /** Where one account's snapshots live: a folder per destination owner, then per repository. */
+/** How many snapshots a repository keeps. */
+export function snapshotRetentionCount(config: Partial<Config>): number {
+  return Math.max(
+    1,
+    Number.isFinite(config.giteaConfig?.backupRetentionCount)
+      ? Number(config.giteaConfig?.backupRetentionCount)
+      : parsePositiveInt(process.env.PRE_SYNC_BACKUP_KEEP_COUNT, 5)
+  );
+}
+
+/** How old a snapshot can get, in days; 0 keeps them whatever their age. */
+export function snapshotRetentionDays(config: Partial<Config>): number {
+  return Math.max(
+    0,
+    Number.isFinite(config.giteaConfig?.backupRetentionDays)
+      ? Number(config.giteaConfig?.backupRetentionDays)
+      : backupRetentionDaysFromEnv()
+  );
+}
+
 export function snapshotUserRoot(config: Partial<Config>): string {
   return path.join(resolveBackupRoot(config), sanitizePathSegment(config.userId || "unknown-user"));
 }
@@ -303,18 +323,8 @@ export async function createPreSyncBundleBackup({
   }
 
   const { repoBackupDir } = resolveBackupPaths({ config, owner, repoName });
-  const retention = Math.max(
-    1,
-    Number.isFinite(config.giteaConfig?.backupRetentionCount)
-      ? Number(config.giteaConfig?.backupRetentionCount)
-      : parsePositiveInt(process.env.PRE_SYNC_BACKUP_KEEP_COUNT, 5)
-  );
-  const retentionDays = Math.max(
-    0,
-    Number.isFinite(config.giteaConfig?.backupRetentionDays)
-      ? Number(config.giteaConfig?.backupRetentionDays)
-      : backupRetentionDaysFromEnv()
-  );
+  const retention = snapshotRetentionCount(config);
+  const retentionDays = snapshotRetentionDays(config);
 
   await mkdir(repoBackupDir, { recursive: true });
 
