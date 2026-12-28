@@ -8,7 +8,7 @@ import { createPushTargetFromConfig } from "@/lib/destination-connection";
 import { getGiteaRepoOwnerAsync } from "@/lib/gitea";
 import { removeClone } from "./engine";
 import { parseMirroredLocation } from "./mirror";
-import { clonePathForRepository, type CloneRepositoryFields } from "./paths";
+import { clonePathForRepository, sharedClonePathForRepository, type CloneRepositoryFields } from "./paths";
 
 type TargetRepositoryRow = CloneRepositoryFields & {
   mirroredLocation?: string | null;
@@ -58,4 +58,6 @@ export async function removeCloneForRepository({
   repository: CloneRepositoryFields;
 }): Promise<void> {
   await removeClone(clonePathForRepository(repository));
+  // One from before 3.99.5 that no sync has moved yet.
+  await removeClone(sharedClonePathForRepository(repository));
 }

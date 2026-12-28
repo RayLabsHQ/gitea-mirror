@@ -17,7 +17,7 @@ Since version 3.31 the **Destination** dropdown offers **GitHub** and **GitLab**
 
 For every repository whose destination is GitHub or GitLab, each sync does the following:
 
-1. **Keeps a bare clone on disk.** It lives under `<data dir>/mirrors/<source host>/<owner>/<name>.git`, next to the SQLite database. The first run clones, later runs fetch with prune, so a branch or tag deleted at the source disappears from the clone.
+1. **Keeps a bare clone on disk.** It lives under `<data dir>/mirrors/<user id>/<source host>/<owner>/<name>.git`, next to the SQLite database. The first run clones, later runs fetch with prune, so a branch or tag deleted at the source disappears from the clone.
 2. **Creates the target repository if it is missing.** On GitHub under the account from the connection card, or under an organization the mirror strategy picks. On GitLab under the user, or in a group; a missing top level group is created, a nested group is not.
 3. **Pushes branches and tags** with force and prune. The target ends up matching the source, including rewritten history and deleted branches.
 4. **Sets the default branch** on the target to match the source.

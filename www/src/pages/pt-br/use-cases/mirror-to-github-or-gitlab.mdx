@@ -18,7 +18,7 @@ Desde a versão 3.31, a lista **Destino** oferece **GitHub** e **GitLab**, ambos
 
 Para cada repositório cujo destino é o GitHub ou o GitLab, cada sincronização faz o seguinte:
 
-1. **Mantém um clone bare em disco.** Ele fica em `<data dir>/mirrors/<source host>/<owner>/<name>.git`, ao lado do banco SQLite. A primeira execução clona, as seguintes fazem fetch com prune, então um branch ou uma tag excluídos na origem também somem do clone.
+1. **Mantém um clone bare em disco.** Ele fica em `<data dir>/mirrors/<user id>/<source host>/<owner>/<name>.git`, ao lado do banco SQLite. A primeira execução clona, as seguintes fazem fetch com prune, então um branch ou uma tag excluídos na origem também somem do clone.
 2. **Cria o repositório no destino se ele não existir.** No GitHub, na conta do cartão de conexão ou em uma organização escolhida pela estratégia de espelhamento. No GitLab, no usuário ou em um grupo; um grupo de nível mais alto que não exista é criado, um grupo aninhado não.
 3. **Faz push de branches e tags** com force e prune. O destino acaba igual à origem, incluindo histórico reescrito e branches excluídos.
 4. **Define o branch padrão** no destino igual ao da origem.

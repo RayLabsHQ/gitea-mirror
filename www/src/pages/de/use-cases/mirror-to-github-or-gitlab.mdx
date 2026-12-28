@@ -18,7 +18,7 @@ Seit Version 3.31 bietet das Dropdown **Ziel** die Optionen **GitHub** und **Git
 
 Für jedes Repository mit GitHub oder GitLab als Ziel macht jede Synchronisierung Folgendes:
 
-1. **Sie hält einen Bare-Klon auf der Platte.** Er liegt unter `<data dir>/mirrors/<source host>/<owner>/<name>.git`, neben der SQLite-Datenbank. Der erste Lauf klont, spätere Läufe holen mit Prune, sodass ein in der Quelle gelöschter Branch oder Tag auch aus dem Klon verschwindet.
+1. **Sie hält einen Bare-Klon auf der Platte.** Er liegt unter `<data dir>/mirrors/<user id>/<source host>/<owner>/<name>.git`, neben der SQLite-Datenbank. Der erste Lauf klont, spätere Läufe holen mit Prune, sodass ein in der Quelle gelöschter Branch oder Tag auch aus dem Klon verschwindet.
 2. **Sie legt das Ziel-Repository an, falls es fehlt.** Auf GitHub unter dem Konto aus der Verbindungskarte oder unter einer Organisation, die die Mirror-Strategie wählt. Auf GitLab unter dem Benutzer oder in einer Gruppe; eine fehlende Gruppe auf oberster Ebene wird angelegt, eine verschachtelte nicht.
 3. **Sie pusht Branches und Tags** mit Force und Prune. Am Ende entspricht das Ziel der Quelle, inklusive umgeschriebener Historie und gelöschter Branches.
 4. **Sie setzt den Standard-Branch** des Ziels passend zur Quelle.
