@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
  */
 export function PhoneRowDetails({ status, time, children }: { status: ReactNode; time: ReactNode; children: ReactNode }) {
   return (
-    <div className="mt-1.5 flex items-center gap-2 pr-2">
+    <div className="mt-1.5 flex items-center gap-2 pe-2">
       {status}
       {/* The clip margin and the row gap leave room for the focus ring of the destination's field. */}
       <div className="flex h-[21px] min-w-0 flex-1 flex-row-reverse flex-wrap justify-between gap-2 overflow-clip [overflow-clip-margin:4px]">

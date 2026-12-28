@@ -385,7 +385,7 @@ export function AutomationSettings({
                       {t("startTime")}
                     </Label>
                     <div className="relative">
-                      <div className="text-muted-foreground pointer-events-none absolute inset-y-0 left-0 flex items-center justify-center pl-3">
+                      <div className="text-muted-foreground pointer-events-none absolute inset-y-0 start-0 flex items-center justify-center ps-3">
                         <Clock className="size-4" />
                       </div>
                       <Input
@@ -402,7 +402,7 @@ export function AutomationSettings({
                             timezone: effectiveTimezone,
                           })
                         }
-                        className="appearance-none pl-9 dark:bg-input/30 [&::-webkit-calendar-picker-indicator]:hidden [&::-webkit-calendar-picker-indicator]:appearance-none"
+                        className="appearance-none ps-9 dark:bg-input/30 [&::-webkit-calendar-picker-indicator]:hidden [&::-webkit-calendar-picker-indicator]:appearance-none"
                       />
                     </div>
                   </div>
@@ -506,7 +506,7 @@ export function AutomationSettings({
                         {t("cleanupRuns", { unit: cleanupRuns.unit, count: cleanupRuns.count })}
                       </p>
                     </div>
-                    <div className="flex min-w-0 flex-1 items-center @min-[24rem]:border-l @min-[24rem]:pl-5">
+                    <div className="flex min-w-0 flex-1 items-center @min-[24rem]:border-s @min-[24rem]:ps-5">
                       <p className="text-[13px] leading-relaxed text-muted-foreground">
                         {t("retentionHelp")}
                       </p>

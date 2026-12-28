@@ -16,6 +16,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useTranslations } from "use-intl";
+import { listComma } from "@/i18n/format-locale";
 import { activityBadge, activitySubject, activityTitle, problemReason } from "@/components/activity/activity-text";
 import { PageLink } from "@/components/layout/PageLink";
 import { useStatusLabel } from "@/components/repositories/StatusFilter";
@@ -76,9 +77,9 @@ export function RecentActivity({ activities }: { activities: ActivityRow[] }) {
     const subject = activitySubject(activity, tActivity);
     if (run && run.total > 1) {
       if (inProgress) return tActivity("line.progress", { done: run.done, total: run.total });
-      return run.failed > 0 ? `${subject}, ${tActivity("badge.failedCount", { count: run.failed })}` : subject;
+      return run.failed > 0 ? [subject, tActivity("badge.failedCount", { count: run.failed })].join(listComma()) : subject;
     }
-    if (inProgress) return [subject, activityBadge(activity, tActivity, statusLabel).label].filter(Boolean).join(", ");
+    if (inProgress) return [subject, activityBadge(activity, tActivity, statusLabel).label].filter(Boolean).join(listComma());
     // A run of one repository has the reason in that repository's last entry.
     const entry = run ? run.only : activity;
     const failed = entry?.status === "failed" || entry?.status === "warning";

@@ -64,12 +64,12 @@ export function PushSyncPill({ enabled }: { enabled: boolean }) {
         <Pill enabled={enabled} label={t("label")} compact />
       </DrawerTrigger>
       <DrawerContent className="max-h-[85vh]">
-        <DrawerHeader className="text-left">
+        <DrawerHeader className="text-start">
           <DrawerTitle className="flex items-center gap-2 text-lg font-semibold">
             <Webhook className="h-5 w-5 text-muted-foreground" />
             {title}
           </DrawerTitle>
-          <DrawerDescription className="text-left text-sm leading-relaxed text-muted-foreground">
+          <DrawerDescription className="text-start text-sm leading-relaxed text-muted-foreground">
             {text}
           </DrawerDescription>
         </DrawerHeader>
@@ -81,7 +81,7 @@ export function PushSyncPill({ enabled }: { enabled: boolean }) {
         <DrawerFooter className="gap-2 border-t px-4 pb-4 pt-3">
           <Button asChild variant="outline" className="h-11">
             <a href={SETUP_GUIDE_URL} target="_blank" rel="noopener noreferrer">
-              <BookOpen className="mr-2 h-4 w-4" />
+              <BookOpen className="me-2 h-4 w-4" />
               {t("setupGuide")}
             </a>
           </Button>
@@ -117,7 +117,7 @@ const Pill = forwardRef<HTMLButtonElement, ComponentProps<"button"> & { enabled:
       <Webhook className={cn("h-3.5 w-3.5 shrink-0", enabled && !compact && "hidden lg:max-xl:block")} />
       {!compact && <span className="truncate lg:max-xl:hidden">{label}</span>}
       {enabled && (
-        <span className={cn("absolute right-0.5 top-0.5 h-2 w-2 rounded-full border-2 border-card bg-foreground", !compact && "hidden lg:max-xl:block")} />
+        <span className={cn("absolute end-0.5 top-0.5 h-2 w-2 rounded-full border-2 border-card bg-foreground", !compact && "hidden lg:max-xl:block")} />
       )}
     </button>
   )

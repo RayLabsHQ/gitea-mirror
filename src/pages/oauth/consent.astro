@@ -12,10 +12,10 @@ if (!sessionCookie) {
   return Astro.redirect(withBase('/login'));
 }
 
-const { locale, messages, t } = pageI18n(Astro, ['common', 'consent']);
+const { locale, dir, messages, t } = pageI18n(Astro, ['common', 'consent']);
 ---
 
-<html lang={locale}>
+<html lang={locale} dir={dir}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width" />

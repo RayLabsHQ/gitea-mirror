@@ -44,6 +44,11 @@ export function matchLocale(tag: string): Locale | null {
   return LOCALES.find((locale) => languageOf(locale) === language) ?? null;
 }
 
+/** Languages written right to left, by any tag of theirs (ar, ar-SA). */
+export function isRtl(tag: string | undefined): boolean {
+  return tag !== undefined && languageOf(tag.toLowerCase()) === "ar";
+}
+
 /** Accept-Language tags by preference, highest first. */
 export function parseAcceptLanguage(header: string): string[] {
   return header

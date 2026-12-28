@@ -174,7 +174,7 @@ function Line({
           {line.level.toUpperCase()}
         </span>
       </span>
-      <span className="min-w-0 truncate max-lg:flex-1 lg:w-[230px] lg:shrink-0 lg:pr-4" title={line.repository}>
+      <span className="min-w-0 truncate max-lg:flex-1 lg:w-[230px] lg:shrink-0 lg:pe-4" title={line.repository}>
         {line.repository}
       </span>
       <span
@@ -272,7 +272,8 @@ function Lines({
   );
 
   return (
-    <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border">
+    // Log lines are English, so the table runs left to right in every language.
+    <div dir="ltr" className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-md border">
       <div className="hidden min-h-[45px] shrink-0 items-center border-b bg-muted/50 text-sm font-medium lg:flex">
         <span className="w-10 shrink-0" />
         <span className="w-[115px] shrink-0">{t("columnTime")}</span>
@@ -302,10 +303,10 @@ function Lines({
                   data-index={item.index}
                   ref={virtualizer.measureElement}
                   style={{ transform: `translateY(${item.start}px)` }}
-                  className="absolute left-0 top-0 flex w-full items-center gap-3 px-4 py-2 font-sans text-xs text-muted-foreground"
+                  className="absolute start-0 top-0 flex w-full items-center gap-3 px-4 py-2 font-sans text-xs text-muted-foreground"
                 >
                   <span className="h-px flex-1 bg-border" />
-                  <span className="text-center">{t("started", { version: line.started, date: formatDate(new Date(line.at)) })}</span>
+                  <span dir="auto" className="text-center">{t("started", { version: line.started, date: formatDate(new Date(line.at)) })}</span>
                   <span className="h-px flex-1 bg-border" />
                 </div>
               );
@@ -316,7 +317,7 @@ function Lines({
                 data-index={item.index}
                 ref={virtualizer.measureElement}
                 style={{ transform: `translateY(${item.start}px)` }}
-                className="absolute left-0 top-0 w-full"
+                className="absolute start-0 top-0 w-full"
               >
                 <Line line={line} time={time.format(line.at)} isOpen={isOpen(line.seq)} isDesktop={isDesktop} onToggle={toggle} />
               </div>
@@ -328,7 +329,7 @@ function Lines({
         <Button
           variant="outline"
           size="sm"
-          className="absolute bottom-3 left-1/2 -translate-x-1/2 shadow-md dark:bg-background dark:hover:bg-accent"
+          className="absolute bottom-3 start-1/2 -translate-x-1/2 shadow-md dark:bg-background dark:hover:bg-accent"
           onClick={() => setFollowing(true)}
         >
           <ArrowDown className="h-4 w-4" />
@@ -419,7 +420,7 @@ export function ServerLog({
         {/* As on the lines themselves, which are not translated either. */}
         {LEVELS.map((name) => (
           <SelectItem key={name} value={name}>
-            {`${name[0]!.toUpperCase()}${name.slice(1)}+`}
+            <span dir="ltr">{`${name[0]!.toUpperCase()}${name.slice(1)}+`}</span>
           </SelectItem>
         ))}
       </SelectContent>
@@ -464,32 +465,32 @@ export function ServerLog({
         </Button>
         <ListMenu>
           <DropdownMenuItem onClick={() => setOpen(ALL_OPEN)} disabled={open.all && open.except.size === 0}>
-            <ChevronsUpDown className="mr-2 h-4 w-4" />
+            <ChevronsUpDown className="me-2 h-4 w-4" />
             {t("expandAll")}
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => setOpen(NONE_OPEN)} disabled={!open.all && open.except.size === 0}>
-            <ChevronsDownUp className="mr-2 h-4 w-4" />
+            <ChevronsDownUp className="me-2 h-4 w-4" />
             {t("collapseAll")}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
-          <DropdownMenuCheckboxItem className="pl-10" checked={lastStart} onCheckedChange={setLastStart}>
+          <DropdownMenuCheckboxItem className="ps-10" checked={lastStart} onCheckedChange={setLastStart}>
             {t("sinceLastStart")}
           </DropdownMenuCheckboxItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem onClick={() => void copyLines(visible, t)} disabled={visible.length === 0}>
-            <Copy className="mr-2 h-4 w-4" />
+            <Copy className="me-2 h-4 w-4" />
             {t(filtersOn ? "copyFilteredLog" : "copyLog")}
           </DropdownMenuItem>
           <DropdownMenuItem
             onClick={() => downloadText(asText(), "text/plain;charset=utf-8", "gitea_mirror_log", "txt")}
             disabled={visible.length === 0}
           >
-            <Download className="mr-2 h-4 w-4" />
+            <Download className="me-2 h-4 w-4" />
             {t(filtersOn ? "downloadFiltered" : "download")}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem onClick={() => setAsking(true)} disabled={lines.length === 0} variant="destructive">
-            <Trash2 className="mr-2 h-4 w-4" />
+            <Trash2 className="me-2 h-4 w-4" />
             {t("clear")}
           </DropdownMenuItem>
         </ListMenu>

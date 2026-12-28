@@ -254,15 +254,15 @@ export function ActivityLog() {
         </ListFilters>
         <ListMenu>
           <DropdownMenuItem onClick={() => void refresh()}>
-            <RefreshCw className="mr-2 h-4 w-4" />
+            <RefreshCw className="me-2 h-4 w-4" />
             {t("refresh")}
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => void exportAs("csv")}>
-            <Download className="mr-2 h-4 w-4" />
+            <Download className="me-2 h-4 w-4" />
             {t("exportCsv")}
           </DropdownMenuItem>
           <DropdownMenuItem onClick={() => void exportAs("json")}>
-            <Download className="mr-2 h-4 w-4" />
+            <Download className="me-2 h-4 w-4" />
             {t("exportJson")}
           </DropdownMenuItem>
         </ListMenu>

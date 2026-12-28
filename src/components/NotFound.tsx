@@ -36,12 +36,12 @@ function NotFoundCard() {
           <div className="flex flex-col gap-3">
             <Button asChild className="w-full">
               <a href={withBase("/")}>
-                <Home className="mr-2 h-4 w-4" />
+                <Home className="me-2 h-4 w-4" />
                 {t("goToDashboard")}
               </a>
             </Button>
             <Button variant="outline" className="w-full" onClick={() => window.history.back()}>
-              <ArrowLeft className="mr-2 h-4 w-4" />
+              <ArrowLeft className="rtl:rotate-180 me-2 h-4 w-4" />
               {t("goBack")}
             </Button>
           </div>

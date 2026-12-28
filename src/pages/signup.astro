@@ -21,11 +21,11 @@ if (userCount !== null && Number(userCount) > 0) {
 
 const generator = Astro.generator;
 
-const { locale, messages, t } = pageI18n(Astro, ['common', 'language', 'nav', 'signup']);
+const { locale, dir, messages, t } = pageI18n(Astro, ['common', 'language', 'nav', 'signup']);
 const tSignup = createTranslator({ locale, messages, namespace: 'signup' });
 ---
 
-<html lang={locale}>
+<html lang={locale} dir={dir}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width" />

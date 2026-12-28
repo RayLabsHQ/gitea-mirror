@@ -72,7 +72,7 @@ export function HostLockNotice({
             <DialogTitle>{title}</DialogTitle>
             <DialogDescription>{t("summarySentence", { summary })}</DialogDescription>
           </DialogHeader>
-          <ul className="list-disc space-y-1.5 pl-5 text-sm text-muted-foreground">
+          <ul className="list-disc space-y-1.5 ps-5 text-sm text-muted-foreground">
             {consequences.map((line) => (
               <li key={line}>{line}</li>
             ))}

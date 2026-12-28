@@ -1,4 +1,3 @@
-/** Text with its web addresses as links, like the repository a restore made (#810) or a file that could not be copied (#860). */
 export function withLinks(text: string) {
   return text.split(/(https?:\/\/[^\s<>"']*[\w/])/g).map((part, index) =>
     index % 2 === 1 ? (

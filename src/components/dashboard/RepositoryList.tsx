@@ -70,7 +70,7 @@ export function RepositoryList({ repositories }: { repositories: Repository[] })
           target="_blank"
           rel="noopener noreferrer"
           title={t("viewOn", { platform: source.label })}
-          className="-ml-1.5 shrink-0 rounded-md p-1.5 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className="-ms-1.5 shrink-0 rounded-md p-1.5 text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
           <SourceIcon provider={source.provider} className="h-4 w-4" />
           <span className="sr-only">{`${repository.fullName}, ${t("viewOn", { platform: source.label })}`}</span>

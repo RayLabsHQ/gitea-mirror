@@ -171,13 +171,13 @@ export function LoginForm() {
                   name="password"
                   type={showPassword ? "text" : "password"}
                   required
-                  className="w-full rounded-md border border-input bg-background px-3 py-2 pr-10 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  className="w-full rounded-md border border-input bg-background px-3 py-2 pe-10 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                   placeholder={t('passwordPlaceholder')}
                   disabled={isLoading}
                 />
                 <button
                   type="button"
-                  className="absolute inset-y-0 right-0 flex items-center pr-3"
+                  className="absolute inset-y-0 end-0 flex items-center pe-3"
                   onClick={() => setShowPassword(!showPassword)}
                   tabIndex={-1}
                   aria-label={showPassword ? tCommon('hidePassword') : tCommon('showPassword')}
@@ -219,7 +219,7 @@ export function LoginForm() {
                     onClick={() => handleSSOLogin(provider.domain, provider.providerId)}
                     disabled={isLoading}
                   >
-                    <Globe className="h-4 w-4 mr-2" />
+                    <Globe className="h-4 w-4 me-2" />
                     {t('ssoSignInWith', { domain: provider.domain })}
                   </Button>
                 ))}
@@ -312,11 +312,11 @@ export function LoginForm() {
           >
             <TabsList className="grid w-full grid-cols-2 mx-6" style={{ width: 'calc(100% - 3rem)' }}>
               <TabsTrigger value="email">
-                <Mail className="h-4 w-4 mr-2" />
+                <Mail className="h-4 w-4 me-2" />
                 {t('email')}
               </TabsTrigger>
               <TabsTrigger value="sso">
-                <Globe className="h-4 w-4 mr-2" />
+                <Globe className="h-4 w-4 me-2" />
                 {t('ssoTab')}
               </TabsTrigger>
             </TabsList>

@@ -107,7 +107,7 @@ export function AccountMenu() {
               onSelect={() => setPasswordOpen(true)}
               className="cursor-pointer"
             >
-              <KeyRound className="h-4 w-4 mr-2" />
+              <KeyRound className="h-4 w-4 me-2" />
               {t("changePassword")}
             </DropdownMenuItem>
           )}
@@ -122,17 +122,17 @@ export function AccountMenu() {
               className="cursor-pointer"
               aria-label={user.twoFactorEnabled ? t("twoFactorOnAria") : t("twoFactorOffAria")}
             >
-              <ShieldCheck className="h-4 w-4 mr-2" />
+              <ShieldCheck className="h-4 w-4 me-2" />
               {t("twoFactor")}
               {user.twoFactorEnabled ? (
                 <Switch
                   checked
                   tabIndex={-1}
                   aria-hidden="true"
-                  className="ml-auto pointer-events-none"
+                  className="ms-auto pointer-events-none"
                 />
               ) : (
-                <span className="ml-auto rounded-md border px-1.5 py-0.5 text-xs font-medium leading-none">{t("twoFactorSetUp")}</span>
+                <span className="ms-auto rounded-md border px-1.5 py-0.5 text-xs font-medium leading-none">{t("twoFactorSetUp")}</span>
               )}
             </DropdownMenuItem>
           )}
@@ -140,17 +140,17 @@ export function AccountMenu() {
             onSelect={() => setEmailOpen(true)}
             className="cursor-pointer"
           >
-            <Mail className="h-4 w-4 mr-2" />
+            <Mail className="h-4 w-4 me-2" />
             {t("changeEmail")}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={openWhatsNew} className="cursor-pointer">
-            <ScrollText className="h-4 w-4 mr-2" />
+            <ScrollText className="h-4 w-4 me-2" />
             {t("whatsNew")}
           </DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={handleLogout} className="cursor-pointer">
-            <LogOut className="h-4 w-4 mr-2" />
+            <LogOut className="h-4 w-4 me-2" />
             {t("logout")}
           </DropdownMenuItem>
         </DropdownMenuContent>

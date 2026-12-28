@@ -325,7 +325,7 @@ export function ReleaseTagRulesDialog({
 
               {preview?.status === "ready" && preview.releases.length > 0 ? (
                 <>
-                  <div className="grid max-h-40 gap-x-3 gap-y-1 overflow-y-auto pr-1 sm:grid-cols-2">
+                  <div className="grid max-h-40 gap-x-3 gap-y-1 overflow-y-auto pe-1 sm:grid-cols-2">
                     {removed.map((tag) => (
                       <div key={tag} className="flex items-center gap-2 text-xs">
                         <XCircle className="h-3.5 w-3.5 shrink-0 text-destructive" />

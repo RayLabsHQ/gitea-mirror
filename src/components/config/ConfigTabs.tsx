@@ -576,7 +576,7 @@ export function ConfigTabs() {
           : t('importTooltip')
       }
     >
-      <RefreshCw className={`mr-1.5 h-3.5 w-3.5${isSyncing ? ' animate-spin' : ''}`} />
+      <RefreshCw className={`me-1.5 h-3.5 w-3.5${isSyncing ? ' animate-spin' : ''}`} />
       {isSyncing ? tCommon('importing') : t('importRepos')}
     </Button>
   );
@@ -623,13 +623,13 @@ export function ConfigTabs() {
           </TabsList>
           <ListMenu>
             <DropdownMenuItem onSelect={() => setImportOpen(true)}>
-              <Upload className="mr-2 h-4 w-4" />
+              <Upload className="me-2 h-4 w-4" />
               {t('importSettings')}
             </DropdownMenuItem>
             {/* A JSON copy of the settings without tokens (#587). */}
             <DropdownMenuItem asChild>
               <a href={withBase('/api/config/export')} download title={t('exportTooltip')}>
-                <Download className="mr-2 h-4 w-4" />
+                <Download className="me-2 h-4 w-4" />
                 {t('exportSettings')}
               </a>
             </DropdownMenuItem>

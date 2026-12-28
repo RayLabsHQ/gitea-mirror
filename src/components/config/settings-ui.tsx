@@ -169,12 +169,12 @@ export function OptionRow({
         <span className="text-sm font-medium leading-snug @min-[24rem]/row:leading-none">
           {label}
           {badge && (
-            <span className="ml-2 inline-block rounded-full bg-secondary px-2 py-0.5 align-middle text-[10px] font-semibold leading-normal tracking-wider text-secondary-foreground">
+            <span className="ms-2 inline-block rounded-full bg-secondary px-2 py-0.5 align-middle text-[10px] font-semibold leading-normal tracking-wider text-secondary-foreground">
               {badge}
             </span>
           )}
           {info && (
-            <span className="ml-2 inline-flex align-[-2px]">
+            <span className="ms-2 inline-flex align-[-2px]">
               <InfoHint content={info} />
             </span>
           )}
@@ -199,7 +199,7 @@ export function OptionRow({
           )}
         >
           <div className="col-start-1 row-start-1">{text}</div>
-          <div className="col-span-2 row-start-2 @min-[24rem]/row:col-span-1 @min-[24rem]/row:col-start-2 @min-[24rem]/row:row-start-1 @min-[24rem]/row:pl-1">
+          <div className="col-span-2 row-start-2 @min-[24rem]/row:col-span-1 @min-[24rem]/row:col-start-2 @min-[24rem]/row:row-start-1 @min-[24rem]/row:ps-1">
             {right}
           </div>
           <div className="col-start-2 row-start-1 flex @min-[24rem]/row:col-start-3">{aside}</div>
@@ -274,7 +274,7 @@ export function OptionTile({
       disabled={disabled}
       aria-pressed={selected}
       className={cn(
-        "relative flex flex-1 items-start gap-3 rounded-lg border p-3.5 text-left transition-colors",
+        "relative flex flex-1 items-start gap-3 rounded-lg border p-3.5 text-start transition-colors",
         selected
           ? selectedTile
           : "border-border hover:border-muted-foreground/40",
@@ -294,7 +294,7 @@ export function OptionTile({
       <span className="flex-1 min-w-0 space-y-1">
         {/* The check mark sits in the corner of this row, with its space always
             kept free, so picking a tile never rewraps the text. */}
-        <span className="flex items-center gap-1.5 pr-6">
+        <span className="flex items-center gap-1.5 pe-6">
           <span
             className={cn(
               "text-[13px] font-medium leading-none",
@@ -310,7 +310,7 @@ export function OptionTile({
         </span>
       </span>
       {selected && (
-        <CircleCheck className="absolute top-3.5 right-3.5 h-4 w-4 text-foreground" />
+        <CircleCheck className="absolute top-3.5 end-3.5 h-4 w-4 text-foreground" />
       )}
     </button>
   );
@@ -446,7 +446,7 @@ export function SettingsFold({ summary, title, warning, open, onOpenChange, clas
       onOpenChange={onOpenChange ?? setOwnOpen}
       className={cn("rounded-lg border border-border bg-muted/30", className)}
     >
-      <CollapsibleTrigger className="group flex w-full items-center gap-3 rounded-lg px-4 py-2.5 text-left outline-none transition-colors hover:bg-muted/60 focus-visible:ring-[3px] focus-visible:ring-ring/50">
+      <CollapsibleTrigger className="group flex w-full items-center gap-3 rounded-lg px-4 py-2.5 text-start outline-none transition-colors hover:bg-muted/60 focus-visible:ring-[3px] focus-visible:ring-ring/50">
         <span className="min-w-0 flex-1 space-y-0.5">
           {title && <span className="block text-sm font-medium">{title}</span>}
           <span className="block break-words text-[13px] text-muted-foreground">

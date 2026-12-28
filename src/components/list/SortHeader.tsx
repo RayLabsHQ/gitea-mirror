@@ -36,7 +36,7 @@ export function SortHeader<Field extends string>({
           aria-hidden
           className={cn(
             "h-3.5 w-3.5 shrink-0",
-            align === "end" && "absolute right-full",
+            align === "end" && "absolute end-full",
             active
               ? "text-foreground"
               : "text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100"

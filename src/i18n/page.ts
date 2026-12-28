@@ -1,6 +1,6 @@
 import type { AstroGlobal } from "astro";
 import { createTranslator } from "use-intl/core";
-import { LOCALE_COOKIE, resolveLocale } from "./config";
+import { isRtl, LOCALE_COOKIE, resolveLocale } from "./config";
 import { getMessages, type Messages, type Namespace } from "./messages";
 
 /**
@@ -17,5 +17,6 @@ export function pageI18n(Astro: AstroGlobal, namespaces?: readonly Namespace[]) 
   Astro.response.headers.append("Vary", "Accept-Language, Cookie");
   const messages = getMessages(locale, namespaces);
   const t = createTranslator({ locale, messages: getMessages(locale, ["titles"]) as Messages, namespace: "titles" });
-  return { locale, messages, t };
+  const dir = isRtl(locale) ? "rtl" : "ltr";
+  return { locale, dir, messages, t } as const;
 }

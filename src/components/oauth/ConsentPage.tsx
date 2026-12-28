@@ -249,11 +249,11 @@ function ConsentContent() {
 
             <div className="text-sm text-muted-foreground">
               <p className="flex items-center gap-1">
-                <ChevronRight className="h-3 w-3" />
+                <ChevronRight className="rtl:rotate-180 h-3 w-3" />
                 {t('redirectNotice', { type: application?.type === 'web' ? 'web' : 'other' })}
               </p>
               <p className="flex items-center gap-1 mt-1">
-                <ChevronRight className="h-3 w-3" />
+                <ChevronRight className="rtl:rotate-180 h-3 w-3" />
                 {t('revokeNotice')}
               </p>
             </div>
@@ -275,7 +275,7 @@ function ConsentContent() {
             >
               {isSubmitting ? (
                 <>
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                  <Loader2 className="h-4 w-4 me-2 animate-spin" />
                   {t('authorizing')}
                 </>
               ) : (

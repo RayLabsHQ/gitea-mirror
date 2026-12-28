@@ -137,7 +137,7 @@ function ReleaseNotes({ release }: { release: Release }) {
       {release.sections.map((section) => (
         <div key={section.title} className="space-y-2">
           <h4 className="text-sm font-medium">{section.title}</h4>
-          <ul className="list-disc space-y-2 pl-5 text-sm leading-relaxed text-muted-foreground marker:text-muted-foreground/60">
+          <ul className="list-disc space-y-2 ps-5 text-sm leading-relaxed text-muted-foreground marker:text-muted-foreground/60">
             {section.items.map((item, index) => (
               <li key={index}>
                 <InlineText nodes={item} />

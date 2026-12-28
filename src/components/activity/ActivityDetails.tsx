@@ -118,7 +118,7 @@ function StatusChange({ repository, className }: { repository: Pick<RunRepositor
       </span>
       <span aria-hidden="true" className="flex flex-wrap items-center gap-1.5">
         {badge(change.before)}
-        <ArrowRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+        <ArrowRight className="rtl:rotate-180 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
         {badge(change.after)}
       </span>
     </div>

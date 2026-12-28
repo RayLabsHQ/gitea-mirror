@@ -77,13 +77,13 @@ export function ListToolbar(props: ListToolbarProps) {
       <ListMenu>
         {!isDesktop && (
           <DropdownMenuItem onClick={props.onAdd}>
-            <Plus className="h-4 w-4 mr-2" />
+            <Plus className="h-4 w-4 me-2" />
             {props.addLabel}
           </DropdownMenuItem>
         )}
         <DropdownMenuItem asChild>
           <a href={withBase(props.exportPath)} download>
-            <Download className="h-4 w-4 mr-2" />
+            <Download className="h-4 w-4 me-2" />
             {t("exportAll")}
           </a>
         </DropdownMenuItem>
@@ -115,20 +115,20 @@ export function ListSearch({
   const tCommon = useTranslations("common");
   return (
     <div className="relative min-w-0 flex-1">
-      <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+      <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
       <input
         type="text"
         placeholder={placeholder}
         aria-label={placeholder}
         className={cn(
-          "h-10 w-full text-ellipsis rounded-md border border-input bg-background pl-10 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-          onClear ? "pr-28" : "pr-14"
+          "h-10 w-full text-ellipsis rounded-md border border-input bg-background ps-10 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          onClear ? "pe-28" : "pe-14"
         )}
         value={value}
         onChange={(event) => onChange(event.target.value)}
       />
-      <div className="absolute right-1.5 top-1/2 flex -translate-y-1/2 items-center gap-0.5 text-sm tabular-nums text-muted-foreground">
-        <span className={cn("bg-background pl-1", !onClear && "pr-1.5")} role="status" title={countHint}>
+      <div className="absolute end-1.5 top-1/2 flex -translate-y-1/2 items-center gap-0.5 text-sm tabular-nums text-muted-foreground">
+        <span className={cn("bg-background ps-1", !onClear && "pe-1.5")} role="status" title={countHint}>
           {count}
         </span>
         {onClear && (
@@ -181,7 +181,7 @@ export function ListFilters({
     <Drawer>
       <DrawerTrigger asChild>{button}</DrawerTrigger>
       <DrawerContent className="max-h-[85vh]">
-        <DrawerHeader className="text-left">
+        <DrawerHeader className="text-start">
           <DrawerTitle>{title}</DrawerTitle>
           <DrawerDescription className="sr-only">{title}</DrawerDescription>
         </DrawerHeader>

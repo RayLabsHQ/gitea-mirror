@@ -688,7 +688,7 @@ export default function RepositoryTable({
     const position = queuePositions.get(repo.id ?? "");
     const shownStatus = displayStatus(repo, position !== undefined);
     return (
-      <div className="flex items-start gap-3 border-b py-3 pl-3 pr-1">
+      <div className="flex items-start gap-3 border-b py-3 ps-3 pe-1">
         <div
           className="flex h-6 shrink-0 items-center"
           onClickCapture={(e) => {
@@ -858,7 +858,7 @@ export default function RepositoryTable({
       ) : !isDesktop ? (
         // Flows in the page scroll rather than its own.
         <div className="rounded-md border">
-          <div className="sticky top-0 z-10 flex h-12 items-center gap-3 rounded-t-md border-b bg-muted pl-3 pr-1">
+          <div className="sticky top-0 z-10 flex h-12 items-center gap-3 rounded-t-md border-b bg-muted ps-3 pe-1">
             {selectAll}
             {bulkBar || (
               <>
@@ -878,7 +878,7 @@ export default function RepositoryTable({
                   key={item.key}
                   data-index={item.index}
                   ref={cardVirtualizer.measureElement}
-                  className="absolute left-0 top-0 w-full"
+                  className="absolute start-0 top-0 w-full"
                   style={{ transform: `translateY(${item.start - cardVirtualizer.options.scrollMargin}px)` }}
                 >
                   {renderPhoneRow(repo, item.index)}
@@ -903,7 +903,7 @@ export default function RepositoryTable({
             context={rowContext}
           />
           {/* Below the rows: the titles above keep sorting, and no row moves when the selection starts. */}
-          {bulkBar && <div className="flex h-11 flex-none items-center border-t bg-muted/50 pl-3.5">{bulkBar}</div>}
+          {bulkBar && <div className="flex h-11 flex-none items-center border-t bg-muted/50 ps-3.5">{bulkBar}</div>}
         </div>
       )}
 
@@ -1352,14 +1352,14 @@ function RepoActions({
           <>
             <DropdownMenuItem asChild>
               <a href={repo.url} target="_blank" rel="noopener noreferrer">
-                <SourceIcon provider={repositorySourceInfo(repo).provider} className="h-4 w-4 mr-2" />
+                <SourceIcon provider={repositorySourceInfo(repo).provider} className="h-4 w-4 me-2" />
                 {t("viewOn", { platform: repositorySourceInfo(repo).label })}
               </a>
             </DropdownMenuItem>
             {link.url && (
               <DropdownMenuItem asChild>
                 <a href={link.url} target="_blank" rel="noopener noreferrer">
-                  <DestinationIcon provider={link.provider} className="h-4 w-4 mr-2" />
+                  <DestinationIcon provider={link.provider} className="h-4 w-4 me-2" />
                   {t("viewOn", { platform: link.label })}
                 </a>
               </DropdownMenuItem>
@@ -1370,11 +1370,11 @@ function RepoActions({
         {(queued || openedQueued) && (
           <>
             <DropdownMenuItem disabled={!queued || position === 1} onClick={() => void context.onMoveQueue([repoId], "first")}>
-              <ArrowUpToLine className="h-4 w-4 mr-2" />
+              <ArrowUpToLine className="h-4 w-4 me-2" />
               {t("queueFirst")}
             </DropdownMenuItem>
             <DropdownMenuItem disabled={!queued || position === context.queueSize} onClick={() => void context.onMoveQueue([repoId], "last")}>
-              <ArrowDownToLine className="h-4 w-4 mr-2" />
+              <ArrowDownToLine className="h-4 w-4 me-2" />
               {t("queueLast")}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
@@ -1382,23 +1382,23 @@ function RepoActions({
         )}
         {pending && (
           <DropdownMenuItem onClick={() => void context.onDismissSync?.({ repoId })}>
-            <X className="h-4 w-4 mr-2" />
+            <X className="h-4 w-4 me-2" />
             {tActions("dismiss")}
           </DropdownMenuItem>
         )}
         <DropdownMenuItem onClick={() => context.onEditMirrorOptions(repo)}>
-          <SlidersHorizontal className="h-4 w-4 mr-2" />
+          <SlidersHorizontal className="h-4 w-4 me-2" />
           {t("mirrorOptions")}
         </DropdownMenuItem>
         {openSnapshots && (
           <DropdownMenuItem onClick={openSnapshots}>
-            <History className="h-4 w-4 mr-2" />
+            <History className="h-4 w-4 me-2" />
             {tSnapshots("menuItem")}
           </DropdownMenuItem>
         )}
         {!ignored && !pending && action.icon !== Ban && (
           <DropdownMenuItem onClick={() => void ignore.run()}>
-            <Ban className="h-4 w-4 mr-2" />
+            <Ban className="h-4 w-4 me-2" />
             {t("ignoreRepository")}
           </DropdownMenuItem>
         )}
@@ -1406,7 +1406,7 @@ function RepoActions({
           <>
             <DropdownMenuSeparator />
             <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => context.onDelete?.(repoId)}>
-              <Trash2 className="h-4 w-4 mr-2" />
+              <Trash2 className="h-4 w-4 me-2" />
               {t("deleteFromMirror")}
             </DropdownMenuItem>
           </>

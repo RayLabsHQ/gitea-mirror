@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { isolate } from "@/i18n/format-locale";
 import { Button } from "@/components/ui/button";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
@@ -502,7 +503,7 @@ export function SourcesCard({ sources, onRefresh, importAction, matchHeight = fa
             onClick={openAddEditor}
             disabled={editor !== null || isSaving}
           >
-            <Plus className="mr-1.5 h-3.5 w-3.5" />
+            <Plus className="me-1.5 h-3.5 w-3.5" />
             {t("addSource")}
           </Button>
         </div>
@@ -515,7 +516,7 @@ export function SourcesCard({ sources, onRefresh, importAction, matchHeight = fa
             <div className="hidden whitespace-nowrap sm:block md:hidden lg:block">
               <StatusFooterItem icon={Download} label={t("importsFromAll")} />
             </div>
-            <div className="ml-auto shrink-0">{importAction}</div>
+            <div className="ms-auto shrink-0">{importAction}</div>
           </>
         ) : undefined
       }
@@ -682,7 +683,7 @@ export function SourcesCard({ sources, onRefresh, importAction, matchHeight = fa
                   <ExternalLink className="h-4 w-4" />
                 </a>
               </div>
-              <ol className="list-decimal space-y-1.5 pl-4 text-xs leading-relaxed text-muted-foreground">
+              <ol className="list-decimal space-y-1.5 ps-4 text-xs leading-relaxed text-muted-foreground">
                 {copy.tokenSteps.map((step) => (
                   <li key={step}>{step}</li>
                 ))}
@@ -707,7 +708,7 @@ export function SourcesCard({ sources, onRefresh, importAction, matchHeight = fa
                 onClick={handleTestConnection}
                 disabled={isTesting || (isGit ? !editor.url.trim() : !hasAnyToken && !isApp)}
               >
-                <PlugZap className="mr-1.5 h-3.5 w-3.5" />
+                <PlugZap className="me-1.5 h-3.5 w-3.5" />
                 {isTesting ? tCommon("testing") : tCommon("test")}
               </Button>
               <div className="flex gap-2">
@@ -744,7 +745,7 @@ export function SourcesCard({ sources, onRefresh, importAction, matchHeight = fa
               {t("empty")}
             </p>
             <Button type="button" variant="outline" size="sm" onClick={openAddEditor}>
-              <Plus className="mr-1.5 h-3.5 w-3.5" />
+              <Plus className="me-1.5 h-3.5 w-3.5" />
               {t("addSource")}
             </Button>
           </div>
@@ -791,7 +792,8 @@ export function SourcesCard({ sources, onRefresh, importAction, matchHeight = fa
                           source.username,
                           tCommon("repositories", { count: source.repositoryCount }),
                         ]
-                          .filter(Boolean)
+                          .filter((part) => part !== undefined && part !== null && part !== "")
+                          .map((part) => isolate(part!))
                           .join(" · ")}
                       </p>
                     </div>
@@ -836,7 +838,7 @@ export function SourcesCard({ sources, onRefresh, importAction, matchHeight = fa
             <DialogTitle>{t("changeTitle")}</DialogTitle>
             <DialogDescription>{confirmChangeMessage}</DialogDescription>
           </DialogHeader>
-          <ul className="list-disc space-y-1.5 pl-5 text-sm text-muted-foreground">
+          <ul className="list-disc space-y-1.5 ps-5 text-sm text-muted-foreground">
             {sourceChangeConsequences.map((line) => (
               <li key={line}>{line}</li>
             ))}

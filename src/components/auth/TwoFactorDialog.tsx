@@ -198,7 +198,7 @@ export function TwoFactorDialog({ open, onOpenChange, enabled, onChanged }: TwoF
                 <Button
                   type="button"
                   variant="link"
-                  className="px-0 text-muted-foreground sm:mr-auto"
+                  className="px-0 text-muted-foreground sm:me-auto"
                   onClick={() => setStep({ kind: "password", purpose: "codes" })}
                   disabled={busy}
                 >
@@ -301,7 +301,7 @@ export function TwoFactorDialog({ open, onOpenChange, enabled, onChanged }: TwoF
                 className="flex-1"
                 onClick={() => copy(step.backupCodes.join("\n"), "codes")}
               >
-                {copied === "codes" ? <Check className="mr-2 h-4 w-4" /> : <Copy className="mr-2 h-4 w-4" />}
+                {copied === "codes" ? <Check className="me-2 h-4 w-4" /> : <Copy className="me-2 h-4 w-4" />}
                 {copied === "codes" ? tCommon("copied") : tCommon("copy")}
               </Button>
               <Button
@@ -311,7 +311,7 @@ export function TwoFactorDialog({ open, onOpenChange, enabled, onChanged }: TwoF
                 className="flex-1"
                 onClick={() => download(step.backupCodes)}
               >
-                <Download className="mr-2 h-4 w-4" />
+                <Download className="me-2 h-4 w-4" />
                 {t("download")}
               </Button>
             </div>

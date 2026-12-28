@@ -17,7 +17,7 @@ import {
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
 } from "@/components/ui/dropdown-menu";
-import { formatLocale } from "@/i18n/format-locale";
+import { formatLocale, listComma } from "@/i18n/format-locale";
 import { withBase } from "@/lib/base-path";
 import type { Organization } from "@/lib/db/schema";
 import type { OrganizationMoveResult } from "@/lib/destination-transfer";
@@ -76,9 +76,9 @@ export function OrganizationsTable(props: OrganizationsTableProps) {
       {props.isDesktop && (
         // Stays at the top while the page scrolls.
         <div className="sticky top-0 z-10 rounded-t-md bg-background">
-          <div className="flex h-11 items-center rounded-t-md border-b bg-muted/50 pl-2 text-sm font-medium [&>*]:min-w-0 [&>*]:truncate">
+          <div className="flex h-11 items-center rounded-t-md border-b bg-muted/50 ps-2 text-sm font-medium [&>*]:min-w-0 [&>*]:truncate">
             <div className="flex-[2.2]">
-              <span className="pl-[2.125rem]">{t("table.organization")}</span>
+              <span className="ps-[2.125rem]">{t("table.organization")}</span>
             </div>
             <div className="flex-[1.9] px-3">{t("table.destination")}</div>
             <div className="flex-[1.4] px-3">{t("table.repositories")}</div>
@@ -107,7 +107,7 @@ function OrganizationRow({ org, ...props }: { org: Organization } & Organization
   const source = resolveOrganizationSource(org, sources, props.sourceProvider, props.sourceUrl);
   const destinationUrl = props.getDestinationUrl(org);
   const destinationTitle = props.destinationLinkTooltip(org, destinationUrl);
-  const breakdown = describeBreakdown(org).join(", ");
+  const breakdown = describeBreakdown(org).join(listComma());
   const count = org.repositoryCount.toLocaleString(formatLocale());
   const failure = org.status === "failed" ? org.errorMessage : undefined;
 
@@ -153,7 +153,7 @@ function OrganizationRow({ org, ...props }: { org: Organization } & Organization
         </p>
       ) : (
         <p className="truncate text-xs text-muted-foreground" title={source.isPublicOnlySource ? t("publicOnlyHint") : undefined}>
-          {facts.join(", ")}
+          {facts.join(listComma())}
         </p>
       )}
     </div>
@@ -180,7 +180,7 @@ function OrganizationRow({ org, ...props }: { org: Organization } & Organization
 
   if (!isDesktop) {
     return (
-      <div className="flex items-start gap-1.5 border-b py-3 pl-2 pr-1 last:border-b-0" data-testid="organization-row">
+      <div className="flex items-start gap-1.5 border-b py-3 ps-2 pe-1 last:border-b-0" data-testid="organization-row">
         {sourceLink}
         <div className="min-w-0 flex-1">
           <div className="flex items-start">
@@ -197,7 +197,7 @@ function OrganizationRow({ org, ...props }: { org: Organization } & Organization
   }
 
   return (
-    <div className="flex h-[53px] items-center border-b pl-2 last:border-b-0 hover:bg-muted/50 [&>*]:min-w-0" data-testid="organization-row">
+    <div className="flex h-[53px] items-center border-b ps-2 last:border-b-0 hover:bg-muted/50 [&>*]:min-w-0" data-testid="organization-row">
       <div className="flex flex-[2.2] items-center gap-1.5">
         {sourceLink}
         {name}
@@ -268,14 +268,14 @@ function OrganizationActions({
         <>
           <DropdownMenuItem asChild>
             <a href={`${source.sourceUrl}/${org.name}`} target="_blank" rel="noopener noreferrer">
-              <SourceIcon provider={source.provider} className="h-4 w-4 mr-2" />
+              <SourceIcon provider={source.provider} className="h-4 w-4 me-2" />
               {t("viewOn", { name: source.label })}
             </a>
           </DropdownMenuItem>
           {destinationUrl && (
             <DropdownMenuItem asChild>
               <a href={destinationUrl} target="_blank" rel="noopener noreferrer">
-                <DestinationIcon provider={destination.provider} className="h-4 w-4 mr-2" />
+                <DestinationIcon provider={destination.provider} className="h-4 w-4 me-2" />
                 {t("viewOn", { name: destination.label })}
               </a>
             </DropdownMenuItem>
@@ -285,18 +285,18 @@ function OrganizationActions({
       )}
       {org.status === "failed" && (
         <DropdownMenuItem onClick={() => onSync(orgId)}>
-          <RefreshCw className="h-4 w-4 mr-2" />
+          <RefreshCw className="h-4 w-4 me-2" />
           {t("actions.sync", { kind })}
         </DropdownMenuItem>
       )}
       <DropdownMenuItem onClick={() => onEditMirrorOptions(org)}>
-        <SlidersHorizontal className="h-4 w-4 mr-2" />
+        <SlidersHorizontal className="h-4 w-4 me-2" />
         {t("actions.mirrorOptions")}
       </DropdownMenuItem>
       {sources && sources.length > 1 && (
         <DropdownMenuSub>
           <DropdownMenuSubTrigger className="gap-2">
-            <Layers className="h-4 w-4 mr-2 text-muted-foreground" />
+            <Layers className="h-4 w-4 me-2 text-muted-foreground" />
             {t("sourceEditor.label")}
           </DropdownMenuSubTrigger>
           <DropdownMenuSubContent>
@@ -320,13 +320,13 @@ function OrganizationActions({
       )}
       {!ignored && (
         <DropdownMenuItem onClick={() => onIgnore(orgId, true)}>
-          <Ban className="h-4 w-4 mr-2" />
+          <Ban className="h-4 w-4 me-2" />
           {t("actions.ignore", { kind })}
         </DropdownMenuItem>
       )}
       <DropdownMenuSeparator />
       <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => onDelete(orgId)}>
-        <Trash2 className="h-4 w-4 mr-2" />
+        <Trash2 className="h-4 w-4 me-2" />
         {t("actions.deleteFromMirror")}
       </DropdownMenuItem>
     </RowActions>

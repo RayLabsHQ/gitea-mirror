@@ -64,8 +64,8 @@ export function ScheduleConfigForm({
     <Card className="self-start">
       <CardContent className="pt-6 relative">
         {isAutoSaving && (
-          <div className="absolute top-4 right-4 flex items-center text-sm text-muted-foreground">
-            <RefreshCw className="h-3 w-3 animate-spin mr-1" />
+          <div className="absolute top-4 end-4 flex items-center text-sm text-muted-foreground">
+            <RefreshCw className="h-3 w-3 animate-spin me-1" />
             <span className="text-xs">{t("autoSaving")}</span>
           </div>
         )}
@@ -88,7 +88,7 @@ export function ScheduleConfigForm({
             />
             <label
               htmlFor="enabled"
-              className="select-none ml-2 block text-sm font-medium"
+              className="select-none ms-2 block text-sm font-medium"
             >
               {t("enable")}
             </label>

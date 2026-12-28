@@ -235,7 +235,7 @@ export function MirrorDestinationEditor({
                     <Building2 className="h-4 w-4 text-muted-foreground" />
                     <span>{organizationName}</span>
                   </div>
-                  <ArrowRight className="h-4 w-4 text-muted-foreground" />
+                  <ArrowRight className="rtl:rotate-180 h-4 w-4 text-muted-foreground" />
                   <div className="flex items-center gap-1.5">
                     <Building2 className="h-4 w-4 text-primary" />
                     <span className="font-medium text-primary">
@@ -289,7 +289,7 @@ export function MirrorDestinationEditor({
                   disabled={isLoading}
                   className="w-full h-8 text-xs"
                 >
-                  <RotateCcw className="h-3 w-3 mr-2" />
+                  <RotateCcw className="h-3 w-3 me-2" />
                   {t("resetToDefault", { owner: defaultDestination })}
                 </Button>
               )}
@@ -312,7 +312,7 @@ export function MirrorDestinationEditor({
               >
                 {isLoading ? (
                   <>
-                    <CheckCircle2 className="h-3 w-3 mr-2 animate-spin" />
+                    <CheckCircle2 className="h-3 w-3 me-2 animate-spin" />
                     {tCommon("saving")}
                   </>
                 ) : (

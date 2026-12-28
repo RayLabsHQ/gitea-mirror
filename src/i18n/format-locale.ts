@@ -1,3 +1,5 @@
+import { isRtl } from "./config";
+
 /**
  * The locale dates and numbers are formatted in, outside React.
  *
@@ -50,6 +52,20 @@ export function formatLocale(): string | undefined {
       ? browser
       : interfaceLocale;
   // Arabic keeps Western digits and the Gregorian calendar (ar-SA can default to Arabic-Indic digits and Hijri dates).
-  if (tag.toLowerCase().split("-")[0] !== "ar") return tag;
+  if (!isRtl(tag)) return tag;
   return new Intl.Locale(tag, { calendar: "gregory", numberingSystem: "latn" }).toString();
+}
+
+/**
+ * Keeps a piece of a line in its own order on a right to left page, where
+ * "28.9 GB" would read "GB 28.9" and a number after an English name would
+ * join it. The marks are invisible (U+2068, U+2069).
+ */
+export function isolate(text: string, locale: string | undefined = formatLocale()): string {
+  return isRtl(locale) ? `\u2068${text}\u2069` : text;
+}
+
+/** What stands between the parts of a list: Arabic has its own comma. */
+export function listComma(): string {
+  return isRtl(formatLocale()) ? "، " : ", ";
 }

@@ -152,7 +152,7 @@ export function StorageTable({
                   data-testid="storage-row"
                   className={cn(
                     GRID,
-                    "absolute left-0 top-0 min-h-14 w-full gap-y-2 py-2 text-sm hover:bg-muted/50",
+                    "absolute start-0 top-0 min-h-14 w-full gap-y-2 py-2 text-sm hover:bg-muted/50",
                     item.index < rows.length - 1 && "border-b"
                   )}
                   style={{ transform: `translateY(${item.start}px)` }}
@@ -192,7 +192,7 @@ export function StorageTable({
                     );
                   })}
                   <div
-                    className="whitespace-nowrap text-right font-semibold tabular-nums"
+                    className="whitespace-nowrap text-end font-semibold tabular-nums"
                     title={repository?.checkedAt ? `${t("columnChecked")}: ${formatDateTime(repository.checkedAt)}` : undefined}
                   >
                     {formatBytes(sizes.total)}
@@ -253,7 +253,7 @@ export function StorageList({ rows, kinds, emptyMessage, sort, header }: Omit<St
 
   return (
     <div className="overflow-hidden rounded-md border" data-testid="storage-table">
-      <div className="flex h-12 items-center justify-between gap-2 border-b bg-muted/50 pl-2">{header}</div>
+      <div className="flex h-12 items-center justify-between gap-2 border-b bg-muted/50 ps-2">{header}</div>
       {rows.length === 0 && <p className="p-6 text-center text-sm text-muted-foreground">{emptyMessage}</p>}
       <div ref={listRef} className="relative" style={{ height: virtualizer.getTotalSize() }}>
         {virtualizer.getVirtualItems().map((item) => {
@@ -273,7 +273,7 @@ export function StorageList({ rows, kinds, emptyMessage, sort, header }: Omit<St
                 })
               }
               className={cn(
-                "absolute left-0 top-0 w-full px-3.5 py-2.5 text-left active:bg-muted/50",
+                "absolute start-0 top-0 w-full px-3.5 py-2.5 text-start active:bg-muted/50",
                 item.index < rows.length - 1 && "border-b"
               )}
               style={{ transform: `translateY(${item.start - virtualizer.options.scrollMargin}px)` }}
@@ -304,9 +304,9 @@ function StorageDetails({ row, kinds }: { row: StorageRow; kinds: StorageKind[] 
 
   return (
     <>
-      <DrawerHeader className="text-left">
-        <DrawerTitle className="truncate text-left text-lg font-semibold">{row.name}</DrawerTitle>
-        <DrawerDescription className="break-words text-left">{row.detail}</DrawerDescription>
+      <DrawerHeader className="text-start">
+        <DrawerTitle className="truncate text-start text-lg font-semibold">{row.name}</DrawerTitle>
+        <DrawerDescription className="break-words text-start">{row.detail}</DrawerDescription>
       </DrawerHeader>
       <div className="min-h-0 overflow-y-auto px-4 text-sm">
         <dl className="divide-y">
@@ -318,12 +318,12 @@ function StorageDetails({ row, kinds }: { row: StorageRow; kinds: StorageKind[] 
                 <span className={cn("h-2.5 w-2.5 shrink-0 rounded-[3px]", kind.color)} />
                 <dt className="min-w-0 flex-1 truncate">
                   {text.name(kind)}
-                  {!!count && <span className="ml-2 text-muted-foreground">{text.detail(kind, count)}</span>}
+                  {!!count && <span className="ms-2 text-muted-foreground">{text.detail(kind, count)}</span>}
                 </dt>
                 <dd className="whitespace-nowrap font-medium tabular-nums">
                   <Size bytes={bytes} />
                 </dd>
-                <dd className="w-10 text-right tabular-nums text-muted-foreground">
+                <dd className="w-10 text-end tabular-nums text-muted-foreground">
                   {bytes ? `${percent(bytes, sizes.total)}%` : ""}
                 </dd>
               </div>
@@ -331,7 +331,7 @@ function StorageDetails({ row, kinds }: { row: StorageRow; kinds: StorageKind[] 
           })}
           <div className="flex items-center gap-2 py-2.5 font-semibold">
             <dt className="flex-1">{t("columnTotal")}</dt>
-            <dd className="mr-12 tabular-nums">{formatBytes(sizes.total)}</dd>
+            <dd className="me-12 tabular-nums">{formatBytes(sizes.total)}</dd>
           </div>
           {repository?.checkedAt && (
             <div className="flex items-center justify-between gap-2 py-2.5 text-muted-foreground">

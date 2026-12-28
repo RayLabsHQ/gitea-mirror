@@ -101,7 +101,7 @@ function BudgetRow({ label, info, budget }: { label: string; info?: string; budg
         {info && <InfoHint content={info} />}
       </span>
       <span
-        className="truncate text-right text-[11px] tabular-nums text-muted-foreground @min-[26rem]/limits:col-start-3"
+        className="truncate text-end text-[11px] tabular-nums text-muted-foreground @min-[26rem]/limits:col-start-3"
         title={detail}
       >
         {counts}
@@ -117,7 +117,7 @@ function BudgetRow({ label, info, budget }: { label: string; info?: string; budg
         />
       )}
       {when && (
-        <span className="col-span-2 mb-1.5 text-right text-[11px] text-muted-foreground @min-[26rem]/limits:hidden">
+        <span className="col-span-2 mb-1.5 text-end text-[11px] text-muted-foreground @min-[26rem]/limits:hidden">
           {when}
         </span>
       )}

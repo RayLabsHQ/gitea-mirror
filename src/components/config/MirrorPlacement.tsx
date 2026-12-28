@@ -453,7 +453,7 @@ function MirrorPlacementDialog({
         ) : (
           <>
             <DialogHeader className="space-y-1.5 px-6 pb-4 pt-6">
-              <DialogTitle className="pr-6">{t("dialogTitle")}</DialogTitle>
+              <DialogTitle className="pe-6">{t("dialogTitle")}</DialogTitle>
               <DialogDescription>{t("dialogDescription")}</DialogDescription>
             </DialogHeader>
 
@@ -565,7 +565,7 @@ function PreviewView({ preview }: { preview: PlacementPreview }) {
         {preview.skipped.length > 0 && (
           <p className="text-xs text-muted-foreground">{t("leftOutBelow", { count: preview.skipped.length })}</p>
         )}
-        {preview.skipped.length > 0 && <div className="w-full pt-4 text-left"><SkippedSection skipped={preview.skipped} /></div>}
+        {preview.skipped.length > 0 && <div className="w-full pt-4 text-start"><SkippedSection skipped={preview.skipped} /></div>}
       </div>
     );
   }
@@ -697,7 +697,7 @@ function Section({
           tone === "amber" ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground"
         )}
       >
-        <ChevronRight className={cn("h-3.5 w-3.5 transition-transform", open && "rotate-90")} />
+        <ChevronRight className={cn("h-3.5 w-3.5 transition-transform", open ? "rotate-90" : "rtl:rotate-180")} />
         {title} ({count})
       </button>
       {open && <div className="pb-2">{children}</div>}
@@ -722,7 +722,7 @@ function MoveRow({ move }: { move: PlannedMove }) {
     <li className="px-3 py-2">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
         <Path value={move.from} />
-        <ArrowRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60" />
+        <ArrowRight className="rtl:rotate-180 h-3.5 w-3.5 shrink-0 text-muted-foreground/60" />
         <Path value={move.to} strong />
         {move.renamed && <Tag>{t("tagRenamed")}</Tag>}
         {move.archived && <Tag>{t("tagArchived")}</Tag>}
@@ -757,14 +757,14 @@ function BlockedRow({ entry }: { entry: BlockedMove }) {
     <li className="py-2">
       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
         <Path value={entry.from} strong />
-        <ArrowRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60" />
+        <ArrowRight className="rtl:rotate-180 h-3.5 w-3.5 shrink-0 text-muted-foreground/60" />
         <Path value={entry.to} />
       </div>
       <p className="mt-1 flex gap-1.5 text-sm">
         <Ban className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
         <span>{entry.reason}</span>
       </p>
-      {entry.hint && <p className="ml-5 text-xs text-muted-foreground">{entry.hint}</p>}
+      {entry.hint && <p className="ms-5 text-xs text-muted-foreground">{entry.hint}</p>}
     </li>
   );
 }
@@ -896,7 +896,7 @@ function RunRow({ item }: { item: PlacementRunItem }) {
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
           {item.from && <Path value={item.from} />}
-          {item.from && <ArrowRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/60" />}
+          {item.from && <ArrowRight className="rtl:rotate-180 h-3.5 w-3.5 shrink-0 text-muted-foreground/60" />}
           <Path value={item.to} strong />
         </div>
         {item.message && item.status !== "moved" && item.status !== "recorded" && (
