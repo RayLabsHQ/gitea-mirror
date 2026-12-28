@@ -10,6 +10,7 @@ import { deleteEntriesOfDeletedRuns, notInRunGoingOn } from "@/lib/activity-log"
 import { cleanupIntervalHours } from "@/lib/utils/cleanup-schedule";
 import { formatLogTime } from "@/lib/log-time";
 import { removeOrphanedIssueNumbers } from "@/lib/destination-issue-index";
+import { pruneSnapshotsDaily } from "@/lib/snapshot-storage";
 
 interface CleanupResult {
   userId: string;
@@ -193,6 +194,9 @@ export async function runAutomaticCleanup(): Promise<CleanupResult[]> {
     } catch (error) {
       console.debug(`Could not remove the stored issue numbers of deleted repositories: ${error instanceof Error ? error.message : String(error)}`);
     }
+
+    // Snapshots have their own retention settings, so this too runs without Log Cleanup.
+    await pruneSnapshotsDaily(userConfigs);
 
     // The hourly check logs at info only when a cleanup actually ran (#603).
     (results.length > 0 ? console.log : console.debug)(

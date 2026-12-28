@@ -1524,7 +1524,10 @@
     "searchOwnersPlaceholder": "Besitzer durchsuchen...",
     "filterTitle": "Repositories filtern",
     "showRepositories": "Repositories von {owner} anzeigen",
-    "openMirror": "Auf dem Ziel öffnen"
+    "openMirror": "Auf dem Ziel öffnen",
+    "snapshots": "Snapshots",
+    "snapshotsDetail": "{count, plural, one {# Datei} other {# Dateien}}, separat",
+    "snapshotsHint": "Kopien, die der Force-Push-Schutz auf der eigenen Festplatte von Gitea Mirror behält"
   },
   "activity": {
     "emptyTitle": "Keine Aktivitäten gefunden",
@@ -2061,6 +2064,14 @@
     "restoreAction": "Wiederherstellen",
     "started": "Wird in {location} wiederhergestellt",
     "startedHelp": "Das läuft im Hintergrund. Das Aktivitätsprotokoll zeigt, wann es fertig ist.",
-    "openActivity": "Aktivitätsprotokoll"
+    "openActivity": "Aktivitätsprotokoll",
+    "delete": "Löschen",
+    "deleteAll": "Alle löschen",
+    "deleteTitle": "{count, plural, one {Diesen Snapshot löschen?} other {# Snapshots löschen?}}",
+    "deleteDescription": "Alle {count} Snapshots von {name}.",
+    "deleteNote": "Das gibt {size} frei. Ein gelöschter Snapshot lässt sich nicht zurückholen.",
+    "deleteRemovedNote": "Dieses Repository ist nicht mehr in gitea-mirror, seine Snapshots sind also vielleicht die einzige Kopie.",
+    "deleted": "{count, plural, one {Snapshot gelöscht} other {# Snapshots gelöscht}}, {size} frei",
+    "deleteFailed": "{count, plural, one {# Snapshot konnte} other {# Snapshots konnten}} nicht gelöscht werden. Der Grund steht im Serverprotokoll."
   }
 }

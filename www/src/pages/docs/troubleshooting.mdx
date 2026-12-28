@@ -110,7 +110,7 @@ If the page in focus takes about a minute to show a change, look at the proxy. T
 ## The container uses a lot of memory, or gets killed
 
 - **Release assets** are streamed through `tmp/release-assets/` in the data directory since 3.53.1. Older versions held each asset in memory up to about three times over; upgrade if large releases are involved.
-- **Snapshots** in `repo-backups/` grow with every force-push snapshot. Lower the retention in the force-push protection settings, or switch the strategy. See [Force-push protection](/docs/force-push-protection/).
+- **Snapshots** in `repo-backups/` grow with every force-push snapshot. The **Snapshots** box on the Storage page shows what they take and lets you delete them. Lower the retention in the force-push protection settings, or switch the strategy, to keep fewer. See [Force-push protection](/docs/force-push-protection/).
 - **Building from source** before 3.41.0 could run out of memory when `data/repo-backups` was large, because the CSS build scanned it. Update.
 
 ## The disk fills up, but the data directory looks small

@@ -95,6 +95,7 @@ function SnapshotsWindow() {
         grouped={false}
         large={false}
         onRestore={noop}
+        onDelete={() => {}}
         onRetry={noop}
       />
       <X className="absolute top-4 right-4 size-4 opacity-70" />

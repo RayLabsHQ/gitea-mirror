@@ -1524,7 +1524,10 @@
     "searchOwnersPlaceholder": "Buscar propietarios...",
     "filterTitle": "Filtrar repositorios",
     "showRepositories": "Mostrar los repositorios de {owner}",
-    "openMirror": "Abrir en el destino"
+    "openMirror": "Abrir en el destino",
+    "snapshots": "Instantáneas",
+    "snapshotsDetail": "{count, plural, one {# archivo} other {# archivos}}, aparte",
+    "snapshotsHint": "Copias que la protección contra force-push guarda en el disco de Gitea Mirror"
   },
   "activity": {
     "emptyTitle": "No se encontraron actividades",
@@ -2061,6 +2064,14 @@
     "restoreAction": "Restaurar",
     "started": "Restaurando en {location}",
     "startedHelp": "Se ejecuta en segundo plano. El registro de actividad muestra cuándo termina.",
-    "openActivity": "Registro de actividad"
+    "openActivity": "Registro de actividad",
+    "delete": "Eliminar",
+    "deleteAll": "Eliminar todas",
+    "deleteTitle": "{count, plural, one {¿Eliminar esta instantánea?} other {¿Eliminar # instantáneas?}}",
+    "deleteDescription": "Las {count} instantáneas de {name}.",
+    "deleteNote": "Esto libera {size}. Una instantánea eliminada no se puede recuperar.",
+    "deleteRemovedNote": "Este repositorio ya no está en gitea-mirror, así que sus instantáneas pueden ser la única copia que tienes.",
+    "deleted": "{count, plural, one {Instantánea eliminada} other {# instantáneas eliminadas}}, {size} liberados",
+    "deleteFailed": "No se {count, plural, one {pudo eliminar # instantánea} other {pudieron eliminar # instantáneas}}. El registro del servidor dice por qué."
   }
 }
