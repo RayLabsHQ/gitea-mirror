@@ -26,6 +26,12 @@ describe("what a row says", () => {
     expect(activityBadge(activity, t, label)).toMatchObject({ label: "5 failed", variant: "destructive" });
   });
 
+  test("a scheduled run says how many it left out (#875)", () => {
+    const activity = row({ kind: "sync", trigger: "schedule", run: run({ pulled: 6, unchanged: 18, skipped: 240 }) });
+    expect(activityLine(activity, t)).toBe("6 updated, 18 had no new pushes, 240 unchanged.");
+    expect(activityLine({ ...activity, status: "syncing", inProgress: true, run: run({ done: 6, skipped: 240 }) }, t)).toBe("6 of 24 done");
+  });
+
   test("an organization's run only knows the repositories it got to, and a run can wait (#867)", () => {
     const activity = row({
       kind: "mirror", trigger: "user", status: "mirroring", inProgress: true, startedAt: new Date(0), run: run({ total: 8, done: 8, totalOpen: true }),

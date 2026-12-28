@@ -19,7 +19,7 @@ import {
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowDownToLine, ArrowUpToLine, Container, FlipHorizontal, GitFork, History, Lock, RefreshCw, RotateCcw, Star, Ban, Check, SlidersHorizontal, Trash2, X } from "lucide-react";
 import type { MirrorOverrides, Repository } from "@/lib/db/schema";
-import { cn, formatLastSyncTime } from "@/lib/utils";
+import { cn } from "@/lib/utils";
 import { repositoryDestinationLink } from "@/lib/gitea-url";
 import type { FilterParams } from "@/types/filter";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -35,6 +35,7 @@ import {
 } from "@/components/ui/tooltip";
 import { toast } from "sonner";
 import { InlineDestinationEditor, type DestinationUpdateOptions } from "./InlineDestinationEditor";
+import { LastChecked, lastCheckedAt } from "./LastChecked";
 import { useStatusLabel } from "./StatusFilter";
 import { MirrorNewButton } from "@/components/list/ListToolbar";
 import { PhoneRowDetails } from "@/components/list/PhoneRowDetails";
@@ -56,6 +57,7 @@ import {
 import { fuzzySearch } from "@/lib/fuzzy-search";
 import { MarqueeText, MarqueeTrigger } from "@/components/ui/marquee-text";
 import { MirrorOverridesDialog } from "@/components/config/MirrorOverridesDialog";
+import { ReconcileDialog } from "./ReconcileDialog";
 import { SnapshotsDialog } from "@/components/snapshots/SnapshotsDialog";
 import { isPushDestinationKind } from "@/lib/destination-kinds";
 import {
@@ -230,6 +232,7 @@ export default function RepositoryTable({
     !isPushDestinationKind(giteaConfig?.provider ?? "gitea") &&
     (Boolean(repo.mirroredLocation) || repo.status !== "imported");
   const [overridesTarget, setOverridesTarget] = useState<Repository | null>(null);
+  const [reconcileOpen, setReconcileOpen] = useState(false);
   // Whose snapshots the Snapshots dialog shows (#810).
   const [snapshotsTarget, setSnapshotsTarget] = useState<Repository | null>(null);
   // Organization-tier overrides for the repo being edited, so the dialog's
@@ -525,7 +528,7 @@ export default function RepositoryTable({
       },
       {
         id: "lastMirrored",
-        accessorFn: (row) => getTimestamp(row.lastMirrored),
+        accessorFn: lastCheckedAt,
         enableColumnFilter: false,
       },
       {
@@ -721,7 +724,7 @@ export default function RepositoryTable({
           </div>
           <PhoneRowDetails
             status={<RepositoryStatus repo={repo} shownStatus={shownStatus} position={position} />}
-            time={formatLastSyncTime(repo.lastMirrored ?? null)}
+            time={<LastChecked repo={repo} compact />}
           >
             <DestinationIcon provider={destination.provider} className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
             <InlineDestinationEditor
@@ -792,6 +795,8 @@ export default function RepositoryTable({
     queued: queuedCount,
     onShowQueue: () => setFilter({ ...filter, status: QUEUE_FILTER as FilterParams["status"] }),
     onAdd,
+    // GitHub and GitLab destinations have no mirrors of their own to compare.
+    onReconcile: isPushDestinationKind(giteaConfig?.provider ?? "gitea") ? undefined : () => setReconcileOpen(true),
   };
   const mirrorNew = (className?: string) => (
     <MirrorNewButton
@@ -924,6 +929,8 @@ export default function RepositoryTable({
           }
         }}
       />
+
+      <ReconcileDialog open={reconcileOpen} onOpenChange={setReconcileOpen} onApplied={onRefresh} />
 
       <SnapshotsDialog
         open={!!snapshotsTarget}
@@ -1134,7 +1141,7 @@ const RepositoryTableRow = memo(function RepositoryTableRow({
           <RepositoryStatus repo={repo} shownStatus={shownStatus} position={position} />
         </div>
 
-        <p className="line-clamp-2 flex-[1.2] px-3 text-sm leading-tight">{formatLastSyncTime(repo.lastMirrored ?? null)}</p>
+        <p className="line-clamp-2 flex-[1.2] px-3 text-sm leading-tight"><LastChecked repo={repo} /></p>
 
         <div className="flex-none w-[var(--actions-column)] px-3">
           <RepoActions repo={repo} isLoading={loading} position={shownStatus === QUEUED_STATUS ? position : undefined} context={context} />

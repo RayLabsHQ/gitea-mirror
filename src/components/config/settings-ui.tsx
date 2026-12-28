@@ -22,6 +22,8 @@ interface SettingsCardProps {
   enabled?: boolean;
   onEnabledChange?: (enabled: boolean) => void;
   /** Custom element on the right side of the header (e.g. a Test button). */
+  /** Right after the title, away from the switch. */
+  titleAction?: ReactNode;
   headerAction?: ReactNode;
   footer?: ReactNode;
   /** The line above the footer shows progress, for a run reported in the footer. */
@@ -35,6 +37,7 @@ export function SettingsCard({
   title,
   enabled,
   onEnabledChange,
+  titleAction,
   headerAction,
   footer,
   footerBusy,
@@ -53,12 +56,13 @@ export function SettingsCard({
         className
       )}
     >
-      <div className="flex items-center justify-between px-6 py-4">
-        <div className="flex items-center gap-3">
-          <Icon className="h-5 w-5 text-muted-foreground" />
-          <h3 className="text-base font-semibold">{title}</h3>
+      <div className="flex items-center justify-between gap-3 px-6 py-4">
+        <div className="flex min-w-0 items-center gap-3">
+          <Icon className="h-5 w-5 shrink-0 text-muted-foreground" />
+          <h3 className="text-base font-semibold sm:shrink-0">{title}</h3>
+          {titleAction}
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex shrink-0 items-center gap-3">
           {headerAction}
           {onEnabledChange && (
             <Switch

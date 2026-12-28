@@ -1176,6 +1176,10 @@ const latestUpgradeFixtures: Record<string, UpgradeFixture> = {
     seed: seedPre0043Database,
     verify: verify0043Migration,
   },
+  "0044_last_checked": {
+    seed: seedPre0044Database,
+    verify: verify0044Migration,
+  },
 };
 
 /** One message of each kind the app wrote before entries had a kind. */
@@ -1232,6 +1236,17 @@ function verify0041Migration(db: any) {
   const run = rows.find((row) => row.id === "job-act41-run");
   assert(run?.kind === "sync" && run.trigger === "schedule", `Expected the scheduled run to be labeled, got ${JSON.stringify(run)}`);
   assert(rows.every((row) => row.batch_id === null), "Expected old entries to stay outside any run");
+}
+
+function seedPre0044Database(db: any) {
+  seedPre0042Database(db);
+}
+
+function verify0044Migration(db: any) {
+  const job = db.query("SELECT skipped_items FROM mirror_jobs WHERE id = 'job-act42'").get() as { skipped_items: number | null } | null;
+  assert(job?.skipped_items === null, "Expected an old run to stay without a skipped count");
+  const columns = db.query("SELECT name, \"notnull\" AS required FROM pragma_table_info('repositories')").all() as { name: string; required: number }[];
+  assert(columns.some((column) => column.name === "last_checked" && !column.required), "Expected an optional last_checked on repositories");
 }
 
 function seedPre0043Database(db: any) {

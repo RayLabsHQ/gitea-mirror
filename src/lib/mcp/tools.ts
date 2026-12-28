@@ -15,6 +15,7 @@ export interface ApiRepository {
   organization?: string | null;
   status: string;
   lastMirrored?: string | null;
+  lastChecked?: string | null;
   errorMessage?: string | null;
   mirroredLocation?: string | null;
   destinationOrg?: string | null;
@@ -114,6 +115,7 @@ function summarizeRepository(repo: ApiRepository) {
     fullName: repo.fullName,
     status: repo.status,
     lastMirrored: repo.lastMirrored ?? null,
+    lastChecked: repo.lastChecked ?? null,
     mirroredLocation: repo.mirroredLocation || null,
     ...(["failed", "synced", "mirrored"].includes(repo.status) && repo.errorMessage ? { errorMessage: clip(repo.errorMessage) } : {}),
   };
@@ -131,6 +133,7 @@ function describeRepository(repo: ApiRepository) {
     destinationOrg: repo.destinationOrg ?? null,
     mirroredLocation: repo.mirroredLocation || null,
     lastMirrored: repo.lastMirrored ?? null,
+    lastChecked: repo.lastChecked ?? null,
     errorMessage: clip(repo.errorMessage) ?? null,
   };
 }

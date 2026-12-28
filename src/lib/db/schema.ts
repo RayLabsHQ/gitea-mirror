@@ -472,6 +472,7 @@ export const repositorySchema = z.object({
     ])
     .default("imported"),
   lastMirrored: z.coerce.date().optional().nullable(),
+  lastChecked: z.coerce.date().optional().nullable(),
   errorMessage: z.string().optional().nullable(),
   destinationOrg: z.string().optional().nullable(),
   mirrorOverrides: mirrorOverridesSchema.optional().nullable(),
@@ -512,6 +513,7 @@ export const mirrorJobSchema = z.object({
   jobType: z.enum(["mirror", "sync", "cleanup", "import", "restore"]).default("mirror"),
   batchId: z.string().optional().nullable(),
   totalItems: z.number().optional().nullable(),
+  skippedItems: z.number().optional().nullable(),
   completedItems: z.number().nullable().default(0),
   itemIds: z.array(z.string()).optional().nullable(),
   completedItemIds: z.array(z.string()).nullable().default([]),
@@ -831,6 +833,10 @@ export const repositories = sqliteTable("repositories", {
 
   status: text("status").$type<RepositoryValues["status"]>().notNull().default("imported"),
   lastMirrored: integer("last_mirrored", { mode: "timestamp" }),
+  // When a scheduled sync last asked the source and found nothing to sync
+  // (#875). A sync writes lastMirrored only, so the newer of the two says
+  // when the mirror was last known to match.
+  lastChecked: integer("last_checked", { mode: "timestamp" }),
   // When repository cleanup first found the source gone; cleared when it is
   // seen again. The cleanup wait counts from here (#549).
   sourceMissingSince: integer("source_missing_since", { mode: "timestamp" }),
@@ -950,6 +956,8 @@ export const mirrorJobs = sqliteTable("mirror_jobs", {
   jobType: text("job_type").$type<MirrorJobValues["jobType"]>().notNull().default("mirror"),
   batchId: text("batch_id"),
   totalItems: integer("total_items"),
+  // Repositories a scheduled sync left out because nothing had changed (#875).
+  skippedItems: integer("skipped_items"),
   completedItems: integer("completed_items").default(0),
   itemIds: text("item_ids", { mode: "json" }).$type<string[]>(),
   completedItemIds: text("completed_item_ids", { mode: "json" })

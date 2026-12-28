@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils";
 const SETUP_GUIDE_URL = "https://gitea-mirror.raylabs.io/docs/configuration/#sync-on-push";
 
 /**
- * Sync on push in the Automatic Syncing card's header. It is set with
+ * Sync on push, after the title of the Automatic Syncing card. It is set with
  * GITHUB_WEBHOOK_SECRET, so there is nothing to change here: the pill says
  * whether it is on and opens how to set it up, or the address to give GitHub.
  * A popover on wider screens, a sheet from the bottom on phones.
@@ -41,7 +41,7 @@ export function PushSyncPill({ enabled }: { enabled: boolean }) {
         <PopoverTrigger asChild>
           <Pill enabled={enabled} label={t("label")} />
         </PopoverTrigger>
-        <PopoverContent align="end" className="w-80 space-y-3" onOpenAutoFocus={(event) => event.preventDefault()}>
+        <PopoverContent align="start" className="w-80 space-y-3" onOpenAutoFocus={(event) => event.preventDefault()}>
           <div className="text-sm font-medium">{title}</div>
           <p className="text-xs leading-relaxed text-muted-foreground">{text}</p>
           {enabled && <AddressField copyLabel={t("copyAddress")} hint={t("otherAddress")} />}
@@ -96,29 +96,28 @@ export function PushSyncPill({ enabled }: { enabled: boolean }) {
   );
 }
 
-/** The pill: a dot when on. On phones only the icon, with the dot on its corner. */
+/** The pill: a dot when on. On phones, and where two
+ * cards share a narrow desktop, only the icon, with the dot on its corner. */
 const Pill = forwardRef<HTMLButtonElement, ComponentProps<"button"> & { enabled: boolean; label: string; compact?: boolean }>(
   ({ enabled, label, compact, className, ...props }, ref) => (
     <button
       ref={ref}
       type="button"
-      aria-label={compact ? label : undefined}
+      aria-label={label}
       className={cn(
-        "relative inline-flex shrink-0 items-center gap-1.5 rounded-full bg-muted text-[11px] transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-        compact ? "h-7 w-7 justify-center" : "px-2.5 py-1",
+        "relative inline-flex items-center gap-1.5 rounded-full bg-muted text-[11px] transition-colors hover:bg-muted/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        // The label gives way before the title does.
+        compact ? "h-7 w-7 shrink-0 justify-center" : "min-w-7 shrink-[999] px-2.5 py-1 lg:max-xl:h-7 lg:max-xl:w-7 lg:max-xl:shrink-0 lg:max-xl:justify-center lg:max-xl:p-0",
         enabled ? "text-foreground" : "text-muted-foreground hover:text-foreground",
         className
       )}
       {...props}
     >
-      {enabled && !compact ? (
-        <span className="h-1.5 w-1.5 rounded-full bg-foreground" />
-      ) : (
-        <Webhook className="h-3.5 w-3.5" />
-      )}
-      {!compact && <span className="whitespace-nowrap">{label}</span>}
-      {enabled && compact && (
-        <span className="absolute right-0.5 top-0.5 h-2 w-2 rounded-full border-2 border-card bg-foreground" />
+      {enabled && !compact && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-foreground lg:max-xl:hidden" />}
+      <Webhook className={cn("h-3.5 w-3.5 shrink-0", enabled && !compact && "hidden lg:max-xl:block")} />
+      {!compact && <span className="truncate lg:max-xl:hidden">{label}</span>}
+      {enabled && (
+        <span className={cn("absolute right-0.5 top-0.5 h-2 w-2 rounded-full border-2 border-card bg-foreground", !compact && "hidden lg:max-xl:block")} />
       )}
     </button>
   )

@@ -92,7 +92,7 @@ const zhCN: SiteText = {
       repositories: {
         label: '仓库',
         short: '仓库',
-        alt: '仓库页面：每个仓库的目标位置、状态和上次镜像时间，每行都有一个“同步”按钮',
+        alt: '仓库页面：每个仓库的目标位置、状态和上次检查时间，每行都有一个“同步”按钮',
       },
       organizations: {
         label: '组织',

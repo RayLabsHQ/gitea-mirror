@@ -101,7 +101,10 @@ export function entryLine(
 
 /** "backup-scripts failed. 6 updated, 17 had no new pushes." */
 function runLine(row: ActivityRow, run: ActivityRunSummary, t: Translate): string {
-  if (run.only && !row.inProgress) return entryLine(run.only, t);
+  if (run.only && !row.inProgress) {
+    const line = entryLine(run.only, t);
+    return run.skipped ? `${line}, ${t("line.skippedCount", { count: run.skipped })}` : line;
+  }
 
   const parts: string[] = [];
   if (row.inProgress) {
@@ -125,6 +128,8 @@ function runLine(row: ActivityRow, run: ActivityRunSummary, t: Translate): strin
   if (run.mirrored > 0) counts.push(t("line.mirroredCount", { count: run.mirrored }));
   if (run.pulled > 0) counts.push(t("line.updatedCount", { count: run.pulled }));
   if (run.unchanged > 0) counts.push(t("line.noPushCount", { count: run.unchanged }));
+  // The source had nothing new for these, so the run left them out (#875).
+  if (run.skipped) counts.push(t("line.skippedCount", { count: run.skipped }));
   if (run.warnings > 0) counts.push(t("line.warningCount", { count: run.warnings }));
   if (run.heldBack > 0) counts.push(t("line.heldBackCount", { count: run.heldBack }));
   if (counts.length > 0) parts.push(t("line.sentence", { text: counts.join(", ") }));

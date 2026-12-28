@@ -110,6 +110,8 @@ export interface GitRepo {
   status: RepoStatus;
   isDisabled?: boolean;
   lastMirrored?: Date;
+  /** When a scheduled sync last found nothing to sync (#875). */
+  lastChecked?: Date | null;
   errorMessage?: string;
 
   importedAt: Date;

@@ -87,7 +87,7 @@ const EXPECTED_HEADER =
   "destinationProvider,destinationUrl,destinationOrg,mirroredLocation,visibility," +
   "isPrivate,isForked,forkedFrom,isStarred,isArchived,hasLFS,hasSubmodules,hasIssues," +
   "language,description,defaultBranch,size,status,lastMirrored,errorMessage," +
-  "importedAt,createdAt,updatedAt";
+  "importedAt,createdAt,updatedAt,lastChecked";
 
 const IMPORTED_AT = 1_690_000_000;
 const MIRRORED_AT = 1_700_000_000;
@@ -235,6 +235,7 @@ describe.skipIf(!isChild)("GET /api/repositories/export", () => {
         iso(IMPORTED_AT),
         iso(IMPORTED_AT),
         iso(MIRRORED_AT),
+        "",
       ].join(",")
     );
   });

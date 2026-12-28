@@ -81,7 +81,7 @@ Each run takes the first waiting repository that belongs to it. Several can star
 
 The status filter takes any number of statuses: tick the ones to show, such as Mirrored, Syncing and Synced. To show everything except one status, click **Select all** and untick it. Each status shows how many repositories have it, and nothing ticked shows every repository.
 
-**Warning** means the last run finished but some parts were not copied, such as issues or releases. Point at the badge to see which parts and why; the Activity Log has the same text. Those parts are tried again on the next run, and the badge goes back to Synced once everything was copied. **Failed** means the sync itself did not work. **Last synced** is when the last run finished, also when it ended with a warning.
+**Warning** means the last run finished but some parts were not copied, such as issues or releases. Point at the badge to see which parts and why; the Activity Log has the same text. Those parts are tried again on the next run, and the badge goes back to Synced once everything was copied. **Failed** means the sync itself did not work. **Last checked** is when the repository was last synced, also when that ended with a warning, or when a later scheduled sync checked the source and found nothing new. In that case, point at the time, or tap it on a phone, to see when the last sync was.
 
 Search, filters and sort are kept in the page address, so a filtered view can be bookmarked or shared with someone on the same instance. Clicking an organization's name on the Organizations page opens the Repositories page filtered to it.
 
@@ -122,7 +122,7 @@ With force-push protection set to **Hold sync until you approve**, a sync that w
 
 ### Exporting to CSV
 
-**Export all as CSV** in the **⋯** menu of the toolbar downloads every repository the account tracks, whatever the page filters show, as `gitea-mirror-repositories-YYYY-MM-DD.csv`. The columns are name, fullName, url, cloneUrl, owner, organization, sourceProvider, sourceUrl, destinationProvider, destinationUrl, destinationOrg, mirroredLocation, visibility, isPrivate, isForked, forkedFrom, isStarred, isArchived, hasLFS, hasSubmodules, hasIssues, language, description, defaultBranch, size, status, lastMirrored, errorMessage, importedAt, createdAt and updatedAt.
+**Export all as CSV** in the **⋯** menu of the toolbar downloads every repository the account tracks, whatever the page filters show, as `gitea-mirror-repositories-YYYY-MM-DD.csv`. The columns are name, fullName, url, cloneUrl, owner, organization, sourceProvider, sourceUrl, destinationProvider, destinationUrl, destinationOrg, mirroredLocation, visibility, isPrivate, isForked, forkedFrom, isStarred, isArchived, hasLFS, hasSubmodules, hasIssues, language, description, defaultBranch, size, status, lastMirrored, errorMessage, importedAt, createdAt, updatedAt and lastChecked.
 
 Text that starts with `=`, `+`, `-` or `@` gets a leading `'`, so spreadsheet apps show it instead of running it as a formula.
 
@@ -201,7 +201,7 @@ Only the mirrors Gitea Mirror manages are counted, at the size the destination r
 
 ## Activity Log
 
-Everything Gitea Mirror does is written down here, newest first. A run is one row, however many repositories it covers: a scheduled sync of 24 repositories says how many were updated and how many had no new pushes, and names the ones that failed. Syncs held back by [force-push protection](/docs/force-push-protection/) have a row of their own, because they wait for you.
+Everything Gitea Mirror does is written down here, newest first. A run is one row, however many repositories it covers: a scheduled sync of 24 repositories says how many were updated, how many had no new pushes and how many it left out as unchanged, and names the ones that failed. Syncs held back by [force-push protection](/docs/force-push-protection/) have a row of their own, because they wait for you.
 
 While the issues or pull requests of a repository are being copied, its row says how far that is, like **Pull requests: 3,200 of 18,273**, with a bar below it. Both keep moving while the page is open. In a run of several repositories, open the row to see it next to each one.
 

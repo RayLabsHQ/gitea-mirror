@@ -5,7 +5,7 @@
  */
 
 import { db, configs, repositories, organizations } from '@/lib/db';
-import { eq, and, or, ne } from 'drizzle-orm';
+import { eq, and, inArray, or, ne } from 'drizzle-orm';
 import { mirrorRepositoryToDestination, syncRepositoryOnDestination } from '@/lib/mirror-dispatch';
 import { wasSkippedAsInFlight } from '@/lib/utils/in-flight-skip';
 import { usesPushEngine } from '@/lib/destination-connection';
@@ -877,7 +877,9 @@ async function runScheduledSync(config: any): Promise<void> {
     // Leave out what did not change on the source since its last sync
     // (#740). If planning fails, everything syncs, as before.
     const plans = new Map<string, SyncPlan>();
+    let skippedCount = 0;
     if (changeDetectionEnabled(config)) {
+      let skippedIds: string[] = [];
       try {
         const { planChangedRepositories } = await import('@/lib/scheduled-change-detection');
         const total = reposToSync.length;
@@ -889,6 +891,7 @@ async function runScheduledSync(config: any): Promise<void> {
         });
         for (const { repo, plan } of outcome.toSync) plans.set(repo.id, plan);
         reposToSync = outcome.toSync.map(({ repo }) => repo);
+        skippedIds = outcome.skipped.map((repo) => repo.id);
         const full = outcome.toSync.filter((item) => item.full).length;
         console.log(
           `[Scheduler] ${outcome.skipped.length} of ${total} repositories did not change since their last sync; syncing ${reposToSync.length}` +
@@ -902,6 +905,8 @@ async function runScheduledSync(config: any): Promise<void> {
         );
         plans.clear();
       }
+      await recordChecked(skippedIds);
+      skippedCount = skippedIds.length;
       if (reposToSync.length === 0) {
         const pausedAfterMirror = rateLimit.current();
         if (pausedAfterMirror) {
@@ -926,6 +931,7 @@ async function runScheduledSync(config: any): Promise<void> {
       userId,
       jobType: 'sync',
       itemIds,
+      skipped: skippedCount,
       message: `Scheduled sync of ${reposToSync.length} repositories`,
     });
     try {
@@ -974,6 +980,18 @@ async function runScheduledSync(config: any): Promise<void> {
     console.log(`[Scheduler] Completed scheduled sync for user ${userId}`);
   } catch (error) {
     console.error(`[Scheduler] Error during scheduled sync for user ${userId}:`, error);
+  }
+}
+
+/** Say on each row that the source had nothing new for it (#875). Never fails the run. */
+async function recordChecked(ids: string[]): Promise<void> {
+  try {
+    const lastChecked = new Date();
+    for (let i = 0; i < ids.length; i += 500) {
+      await db.update(repositories).set({ lastChecked }).where(inArray(repositories.id, ids.slice(i, i + 500)));
+    }
+  } catch (error) {
+    console.warn('[Scheduler] Could not record which repositories were checked:', error);
   }
 }
 

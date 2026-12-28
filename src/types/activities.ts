@@ -34,6 +34,8 @@ export interface ActivityRunSummary {
   pulled: number;
   /** Syncs without a new push, so without a pull. */
   unchanged: number;
+  /** Left out of the run: the source had nothing new since their last sync. */
+  skipped?: number;
   mirrored: number;
   /** Held back by a force push; each has its own row too. */
   heldBack: number;

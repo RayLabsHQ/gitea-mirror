@@ -35,12 +35,15 @@ export async function startResumableRun({
   userId,
   jobType,
   itemIds,
+  skipped,
   message,
 }: {
   userId: string;
   /** What recovery resumes the remaining items with: a mirror or a sync. */
   jobType: "mirror" | "sync";
   itemIds: string[];
+  /** Repositories left out because nothing had changed. */
+  skipped?: number;
   message: string;
 }): Promise<ResumableRun> {
   // Imported here, not at the top: the test preload replaces @/lib/helpers
@@ -64,6 +67,7 @@ export async function startResumableRun({
       status: "mirroring",
       jobType,
       totalItems: itemIds.length,
+      skippedItems: skipped,
       itemIds,
       inProgress: true,
     });

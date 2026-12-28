@@ -92,7 +92,7 @@ const ptBR: SiteText = {
       repositories: {
         label: 'Repositórios',
         short: 'Repos',
-        alt: 'A página Repositórios: cada repositório com seu destino, status e horário do último espelhamento, e um botão Sincronizar em cada linha',
+        alt: 'A página Repositórios: cada repositório com seu destino, status e horário da última verificação, e um botão Sincronizar em cada linha',
       },
       organizations: {
         label: 'Organizações',
