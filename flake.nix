@@ -417,6 +417,8 @@ EOF
               after = [ "network.target" ];
               wantedBy = [ "multi-user.target" ];
 
+              path = [ pkgs.git ];
+
               environment = {
                 DATA_DIR = cfg.dataDir;
                 DATABASE_URL = "file:${cfg.dataDir}/gitea-mirror.db";
