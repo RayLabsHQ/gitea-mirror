@@ -155,6 +155,10 @@ export PUBLIC_BETTER_AUTH_URL=''${PUBLIC_BETTER_AUTH_URL:-"http://localhost:$POR
 export MIRROR_ISSUE_CONCURRENCY=''${MIRROR_ISSUE_CONCURRENCY:-3}
 export MIRROR_PULL_REQUEST_CONCURRENCY=''${MIRROR_PULL_REQUEST_CONCURRENCY:-5}
 
+# Snapshots and GitHub or GitLab destinations run git. One that is already
+# on the PATH goes first.
+export PATH="$PATH:${pkgs.git}/bin"
+
 # Create data directory
 mkdir -p "$DATA_DIR"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
