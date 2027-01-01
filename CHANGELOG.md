@@ -148,6 +148,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Pages keep what they last showed in this browser tab. Going back to the Dashboard, Repositories, Organizations, Storage or Activity Log shows that data at once and refreshes it in the background, instead of starting from a skeleton and waiting for the whole list again. Nothing is written to browser storage; a reload or a new tab starts fresh
 
 ### Fixed
+- **A repository with one long topic got no topics at all.** Gitea and Forgejo accept topics of up to 35 characters, GitHub of up to 50, and one longer topic made them refuse the whole list. Longer topics are now left out and the others are copied.
 - **Adding a repository by an SSH address with a port**, such as `ssh://git@git.example.org:2222/acme/app.git`, took the port for part of the owner.
 - **`PRE_SYNC_BACKUP_RETENTION_DAYS=0` was read as 30 days**, so snapshots older than that were deleted. `0` now turns the age limit off, as it does on the Configuration page.
 - **Scheduled syncs took a failed pull for a finished one**, so they did not ask Gitea for the code again until the next push or full sync. On Gitea 1.27 and later they now ask again.
