@@ -705,6 +705,12 @@ export const checkRepoLocation = async ({
   return { present: false, actualOwner: expectedOwner };
 };
 
+/**
+ * Gitea and Forgejo accept topics of up to 35 characters, GitHub of up to 50.
+ * One longer topic makes them refuse the whole list.
+ */
+const GITEA_MAX_TOPIC_LENGTH = 35;
+
 const sanitizeTopicForGitea = (topic: string): string =>
   topic
     .trim()
@@ -946,10 +952,17 @@ export const syncRepositoryMetadataToGitea = async ({
     return { sourceNotFound: false };
   }
 
-  const topics = normalizeTopicsForGitea(
+  const sourceTopics = normalizeTopicsForGitea(
     upstream.topics,
     config.giteaConfig?.topicPrefix
   );
+  const topics = sourceTopics.filter((topic) => topic.length <= GITEA_MAX_TOPIC_LENGTH);
+  if (topics.length < sourceTopics.length) {
+    const tooLong = sourceTopics.filter((topic) => topic.length > GITEA_MAX_TOPIC_LENGTH);
+    console.debug(
+      `[Metadata] Left out topic(s) of ${repository.fullName} longer than ${GITEA_MAX_TOPIC_LENGTH} characters: ${tooLong.join(", ")}`
+    );
+  }
 
   if (current?.topics && sameTopicSet(current.topics, topics)) {
     console.debug(

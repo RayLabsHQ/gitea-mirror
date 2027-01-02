@@ -319,6 +319,46 @@ describe("syncRepositoryMetadataToGitea", () => {
     });
   });
 
+  test("leaves out topics longer than the 35 characters Gitea accepts and keeps the rest", async () => {
+    const longest = "a".repeat(35);
+    await run({
+      octokit: makeOctokit({
+        description: UPSTREAM_DESCRIPTION,
+        topics: ["ios", "uiviewcontrollertransitioningdelegate", longest, `${longest}b`, "swiftui"],
+      }),
+      current: { description: UPSTREAM_DESCRIPTION, topics: [] },
+    });
+
+    expect(mockHttpPut).toHaveBeenCalledTimes(1);
+    expect(mockHttpPut.mock.calls[0][1]).toEqual({ topics: ["ios", longest, "swiftui"] });
+  });
+
+  test("counts the topic prefix towards the length", async () => {
+    await run({
+      octokit: makeOctokit({
+        description: UPSTREAM_DESCRIPTION,
+        topics: ["retrieval-augmented-generation", "llm"],
+      }),
+      config: makeConfig({ topicPrefix: "github" }),
+      current: { description: UPSTREAM_DESCRIPTION, topics: [] },
+    });
+
+    expect(mockHttpPut).toHaveBeenCalledTimes(1);
+    expect(mockHttpPut.mock.calls[0][1]).toEqual({ topics: ["github-llm"] });
+  });
+
+  test("does not write topics again when only the left out ones differ", async () => {
+    await run({
+      octokit: makeOctokit({
+        description: UPSTREAM_DESCRIPTION,
+        topics: ["ios", "uiviewcontrollertransitioningdelegate"],
+      }),
+      current: { description: UPSTREAM_DESCRIPTION, topics: ["ios"] },
+    });
+
+    expect(mockHttpPut).not.toHaveBeenCalled();
+  });
+
   test("a failed Gitea write is logged, not thrown, and topics still get their turn", async () => {
     mockHttpPatch.mockImplementationOnce(async () => {
       throw new MockHttpError("nope", 500, "Server Error");
